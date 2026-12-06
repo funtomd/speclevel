@@ -1,0 +1,256 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import {
+  MARKERS,
+  TASK_TYPES,
+  parseTaskBlock,
+  parseTaskLine,
+  parseTasks,
+  rewriteLine,
+} from '../src/markers.js';
+
+test('MARKERS is the fixed three-marker list', () => {
+  assert.deepEqual(MARKERS, [' ', '~', 'x']);
+  assert.equal(Object.isFrozen(MARKERS), true);
+  assert.deepEqual(TASK_TYPES, ['backend', 'ui', 'docs']);
+});
+
+test('a plain task parses every default field', () => {
+  assert.deepEqual(parseTaskLine('- [ ] 7. Imperative title', 12), {
+    number: '7',
+    marker: ' ',
+    owner: null,
+    manual: false,
+    files: [],
+    outputs: [],
+    inputs: [],
+    type: null,
+    tests: null,
+    refs: [],
+    title: 'Imperative title',
+    line: 12,
+  });
+});
+
+test('the number stays a string of digits', () => {
+  assert.equal(parseTaskLine('- [ ] 10. Tenth', 1).number, '10');
+  assert.equal(typeof parseTaskLine('- [ ] 10. Tenth', 1).number, 'string');
+});
+
+test('an optional task keeps its marker and number', () => {
+  const marker = parseTaskLine('- [x]* 4. Optional step', 9);
+  assert.equal(marker.marker, 'x');
+  assert.equal(marker.number, '4');
+  assert.equal(marker.title, 'Optional step');
+});
+
+test('a manual task strips `[M] ` from the title', () => {
+  const marker = parseTaskLine('- [ ] 5. [M] Sign the contract', 3);
+  assert.equal(marker.manual, true);
+  assert.equal(marker.title, 'Sign the contract');
+  assert.equal(parseTaskLine('- [ ] 5. Plain', 3).manual, false);
+});
+
+test('a claimed line carries its owner and keeps the comment out of the title', () => {
+  const marker = parseTaskLine('- [~] 6. Do it <!-- owner: agent-3 -->', 1);
+  assert.equal(marker.marker, '~');
+  assert.equal(marker.owner, 'agent-3');
+  assert.equal(marker.title, 'Do it');
+
+  const spaced = parseTaskLine('- [~] 6. Do it  <!-- owner: a-1 -->   ', 1);
+  assert.equal(spaced.owner, 'a-1');
+  assert.equal(spaced.title, 'Do it');
+});
+
+test('a malformed checkbox and a non-task line are both null', () => {
+  for (const line of [
+    '- [?] 3. Unknown marker',
+    '- [] 3. No marker',
+    ' - [ ] 3. Indented',
+    '- [ ] 3. ',
+    '- [ ] three. A word is not a number',
+    '- [ ] 3.No space after the dot',
+    '## Tasks',
+    'plain prose',
+    '',
+  ]) {
+    assert.equal(parseTaskLine(line, 1), null, JSON.stringify(line));
+  }
+});
+
+test('a block parses its Files, Outputs, Inputs, type, tests and references', () => {
+  const block = [
+    '- [~] 7. Build the parser <!-- owner: agent-3 -->',
+    '  - Files: `src/markers.js`, `src/checker/tasks.js`',
+    '  - Outputs: `src/markers.js`',
+    '  - Inputs: `src/findings.js`',
+    '  - _Type: backend_',
+    '  - _Tests: yes_',
+    '  - _Requirements: 7.1, 7.10, 22.8_',
+  ].join('\n');
+
+  const marker = parseTaskLine(block, 7);
+  assert.deepEqual(marker.files, ['src/markers.js', 'src/checker/tasks.js']);
+  assert.deepEqual(marker.outputs, ['src/markers.js']);
+  assert.deepEqual(marker.inputs, ['src/findings.js']);
+  assert.equal(marker.type, 'backend');
+  assert.equal(marker.tests, 'yes');
+  assert.deepEqual(marker.refs, ['7.1', '7.10', '22.8']);
+});
+
+test('`none` is an empty list for Outputs and Inputs', () => {
+  const block = [
+    '- [ ] 2. One',
+    '  - Files: `src/a.js`',
+    '  - Outputs: none',
+    '  - Inputs: none',
+  ].join('\n');
+  const marker = parseTaskLine(block, 1);
+  assert.deepEqual(marker.outputs, []);
+  assert.deepEqual(marker.inputs, []);
+});
+
+test('an unknown _Type or _Tests value reads as null', () => {
+  const block = [
+    '- [ ] 2. One',
+    '  - Files: `src/a.js`',
+    '  - _Type: frontend_',
+    '  - _Tests: maybe_',
+  ].join('\n');
+  const marker = parseTaskLine(block, 1);
+  assert.equal(marker.type, null);
+  assert.equal(marker.tests, null);
+});
+
+const TEXT = [
+  '# Plan',
+  '',
+  '## Tasks',
+  '',
+  '- [ ] 1. First',
+  '  - Files: `src/a.js`',
+  '',
+  '- [x] 2. Second',
+  '  - Files: `src/b.js`',
+  '',
+  '## Task Dependency Graph',
+  '',
+  '```json',
+  '{ "waves": [] }',
+  '```',
+].join('\n');
+
+test('parseTaskBlock runs to the line before the next task or heading', () => {
+  const lines = TEXT.split('\n');
+
+  const first = parseTaskBlock(lines, 4);
+  assert.equal(first.start, 5);
+  assert.equal(first.end, 7);
+  assert.deepEqual(first.lines, ['- [ ] 1. First', '  - Files: `src/a.js`', '']);
+
+  const second = parseTaskBlock(lines, 7);
+  assert.equal(second.start, 8);
+  assert.equal(second.end, 10);
+});
+
+test('parseTasks returns order, item blocks and the line index', () => {
+  const parsed = parseTasks(TEXT);
+
+  assert.deepEqual(parsed.order, ['1', '2']);
+  assert.deepEqual(Array.from(parsed.byLine.entries()), [
+    [5, '1'],
+    [8, '2'],
+  ]);
+  assert.deepEqual(parsed.items.get('1').block, { start: 5, end: 7 });
+  assert.deepEqual(parsed.items.get('2').block, { start: 8, end: 10 });
+  assert.deepEqual(parsed.items.get('1').files, ['src/a.js']);
+});
+
+test('a fence hides task-shaped lines and never ends a block', () => {
+  const text = [
+    '## Tasks',
+    '',
+    '- [ ] 1. First',
+    '  - Files: `src/a.js`',
+    '',
+    '  ```md',
+    '  - [ ] 99. Not a task',
+    '  ## Not a heading',
+    '  ```',
+    '',
+    '- [ ] 2. Second',
+    '  - Files: `src/b.js`',
+    '',
+    '## Task Dependency Graph',
+    '```json',
+    '{ "waves": [] }',
+    '```',
+  ].join('\n');
+  const parsed = parseTasks(text);
+
+  assert.deepEqual(parsed.order, ['1', '2']);
+  assert.equal(parsed.items.has('99'), false);
+  assert.deepEqual(parsed.items.get('1').block, { start: 3, end: 10 });
+  assert.deepEqual(Array.from(parsed.byLine.keys()), [3, 11]);
+});
+
+test('a repeated number stays visible in byLine', () => {
+  const parsed = parseTasks('- [ ] 1. First\n\n- [ ] 1. Again');
+  assert.deepEqual(parsed.order, ['1']);
+  assert.deepEqual(Array.from(parsed.byLine.keys()), [1, 3]);
+});
+
+test('rewriteLine changes only the marker', () => {
+  assert.equal(rewriteLine('- [ ] 7. Keep  this   ', { marker: 'x' }), '- [x] 7. Keep  this   ');
+  assert.equal(rewriteLine('- [ ]* 7. Optional', { marker: '~' }), '- [~]* 7. Optional');
+});
+
+test('rewriteLine changes the marker and appends the owner', () => {
+  assert.equal(
+    rewriteLine('- [ ] 7. Do it', { marker: '~', owner: 'agent-1' }),
+    '- [~] 7. Do it <!-- owner: agent-1 -->',
+  );
+});
+
+test('rewriteLine changes the owner alone and replaces an existing id', () => {
+  assert.equal(
+    rewriteLine('- [~] 7. Do it', { owner: 'agent-1' }),
+    '- [~] 7. Do it <!-- owner: agent-1 -->',
+  );
+  assert.equal(
+    rewriteLine('- [~] 7. Do it <!-- owner: old -->', { owner: 'new' }),
+    '- [~] 7. Do it <!-- owner: new -->',
+  );
+});
+
+test('rewriteLine removes the owner when it is null', () => {
+  assert.equal(rewriteLine('- [~] 7. Do it <!-- owner: old -->', { owner: null }), '- [~] 7. Do it');
+  assert.equal(
+    rewriteLine('- [x] 7. Do it <!-- owner: old -->', { marker: '~', owner: 'new' }),
+    '- [~] 7. Do it <!-- owner: new -->',
+  );
+});
+
+test('rewriteLine keeps trailing spaces outside the owner suffix', () => {
+  assert.equal(
+    rewriteLine('- [ ] 7. Do it   ', { owner: 'a' }),
+    '- [ ] 7. Do it <!-- owner: a -->   ',
+  );
+  assert.equal(
+    rewriteLine('- [~] 7. Do it <!-- owner: a -->   ', { marker: 'x', owner: null }),
+    '- [x] 7. Do it   ',
+  );
+});
+
+test('rewriteLine leaves a non-task line untouched', () => {
+  assert.equal(rewriteLine('plain prose  ', { marker: 'x', owner: 'a' }), 'plain prose  ');
+});
+
+test('the parser imports no filesystem, child spawn or global object', () => {
+  const source = readFileSync(new URL('../src/markers.js', import.meta.url), 'utf8');
+  assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
+  assert.equal(/\bprocess\b/.test(source), false);
+  assert.equal(/\brequire\s*\(/.test(source), false);
+});
