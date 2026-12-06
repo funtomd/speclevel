@@ -1,0 +1,194 @@
+// `grill.md` checker: question blocks, their answers and their changes.
+//
+// Pure by contract: text in, findings out. It reads no filesystem, touches no
+// process or console, and returns a finding list instead of throwing. The
+// placeholder word list is imported from the `intent.md` checker so both
+// checkers read one definition; it is re-exported, not copied (see
+// specs/speclevel-mvp/contracts/spec-format.md, "Two fixed word lists").
+
+import { makeFinding } from '../findings.js';
+import { PLACEHOLDER_MARKERS } from './intent.js';
+
+export { PLACEHOLDER_MARKERS };
+
+export const QUESTION_HEADING = /^###\s+Q(\d+)\.\s+(\S.*)$/;
+
+// A question block ends at the next heading of any level used by the spec.
+const HEADING = /^#{1,4}\s/;
+const ANSWER_MARKER = /^\*\*Answer\.\*\*/;
+const CHANGE_MARKER = /^\*\*Change\.\*\*/;
+
+// The same whole-word rule as the `intent.md` checker: a letter, a digit, `_`
+// or `-` on either side means the match is part of a longer token. `\b` cannot
+// be used because it treats Cyrillic letters as non-word characters.
+const WORD_CHAR = '[\\p{L}\\p{N}_-]';
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function wordPattern(term) {
+  return new RegExp(`(?<!${WORD_CHAR})${escapeRegExp(term)}(?!${WORD_CHAR})`, 'iu');
+}
+
+const PLACEHOLDER_PATTERNS = PLACEHOLDER_MARKERS.map((marker) =>
+  marker === '???' ? { marker, pattern: null } : { marker, pattern: wordPattern(marker) },
+);
+
+function findPlaceholder(text) {
+  for (const entry of PLACEHOLDER_PATTERNS) {
+    const found = entry.pattern === null ? text.includes(entry.marker) : entry.pattern.test(text);
+    if (found) {
+      return entry.marker;
+    }
+  }
+  return null;
+}
+
+function asText(text) {
+  if (text === null || text === undefined) {
+    return '';
+  }
+  return typeof text === 'string' ? text : String(text);
+}
+
+/**
+ * The paragraph that starts on the first line carrying `marker` inside a
+ * question block. It runs to the next blank line, the next bold marker or the
+ * end of the block, and is trimmed.
+ */
+function readParagraph(body, marker) {
+  const start = body.findIndex((entry) => marker.test(entry.text));
+  if (start === -1) {
+    return '';
+  }
+
+  const parts = [body[start].text.replace(marker, '')];
+  for (let index = start + 1; index < body.length; index += 1) {
+    const line = body[index].text;
+    if (line.trim() === '' || ANSWER_MARKER.test(line) || CHANGE_MARKER.test(line)) {
+      break;
+    }
+    parts.push(line);
+  }
+  return parts.join('\n').trim();
+}
+
+/**
+ * Split the questions out of a `grill.md` text.
+ *
+ * A question is a `### Q<N>. <text>` heading; its block runs to the next
+ * heading of any level. `id` is the digits as a string, `line` is 1-based the
+ * heading's line, `text` is the heading text after `Q<N>. `, and `answer` and
+ * `change` are the trimmed paragraphs after `**Answer.**` and `**Change.**`
+ * (empty when the marker is absent). `answered` is true for a non-empty answer
+ * without a placeholder marker; `hasChange` is true when a non-empty `Change`
+ * paragraph exists.
+ */
+export function parseQuestions(text) {
+  const lines = asText(text).split('\n');
+  const blocks = [];
+  let current = null;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].replace(/\r$/, '');
+    const lineNumber = index + 1;
+
+    if (HEADING.test(line)) {
+      current = null;
+      const match = QUESTION_HEADING.exec(line);
+      if (match !== null) {
+        current = { id: match[1], line: lineNumber, text: match[2].trim(), body: [] };
+        blocks.push(current);
+      }
+      continue;
+    }
+
+    if (current !== null) {
+      current.body.push({ line: lineNumber, text: line });
+    }
+  }
+
+  return blocks.map((block) => {
+    const answer = readParagraph(block.body, ANSWER_MARKER);
+    const change = readParagraph(block.body, CHANGE_MARKER);
+    return {
+      id: block.id,
+      line: block.line,
+      text: block.text,
+      answer,
+      change,
+      answered: answer !== '' && findPlaceholder(answer) === null,
+      hasChange: change !== '',
+    };
+  });
+}
+
+function compareFindings(a, b) {
+  if (a.file !== b.file) {
+    return a.file < b.file ? -1 : 1;
+  }
+  const left = a.line === null || a.line === undefined ? null : a.line;
+  const right = b.line === null || b.line === undefined ? null : b.line;
+  if (left !== right) {
+    if (left === null) return -1;
+    if (right === null) return 1;
+    return left < right ? -1 : 1;
+  }
+  if (a.code !== b.code) {
+    return a.code < b.code ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Check one `grill.md` text and return its findings, sorted by file, then line
+ * (null first), then code. A missing or empty text is a single GRILL_MISSING
+ * finding: the other checks describe a file that exists.
+ */
+export function checkGrill(options = {}) {
+  const input = options !== null && typeof options === 'object' ? options : {};
+  const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'grill.md';
+  const findings = [];
+
+  const push = (code, line, message) => {
+    findings.push(makeFinding(code, file, line, message));
+  };
+
+  if (input.text === null || input.text === undefined) {
+    push('GRILL_MISSING', null, 'grill.md is missing');
+    return findings;
+  }
+
+  const text = asText(input.text);
+  if (text.trim() === '') {
+    push('GRILL_MISSING', null, 'grill.md is empty');
+    return findings;
+  }
+
+  const questions = parseQuestions(text);
+  const answered = questions.filter((question) => question.answered).length;
+  if (answered < 3) {
+    push(
+      'GRILL_TOO_FEW',
+      null,
+      `grill.md holds ${answered} answered question(s), fewer than the three required`,
+    );
+  }
+
+  for (const question of questions) {
+    if (!question.answered) {
+      const message =
+        question.answer === ''
+          ? `question Q${question.id} has an empty answer`
+          : `question Q${question.id} carries a placeholder marker`;
+      push('GRILL_UNANSWERED', question.line, message);
+    }
+    if (!question.hasChange) {
+      push('GRILL_NO_CHANGE', question.line, `question Q${question.id} has no Change paragraph`);
+    }
+  }
+
+  findings.sort(compareFindings);
+  return findings;
+}
