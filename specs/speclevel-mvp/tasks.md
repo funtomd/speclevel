@@ -13,7 +13,7 @@ yet.
 
 ## Tasks
 
-- [ ] 1. Package shell, entry point and CLI dispatcher
+- [~] 1. Package shell, entry point and CLI dispatcher
   - Files: `package.json`, `bin/speclevel.js`, `src/cli.js`, `src/exit.js`, `src/version.js`, `test/cli.test.js`, `test/packaging.test.js`
   - Outputs: `package.json`, `bin/speclevel.js`, `src/cli.js`, `src/exit.js`, `src/version.js`, `test/cli.test.js`, `test/packaging.test.js`
   - Inputs: none
@@ -25,7 +25,7 @@ yet.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 16.1, 16.2, 16.3, 16.4, 24.2, 24.4_
   - _Tests: mvp_
 
-- [ ] 2. Finding catalogue, finding model and report renderers
+- [x] 2. Finding catalogue, finding model and report renderers
   - Files: `src/findings.js`, `src/render/text.js`, `src/render/json.js`, `test/findings.test.js`, `test/render.test.js`
   - Outputs: `src/findings.js`, `src/render/text.js`, `src/render/json.js`, `test/findings.test.js`, `test/render.test.js`
   - Inputs: none
@@ -48,7 +48,7 @@ yet.
   - _Requirements: 2.1, 3.4, 10.2, 10.3, 10.4_
   - _Tests: mvp_
 
-- [ ] 4. Frontmatter and git helpers
+- [x] 4. Frontmatter and git helpers
   - Files: `src/frontmatter.js`, `src/git.js`, `test/frontmatter.test.js`
   - Outputs: `src/frontmatter.js`, `src/git.js`, `test/frontmatter.test.js`
   - Inputs: none
