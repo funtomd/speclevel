@@ -1,0 +1,83 @@
+// The only module that spawns a process. It reads history and records a commit;
+// it never rewrites history: no reset, checkout, merge or amend.
+//
+// Every helper except `resolveRef` throws a `GitError` with code `E_GIT` and exit
+// 2 on any failure. stdout is captured; stderr is kept out of the caller's stdout.
+
+import { execFileSync } from 'node:child_process';
+
+// Minimal local error class: src/exit.js does not exist in this worktree's base,
+// so the shape is declared here and exported as `GitError` for a later wave.
+class CliError extends Error {
+  constructor(code, description, exit) {
+    super(description);
+    this.code = code;
+    this.exit = exit;
+    this.name = 'CliError';
+  }
+}
+
+export { CliError as GitError };
+
+const EXIT_GIT = 2;
+
+function run(args, cwd) {
+  try {
+    return execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  } catch (error) {
+    const stderr = String(error?.stderr ?? '').trim();
+    const description = stderr || String(error?.message ?? `git ${args.join(' ')} failed`);
+    throw new CliError('E_GIT', description, EXIT_GIT);
+  }
+}
+
+function toLines(stdout) {
+  return stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+// A sha string, or null when the ref does not resolve (including when git itself
+// is unavailable).
+export function resolveRef(ref, cwd) {
+  if (typeof ref !== 'string' || ref.trim() === '') return null;
+  try {
+    const stdout = execFileSync('git', ['rev-parse', '--verify', '--quiet', ref], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    }).trim();
+    return stdout === '' ? null : stdout;
+  } catch {
+    return null;
+  }
+}
+
+// `git add -- <paths>` then `git commit -m <message> -- <paths>`; returns the new
+// commit sha. An empty path list is refused before git is spawned.
+export function commitOnly(paths, message, cwd) {
+  if (!Array.isArray(paths) || paths.length === 0) {
+    throw new CliError('E_GIT', 'commitOnly requires at least one path', EXIT_GIT);
+  }
+  run(['add', '--', ...paths], cwd);
+  run(['commit', '-m', message, '--', ...paths], cwd);
+  const sha = run(['rev-parse', 'HEAD'], cwd).trim();
+  return { ok: true, sha };
+}
+
+// Repository-relative paths changed since `ref`.
+export function changedSince(ref, cwd) {
+  return toLines(run(['diff', '--name-only', ref], cwd));
+}
+
+// Repository-relative paths touched by a single commit.
+export function changedInCommit(sha, cwd) {
+  return toLines(run(['show', '--name-only', '--format=', sha], cwd));
+}

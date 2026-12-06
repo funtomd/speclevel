@@ -1,0 +1,123 @@
+// The only module that edits a specification file, and only inside its leading
+// frontmatter block: every byte outside the block is returned unchanged.
+//
+// The supported grammar is the flat subset described in contracts/spec-format.md:
+// `---` on the first line, `key: value` pairs, and a later line that is exactly
+// `---`. Nothing here touches the filesystem.
+
+const OPENING = '---';
+
+// Returns the first line break at or after `from` as { index, end }, where
+// `index` is its first character and `end` is the first character after it.
+// CRLF is a single break; a lone CR is accepted as one too.
+function findLineBreak(text, from) {
+  for (let i = from; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === '\n') return { index: i, end: i + 1 };
+    if (char === '\r') {
+      if (text[i + 1] === '\n') return { index: i, end: i + 2 };
+      return { index: i, end: i + 1 };
+    }
+  }
+  return null;
+}
+
+// Parses the inside of a block into an ordered Map. A later duplicate keeps its
+// first position and takes the last value. A line without a colon and a line
+// with an empty key are not field pairs and are skipped.
+function parseFields(blockText) {
+  const fields = new Map();
+  const lines = blockText.split(/\r\n|\r|\n/);
+  for (const line of lines) {
+    if (line === '') continue;
+    const colon = line.indexOf(':');
+    if (colon === -1) continue;
+    const key = line.slice(0, colon).trim();
+    if (key === '') continue;
+    fields.set(key, line.slice(colon + 1).trim());
+  }
+  return fields;
+}
+
+// Locates the leading block. Returns null when the text does not open with a
+// `---` line followed by a later line that is exactly `---`.
+function scan(text) {
+  if (typeof text !== 'string' || text.length === 0) return null;
+  const firstBreak = findLineBreak(text, 0);
+  if (!firstBreak) return null;
+  if (text.slice(0, firstBreak.index) !== OPENING) return null;
+
+  const eol = text.slice(firstBreak.index, firstBreak.end);
+  let pos = firstBreak.end;
+  while (pos <= text.length) {
+    const lineBreak = findLineBreak(text, pos);
+    const lineEnd = lineBreak ? lineBreak.index : text.length;
+    if (text.slice(pos, lineEnd) === OPENING) {
+      return {
+        eol,
+        bodyStart: lineBreak ? lineBreak.end : text.length,
+        fields: parseFields(text.slice(firstBreak.end, pos)),
+      };
+    }
+    if (!lineBreak) return null;
+    pos = lineBreak.end;
+  }
+  return null;
+}
+
+function toEntries(fields) {
+  if (fields instanceof Map) return [...fields.entries()];
+  if (Array.isArray(fields)) return fields;
+  return Object.entries(fields ?? {});
+}
+
+function renderValue(value) {
+  if (value === null || value === undefined) return '';
+  return String(value);
+}
+
+// `{ fields, bodyStart, ok }`. A flat `key: value` block; a value is the trimmed
+// text after the first colon, an empty value is `''`. `bodyStart` is the index of
+// the first character after the closing `---` line, its line break included.
+// Anything unparsable returns `{ fields: {}, bodyStart: 0, ok: false }` and never
+// throws.
+export function parseFrontmatter(text) {
+  const block = scan(text);
+  if (!block) return { fields: {}, bodyStart: 0, ok: false };
+  return {
+    fields: Object.fromEntries(block.fields),
+    bodyStart: block.bodyStart,
+    ok: true,
+  };
+}
+
+// The block text including both `---` lines, without a trailing line break.
+export function stringifyBlock(fields, eol = '\n') {
+  const lines = [OPENING];
+  for (const [key, value] of toEntries(fields)) {
+    const rendered = renderValue(value);
+    lines.push(rendered === '' ? `${key}:` : `${key}: ${rendered}`);
+  }
+  lines.push(OPENING);
+  return lines.join(eol);
+}
+
+// Rewrites only the block and returns every byte outside it unchanged. A known
+// key keeps its position and takes the new value; a new key is appended. A
+// `null`, `undefined` or empty value is written as `key:`. The block keeps the
+// line ending it already used, and a text without a block receives one at the
+// very start.
+export function setFields(text, patch) {
+  const input = typeof text === 'string' ? text : '';
+  const values = toEntries(patch).map(([key, value]) => [key, renderValue(value)]);
+  const block = scan(input);
+
+  if (!block) {
+    return `${stringifyBlock(values, '\n')}\n${input}`;
+  }
+
+  const merged = new Map(block.fields);
+  for (const [key, value] of values) merged.set(key, value);
+
+  return `${stringifyBlock(merged, block.eol)}${block.eol}${input.slice(block.bodyStart)}`;
+}
