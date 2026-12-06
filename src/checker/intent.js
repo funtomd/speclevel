@@ -1,0 +1,282 @@
+// `intent.md` checker: required sections, requirements, placeholders and vague
+// terms.
+//
+// Pure by contract: text in, findings out. It reads no filesystem, touches no
+// process or console, and returns a finding list instead of throwing. The two
+// fixed word lists mirror specs/speclevel-mvp/contracts/spec-format.md; they are
+// exported so another checker imports them rather than copying or extending
+// them.
+
+import { makeFinding } from '../findings.js';
+
+export const PLACEHOLDER_MARKERS = Object.freeze([
+  'NEEDS CLARIFICATION',
+  'TBD',
+  'TODO',
+  'FIXME',
+  '???',
+]);
+
+// Sixteen Russian tokens kept as \uXXXX escapes so this file stays ASCII, then
+// the nine English ones, in the order of the contract.
+export const VAGUE_TERMS = Object.freeze([
+  '\u0431\u044B\u0441\u0442\u0440\u043E',
+  '\u0431\u044B\u0441\u0442\u0440\u044B\u0439',
+  '\u0431\u044B\u0441\u0442\u0440\u0430\u044F',
+  '\u0431\u044B\u0441\u0442\u0440\u043E\u0435',
+  '\u043D\u0430\u0434\u0451\u0436\u043D\u043E',
+  '\u043D\u0430\u0434\u0451\u0436\u043D\u044B\u0439',
+  '\u043D\u0430\u0434\u0451\u0436\u043D\u0430\u044F',
+  '\u0443\u0434\u043E\u0431\u043D\u043E',
+  '\u0443\u0434\u043E\u0431\u043D\u044B\u0439',
+  '\u0438\u043D\u0442\u0443\u0438\u0442\u0438\u0432\u043D\u043E',
+  '\u043C\u0430\u0441\u0448\u0442\u0430\u0431\u0438\u0440\u0443\u0435\u043C\u043E',
+  '\u043C\u0430\u0441\u0448\u0442\u0430\u0431\u0438\u0440\u0443\u0435\u043C\u044B\u0439',
+  '\u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E',
+  '\u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u044B\u0439',
+  '\u044D\u0444\u0444\u0435\u043A\u0442\u0438\u0432\u043D\u043E',
+  '\u044D\u0444\u0444\u0435\u043A\u0442\u0438\u0432\u043D\u044B\u0439',
+  'fast',
+  'robust',
+  'intuitive',
+  'seamless',
+  'scalable',
+  'secure',
+  'efficient',
+  'user-friendly',
+  'performant',
+]);
+
+const H2 = /^##\s/;
+const H3 = /^###\s/;
+const H4 = /^####\s/;
+const SCOPE_HEADING = /^##\s+Scope\s*$/;
+const NON_GOALS_HEADING = /^##\s+Non-Goals\s*$/;
+const OUT_OF_SCOPE_HEADING = /^##\s+Out of Scope\s*$/;
+const REQUIREMENT_HEADING = /^###\s+Requirement\s+(\d+):\s*(.*)$/;
+const ACCEPTANCE_HEADING = /^####\s+Acceptance Criteria\s*$/;
+const CRITERION = /^\s*\d+\.\s+\S/;
+const CHECK_REFERENCE = /\(check:\s*([^)]*)\)/;
+
+// A word boundary that keeps `todo-cli` one word: a letter, a digit, `_` or `-`
+// on either side means the match is part of a longer token. `\b` cannot be used
+// because it treats Cyrillic letters as non-word characters.
+const WORD_CHAR = '[\\p{L}\\p{N}_-]';
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function wordPattern(term) {
+  return new RegExp(`(?<!${WORD_CHAR})${escapeRegExp(term)}(?!${WORD_CHAR})`, 'iu');
+}
+
+const PLACEHOLDER_PATTERNS = PLACEHOLDER_MARKERS.map((marker) =>
+  marker === '???'
+    ? { marker, pattern: null }
+    : { marker, pattern: wordPattern(marker) },
+);
+
+const VAGUE_PATTERNS = VAGUE_TERMS.map((term) => ({ term, pattern: wordPattern(term) }));
+
+function asText(text) {
+  if (text === null || text === undefined) {
+    return '';
+  }
+  return typeof text === 'string' ? text : String(text);
+}
+
+function splitLines(text) {
+  return asText(text).split('\n');
+}
+
+function checkReference(line) {
+  const match = CHECK_REFERENCE.exec(line);
+  if (match === null) {
+    return null;
+  }
+  const value = match[1].trim();
+  return value === '' ? null : value;
+}
+
+function findPlaceholder(line) {
+  for (const entry of PLACEHOLDER_PATTERNS) {
+    const found = entry.pattern === null ? line.includes(entry.marker) : entry.pattern.test(line);
+    if (found) {
+      return entry.marker;
+    }
+  }
+  return null;
+}
+
+function findVagueTerm(line) {
+  for (const entry of VAGUE_PATTERNS) {
+    if (entry.pattern.test(line)) {
+      return entry.term;
+    }
+  }
+  return null;
+}
+
+/**
+ * Split the requirements out of an `intent.md` text.
+ *
+ * A requirement block runs from its `### Requirement <N>: <title>` heading to the
+ * next `### ` or `## ` heading. A criterion block runs from `#### Acceptance
+ * Criteria` to the next `#### `, `### ` or `## ` heading, and a criterion is a
+ * line matching `/^\s*\d+\.\s+\S/` inside it. `number` stays a string, lines are
+ * 1-based, and `checkRef` is the trimmed text of `(check: ...)` or null.
+ */
+export function parseRequirements(text) {
+  const lines = splitLines(text);
+  const requirements = [];
+  const headings = { scope: null, nonGoals: null, outOfScope: null };
+  let current = null;
+  let inCriteria = false;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].replace(/\r$/, '');
+    const lineNumber = index + 1;
+
+    if (H2.test(line)) {
+      current = null;
+      inCriteria = false;
+      if (SCOPE_HEADING.test(line)) {
+        headings.scope = lineNumber;
+      } else if (NON_GOALS_HEADING.test(line)) {
+        headings.nonGoals = lineNumber;
+      } else if (OUT_OF_SCOPE_HEADING.test(line)) {
+        headings.outOfScope = lineNumber;
+      }
+      continue;
+    }
+
+    if (H3.test(line)) {
+      current = null;
+      inCriteria = false;
+      const match = REQUIREMENT_HEADING.exec(line);
+      if (match !== null) {
+        current = { number: match[1], title: match[2].trim(), line: lineNumber, criteria: [] };
+        requirements.push(current);
+      }
+      continue;
+    }
+
+    if (H4.test(line)) {
+      inCriteria = current !== null && ACCEPTANCE_HEADING.test(line);
+      continue;
+    }
+
+    if (inCriteria && current !== null && CRITERION.test(line)) {
+      current.criteria.push({
+        line: lineNumber,
+        text: line,
+        checkRef: checkReference(line),
+        hasNumber: true,
+      });
+    }
+  }
+
+  return { requirements, headings };
+}
+
+function compareFindings(a, b) {
+  if (a.file !== b.file) {
+    return a.file < b.file ? -1 : 1;
+  }
+  const left = a.line === null || a.line === undefined ? null : a.line;
+  const right = b.line === null || b.line === undefined ? null : b.line;
+  if (left !== right) {
+    if (left === null) return -1;
+    if (right === null) return 1;
+    return left < right ? -1 : 1;
+  }
+  if (a.code !== b.code) {
+    return a.code < b.code ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Check one `intent.md` text and return its findings, sorted by line (null
+ * first) then code. A missing or empty text is a single INTENT_MISSING finding:
+ * the other checks describe a file that exists.
+ */
+export function checkIntent(options = {}) {
+  const input = options !== null && typeof options === 'object' ? options : {};
+  const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'intent.md';
+  const findings = [];
+  const seen = new Set();
+
+  const push = (code, line, message) => {
+    const key = `${code}\u0000${line}`;
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    findings.push(makeFinding(code, file, line, message));
+  };
+
+  if (input.text === null || input.text === undefined) {
+    push('INTENT_MISSING', null, 'intent.md is missing');
+    return findings;
+  }
+
+  const text = asText(input.text);
+  if (text.trim() === '') {
+    push('INTENT_MISSING', null, 'intent.md is empty');
+    return findings;
+  }
+
+  const { requirements, headings } = parseRequirements(text);
+
+  if (headings.scope === null) {
+    push('INTENT_NO_SCOPE', null, 'intent.md has no "## Scope" section');
+  }
+  if (headings.nonGoals === null) {
+    push('INTENT_NO_NON_GOALS', null, 'intent.md has no "## Non-Goals" section');
+  }
+  if (requirements.length === 0) {
+    push('INTENT_NONE_FOUND', null, 'no "### Requirement <N>: <title>" heading');
+  }
+
+  for (const requirement of requirements) {
+    if (requirement.criteria.length === 0) {
+      push(
+        'INTENT_NO_AC',
+        requirement.line,
+        `requirement ${requirement.number} has no numbered acceptance criterion`,
+      );
+    }
+    for (const criterion of requirement.criteria) {
+      if (criterion.checkRef === null) {
+        push(
+          'INTENT_AC_UNTESTABLE',
+          criterion.line,
+          'acceptance criterion names no "(check: ...)" reference',
+        );
+      }
+    }
+  }
+
+  const lines = splitLines(text);
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].replace(/\r$/, '');
+    const lineNumber = index + 1;
+
+    const marker = findPlaceholder(line);
+    if (marker !== null) {
+      push('INTENT_PLACEHOLDER', lineNumber, `unresolved placeholder marker "${marker}"`);
+    }
+
+    if (!/\d/.test(line)) {
+      const term = findVagueTerm(line);
+      if (term !== null) {
+        push('INTENT_VAGUE_TERM', lineNumber, `vague term "${term}" with no number on this line`);
+      }
+    }
+  }
+
+  findings.sort(compareFindings);
+  return findings;
+}
