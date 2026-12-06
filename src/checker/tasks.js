@@ -1,0 +1,279 @@
+// `tasks.md` checker: task numbers, block fields, owners and coverage.
+//
+// Pure: text in, findings out. It reads no file, spawns nothing and prints
+// nothing. Requirement identifiers compare as strings, so requirement `1` and
+// requirement `10` never collide and a reference `1.10` resolves to requirement
+// `1`, not to a numeric `1.1`.
+
+import { makeFinding } from '../findings.js';
+import { parseTaskBlock, parseTaskLine, parseTasks } from '../markers.js';
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*(.*)$/;
+const OUTPUTS = /^\s*-\s*Outputs:/;
+const INPUTS = /^\s*-\s*Inputs:/;
+const TYPE = /^\s*-\s*_Type:/;
+const TESTS = /^\s*-\s*_Tests:/;
+
+function splitLines(text) {
+  return String(text ?? '').split(/\r?\n/);
+}
+
+// The part of a reference before its first dot is the requirement number.
+function requirementOf(ref) {
+  return ref.slice(0, ref.indexOf('.'));
+}
+
+// 1-based line numbers inside a fenced code block. The task-shaped lines in a
+// fence are code, so neither a task nor a malformed checkbox lives there.
+function fencedLines(lines) {
+  const inside = new Set();
+  let fence = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].replace(/\r$/, '');
+    const match = FENCE.exec(line);
+    if (fence === null) {
+      if (match !== null) {
+        fence = { char: match[1][0], length: match[1].length };
+        inside.add(index + 1);
+      }
+      continue;
+    }
+    inside.add(index + 1);
+    if (
+      match !== null &&
+      match[2].trim() === '' &&
+      match[1][0] === fence.char &&
+      match[1].length >= fence.length
+    ) {
+      fence = null;
+    }
+  }
+  return inside;
+}
+
+function fieldPresent(blockLines, pattern) {
+  return blockLines.some((line) => pattern.test(line.replace(/\r$/, '')));
+}
+
+function compareFindings(a, b) {
+  if (a.file !== b.file) {
+    return a.file < b.file ? -1 : 1;
+  }
+  const left = a.line === null || a.line === undefined ? null : a.line;
+  const right = b.line === null || b.line === undefined ? null : b.line;
+  if (left !== right) {
+    if (left === null) return -1;
+    if (right === null) return 1;
+    return left - right;
+  }
+  if (a.code !== b.code) {
+    return a.code < b.code ? -1 : 1;
+  }
+  return 0;
+}
+
+// Every task line in document order, with the block that starts on it. A
+// repeated number is resolved from its own line because `parseTasks.items`
+// keeps only the first block for an identity.
+function taskBlocks(lines, parsed) {
+  const blocks = [];
+  const entries = Array.from(parsed.byLine.entries()).sort((a, b) => a[0] - b[0]);
+  for (const [line, number] of entries) {
+    const cached = parsed.items.get(number);
+    if (cached !== undefined && cached.line === line) {
+      blocks.push({ task: cached, lines: lines.slice(cached.block.start - 1, cached.block.end) });
+      continue;
+    }
+    const block = parseTaskBlock(lines, line - 1);
+    const blockLines = lines.slice(block.start - 1, block.end);
+    const task = parseTaskLine(blockLines.join('\n'), line);
+    blocks.push({
+      task: { ...task, number, line, block: { start: block.start, end: block.end } },
+      lines: blockLines,
+    });
+  }
+  return blocks;
+}
+
+export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null, tasks } = {}) {
+  const source = text === null || text === undefined ? '' : String(text);
+  const lines = splitLines(source);
+  const parsed =
+    tasks !== null && typeof tasks === 'object' && tasks.items instanceof Map
+      ? tasks
+      : parseTasks(source);
+  const findings = [];
+  const tasksByLine = taskBlocks(lines, parsed);
+
+  if (tasksByLine.length === 0) {
+    findings.push(makeFinding('TASK_NO_TASKS', file, null, 'tasks.md contains no task line'));
+  }
+
+  // A task number is an identity: its second copy is a defect at that line.
+  const seen = new Map();
+  for (const { task } of tasksByLine) {
+    if (seen.has(task.number)) {
+      findings.push(
+        makeFinding(
+          'TASK_DUP_NUMBER',
+          file,
+          task.line,
+          `task number ${task.number} already appears on line ${seen.get(task.number)}`,
+        ),
+      );
+    } else {
+      seen.set(task.number, task.line);
+    }
+  }
+
+  // A gap is a missing number below the highest one, named individually.
+  const numbers = new Set(tasksByLine.map(({ task }) => task.number));
+  const highest = Array.from(numbers).reduce((max, number) => {
+    const value = Number(number);
+    return Number.isFinite(value) && value > max ? value : max;
+  }, 0);
+  for (let number = 1; number <= highest; number += 1) {
+    if (!numbers.has(String(number))) {
+      findings.push(makeFinding('TASK_NUMBER_GAP', file, null, `missing task number ${number}`));
+    }
+  }
+
+  const declaredOutputs = new Map();
+  const referencedRequirements = new Set();
+  const knownRequirements =
+    Array.isArray(requirementNumbers) ? new Set(requirementNumbers.map(String)) : null;
+
+  for (const { task, lines: blockLines } of tasksByLine) {
+    if (task.files.length === 0) {
+      findings.push(makeFinding('TASK_NO_FILES', file, task.line, `task ${task.number} declares no file`));
+    }
+
+    const hasOutputs = fieldPresent(blockLines, OUTPUTS);
+    const hasInputs = fieldPresent(blockLines, INPUTS);
+    if (!hasOutputs || !hasInputs) {
+      const missing = [];
+      if (!hasOutputs) missing.push('Outputs:');
+      if (!hasInputs) missing.push('Inputs:');
+      findings.push(
+        makeFinding(
+          'TASK_NO_IO',
+          file,
+          task.line,
+          `task ${task.number} declares no ${missing.join(' and no ')}`,
+        ),
+      );
+    }
+
+    if (task.refs.length === 0) {
+      findings.push(
+        makeFinding(
+          'TASK_NO_REQUIREMENTS_REF',
+          file,
+          task.line,
+          `task ${task.number} references no requirement`,
+        ),
+      );
+    }
+
+    for (const ref of task.refs) {
+      referencedRequirements.add(requirementOf(ref));
+      if (knownRequirements !== null && !knownRequirements.has(requirementOf(ref))) {
+        findings.push(
+          makeFinding(
+            'TASK_UNKNOWN_REQUIREMENT',
+            file,
+            task.line,
+            `task ${task.number} references requirement ${requirementOf(ref)}, which intent.md does not define`,
+          ),
+        );
+      }
+    }
+
+    if (!fieldPresent(blockLines, TYPE)) {
+      findings.push(makeFinding('TASK_NO_TYPE', file, task.line, `task ${task.number} declares no _Type:`));
+    }
+    if (!fieldPresent(blockLines, TESTS)) {
+      findings.push(
+        makeFinding('TASK_NO_TESTS', file, task.line, `task ${task.number} declares no _Tests:`),
+      );
+    }
+
+    if (task.marker === '~' && task.owner === null) {
+      findings.push(
+        makeFinding('TASK_NO_OWNER', file, task.line, `claimed task ${task.number} records no owner`),
+      );
+    }
+    if (task.marker !== '~' && task.owner !== null) {
+      findings.push(
+        makeFinding(
+          'TASK_STALE_OWNER',
+          file,
+          task.line,
+          `task ${task.number} carries the owner ${task.owner} while its marker is [${task.marker}]`,
+        ),
+      );
+    }
+
+    for (const output of task.outputs) {
+      if (declaredOutputs.has(output)) {
+        findings.push(
+          makeFinding(
+            'TASK_DUPLICATE_OUTPUT',
+            file,
+            task.line,
+            `output "${output}" is already declared by task ${declaredOutputs.get(output)}`,
+          ),
+        );
+      } else {
+        declaredOutputs.set(output, task.number);
+      }
+    }
+  }
+
+  if (knownRequirements !== null) {
+    for (const number of knownRequirements) {
+      if (!referencedRequirements.has(number)) {
+        findings.push(
+          makeFinding(
+            'COVERAGE_UNCOVERED_REQUIREMENT',
+            file,
+            null,
+            `requirement ${number} is referenced by no task`,
+          ),
+        );
+      }
+    }
+  }
+
+  // A `- [` line at column 0 that is not a task line is a broken checkbox.
+  const fenced = fencedLines(lines);
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].replace(/\r$/, '');
+    const lineNumber = index + 1;
+    if (fenced.has(lineNumber) || !line.startsWith('- [')) {
+      continue;
+    }
+    if (!parsed.byLine.has(lineNumber)) {
+      findings.push(
+        makeFinding(
+          'TASK_MALFORMED_CHECKBOX',
+          file,
+          lineNumber,
+          'checkbox line does not match "- [ ] N. Title"',
+        ),
+      );
+    }
+  }
+
+  const open = tasksByLine.filter(({ task }) => task.marker === ' ').length;
+  const claimed = tasksByLine.filter(({ task }) => task.marker === '~').length;
+  const done = tasksByLine.filter(({ task }) => task.marker === 'x').length;
+
+  findings.push(makeFinding('TASK_STATUS', file, null, `open ${open}, claimed ${claimed}, done ${done}`));
+  if (claimed > 0) {
+    findings.push(makeFinding('TASK_IN_PROGRESS', file, null, `claimed ${claimed}`));
+  }
+
+  findings.sort(compareFindings);
+  return findings;
+}
