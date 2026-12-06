@@ -39,8 +39,14 @@ Disposition: this is round 2 of the cap. These twelve are recorded as debt, fixe
 pass before wave 0, and **not** re-gated a third time. Wave 0 starts on the fixed text.
 
 ## Timing note
-
 Round 2 took 6.4 min, slightly more than round 1 (5.9), because the specification grew by four
 requirements and by ten tasks between the two rounds. The per-artifact review fan-out that
 Requirement 26 demands does not exist in this harness yet — it is part of the product being
 specified, so this number is the baseline the product must beat, not a measurement of the product.
+
+## Owner decision on the forbidden-name list
+
+The closed list in `contracts/principles.md` names the forbidden toolkits literally. The owner
+chose to keep it literal: a guard list is not an attribution, and a hashed list would be
+unreadable and unmaintainable.
+
