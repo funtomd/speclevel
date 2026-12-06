@@ -1,0 +1,12 @@
+{
+  "name": "speclevel",
+  "version": "0.1.0",
+  "description": "Validate a specification against its own contracts and drive task execution from the command line.",
+  "type": "module",
+  "bin": { "speclevel": "bin/speclevel.js" },
+  "files": ["bin", "src", "assets"],
+  "engines": { "node": ">=20" },
+  "license": "MIT",
+  "scripts": { "test": "node --test --test-concurrency=4" },
+  "keywords": ["spec", "specification", "cli"]
+}

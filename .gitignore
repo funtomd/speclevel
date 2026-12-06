@@ -4,3 +4,5 @@ build/
 *.log
 .env
 .DS_Store
+specs/*/.run.json
+specs/*/.run.jsonl
