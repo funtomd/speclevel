@@ -13,7 +13,7 @@ yet.
 
 ## Tasks
 
-- [~] 1. Package shell, entry point and CLI dispatcher
+- [x] 1. Package shell, entry point and CLI dispatcher
   - Files: `package.json`, `bin/speclevel.js`, `src/cli.js`, `src/exit.js`, `src/version.js`, `test/cli.test.js`, `test/packaging.test.js`
   - Outputs: `package.json`, `bin/speclevel.js`, `src/cli.js`, `src/exit.js`, `src/version.js`, `test/cli.test.js`, `test/packaging.test.js`
   - Inputs: none
