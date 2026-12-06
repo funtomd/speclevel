@@ -56,10 +56,16 @@ function scannedFiles() {
     .map((file) => path.join(ROOT, file));
 }
 
+// core.autocrlf=true on Windows: the index keeps LF and the checkout keeps CRLF, so any byte
+// comparison against a checked-out file must normalise first.
+function normalizeEol(text) {
+  return text.replace(/\r\n/g, '\n');
+}
+
 // A binary file is skipped: the list matters only in text.
 function readText(file) {
   const bytes = readFileSync(file);
-  return bytes.includes(0) ? null : bytes.toString('utf8');
+  return bytes.includes(0) ? null : normalizeEol(bytes.toString('utf8'));
 }
 
 function sourceFiles() {
@@ -141,7 +147,7 @@ test('every import is a node: builtin or a relative path inside src/', () => {
 });
 
 function forbiddenNames() {
-  const contract = readFileSync(CONTRACT, 'utf8');
+  const contract = normalizeEol(readFileSync(CONTRACT, 'utf8'));
   const section = contract.slice(contract.indexOf('### Forbidden names, as data'));
   const block = section.match(/```[a-z]*\r?\n([\s\S]*?)```/);
   assert.ok(block, 'the contract must carry the closed list in a fenced block');
@@ -184,6 +190,6 @@ test('the manifest has no peer or optional dependencies', () => {
 });
 
 test('the bin entry point starts with the node shebang', () => {
-  const firstLine = readFileSync(path.join(ROOT, 'bin', 'speclevel.js'), 'utf8').split('\n')[0];
+  const firstLine = readFileSync(path.join(ROOT, 'bin', 'speclevel.js'), 'utf8').split(/\r?\n/)[0];
   assert.equal(firstLine, '#!/usr/bin/env node');
 });
