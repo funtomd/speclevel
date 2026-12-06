@@ -13,7 +13,13 @@ const SELF = fileURLToPath(import.meta.url);
 const CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
 const manifest = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-const SKIP_DIRS = new Set(['.git', 'node_modules']);
+const SKIP_DIR_NAMES = new Set(['node_modules']);
+
+// The fallback walk (only when git is unavailable): it skips every dot-directory, the dependency
+// tree and the specification tree, which is where the closed list is held as data.
+function isSkippedDir(directory, name) {
+  return name.startsWith('.') || SKIP_DIR_NAMES.has(name) || (directory === ROOT && name === 'specs');
+}
 
 function walk(directory) {
   const files = [];
@@ -23,7 +29,7 @@ function walk(directory) {
     }
     const full = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) {
+      if (!isSkippedDir(directory, entry.name)) {
         files.push(...walk(full));
       }
     } else if (entry.isFile()) {
@@ -31,6 +37,29 @@ function walk(directory) {
     }
   }
   return files;
+}
+
+// The scan reads tracked files only, so an untracked scratch file can never fail the suite, and the
+// hooks that ship with the repository (which are tracked) are part of the scanned set.
+function scannedFiles() {
+  const listed = spawnSync('git', ['ls-files', '-z'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 120000,
+  });
+  if (listed.status !== 0 || typeof listed.stdout !== 'string' || listed.stdout.length === 0) {
+    return walk(ROOT);
+  }
+  return listed.stdout
+    .split('\0')
+    .filter(Boolean)
+    .map((file) => path.join(ROOT, file));
+}
+
+// A binary file is skipped: the list matters only in text.
+function readText(file) {
+  const bytes = readFileSync(file);
+  return bytes.includes(0) ? null : bytes.toString('utf8');
 }
 
 function sourceFiles() {
@@ -74,8 +103,27 @@ test('npm pack ships the entry point, the sources and the manifest only', () => 
   }
 });
 
-test('every import is a node: builtin or a relative path inside src/ or bin/', () => {
-  const roots = ['src', 'bin'].map((directory) => path.join(ROOT, directory));
+test('the assets directory is declared, and once it exists the tarball carries it', () => {
+  assert.ok(Array.isArray(manifest.files) && manifest.files.includes('assets'), 'package.json.files must list assets');
+  const assets = path.join(ROOT, 'assets');
+  if (!existsSync(assets)) {
+    return;
+  }
+  const packed = spawnSync('npm pack --dry-run --json', {
+    cwd: ROOT,
+    encoding: 'utf8',
+    shell: true,
+    timeout: 120000,
+  });
+  assert.equal(packed.status, 0, packed.stderr);
+  const parsed = JSON.parse(packed.stdout);
+  const entry = Array.isArray(parsed) ? parsed[0] : parsed;
+  const shipped = entry.files.map((file) => file.path.split(path.sep).join('/'));
+  assert.ok(shipped.some((file) => file.startsWith('assets/')), 'the tarball must carry assets/ once it exists');
+});
+
+test('every import is a node: builtin or a relative path inside src/', () => {
+  const srcRoot = path.join(ROOT, 'src');
   for (const file of sourceFiles()) {
     const source = readFileSync(file, 'utf8');
     assert.doesNotMatch(source, /\brequire\s*\(/, `${path.relative(ROOT, file)} calls require`);
@@ -83,8 +131,8 @@ test('every import is a node: builtin or a relative path inside src/ or bin/', (
       const where = `${path.relative(ROOT, file)} imports ${specifier}`;
       if (specifier.startsWith('.')) {
         const target = path.resolve(path.dirname(file), specifier);
-        const inside = roots.some((root) => target === root || target.startsWith(root + path.sep));
-        assert.ok(inside, `${where}, which is outside src/ and bin/`);
+        const inside = target === srcRoot || target.startsWith(srcRoot + path.sep);
+        assert.ok(inside, `${where}, which is outside src/`);
       } else {
         assert.ok(specifier.startsWith('node:'), `${where}, which is not a node: builtin`);
       }
@@ -105,17 +153,21 @@ function wholeWordPattern(name) {
   return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
 }
 
-test('no file but the two data holders names a forbidden name', () => {
+test('no tracked file but the two data holders names a forbidden name', () => {
   const names = forbiddenNames();
   assert.ok(names.length >= 6, `the closed list read ${names.length} names`);
   const patterns = names.map((name) => ({ name, pattern: wholeWordPattern(name) }));
   const skipped = new Set([SELF, CONTRACT].map((file) => path.resolve(file)));
   const hits = [];
-  for (const file of walk(ROOT)) {
+  for (const file of scannedFiles()) {
     if (skipped.has(path.resolve(file))) {
       continue;
     }
-    readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
+    const source = readText(file);
+    if (source === null) {
+      continue;
+    }
+    source.split('\n').forEach((line, index) => {
       for (const { name, pattern } of patterns) {
         if (pattern.test(line)) {
           hits.push(`${path.relative(ROOT, file)}:${index + 1} names ${name}`);

@@ -5,9 +5,31 @@
 import { CliError, EXIT_ERROR, EXIT_OK } from './exit.js';
 import { version } from './version.js';
 
+// Which module answers which typed form. Three pairs share one module, so each module receives the
+// form as its first argument and cannot mistake `status` for `start` or `done` for `claim`.
+//
+// every command module exports: export async function run(name, argv, globals) -> Promise<number>
+//   name    — the command form as typed ('status', 'done', ...)
+//   argv    — the remaining positional/flag tokens after the command name
+//   globals — { dir, json }
+const COMMANDS = {
+  init:     './commands/init.js',
+  new:      './commands/new.js',
+  check:    './commands/check.js',
+  status:   './commands/transition.js',
+  start:    './commands/transition.js',
+  ship:     './commands/transition.js',
+  context:  './commands/context.js',
+  plan:     './commands/plan.js',
+  baseline: './commands/baseline.js',
+  claim:    './commands/claim.js',
+  done:     './commands/claim.js',
+  release:  './commands/claim.js',
+};
+
 // The twelve command forms, their flags and their one-line purpose. Flags are data here because
 // this boundary decides what is an unknown flag; value validation belongs to each command.
-const COMMANDS = Object.freeze([
+const COMMAND_FORMS = Object.freeze([
   {
     name: 'init',
     usage: 'speclevel init',
@@ -85,7 +107,7 @@ const COMMANDS = Object.freeze([
   },
 ]);
 
-const COMMAND_BY_NAME = new Map(COMMANDS.map((command) => [command.name, command]));
+const COMMAND_FORM_BY_NAME = new Map(COMMAND_FORMS.map((command) => [command.name, command]));
 
 // Globals this boundary consumes itself and passes down as `{ dir, json }`.
 const GLOBAL_BOOLEAN_FLAGS = new Set(['--json']);
@@ -99,12 +121,14 @@ const VALUE_FLAGS = new Set([
 
 const REQUIRED_NODE_MAJOR = 20;
 
+// The default sinks: a `main` call with no `deps.io` behaves exactly like the installed binary.
+const DEFAULT_IO = Object.freeze({
+  out: (text) => process.stdout.write(text),
+  err: (text) => process.stderr.write(text),
+});
+
 function usage(message) {
   return new CliError('E_USAGE', message, EXIT_ERROR);
-}
-
-function writeLine(stream, text) {
-  stream.write(`${text}\n`);
 }
 
 function pad(left, right) {
@@ -115,7 +139,7 @@ export function helpText() {
   const lines = ['speclevel', '', 'Commands:'];
   lines.push(pad('  speclevel --version', 'Print the package semver'));
   lines.push(pad('  speclevel --help', 'List the commands and the global flags'));
-  for (const command of COMMANDS) {
+  for (const command of COMMAND_FORMS) {
     lines.push(pad(`  ${command.usage}`, command.summary));
   }
   lines.push('', 'Global flags:');
@@ -137,6 +161,33 @@ function splitFlag(token) {
     return { name: token, value: undefined };
   }
   return { name: token.slice(0, equals), value: token.slice(equals + 1) };
+}
+
+// A `--version` or `--help` counts only ahead of every command word and only when every token
+// before it is a known global flag (or the value of one). Anything else is left to the normal pass,
+// so `speclevel --bogus --version` stays a usage error rather than printing the semver.
+function findEarlyForm(tokens) {
+  let index = 0;
+  while (index < tokens.length) {
+    const token = tokens[index];
+    if (token === '--version' || token === '--help') {
+      return token;
+    }
+    const { name, value } = splitFlag(token);
+    if (name === null) {
+      return null;
+    }
+    if (GLOBAL_BOOLEAN_FLAGS.has(name)) {
+      index += 1;
+      continue;
+    }
+    if (GLOBAL_VALUE_FLAGS.has(name)) {
+      index += value !== undefined ? 1 : 2;
+      continue;
+    }
+    return null;
+  }
+  return null;
 }
 
 // Consumes the leading globals and returns the index of the command token.
@@ -216,95 +267,59 @@ function collectCommandArgs(tokens, command, globals) {
   return kept;
 }
 
-function nodeMajor() {
-  return Number.parseInt(String(process.versions.node).split('.')[0], 10);
+function nodeMajor(versionString) {
+  return Number.parseInt(String(versionString).split('.')[0], 10);
 }
 
+// The import is lazy and per invocation. A module a later wave has not written yet degrades to
+// `E_INTERNAL` and exit 2 inside the boundary instead of a load-time crash.
 async function dispatch(name, argv, globals) {
-  switch (name) {
-    case 'init': {
-      const { run } = await import('../src/commands/init.js');
-      return await run(argv, globals);
-    }
-    case 'new': {
-      const { run } = await import('../src/commands/new.js');
-      return await run(argv, globals);
-    }
-    case 'check': {
-      const { run } = await import('../src/commands/check.js');
-      return await run(argv, globals);
-    }
-    case 'status': {
-      const { run } = await import('../src/commands/status.js');
-      return await run(argv, globals);
-    }
-    case 'start': {
-      const { run } = await import('../src/commands/start.js');
-      return await run(argv, globals);
-    }
-    case 'ship': {
-      const { run } = await import('../src/commands/ship.js');
-      return await run(argv, globals);
-    }
-    case 'context': {
-      const { run } = await import('../src/commands/context.js');
-      return await run(argv, globals);
-    }
-    case 'plan': {
-      const { run } = await import('../src/commands/plan.js');
-      return await run(argv, globals);
-    }
-    case 'baseline': {
-      const { run } = await import('../src/commands/baseline.js');
-      return await run(argv, globals);
-    }
-    case 'claim': {
-      const { run } = await import('../src/commands/claim.js');
-      return await run(argv, globals);
-    }
-    case 'done': {
-      const { run } = await import('../src/commands/done.js');
-      return await run(argv, globals);
-    }
-    case 'release': {
-      const { run } = await import('../src/commands/release.js');
-      return await run(argv, globals);
-    }
-    default:
-      throw usage(`unknown command '${name}'`);
+  const specifier = COMMANDS[name];
+  if (specifier === undefined) {
+    throw usage(`unknown command '${name}'`);
   }
+  let loaded;
+  try {
+    loaded = await import(specifier);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new CliError('E_INTERNAL', `command module '${specifier}' is not available: ${reason}`, EXIT_ERROR);
+  }
+  if (typeof loaded.run !== 'function') {
+    throw new CliError('E_INTERNAL', `command module '${specifier}' exports no run()`, EXIT_ERROR);
+  }
+  return await loaded.run(name, argv, globals);
 }
 
-function report(error) {
+function report(error, io) {
   if (error instanceof CliError) {
-    writeLine(process.stderr, `${error.code}: ${error.description}`);
+    io.err(`${error.code}: ${error.description}\n`);
     return error.exit;
   }
   const message = error instanceof Error ? error.message : String(error);
-  writeLine(process.stderr, `E_INTERNAL: ${message}`);
+  io.err(`E_INTERNAL: ${message}\n`);
   return EXIT_ERROR;
 }
 
-export async function main(argv) {
+export async function main(argv, deps = {}) {
+  const io = deps.io === undefined ? DEFAULT_IO : deps.io;
+  const nodeVersion = deps.nodeVersion === undefined ? process.versions.node : deps.nodeVersion;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
 
   try {
-    // These two forms never pass the version gate and never read the project tree.
-    if (tokens.includes('--version')) {
-      writeLine(process.stdout, version());
+    // The order is deliberate and it is an exit-code contract:
+    //   1. `--version` and `--help` ahead of every command word — they run on any Node version;
+    //   2. the command word and its flags — a typo is a usage error on any Node version;
+    //   3. the Node major gate — raised before a single command module is imported;
+    //   4. dispatch.
+    const early = findEarlyForm(tokens);
+    if (early === '--version') {
+      io.out(`${version()}\n`);
       return EXIT_OK;
     }
-    if (tokens.includes('--help')) {
-      writeLine(process.stdout, helpText());
+    if (early === '--help') {
+      io.out(helpText());
       return EXIT_OK;
-    }
-
-    if (!(nodeMajor() >= REQUIRED_NODE_MAJOR)) {
-      writeLine(
-        process.stderr,
-        `E_NODE_VERSION: Node ${process.versions.node} is not supported; ${REQUIRED_NODE_MAJOR} or newer is required.`,
-      );
-      return EXIT_ERROR;
     }
 
     const globals = { dir: '.', json: false };
@@ -313,13 +328,19 @@ export async function main(argv) {
     if (name === undefined) {
       throw usage('missing command');
     }
-    const command = COMMAND_BY_NAME.get(name);
+    const command = COMMAND_FORM_BY_NAME.get(name);
     if (command === undefined) {
       throw usage(`unknown command '${name}'`);
     }
     const rest = collectCommandArgs(tokens.slice(commandIndex + 1), command, globals);
+
+    if (!(nodeMajor(nodeVersion) >= REQUIRED_NODE_MAJOR)) {
+      io.err(`E_NODE_VERSION: Node ${nodeVersion} is not supported; ${REQUIRED_NODE_MAJOR} or newer is required.\n`);
+      return EXIT_ERROR;
+    }
+
     return await dispatch(name, rest, globals);
   } catch (error) {
-    return report(error);
+    return report(error, io);
   }
 }
