@@ -1,0 +1,302 @@
+# Architecture: speclevel MVP
+
+## Overview
+
+One npm package, ESM, Node >= 20, zero runtime dependencies. The key choice: **checking a
+specification is a pure function over file text**. Checkers take strings and a file name, and return
+findings; commands read the disk, assemble a report and choose an exit code. Every check is
+therefore testable without a temporary directory, and identical input produces a byte-identical
+report.
+
+The second choice: **the finding catalogue is the single source of truth**. No checker writes a
+code or a severity as a literal — both come from the catalogue. A test walks the catalogue and
+demands a fixture that produces each code, so a ported class can never be lost silently.
+
+The third choice: **state lives in the specification, not in the tool**. The lifecycle block is
+frontmatter inside `intent.md`, so the state travels with the file through branches, merges and
+archives, and no database or sidecar is needed.
+
+## Components
+
+```
+speclevel/
+├── package.json                  # ESM, bin, files, engines, no dependencies
+├── bin/speclevel.js              # shebang wrapper, the only package entry
+├── src/
+│   ├── cli.js                    # argv parsing, command dispatch, --help / --version
+│   ├── exit.js                   # exit-code constants and the error table
+│   ├── version.js                # semver read from package.json
+│   ├── findings.js               # code catalogue, finding factory, report assembly
+│   ├── config.js                 # .speclevel/config.json: read, validate, defaults
+│   ├── frontmatter.js            # flat YAML block: parse, edit in place, serialise
+│   ├── lifecycle.js              # states, ordinals, transition guard
+│   ├── git.js                    # `git rev-parse --verify <ref>` through child_process
+│   ├── fs-utils.js               # readText, writeAtomic, isNonEmptyDir, mkParent
+│   ├── markers.js                # task marker and owner comment: parse, rewrite, commit one line
+│   ├── context.js                # bundle builder for one task
+│   ├── delegation.js             # spawn/wait/collect interface, null binding by default
+│   ├── commands/
+│   │   ├── init.js               # workspace, templates, agent integration
+│   │   ├── new.js                # specs/<name>/ skeleton
+│   │   ├── check.js              # read, assemble, render
+│   │   ├── transition.js         # status, start, ship
+│   │   ├── context.js            # context bundle, --out and --json
+│   │   └── claim.js              # claim, done, release
+│   ├── checker/
+│   │   ├── index.js              # spec directory -> report
+│   │   ├── discover.js           # spec roots, ignored names, outside-root scan
+│   │   ├── lifecycle.js          # frontmatter and state invariants
+│   │   ├── intent.js
+│   │   ├── architecture.js
+│   │   ├── contracts.js
+│   │   ├── tasks.js
+│   │   ├── graph.js
+│   │   ├── grill.js
+│   │   └── refs.js               # `spec: <name>` marker scan
+│   ├── render/
+│   │   ├── text.js
+│   │   └── json.js
+│   └── agents/
+│       └── conventions.js        # agent -> instruction file + skills dir + agent dir
+├── assets/
+│   ├── templates/
+│   │   ├── intent.md
+│   │   ├── architecture.md
+│   │   ├── tasks.md
+│   │   ├── grill.md
+│   │   └── contracts/example.md
+│   ├── skills/{opencode,claude,codex}/speclevel/SKILL.md
+│   ├── skills/execute-spec.md    # execution skill, installed per convention
+│   └── agents/review.md          # read-only reviewing instruction
+├── test/
+│   ├── fixtures/<case>/
+│   └── *.test.js
+├── examples/todo-cli/
+└── .github/workflows/ci.yml
+```
+
+Module boundaries, enforced by review:
+
+- `src/checker/*` never touches `process`, `console` or the filesystem. Input: text and file names.
+  Output: findings.
+- `src/commands/*` are the only modules that read and write the disk, and the only ones that decide
+  an exit code.
+- `src/render/*` receives a finished report and returns a string. It never terminates a process.
+- `src/frontmatter.js` is the only module that edits a specification file, and it edits only inside
+  the leading block: every byte outside it is rewritten unchanged.
+- `src/git.js` is the only module that spawns a process, and it never mutates the repository: it
+  runs `rev-parse` and reads stdout.
+- `src/markers.js` is the only module that rewrites a task line, and it changes exactly one line;
+  the three claim commands and `check` share its parser, so the grammar cannot drift.
+- `src/delegation.js` declares the three operations and returns no binding by default; nothing in
+  the package imports a binding, and no file names one.
+- `src/agents/conventions.js` is data, not logic: adding a convention is a row, not a branch.
+
+## Data Model
+
+```js
+// Finding — one unit of a check result
+{
+  code: "TASK_DUP_NUMBER",     // from the catalogue
+  severity: "critical",        // taken from the catalogue, never from the caller
+  file: "tasks.md",            // relative to the spec directory
+  line: 23,                    // 1-based; null for spec-level findings
+  message: "task number 3 repeats; the second copy silently overwrites the first"
+}
+
+// Report
+{
+  tool: "speclevel",
+  version: "0.1.0",
+  ok: false,
+  checked: [ { spec: "specs/store-admin", findings: [ /* deterministic order */ ] } ],
+  summary: { specs: 1, critical: 2, warn: 3, info: 4 }
+}
+
+// Config — .speclevel/config.json
+{ version: 1, specsDir: "specs", agents: ["opencode"] }
+
+// Lifecycle — parsed frontmatter of intent.md
+{ status: "grilled", branch: null, started: null, shipped: null, updated: "2026-12-06" }
+
+// SpecModel — what a spec directory parses into
+{
+  dir: "specs/store-admin",
+  lifecycle: Lifecycle,
+  intent: { requirementIds: Map<string, { title, criteriaCount }> },
+  architecture: { contractRefs: string[] },
+  contracts: [ { file: "contracts/cli.md", errorRows: [{ code, condition }] } ],
+  tasks: { items: Map<string, { files, type, tests, refs }>, order: string[] },
+  grill: { questions: [{ id, answered, hasChange }] }
+}
+
+// Graph — the JSON under ## Task Dependency Graph
+{
+  waves: [ { id: 0, tasks: ["1", "2"], dependsOn: [0] } ],
+  after: { "9": ["8"] }
+}
+
+// TaskMarker — one parsed task line
+{ number: "7", marker: "~", owner: "agent-3", title: "Wave graph checker", line: 118 }
+
+// Bundle — the material one task needs, from src/context.js
+{
+  task: "7",
+  requirements: [ { id: "8", title: "...", lines: ["..."] } ],
+  architecture: [ { heading: "## Components", lines: ["..."] } ],
+  contracts:    [ { file: "contracts/spec-format.md", lines: ["..."] } ],
+  files: ["src/checker/graph.js", "test/checker/graph.test.js"],
+  verification: { commands: ["node --test"], checks: ["test/checker/graph.test.js"] }
+}
+
+// Delegation — the interface the core defines and never implements
+//   spawn(TaskEnvelope) -> Promise<Handle>
+//   wait(Handle)        -> Promise<WorkerResult>
+//   collect(WorkerResult) -> Promise<TaskOutcome>
+{ spec, task, bundle, files, owner, cwd }   // TaskEnvelope
+{ exitCode, log, changedFiles }             // WorkerResult
+{ task, status: "done" | "failed" | "skipped", exitCode, log }  // TaskOutcome
+
+// AgentConvention
+{ id: "opencode", instructionsFile: "AGENTS.md", skillsDir: ".opencode/skills", agentsDir: ".opencode/agents" }
+
+// TemplateSet
+{ files: { "intent.md": "...", "architecture.md": "...", "tasks.md": "...", "grill.md": "...", "contracts/example.md": "..." }, source: "project" | "bundled" }
+```
+
+Invariants:
+
+- A finding's `severity` always equals the catalogue severity of its code; `test/findings.test.js`
+  fails on any divergence.
+- `Report.checked` is sorted by `spec`; findings are sorted by `(file, line, code)`.
+- `Config.specsDir` is `"specs"` unless overridden; a value containing `..` or starting with `/` is
+  rejected with `E_CONFIG`.
+- Task and requirement identifiers compare as strings: `"10"` is not `"1"`, and `"1.10"` is not
+  `"1.1"`.
+- A directory is a specification only if it holds `intent.md`, `architecture.md`, `tasks.md`,
+  `grill.md` or a non-empty `contracts/`, and its own name does not start with `_` or `.`.
+- `Lifecycle.status` is one of six values with a total order; a transition writes `status` and
+  `updated` and leaves every other byte of `intent.md` unchanged.
+- An archived specification is skipped by `check` unless `--all` is given, and its id still resolves
+  at the reference scan.
+
+## Error Model
+
+Two families, never mixed.
+
+**Execution errors** — the command could not do what was asked. Printed to stderr as
+`<CODE>: <description>`; exit 2, except the two refusals below, which are exit 1 because refusing is
+not a fault.
+
+| Code | Condition | Exit |
+| --- | --- | --- |
+| `E_USAGE` | Unknown command, unknown flag, unknown flag value, missing required argument | 2 |
+| `E_NODE_VERSION` | Node major version below 20 | 2 |
+| `E_NOT_FOUND` | A path given to `check` does not exist | 2 |
+| `E_NOT_DIR` | A path given to `check` exists but is not a directory | 2 |
+| `E_BAD_NAME` | The `new` name fails the slug pattern | 2 |
+| `E_SPEC_EXISTS` | The target directory holds a spec artifact and `--force` is absent | 1 |
+| `E_SPEC_NOT_FOUND` | No spec directory matches the name given to `status`, `start` or `ship` | 2 |
+| `E_BAD_STATE` | The target state is not one of the six lifecycle states | 2 |
+| `E_TRANSITION` | The target state is earlier than the current one, or `ship` runs on a spec that is not `in-progress` | 1 |
+| `E_NO_BRANCH` | `in-progress` is requested without a recorded branch, or `start` has no `--branch` | 2 |
+| `E_NO_COMMIT` | `shipped` is requested without a recorded commit | 2 |
+| `E_BAD_COMMIT` | `--commit` does not match `^[0-9a-f]{7,40}$` | 2 |
+| `E_GIT` | `--branch` was given and git could not resolve it to a commit sha | 2 |
+| `E_CONFIG` | `.speclevel/config.json` is not valid JSON or has the wrong shape | 2 |
+| `E_IO` | A read or write failed: `EACCES`, `ENOSPC`, `EISDIR` | 2 |
+| `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |
+
+**Check findings** — the command succeeded, the specification did not. Printed to stdout; the exit
+code depends on `--fail-on`.
+
+The full catalogue, with one condition per code, lives in `contracts/findings.md`. The severity rule
+is uniform: `critical` only where a machine-readable contract of the specification breaks (a
+duplicate, a gap, an unknown reference, broken JSON, a cycle, a missing artifact, an unknown state,
+an untestable criterion); prose defects are `warn`; advice is `info`. A ported class keeps its
+original severity — in particular an uncovered requirement stays `warn`, so any fixture that must
+prove exit 1 uses a `critical` finding instead.
+
+## CLI Surface
+
+| Command | Purpose | Exit |
+| --- | --- | --- |
+| `speclevel --version` | Print the package semver | 0 |
+| `speclevel --help` | List commands and global flags | 0 |
+| `speclevel init` | Write the workspace under `specs/_template/`, the config and the agent integration | 0 |
+| `speclevel new <name>` | Create `specs/<name>/` from the templates | 0 |
+| `speclevel check [path]` | Validate one spec or every spec under `specs/` | 0, 1 or 2 |
+| `speclevel status <name> <state>` | Move a spec forward | 0, 1 or 2 |
+| `speclevel start <name> --branch <b>` | Enter `in-progress` and record the branch | 0, 1 or 2 |
+| `speclevel ship <name> --commit <sha>` | Enter `shipped` and record the commit | 0, 1 or 2 |
+| `speclevel context <spec> <task>` | Print the execution bundle for one task | 0 or 2 |
+| `speclevel claim <spec> <task>` | Claim a task and commit the marker line | 0, 1 or 2 |
+| `speclevel done <spec> <task>` | Mark a claimed task done and commit the marker line | 0, 1 or 2 |
+| `speclevel release <spec> <task>` | Return a claimed task to unchecked | 0, 1 or 2 |
+
+Global behaviour: `--help` and `--version` are handled before the Node version check; every command
+accepts `--json`; stdout carries the result and stderr carries diagnostics, with no overlap. The
+three transition commands share one guard and one frontmatter writer, and the three claim commands
+share one marker writer, so a rule added to a guard cannot be forgotten in one command and honoured
+in another.
+
+The execution skill `execute-spec` is not a command: it is an agent asset that composes `context`,
+`claim`, `done` and `release`, and it reaches workers only through the delegation interface.
+
+## Contracts
+
+Every public interface is defined by one file, and every file is referenced from this section so the
+checker can prove the architecture and the contract directory agree:
+
+- `contracts/cli.md` — the whole command surface: twelve command forms, their inputs, their outputs
+  and a per-command error table with exit codes.
+- `contracts/lifecycle.md` — the six states, the forward-only guard, the frontmatter fields and the
+  invariants `check` enforces.
+- `contracts/spec-format.md` — the five artifacts, the task grammar and its three markers, the
+  wave-graph JSON, the discovery rules, the source-reference marker and the specification-root rule.
+- `contracts/findings.md` — the `Finding` and `Report` shapes and the complete code catalogue.
+- `contracts/review.md` — the read-only reviewing agent instruction.
+- `contracts/delegation.md` — the execution skill, the spawn/wait/collect interface and the
+  harness-neutrality rule.
+
+A contract is owned by exactly one file so that a reviewer can judge one interface without reading
+the rest of the suite. An interface added without a file here is a specification defect:
+`ARCH_UNREFERENCED_CONTRACT` is `critical`.
+
+## Testing Strategy
+
+Built-in `node:test` with `node:assert/strict`, run as `node --test --test-concurrency=4`. No test
+library, matching the zero-dependency rule.
+
+| Level | Files | Proves |
+| --- | --- | --- |
+| Unit | `test/findings.test.js`, `test/render.test.js`, `test/frontmatter.test.js` | Severity comes from the catalogue, ordering is deterministic, the frontmatter edit touches only the block |
+| Checkers | `test/checker/*.test.js` | Each finding at the expected line, and no false positive on a clean spec |
+| Lifecycle | `test/lifecycle.test.js`, `test/commands/transition.test.js` | Forward-only guard, missing branch, missing commit, git resolution failure |
+| Execution | `test/commands/context.test.js`, `test/commands/claim.test.js`, `test/delegation.test.js` | Bundle sections, marker rewrite with one-line commit, ownership refusals, a null binding that falls back to work in place |
+| Fixtures | `test/fixtures.test.js` | Catalogue completeness and one fixture per class, with `expected.json` per case |
+| Commands | `test/commands/*.test.js`, `test/agents.test.js`, `test/config.test.js` | File writes, idempotence, managed block, templates, config |
+| End-to-end | `test/e2e.test.js` | `init` then `new` then `status` then `check`; a broken copy exits 1 with a line address; misuse exits 2 |
+| Packaging | `test/packaging.test.js` | No dependencies, `engines.node`, `npm pack --dry-run` contents, built-in imports only |
+
+Fixtures are directories: `test/fixtures/<case>/` holds the specification files and an
+`expected.json` listing the expected codes and line numbers. The test compares sets of codes, never
+message text, so messages stay free to improve. One test per finding class; boundaries are
+enumerated explicitly — line number, duplicate, gap, cycle, contradiction, archived skip — with no
+random generation and no golden report files.
+
+## Verification
+
+Before handing back any task, a worker runs exactly these commands from the repository root and gets
+the stated result.
+
+```bash
+npm test
+node bin/speclevel.js check specs --fail-on=critical
+node bin/speclevel.js check examples/todo-cli/specs --fail-on=critical
+node bin/speclevel.js init --dry-run --dir "$(mktemp -d)"
+```
+
+Expected: `npm test` exits 0 with no failing test; both `check` calls print a summary with zero
+`critical` findings and exit 0; `init --dry-run` prints a plan and creates no file. A red line is a
+reason to not hand the task back, never a reason to rewrite the test.

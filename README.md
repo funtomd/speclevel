@@ -38,7 +38,6 @@ code that matched the spec.
 
 ## Status
 
-Early. The structure checker is ported from a tool used on 200+ specifications; the CLI, the
-agent integrations and the documentation are being built.
+Early. The checker, the CLI, the agent integrations and the documentation are being built.
 
 Licence: MIT.

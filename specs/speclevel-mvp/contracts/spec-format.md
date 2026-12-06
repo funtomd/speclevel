@@ -1,0 +1,161 @@
+# Contract: specification format
+
+## Interface
+
+A specification is a directory `specs/<name>/` at the repository root. It contains exactly five
+artifact kinds:
+
+| Path | Holds |
+| --- | --- |
+| `intent.md` | Frontmatter with the lifecycle state, then what the product is and why, the wish, scope, non-goals, out of scope, numbered requirements |
+| `architecture.md` | Components, data model, error model, CLI surface, testing strategy — the "how" |
+| `contracts/<domain>.md` | One public interface per file: interface, inputs, outputs, error table |
+| `tasks.md` | Numbered tasks with file lists and metadata, plus the wave graph |
+| `grill.md` | Every question asked before the spec, the owner's answer, what it changed |
+
+`specs/` is the only directory where these artifacts may live. A specification artifact found under
+any dot-directory of the project root, other than `.git`, is a defect reported as
+`SPEC_OUTSIDE_ROOT`. An agent directory such as `.opencode/`, `.claude/` or `.codex/` may hold agent
+configuration — instruction files, skills, agent profiles — and never a specification.
+
+### `intent.md` grammar
+
+The file opens with a YAML frontmatter block delimited by `---` on the first line and on a later
+line. The block is flat: `key: value`, one pair per line. The lifecycle fields and their rules are
+defined in `contracts/lifecycle.md`.
+
+After the frontmatter:
+
+- a `## Scope` section is required;
+- a `## Non-Goals` section is required;
+- a `## Out of Scope` section is optional;
+- requirements are headings `### Requirement <N>: <title>`, numbered from 1 without gaps;
+- each requirement carries a `#### Acceptance Criteria` subsection with numbered items `1. ...`,
+  `2. ...`;
+- every acceptance criterion names the check that can fail it as `(check: <reference>)`, where the
+  reference is a test path, a command or a CI job. A criterion without that reference is a wish and
+  is reported as `INTENT_AC_UNTESTABLE`.
+
+### `tasks.md` grammar
+
+```
+- [ ] 7. Imperative title
+  - Files: `src/checker/tasks.js`, `test/checker/tasks.test.js`
+  - Detail lines.
+  - _Type: backend_
+  - _Requirements: 7.1, 7.2_
+  - _Tests: yes_
+```
+
+- The task line starts in column 0 and matches `- [ ] N. Title`; the marker is one of ` `, `~`, `x`
+  or `X`, and an optional `*` between the marker and the number marks an optional task.
+- The marker is the task state: ` ` unchecked, `~` claimed, `x` done. A claimed task line ends with
+  `<!-- owner: <id> -->`; the `claim`, `done` and `release` commands are its only writers, and
+  `check` reports a claimed task without an owner as `TASK_NO_OWNER` at `critical`. Task state is
+  independent of the specification lifecycle: a spec is `in-progress` while any of its tasks is
+  claimed.
+- The task block is every following line up to the next task line or the next `## ` heading.
+- `Files:` is required and names at least one path; a task without it is reported as
+  `TASK_NO_FILES` at `critical`.
+- `_Type:` is one of `backend`, `ui`, `docs`; `_Tests:` is one of `yes`, `no`, `mvp`.
+- `_Requirements:` is a comma-separated list of identifiers shaped `N.M`, where the part before the
+  dot is a requirement number from `intent.md` and the part after may carry a lowercase letter.
+
+### `## Task Dependency Graph`
+
+The section is followed by a single JSON object:
+
+```json
+{
+  "waves": [ { "id": 0, "tasks": ["1", "2"], "dependsOn": [0] } ],
+  "after": { "9": ["8"] }
+}
+```
+
+- `waves[].id` is unique; `waves[].tasks` lists existing task numbers; a task belongs to exactly one
+  wave.
+- A task in wave `N` may start only after every task in the waves listed in `dependsOn`, and after
+  every earlier wave when `dependsOn` is absent.
+- `after` states intra-wave order: `"9": ["8"]` means task 9 may not start before task 8.
+- The order of the task blocks in the file must agree with the wave order.
+
+### `contracts/<domain>.md` grammar
+
+Four level-two sections are required, in any order: `## Interface`, `## Inputs`, `## Outputs`,
+`## Errors`. The `## Errors` section holds one or more Markdown tables; every table header includes
+the columns `Code` and `Condition`, and every row states a non-empty condition.
+
+### `grill.md` grammar
+
+Each question is a level-three heading `### Q<N>. <text>`, followed by a paragraph that starts with
+`**Answer.**` and a paragraph that starts with `**Change.**`. An answer is non-empty and carries no
+placeholder marker.
+
+### Template tokens
+
+A template may contain `{{name}}` and `{{date}}`. Substitution is a single pass: `{{name}}` becomes
+the spec slug, `{{date}}` becomes an ISO date. Any other `{{...}}` token is left as written.
+
+## Inputs
+
+| Input | Type | Source |
+| --- | --- | --- |
+| `specsDir` | string | `--specs-dir` flag, then `.speclevel/config.json`, then `specs` |
+| `target` | string or absent | positional argument of `check` |
+| `--all` | flag | Validate archived specifications too |
+| specification files | text | Read from disk by the `check` command |
+
+Discovery rules:
+
+- a directory is a specification when its name does not start with `_` or `.` and it holds
+  `intent.md`, `architecture.md`, `tasks.md`, `grill.md` or a non-empty `contracts/`;
+- a directory whose name starts with `_` or `.` is never a specification: `specs/_template/` exists
+  to be copied, not checked, and is reported only as `SPEC_NAME_IGNORED` at `info`;
+- a specification whose status is `archived` is skipped unless `--all` is given;
+- every dot-directory of the project root except `.git` is scanned for misplaced specification
+  artifacts.
+
+### Source references
+
+Code refers to a specification by a stable id written as a comment marker anywhere in a source file:
+
+```
+// spec: store-admin
+```
+
+The marker is `spec:` followed by a space and a slug. With `--refs`, `check` scans the project,
+skipping `.git/`, `node_modules/`, `specs/` and dot-directories, and resolves every id against the
+specification set:
+
+- an id with no matching directory is `REF_UNKNOWN_SPEC` at `critical`;
+- an id that matches an archived specification is `REF_ARCHIVED_SPEC` at `warn`;
+- a scan that finds no marker reports `REF_NONE_FOUND` at `info`.
+
+## Outputs
+
+A parsed `SpecModel`:
+
+```js
+{
+  dir: "specs/store-admin",
+  lifecycle: { status, branch, started, shipped, updated },
+  intent:  { requirementIds: Map<string, { title, criteriaCount }> },
+  architecture: { contractRefs: string[] },
+  contracts: [ { file: "contracts/cli.md", errorRows: [{ code, condition }] } ],
+  tasks:   { items: Map<string, { files: string[], type, tests, refs: string[] }>, order: string[] },
+  grill:   { questions: [ { id, answered: boolean, hasChange: boolean } ] }
+}
+```
+
+Findings produced from this model follow `contracts/findings.md`.
+
+## Errors
+
+| Code | Severity | Condition |
+| --- | --- | --- |
+| `SPEC_EMPTY` | warn | The directory holds none of the five artifact kinds |
+| `SPEC_OUTSIDE_ROOT` | critical | A specification artifact exists under a dot-directory of the project root other than `.git` |
+| `SPEC_NAME_IGNORED` | info | A spec-shaped directory was skipped because its name starts with `_` or `.` |
+| `REF_UNKNOWN_SPEC` | critical | A `spec: <name>` marker names no specification under `specs/` |
+| `REF_ARCHIVED_SPEC` | warn | A `spec: <name>` marker names an archived specification |
+| `REF_NONE_FOUND` | info | The reference scan found no marker |

@@ -1,0 +1,397 @@
+---
+status: grilled
+branch:
+started:
+shipped:
+updated: 2026-12-06
+---
+
+# Intent: speclevel MVP
+
+## What it is
+
+`speclevel` is a command-line toolkit for people who build software together with AI coding agents.
+It writes a specification into a fixed structure, checks that structure deterministically, tracks the
+specification from a draft to a shipped commit, and hands the result to an agent — with the exact
+interface and the exact commands that prove the work is done.
+
+An agent that receives a specification guesses when the specification is silent. `speclevel`
+removes the silence: every interface has a contract, every task names its files, every handover
+names its checks, and every specification states where it stands.
+
+## Why
+
+Existing spec workflows ask a language model whether a specification is good. That answer costs
+money, takes minutes, and differs between runs. `speclevel` splits the question in two:
+
+- **structure** — numbering, coverage, dependency graph, links between artifacts, lifecycle state —
+  is answered by a deterministic checker, for free, in milliseconds, identically on every run, and
+  it runs in CI;
+- **meaning** — whether this is the right design at all — is answered by a separate read-only
+  reviewing agent, once, as a gate.
+
+The second answer is a review; the first is a test. Only the first belongs in a pipeline.
+
+## The wish
+
+A person with a wish should be able to scaffold a specification, question it, check it, start the
+work on a branch, and ship it with the commit that closed it — and an agent should be able to
+execute it without asking a single clarifying question, because the contract and the verification
+section are already in it.
+
+## Scope
+
+One npm package on Node >= 20 with zero runtime dependencies, providing:
+
+- `speclevel init` — lay the spec workspace, the templates and the agent integration into a project;
+- `speclevel new <name>` — create `specs/<name>/` from the templates;
+- `speclevel check [path]` — validate one specification or all of them, with a text or JSON report
+  and a documented exit code;
+- `speclevel status`, `speclevel start`, `speclevel ship` — move a specification forward through its
+  lifecycle and record the branch and the commit that closed it;
+- a specification format of five artifacts: `intent.md`, `architecture.md`, `contracts/<domain>.md`,
+  `tasks.md`, `grill.md`;
+- a shipped, read-only reviewing agent instruction;
+- agent skills for opencode, Claude Code and Codex.
+
+## Non-Goals
+
+- **Model calls inside the CLI.** `check` never contacts a network service. The semantic layer is a
+  reviewing agent the user runs, not a command this tool pays for.
+- **Code generation.** `speclevel` writes and checks specifications; it never writes product code.
+- **Orchestration, queues, worker runners, gate servers.** The tool stops at a validated
+  specification and a dispatchable task list.
+- **Adapters for foreign spec formats.** The format is defined by this repository; a converter is a
+  separate product with its own fixture corpus.
+- **A web interface.** The product is a CLI with a machine-readable report.
+- **A project tracker.** The lifecycle is a state on the specification, not a board, an assignment
+  or a notification system.
+- **A harness binding.** The core defines the delegation interface and ships no implementation of
+  it; a binding lives in its own repository and is never referenced from this one.
+
+## Out of Scope
+
+- Publishing to a registry, release automation and versioning policy.
+- Localisation of the templates; the documentation language is a decision, not a feature.
+- Performance tuning of the checker beyond the size of a repository that fits in memory.
+- Editor plugins and JSON-schema distribution for the report.
+- Rewriting git history: `ship` reads a commit sha and never creates a tag, a branch or a merge.
+
+## Requirements
+
+### Requirement 1: Entry point and exit contract
+
+**User Story:** As a user, I want `speclevel` to answer `--version` and `--help`, and to fail only
+with a documented exit code, so that I can embed it in a script without guessing.
+
+#### Acceptance Criteria
+
+1. WHEN `speclevel --version` runs THE CLI SHALL print one semver line and exit 0 (check: `test/cli.test.js`).
+2. WHEN `speclevel --help` runs THE CLI SHALL print the commands `init`, `new`, `check`, `status`, `start`, `ship`, `context`, `claim`, `done` and `release` and exit 0 (check: `test/cli.test.js`).
+3. IF the command is unknown THEN THE CLI SHALL print `E_USAGE` to stderr, write nothing to stdout and exit 2 (check: `test/cli.test.js`).
+4. IF the Node major version is below 20 THEN THE CLI SHALL print `E_NODE_VERSION` to stderr and exit 2 before touching the filesystem (check: `test/cli.test.js`).
+5. WHEN any command finishes THE CLI SHALL exit with 0, 1 or 2 only, as defined by `contracts/cli.md` (check: `test/e2e.test.js`).
+
+### Requirement 2: `init` lays out the workspace
+
+**User Story:** As a user, I want one command to give me the templates, the configuration and the
+skills of my agent, so that I never copy specification files by hand.
+
+#### Acceptance Criteria
+
+1. WHEN `init` runs in an empty directory THE CLI SHALL create `.speclevel/config.json` with `version`, `specsDir` and `agents` (check: `test/commands/init.test.js`).
+2. WHEN `init` finishes THE DIRECTORY `specs/_template/` SHALL contain `intent.md`, `architecture.md`, `tasks.md`, `grill.md` and `contracts/example.md` (check: `test/commands/init.test.js`).
+3. IF `--agent=auto` is given and the project contains none of `.opencode/`, `.claude/` or `.codex/` THEN THE CLI SHALL install the opencode convention (check: `test/commands/init.test.js`).
+4. WHEN `--dry-run` is given THE CLI SHALL list every planned write and change no file (check: `test/commands/init.test.js`).
+5. WHEN `init` runs twice on an unchanged tree THE CLI SHALL leave every file byte-identical and report `unchanged` (check: `test/commands/init.test.js`).
+6. IF a target file differs and `--force` is absent THEN THE CLI SHALL keep the file, report `skipped` at `warn` level and still exit 0 (check: `test/commands/init.test.js`).
+
+### Requirement 3: `new` creates a specification skeleton
+
+**User Story:** As a user, I want a new specification to appear as a complete skeleton under
+`specs/`, so that the only work left is content.
+
+#### Acceptance Criteria
+
+1. WHEN `new store-admin` runs THE CLI SHALL create `specs/store-admin/` containing the five artifacts (check: `test/commands/new.test.js`).
+2. IF the name does not match `^[a-z0-9][a-z0-9-]{0,63}$` THEN THE CLI SHALL print `E_BAD_NAME`, exit 2 and write nothing (check: `test/commands/new.test.js`).
+3. IF the target directory already holds a specification artifact and `--force` is absent THEN THE CLI SHALL print `E_SPEC_EXISTS` and exit 1 (check: `test/commands/new.test.js`).
+4. WHEN `specs/_template/` exists THE CLI SHALL take the templates from it and use the bundled templates only as a fallback (check: `test/commands/new.test.js`).
+5. WHEN a template contains `{{name}}` or `{{date}}` THE CLI SHALL substitute the spec slug and an ISO date, and leave any other token unchanged (check: `test/commands/new.test.js`).
+
+### Requirement 4: `check` validates `intent.md`
+
+**User Story:** As an architect, I want to be told which requirement cannot fail a check and which
+question is still open, so that a wish never reaches a worker disguised as a requirement.
+
+#### Acceptance Criteria
+
+1. IF `intent.md` is absent THEN THE CHECKER SHALL report `INTENT_MISSING` at `critical` (check: `test/checker/intent.test.js`).
+2. IF `intent.md` has no `## Scope` or no `## Non-Goals` THEN THE CHECKER SHALL report `INTENT_NO_SCOPE` or `INTENT_NO_NON_GOALS` at `warn` (check: `test/checker/intent.test.js`).
+3. IF a line contains a placeholder marker from the catalogue THEN THE CHECKER SHALL report `INTENT_PLACEHOLDER` at `critical` with the line number (check: `test/checker/intent.test.js`).
+4. IF a line contains a vague adjective and no digit THEN THE CHECKER SHALL report `INTENT_VAGUE_TERM` at `info`, at most once per line (check: `test/checker/intent.test.js`).
+5. IF a requirement has no numbered acceptance criterion THEN THE CHECKER SHALL report `INTENT_NO_AC` at `critical` (check: `test/checker/intent.test.js`).
+6. IF an acceptance criterion names no check THEN THE CHECKER SHALL report `INTENT_AC_UNTESTABLE` at `critical` (check: `test/checker/intent.test.js`).
+7. WHEN any finding is produced THE CHECKER SHALL name the file and a 1-based line number (check: `test/checker/intent.test.js`).
+
+### Requirement 5: `check` validates the architecture-to-contract link
+
+**User Story:** As a reviewer, I want every contract to be reachable from the architecture, so that
+no interface exists in isolation and no architecture claims an interface that is missing.
+
+#### Acceptance Criteria
+
+1. IF `architecture.md` is absent THEN THE CHECKER SHALL report `ARCH_MISSING` at `critical` (check: `test/checker/architecture.test.js`).
+2. IF `architecture.md` lacks one of the sections Components, Data Model, Error Model, CLI Surface, Testing THEN THE CHECKER SHALL report `ARCH_MISSING_SECTION` at `warn` (check: `test/checker/architecture.test.js`).
+3. IF a file in `contracts/` is not referenced in `architecture.md` THEN THE CHECKER SHALL report `ARCH_UNREFERENCED_CONTRACT` at `critical` (check: `test/checker/architecture.test.js`).
+4. IF `architecture.md` references a `contracts/*.md` path that does not exist THEN THE CHECKER SHALL report `ARCH_UNKNOWN_CONTRACT` at `warn` (check: `test/checker/architecture.test.js`).
+
+### Requirement 6: `check` validates every contract file
+
+**User Story:** As a worker, I want a contract to state its interface, its inputs, its outputs and
+every error with a condition, so that I never invent a response shape or an error code.
+
+#### Acceptance Criteria
+
+1. IF `contracts/` holds no `.md` file THEN THE CHECKER SHALL report `CONTRACTS_EMPTY` at `critical` (check: `test/checker/contracts.test.js`).
+2. IF a contract file lacks Interface, Inputs, Outputs or Errors THEN THE CHECKER SHALL report `CONTRACT_MISSING_SECTION` at `critical` (check: `test/checker/contracts.test.js`).
+3. IF the `## Errors` section holds no table row THEN THE CHECKER SHALL report `CONTRACT_NO_ERROR_TABLE` at `critical` (check: `test/checker/contracts.test.js`).
+4. IF the error table header lacks `Code` or `Condition` THEN THE CHECKER SHALL report `CONTRACT_BAD_TABLE` at `critical` (check: `test/checker/contracts.test.js`).
+5. IF an error row leaves the Condition cell empty THEN THE CHECKER SHALL report `CONTRACT_ERROR_NO_CONDITION` at `critical` (check: `test/checker/contracts.test.js`).
+
+### Requirement 7: `check` validates `tasks.md`
+
+**User Story:** As a coordinator, I want task numbers to be a stable identity and coverage to hold
+in both directions, so that no task and no requirement disappears silently.
+
+#### Acceptance Criteria
+
+1. IF a task number repeats THEN THE CHECKER SHALL report `TASK_DUP_NUMBER` at `critical` with the line of the second copy (check: `test/checker/tasks.test.js`).
+2. IF the numbering has a gap THEN THE CHECKER SHALL report `TASK_NUMBER_GAP` at `critical` and list the missing numbers (check: `test/checker/tasks.test.js`).
+3. IF a task lists no files THEN THE CHECKER SHALL report `TASK_NO_FILES` at `critical` (check: `test/checker/tasks.test.js`).
+4. IF a task has no `_Requirements:` line with at least one identifier THEN THE CHECKER SHALL report `TASK_NO_REQUIREMENTS_REF` at `warn` (check: `test/checker/tasks.test.js`).
+5. IF a task references a requirement that `intent.md` does not define THEN THE CHECKER SHALL report `TASK_UNKNOWN_REQUIREMENT` at `critical` (check: `test/checker/tasks.test.js`).
+6. IF a requirement is referenced by no task THEN THE CHECKER SHALL report `COVERAGE_UNCOVERED_REQUIREMENT` at `warn` (check: `test/checker/tasks.test.js`).
+7. IF a checkbox does not match `- [ ] N. Title` THEN THE CHECKER SHALL report `TASK_MALFORMED_CHECKBOX` at `warn` (check: `test/checker/tasks.test.js`).
+8. WHEN the task pass finishes THE CHECKER SHALL report `TASK_STATUS` at `info` with open, claimed and done counts, and `TASK_IN_PROGRESS` at `info` when the claimed count is above zero (check: `test/checker/tasks.test.js`).
+9. IF a task lacks `_Type:` or `_Tests:` THEN THE CHECKER SHALL report `TASK_NO_TYPE` or `TASK_NO_TESTS` at `warn` (check: `test/checker/tasks.test.js`).
+
+### Requirement 8: `check` validates the wave graph
+
+**User Story:** As a coordinator, I want the graph to be executable without reading prose, so that
+parallelism comes from data and not from interpretation.
+
+#### Acceptance Criteria
+
+1. IF the section `## Task Dependency Graph` is absent THEN THE CHECKER SHALL report `GRAPH_NO_HEADING` at `warn` (check: `test/checker/graph.test.js`).
+2. IF the JSON object is missing, has unbalanced braces or does not parse THEN THE CHECKER SHALL report `GRAPH_NO_JSON`, `GRAPH_UNCLOSED_JSON` or `GRAPH_INVALID_JSON` at `critical` (check: `test/checker/graph.test.js`).
+3. IF a wave names a task that does not exist THEN THE CHECKER SHALL report `GRAPH_UNKNOWN_TASK` at `critical` (check: `test/checker/graph.test.js`).
+4. IF a task appears in two waves THEN THE CHECKER SHALL report `GRAPH_TASK_IN_MULTIPLE_WAVES` at `critical` with both wave ids (check: `test/checker/graph.test.js`).
+5. IF a task appears in no wave THEN THE CHECKER SHALL report `GRAPH_TASK_UNASSIGNED` at `warn` (check: `test/checker/graph.test.js`).
+6. IF the order of task blocks disagrees with the wave order THEN THE CHECKER SHALL report `GRAPH_BLOCK_ORDER` at `warn` (check: `test/checker/graph.test.js`).
+7. IF `after` is not an object, a value is not an array, an edge names an unknown task or the task itself THEN THE CHECKER SHALL report `GRAPH_AFTER_NOT_OBJECT`, `GRAPH_AFTER_NOT_ARRAY`, `GRAPH_AFTER_UNKNOWN_TASK` or `GRAPH_AFTER_SELF` at `critical` (check: `test/checker/graph.test.js`).
+8. IF an `after` edge contradicts the wave order THEN THE CHECKER SHALL report `GRAPH_AFTER_CONTRADICTS_WAVES` at `critical`; IF the edges form a cycle THEN `GRAPH_AFTER_CYCLE` at `critical`; IF an edge is already implied by the waves THEN `GRAPH_AFTER_REDUNDANT` at `info` (check: `test/checker/graph.test.js`).
+9. IF `dependsOn` names a wave that the file does not define THEN THE CHECKER SHALL report `GRAPH_WAVE_UNKNOWN_DEPENDS_ON` at `warn`; IF the waves form a cycle THEN `GRAPH_WAVE_CYCLE` at `critical` (check: `test/checker/graph.test.js`).
+
+### Requirement 9: `check` validates `grill.md`
+
+**User Story:** As a reviewer, I want proof that the questions were asked before the specification
+was written, so that an agent cannot present an assumption as an owner decision.
+
+#### Acceptance Criteria
+
+1. IF `grill.md` is absent THEN THE CHECKER SHALL report `GRILL_MISSING` at `critical` (check: `test/checker/grill.test.js`).
+2. IF `grill.md` holds fewer than three answered questions THEN THE CHECKER SHALL report `GRILL_TOO_FEW` at `critical` (check: `test/checker/grill.test.js`).
+3. IF an answer is empty or carries a placeholder marker THEN THE CHECKER SHALL report `GRILL_UNANSWERED` at `critical` (check: `test/checker/grill.test.js`).
+4. IF a question has no `Change.` line THEN THE CHECKER SHALL report `GRILL_NO_CHANGE` at `warn` (check: `test/checker/grill.test.js`).
+
+### Requirement 10: `check` enforces the specification root
+
+**User Story:** As the owner of the repository, I want specifications to live only under `specs/`,
+so that no agent directory becomes a second, invisible source of truth.
+
+#### Acceptance Criteria
+
+1. IF a specification artifact is found under a dot-directory of the project root other than `.git` THEN THE CHECKER SHALL report `SPEC_OUTSIDE_ROOT` at `critical` (check: `test/checker/location.test.js`).
+2. WHEN a directory name starts with `_` or `.` THE CHECKER SHALL NOT treat it as a specification (check: `test/checker/discover.test.js`).
+
+### Requirement 11: Machine-readable report
+
+**User Story:** As a CI author, I want one stable JSON object and an explicit failure threshold, so
+that a warning is never mistaken for a blocker.
+
+#### Acceptance Criteria
+
+1. WHEN `--json` is given THE CLI SHALL write exactly one JSON object to stdout and nothing else (check: `test/checker/index.test.js`).
+2. WHEN a finding is produced THE CLI SHALL represent it with `code`, `severity`, `file`, `line` and `message` (check: `test/findings.test.js`).
+3. WHEN the same input is checked twice THE CLI SHALL produce byte-identical JSON: specs by path, findings by file, then line, then code (check: `test/render.test.js`).
+4. WHEN the report is complete THE CLI SHALL include a summary with the spec count and a count per severity (check: `test/render.test.js`).
+5. WHEN `--fail-on=warn` is given THE CLI SHALL exit 1 on any `warn` or `critical` finding; WHEN `--fail-on=none` is given THE CLI SHALL exit 0 whatever the findings (check: `test/checker/index.test.js`).
+6. WHEN the fixture corpus is checked THE TEST SUITE SHALL prove that every catalogue code is reachable by at least one fixture (check: `test/fixtures.test.js`).
+
+### Requirement 12: Read-only reviewing agent
+
+**User Story:** As a maintainer, I want a shipped reviewing instruction that cannot edit the spec
+and must cite the line it objects to, so that the semantic layer is auditable.
+
+#### Acceptance Criteria
+
+1. WHEN the reviewing instruction is read THEN IT SHALL state that the agent may not edit any file and may not use a writing tool (check: `test/agents.test.js`).
+2. WHEN the reviewing instruction is read THEN IT SHALL require every blocker to be reported as `file:line` (check: `test/agents.test.js`).
+3. WHEN a review finishes THEN THE ANSWER SHALL end with exactly one verdict line, one of `APPROVED`, `CHANGES REQUESTED` or `BLOCKED` (check: `test/agents.test.js`).
+4. WHEN `init` installs a convention THE CLI SHALL install the reviewing instruction into that convention's agent directory (check: `test/commands/init.test.js`).
+
+### Requirement 13: Agent skills
+
+**User Story:** As a user, I want my agent to see the format and the commands after `init`, so that
+I do not restate the convention in every conversation.
+
+#### Acceptance Criteria
+
+1. WHEN `init` installs the opencode convention THE CLI SHALL create `.opencode/skills/speclevel/SKILL.md` and a managed block in `AGENTS.md` (check: `test/agents.test.js`).
+2. WHEN `init` installs the Claude Code convention THE CLI SHALL create `.claude/skills/speclevel/SKILL.md` and a managed block in `CLAUDE.md` (check: `test/agents.test.js`).
+3. WHEN `init` installs the Codex convention THE CLI SHALL create `.codex/skills/speclevel/SKILL.md` and a managed block in `AGENTS.md` (check: `test/agents.test.js`).
+4. WHEN `init` runs again THE CLI SHALL replace only the text between the markers and leave the rest of the file byte-identical (check: `test/agents.test.js`).
+
+### Requirement 14: Worked example and continuous check
+
+**User Story:** As a reader, I want to see a complete specification and the code it produced, so
+that I can judge the tool before installing it.
+
+#### Acceptance Criteria
+
+1. WHEN `speclevel check` runs on `examples/todo-cli/specs` THE CLI SHALL exit 0 with no `critical` finding (check: `test/e2e.test.js`).
+2. WHEN the example is opened THEN `examples/todo-cli/` SHALL hold the code generated from the spec and a `DEVIATIONS.md` listing every divergence (check: `test/e2e.test.js`).
+3. WHEN the workflow runs THEN CI SHALL check `specs/` and `examples/` and fail on exit 1 (check: `.github/workflows/ci.yml`).
+
+### Requirement 15: README comparison
+
+**User Story:** As a prospective user, I want a comparison with numbers instead of adjectives, so
+that I can decide in one screen.
+
+#### Acceptance Criteria
+
+1. WHEN the README is read THEN IT SHALL show the sequence `init`, `new`, `check` with no missing step (check: `test/e2e.test.js`).
+2. WHEN the README comparison is read THEN IT SHALL contain measured numbers for both the deterministic and the semantic layer, and no unquantified adjective (check: `test/e2e.test.js`).
+3. WHEN the README is read THEN IT SHALL link to `examples/todo-cli` (check: `test/e2e.test.js`).
+
+### Requirement 16: Package and delivery
+
+**User Story:** As a user, I want to install the tool without a dependency tree, so that it never
+brings foreign code into my project.
+
+#### Acceptance Criteria
+
+1. WHEN `package.json` is read THEN IT SHALL declare neither `dependencies` nor `devDependencies` (check: `test/packaging.test.js`).
+2. WHEN `npm pack --dry-run` runs THEN THE ARCHIVE SHALL contain `bin`, `src`, `assets/templates` and `assets/skills` (check: `test/packaging.test.js`).
+3. WHEN the sources are read THEN EVERY IMPORT SHALL be a built-in `node:` module and `engines.node` SHALL be `>=20` (check: `test/packaging.test.js`).
+
+### Requirement 17: Lifecycle state in the frontmatter
+
+**User Story:** As a reader, I want a specification to state where it stands at its own top, so that
+I never open a second file or ask a person for the state.
+
+#### Acceptance Criteria
+
+1. WHEN a specification is read ITS STATE SHALL come from a frontmatter block at the top of `intent.md` with the fields `status`, `branch`, `started`, `shipped` and `updated` (check: `test/checker/lifecycle.test.js`).
+2. IF `intent.md` has no frontmatter block or the block never closes THEN THE CHECKER SHALL report `LIFECYCLE_NO_FRONTMATTER` at `critical` (check: `test/checker/lifecycle.test.js`).
+3. IF `status` is absent or is not one of `draft`, `grilled`, `approved`, `in-progress`, `shipped`, `archived` THEN THE CHECKER SHALL report `LIFECYCLE_UNKNOWN_STATUS` at `critical` (check: `test/checker/lifecycle.test.js`).
+4. IF the status is `in-progress` or `shipped` and `branch` is empty THEN THE CHECKER SHALL report `LIFECYCLE_NO_BRANCH` at `critical` (check: `test/checker/lifecycle.test.js`).
+5. IF the status is `shipped` and `shipped` is absent or does not match `^[0-9a-f]{7,40}$` THEN THE CHECKER SHALL report `LIFECYCLE_NO_COMMIT` at `critical` (check: `test/checker/lifecycle.test.js`).
+6. IF `started` or `updated` does not match `YYYY-MM-DD` THEN THE CHECKER SHALL report `LIFECYCLE_BAD_DATE` at `warn` (check: `test/checker/lifecycle.test.js`).
+
+### Requirement 18: Lifecycle transitions
+
+**User Story:** As an owner, I want the state to move in one direction only, with the branch and the
+commit recorded when they exist, so that no specification can be silently un-shipped or un-started.
+
+#### Acceptance Criteria
+
+1. WHEN `speclevel status <name> <state>` moves to a later state THE CLI SHALL write `status` and `updated`, keep every other byte of `intent.md`, and exit 0 (check: `test/commands/transition.test.js`).
+2. IF the target state is earlier than the current one THEN THE CLI SHALL print `E_TRANSITION`, exit 1 and leave the file unchanged (check: `test/commands/transition.test.js`).
+3. WHEN `speclevel start <name> --branch <branch>` runs THE CLI SHALL set `in-progress`, write `branch` and `started`, and exit 0 (check: `test/commands/transition.test.js`).
+4. WHEN `speclevel ship <name> --commit <sha>` runs THE CLI SHALL set `shipped` and write the sha (check: `test/commands/transition.test.js`).
+5. WHEN `speclevel ship <name> --branch <b>` runs THE CLI SHALL resolve the ref through git and store the resolved sha (check: `test/commands/transition.test.js`).
+6. IF git cannot resolve the ref or is unavailable THEN THE CLI SHALL print `E_GIT`, exit 2 and write nothing (check: `test/commands/transition.test.js`).
+7. IF the target state is `in-progress` without a branch, or `shipped` without a commit, THEN THE CLI SHALL refuse with `E_NO_BRANCH` or `E_NO_COMMIT` and exit 2 (check: `test/commands/transition.test.js`).
+8. IF no specification directory matches the name THEN THE CLI SHALL print `E_SPEC_NOT_FOUND` and exit 2 (check: `test/commands/transition.test.js`).
+
+### Requirement 19: Archived specifications are frozen
+
+**User Story:** As a maintainer, I want an archived specification to leave the pipeline without
+leaving the repository, so that history stays readable and the working set stays small.
+
+#### Acceptance Criteria
+
+1. WHEN `check` runs without `--all` THE CLI SHALL skip every specification whose status is `archived` and report no finding for it (check: `test/checker/index.test.js`).
+2. WHEN `check --all` runs THE CLI SHALL validate archived specifications like any other (check: `test/checker/index.test.js`).
+
+### Requirement 20: Source references a specification by id
+
+**User Story:** As a maintainer, I want code to name the specification that governs it, so that a
+stale reference is caught by the same command that checks the specs.
+
+#### Acceptance Criteria
+
+1. WHEN a source file carries the comment marker `spec: <name>` THE TOOL SHALL treat it as a reference to the specification with that slug (check: `test/checker/refs.test.js`).
+2. WHEN `check --refs` finds a marker whose slug has no specification under `specs/` THEN THE CLI SHALL report `REF_UNKNOWN_SPEC` at `critical` (check: `test/checker/refs.test.js`).
+3. WHEN `check --refs` finds a marker whose slug names an archived specification THEN THE CLI SHALL report `REF_ARCHIVED_SPEC` at `warn` (check: `test/checker/refs.test.js`).
+4. WHEN `check --refs` finds no marker at all THEN THE CLI SHALL report `REF_NONE_FOUND` at `info` (check: `test/checker/refs.test.js`).
+5. WHEN the reference scan runs THE CLI SHALL skip `.git/`, `node_modules/`, `specs/` and every dot-directory (check: `test/checker/refs.test.js`).
+
+### Requirement 21: Context bundle for one task
+
+**User Story:** As a worker, I want one command to hand me exactly the material my task needs, so
+that I read five hundred lines instead of five thousand and still miss nothing.
+
+#### Acceptance Criteria
+
+1. WHEN `speclevel context <spec> <task>` runs THE CLI SHALL print a bundle whose first section is the `### Requirement N:` blocks named by the task's `_Requirements:` line, with their acceptance criteria unchanged (check: `test/commands/context.test.js`).
+2. WHEN the bundle is assembled THE CLI SHALL include the `## Overview` section and every architecture section whose body mentions a path from the task's `Files:` list (check: `test/commands/context.test.js`).
+3. WHEN the bundle is assembled THE CLI SHALL include only the contract files that the task block names by path (check: `test/commands/context.test.js`).
+4. WHEN the bundle is assembled THE CLI SHALL include the task block with its file list and its verification commands (check: `test/commands/context.test.js`).
+5. WHEN `--out <file>` is given THE CLI SHALL write the bundle to that file and print nothing to stdout (check: `test/commands/context.test.js`).
+6. WHEN `--json` is given THE CLI SHALL print one object with the keys `requirements`, `architecture`, `contracts`, `files` and `verification` (check: `test/commands/context.test.js`).
+7. IF the task number does not exist THEN THE CLI SHALL print `E_TASK_NOT_FOUND` and exit 2 (check: `test/commands/context.test.js`).
+
+### Requirement 22: Task claiming
+
+**User Story:** As a coordinator, I want a task to be claimed in writing before work starts and
+released when it stops, so that two workers never build the same thing.
+
+#### Acceptance Criteria
+
+1. WHEN `speclevel claim <spec> <task> --owner <id>` runs THE CLI SHALL change the marker to `[~]`, record the owner on the task line, and commit exactly that line (check: `test/commands/claim.test.js`).
+2. IF another owner already holds the task THEN THE CLI SHALL print `E_TASK_CLAIMED`, exit 1 and leave the file unchanged (check: `test/commands/claim.test.js`).
+3. WHEN the same owner claims a task it already holds THE CLI SHALL report `unchanged` and exit 0 (check: `test/commands/claim.test.js`).
+4. WHEN `speclevel done` runs on a task held by the caller THE CLI SHALL set `[x]`, drop the owner record and commit (check: `test/commands/claim.test.js`).
+5. WHEN `speclevel release` runs on a task held by the caller THE CLI SHALL set `[ ]`, drop the owner record and commit (check: `test/commands/claim.test.js`).
+6. IF `done` or `release` runs on a task held by another owner THEN THE CLI SHALL print `E_TASK_FOREIGN` and exit 1 (check: `test/commands/claim.test.js`).
+7. IF `tasks.md` carries any other uncommitted change THEN THE CLI SHALL print `E_DIRTY`, exit 1 and commit nothing (check: `test/commands/claim.test.js`).
+8. IF a claimed task records no owner THEN THE CHECKER SHALL report `TASK_NO_OWNER` at `critical` (check: `test/checker/tasks.test.js`).
+
+### Requirement 23: The execution skill
+
+**User Story:** As an owner, I want one skill that drives a specification to completion, so that
+execution is a repeatable procedure and not an improvised session.
+
+#### Acceptance Criteria
+
+1. WHEN `execute-spec` is loaded IT SHALL take one argument, the spec name, and read that spec's `tasks.md` (check: `test/agents.test.js`).
+2. WHEN the ready set is computed THE SKILL SHALL include only unchecked tasks whose wave predecessors and `after` dependencies are all done (check: `test/agents.test.js`).
+3. WHEN a task is about to start THE SKILL SHALL claim it with `speclevel claim` before reading code (check: `test/agents.test.js`).
+4. WHEN a bundle is needed THE SKILL SHALL use the same source as `speclevel context` (check: `test/agents.test.js`).
+5. WHEN the work is handed off THE SKILL SHALL delegate through the delegation interface and fall back to doing the work itself when no binding is configured (check: `test/agents.test.js`).
+6. WHEN the work is reported finished THE SKILL SHALL mark the task done only after the verification commands pass, and release it otherwise (check: `test/agents.test.js`).
+
+### Requirement 24: Harness-neutral delegation
+
+**User Story:** As a maintainer, I want the core to define delegation and ship no binding, so that
+the tool works with a plain coding agent and never depends on someone else's runtime.
+
+#### Acceptance Criteria
+
+1. WHEN the sources are read THEN THE PACKAGE SHALL define the delegation interface with the operations spawn, wait and collect (check: `test/delegation.test.js`).
+2. WHEN the package is read THEN IT SHALL contain no binding implementation and no import of a binding (check: `test/packaging.test.js`).
+3. WHEN no binding is configured THE SKILL SHALL perform the work itself and report `D_NO_BINDING` as a note, not as a failure (check: `test/delegation.test.js`).
+4. WHEN the repository is scanned THEN NO FILE SHALL reference an external harness or binding repository (check: `test/packaging.test.js`).
