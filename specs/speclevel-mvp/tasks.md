@@ -68,7 +68,7 @@ yet.
   - _Requirements: 31.1, 31.2_
   - _Tests: yes_
 
-- [ ] 6. `intent.md` checker
+- [x] 6. `intent.md` checker
   - Files: `src/checker/intent.js`, `test/checker/intent.test.js`
   - Outputs: `src/checker/intent.js`, `test/checker/intent.test.js`
   - Inputs: `src/findings.js`
@@ -79,7 +79,7 @@ yet.
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8_
   - _Tests: yes_
 
-- [ ] 7. Architecture-to-contract link checker
+- [~] 7. Architecture-to-contract link checker
   - Files: `src/checker/architecture.js`, `test/checker/architecture.test.js`
   - Outputs: `src/checker/architecture.js`, `test/checker/architecture.test.js`
   - Inputs: `src/findings.js`, `src/tree.js`
@@ -90,7 +90,7 @@ yet.
   - _Requirements: 5.1, 5.2, 5.3, 5.4_
   - _Tests: yes_
 
-- [ ] 8. Contract file checker
+- [~] 8. Contract file checker
   - Files: `src/checker/contracts.js`, `test/checker/contracts.test.js`
   - Outputs: `src/checker/contracts.js`, `test/checker/contracts.test.js`
   - Inputs: `src/findings.js`
