@@ -79,7 +79,7 @@ yet.
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8_
   - _Tests: yes_
 
-- [~] 7. Architecture-to-contract link checker
+- [x] 7. Architecture-to-contract link checker
   - Files: `src/checker/architecture.js`, `test/checker/architecture.test.js`
   - Outputs: `src/checker/architecture.js`, `test/checker/architecture.test.js`
   - Inputs: `src/findings.js`, `src/tree.js`
