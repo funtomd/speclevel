@@ -1,0 +1,241 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { severityOf } from '../../src/findings.js';
+import {
+  LIFECYCLE_STATES,
+  VERDICTS,
+  SHA_PATTERN,
+  DATE_PATTERN,
+  stateOrdinal,
+  isForward,
+  checkLifecycle,
+} from '../../src/checker/lifecycle.js';
+
+// `---` on line 1, one field per line from line 2, the closing `---` at the end
+// of the block, then a body. A field's line is its position in `block` + 2.
+function doc(...block) {
+  return ['---', ...block, '---', '', '# Intent', ''].join('\n');
+}
+
+function codes(findings) {
+  return findings.map((finding) => finding.code);
+}
+
+function lines(findings) {
+  return findings.map((finding) => finding.line);
+}
+
+test('stateOrdinal is the index of each state and null for anything else', () => {
+  assert.deepEqual(LIFECYCLE_STATES.map((state) => stateOrdinal(state)), [0, 1, 2, 3, 4, 5]);
+  for (const value of ['Draft', 'draft ', 'done', '', null, undefined, 3, {}]) {
+    assert.equal(stateOrdinal(value), null, String(value));
+  }
+});
+
+test('isForward is true only from a lower ordinal to a higher one', () => {
+  for (let from = 0; from < LIFECYCLE_STATES.length; from += 1) {
+    for (let to = 0; to < LIFECYCLE_STATES.length; to += 1) {
+      const pair = `${LIFECYCLE_STATES[from]} -> ${LIFECYCLE_STATES[to]}`;
+      assert.equal(isForward(LIFECYCLE_STATES[from], LIFECYCLE_STATES[to]), to > from, pair);
+    }
+  }
+  assert.equal(isForward('draft', 'unknown'), false);
+  assert.equal(isForward('unknown', 'shipped'), false);
+  assert.equal(isForward(undefined, 'archived'), false);
+});
+
+test('the sha and date patterns are those of the contract', () => {
+  assert.equal(SHA_PATTERN.test('0a1b2c3'), true);
+  assert.equal(SHA_PATTERN.test('a'.repeat(40)), true);
+  assert.equal(SHA_PATTERN.test('abc123'), false);
+  assert.equal(SHA_PATTERN.test('A0B1C2D'), false);
+  assert.equal(SHA_PATTERN.test('a'.repeat(41)), false);
+  assert.equal(DATE_PATTERN.test('2026-12-06'), true);
+  assert.equal(DATE_PATTERN.test('2026-1-6'), false);
+  assert.equal(DATE_PATTERN.test('06.12.2026'), false);
+});
+
+test('a legal block has no findings', () => {
+  const text = doc(
+    'status: approved',
+    'branch:',
+    'started:',
+    'shipped:',
+    'updated: 2026-12-06',
+    'verdict: APPROVED',
+    'reviewed: 2026-12-06',
+    'blockers: 0',
+  );
+  assert.deepEqual(checkLifecycle({ text, file: 'specs/x/intent.md' }), []);
+});
+
+test('a text without a closed block yields only LIFECYCLE_NO_FRONTMATTER at line 1', () => {
+  for (const text of ['# Intent\n\nstatus: draft\n', '---\nstatus: draft\n', '', undefined, 42]) {
+    const findings = checkLifecycle({ text });
+    assert.deepEqual(codes(findings), ['LIFECYCLE_NO_FRONTMATTER'], String(text));
+    assert.deepEqual(lines(findings), [1], String(text));
+    assert.equal(findings[0].severity, 'critical');
+    assert.equal(findings[0].file, 'intent.md');
+  }
+});
+
+test('an absent status is LIFECYCLE_UNKNOWN_STATUS at line null', () => {
+  const findings = checkLifecycle({ text: doc('updated: 2026-12-06') });
+  assert.deepEqual(codes(findings), ['LIFECYCLE_UNKNOWN_STATUS']);
+  assert.equal(findings[0].line, null);
+});
+
+test('a status outside the six states is LIFECYCLE_UNKNOWN_STATUS at its own line', () => {
+  const findings = checkLifecycle({ text: doc('updated: 2026-12-06', 'status: done') });
+  assert.deepEqual(codes(findings), ['LIFECYCLE_UNKNOWN_STATUS']);
+  assert.equal(findings[0].line, 3);
+  assert.equal(findings[0].severity, 'critical');
+});
+
+test('in-progress without a branch is LIFECYCLE_NO_BRANCH at the branch line', () => {
+  const empty = checkLifecycle({ text: doc('status: in-progress', 'branch:', 'updated: 2026-12-06') });
+  assert.deepEqual(codes(empty), ['LIFECYCLE_NO_BRANCH']);
+  assert.equal(empty[0].line, 3);
+
+  const absent = checkLifecycle({ text: doc('status: in-progress', 'updated: 2026-12-06') });
+  assert.deepEqual(codes(absent), ['LIFECYCLE_NO_BRANCH']);
+  assert.equal(absent[0].line, null);
+});
+
+test('a named branch satisfies in-progress and shipped', () => {
+  assert.deepEqual(
+    checkLifecycle({ text: doc('status: in-progress', 'branch: work/x', 'updated: 2026-12-06') }),
+    [],
+  );
+});
+
+test('shipped without a commit sha is LIFECYCLE_NO_COMMIT', () => {
+  const absent = checkLifecycle({
+    text: doc('status: shipped', 'branch: main', 'updated: 2026-12-06'),
+  });
+  assert.deepEqual(codes(absent), ['LIFECYCLE_NO_COMMIT']);
+  assert.equal(absent[0].line, null);
+
+  const malformed = checkLifecycle({
+    text: doc('status: shipped', 'branch: main', 'shipped: not-a-sha', 'updated: 2026-12-06'),
+  });
+  assert.deepEqual(codes(malformed), ['LIFECYCLE_NO_COMMIT']);
+  assert.equal(malformed[0].line, 4);
+  assert.equal(malformed[0].severity, 'critical');
+});
+
+test('shipped with a valid sha has no findings', () => {
+  const text = doc('status: shipped', 'branch: main', 'shipped: 0a1b2c3', 'updated: 2026-12-06');
+  assert.deepEqual(checkLifecycle({ text }), []);
+});
+
+test('one LIFECYCLE_BAD_DATE per offending date field, each at its own line', () => {
+  const findings = checkLifecycle({
+    text: doc('status: draft', 'started: 06-12-2026', 'updated: 06.12.2026', 'archived: yesterday'),
+  });
+  assert.deepEqual(codes(findings), [
+    'LIFECYCLE_BAD_DATE',
+    'LIFECYCLE_BAD_DATE',
+    'LIFECYCLE_BAD_DATE',
+  ]);
+  assert.deepEqual(lines(findings), [3, 4, 5]);
+  assert.match(findings[0].message, /started/);
+  assert.match(findings[1].message, /updated/);
+  assert.match(findings[2].message, /archived/);
+  assert.equal(findings[0].severity, 'warn');
+});
+
+test('an absent updated is LIFECYCLE_BAD_DATE at line null', () => {
+  const findings = checkLifecycle({ text: doc('status: draft') });
+  assert.deepEqual(codes(findings), ['LIFECYCLE_BAD_DATE']);
+  assert.equal(findings[0].line, null);
+});
+
+test('an empty optional date is unset, not malformed', () => {
+  const text = doc('status: draft', 'started:', 'updated: 2026-12-06', 'archived:');
+  assert.deepEqual(checkLifecycle({ text }), []);
+});
+
+test('a verdict outside the closed vocabulary is LIFECYCLE_UNKNOWN_VERDICT at its line', () => {
+  const findings = checkLifecycle({
+    text: doc('status: approved', 'updated: 2026-12-06', 'verdict: MAYBE'),
+  });
+  assert.deepEqual(codes(findings), ['LIFECYCLE_UNKNOWN_VERDICT']);
+  assert.equal(findings[0].line, 4);
+  assert.equal(findings[0].severity, 'critical');
+  for (const verdict of VERDICTS) {
+    const text = doc('status: approved', 'updated: 2026-12-06', `verdict: ${verdict}`);
+    assert.deepEqual(checkLifecycle({ text }), [], verdict);
+  }
+});
+
+test('a value that is not a non-negative integer is LIFECYCLE_BAD_BLOCKERS', () => {
+  for (const value of ['-1', '1.5', 'three']) {
+    const text = doc('status: approved', 'updated: 2026-12-06', `blockers: ${value}`);
+    const findings = checkLifecycle({ text });
+    assert.deepEqual(codes(findings), ['LIFECYCLE_BAD_BLOCKERS'], value);
+    assert.equal(findings[0].line, 4);
+  }
+  for (const value of ['0', '14', '007']) {
+    const text = doc('status: approved', 'updated: 2026-12-06', `blockers: ${value}`);
+    assert.deepEqual(checkLifecycle({ text }), [], value);
+  }
+});
+
+test('archived needs nothing beyond status, but a written sha is still checked', () => {
+  const plain = doc('status: archived', 'updated: 2026-12-06', 'archived: 2026-12-06');
+  assert.deepEqual(checkLifecycle({ text: plain }), []);
+
+  const bad = checkLifecycle({
+    text: doc('status: archived', 'updated: 2026-12-06', 'shipped: abc'),
+  });
+  assert.deepEqual(codes(bad), ['LIFECYCLE_NO_COMMIT']);
+  assert.equal(bad[0].line, 4);
+
+  const good = doc('status: archived', 'shipped: 0a1b2c3', 'updated: 2026-12-06');
+  assert.deepEqual(checkLifecycle({ text: good }), []);
+});
+
+test('a finding is reported at the 1-based line of its key inside the block', () => {
+  const text = doc('updated: 2026-12-06', 'status: nope', 'reviewed: 2026-12-06', 'verdict: MAYBE');
+  const findings = checkLifecycle({ text });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.line]),
+    [
+      ['LIFECYCLE_UNKNOWN_STATUS', 3],
+      ['LIFECYCLE_UNKNOWN_VERDICT', 5],
+    ],
+  );
+});
+
+test('findings sort by line with the null line first, then by code', () => {
+  const text = doc('status: nope', 'verdict: MAYBE');
+  const findings = checkLifecycle({ text });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.line]),
+    [
+      ['LIFECYCLE_BAD_DATE', null],
+      ['LIFECYCLE_UNKNOWN_STATUS', 2],
+      ['LIFECYCLE_UNKNOWN_VERDICT', 3],
+    ],
+  );
+});
+
+test('every finding takes its severity from the catalogue', () => {
+  const text = doc('status: nope', 'started: x', 'updated:', 'verdict: MAYBE', 'blockers: -1');
+  const findings = checkLifecycle({ text });
+  assert.equal(findings.length, 5);
+  for (const finding of findings) {
+    assert.equal(finding.severity, severityOf(finding.code));
+  }
+});
+
+test('the repository intent.md has no lifecycle finding', () => {
+  const source = readFileSync(
+    new URL('../../specs/speclevel-mvp/intent.md', import.meta.url),
+    'utf8',
+  );
+  assert.deepEqual(checkLifecycle({ text: source, file: 'specs/speclevel-mvp/intent.md' }), []);
+});
