@@ -131,7 +131,7 @@ yet.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9_
   - _Tests: yes_
 
-- [~] 12. `grill.md` checker
+- [x] 12. `grill.md` checker
   - Files: `src/checker/grill.js`, `test/checker/grill.test.js`
   - Outputs: `src/checker/grill.js`, `test/checker/grill.test.js`
   - Inputs: `src/findings.js`
