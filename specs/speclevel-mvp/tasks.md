@@ -37,7 +37,7 @@ yet.
   - _Requirements: 11.2, 11.3_
   - _Tests: mvp_
 
-- [ ] 3. Config, the Tree port and spec discovery
+- [x] 3. Config, the Tree port and spec discovery
   - Files: `src/config.js`, `src/fs-utils.js`, `src/tree.js`, `src/checker/discover.js`, `test/config.test.js`, `test/checker/discover.test.js`
   - Outputs: `src/config.js`, `src/fs-utils.js`, `src/tree.js`, `src/checker/discover.js`, `test/config.test.js`, `test/checker/discover.test.js`
   - Inputs: `src/findings.js`
