@@ -31,8 +31,27 @@ rule that needs a seventh means editing this table first:
 | `no-provenance` | the repository tree | no file names an external harness or a foreign toolkit, the test file that holds the names excluded |
 | `grilled-log` | `grill.md` | the file exists and answers at least three questions |
 | `error-conditions` | every `contracts/*.md` | every error-table row states a non-empty condition |
-| `spec-root` | the project tree | no specification artifact exists outside `specs/` |
+| `spec-root` | the project tree | no specification artifact exists outside `specs/` and the worked example under `examples/` |
 | `language-boundaries` | the repository tree | no character in U+0400–U+04FF appears outside `README.ru.md`, `docs/idea.ru.md` and the worked example under `examples/` |
+
+### Forbidden names, as data
+
+The `no-provenance` check reads this closed list; a name matters only as a whole word bounded by
+whitespace, punctuation or a path separator, so an ordinary phrase that contains one as a substring
+does not trip it. Two files are excluded from the scan and from their own rule: this contract, which
+holds the names as data, and the packaging test, which asserts the list.
+
+```
+orca
+kiro
+spec-kit
+check-spec
+validator-source
+harness-dashboard
+```
+
+A name added here starts failing on the next run; a name removed here stops being checked, so the list
+is the single place where the boundary is decided.
 
 The validator runs every mechanical principle and reports `PRINCIPLE_VIOLATED` at `critical` with the
 principle number and the underlying check id, so a violation points at a repository rule rather than

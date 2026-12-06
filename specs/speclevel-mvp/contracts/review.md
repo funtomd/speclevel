@@ -54,7 +54,7 @@ same rule binds the execution skill.
 
 Every `review` principle is a question the merge pass must answer, and the answer is recorded in the
 round whether it passes or fails. A failing answer becomes a blocker that names the principle, so the
-finding is anchored to a repository rule instead of a taste. Principles 1, 2, 3, 6 and 7 are
+finding is anchored to a repository rule instead of a taste. Principles 1, 2, 3, 6, 7 and 9 are
 mechanical: the validator runs them and the review does not repeat the work.
 
 | Principle | The question | A blocker cites |

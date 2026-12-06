@@ -1,34 +1,46 @@
-# Review: speclevel-mvp
+# Review: speclevel MVP
 
-## Round 1 — 2026-12-06
+## Round 1 — 2026-12-06 ~20:32 — `spec-check` on `opencode-go/deepseek-v4.1-flash`
 
-- agent: spec-check
-- model: opencode-go/deepseek-v4.1-flash
-- date: 2026-12-06
-- verdict: CHANGES REQUESTED
+**Verdict: CHANGES REQUESTED** · 14 blockers · 19 non-blockers · 5.9 min
 
-### Blockers
+Main classes of finding: a stated count contradicted the contract ("thirteen `GRAPH_*` codes" vs
+seventeen defined); no task listed a `contracts/*.md` file in its `Files:`, so every bundle the plan
+would build carried zero contracts; `verification` was an object in one model and an array in the
+JSON; `grill.md` answers were already stale against the structure; three codes in the catalogue had
+no requirement producing them.
 
-1. `intent.md:92` — requirement 1.4 and the CLI error table define Node-below-20 behaviour three incompatible ways — state one rule: `--version` and `--help` never pass the version gate.
-2. `intent.md:287` — "every import is a `node:` module" is impossible for a multi-file package — say "every bare import".
-3. `architecture.md:89` — the shared task-line parser is created in wave 5 but needed in wave 2 — move it to the earliest consumer.
-4. `lifecycle.md:30` — a same-state transition has three behaviours — collapse them into one rule with one exception.
-5. `intent.md:117` — requirement 3.2 is referenced by no task — assign it.
-6. `findings.md:68` — three catalogue codes are emitted by no module — implement them or delete them.
-7. `intent.md:263` — five acceptance criteria name tests that no task writes — give each an owning task.
-8. `intent.md:275` — the README demands a semantic measurement that no task produces — define the measurement.
-9. `findings.md:37` — `Report.checked[]` cannot hold a finding that belongs to no spec — add the bucket.
-10. `tasks.md:102` — "thirteen `GRAPH_*` codes" while the catalogue defines seventeen — fix the count.
-11. `intent.md:380` — requirement 23 names one test file while the task creates another — pick one.
-12. `intent.md:55` — the execution skill is never installed by `init` — add the install criterion.
-13. `intent.md:132` — the vague-term list is left to be invented — enumerate it in a contract.
-14. `architecture.md` — no data-impact statement for the config version or the frontmatter — state it explicitly.
+Disposition: all 14 fixed, plus the owner's amendments — observability, per-artifact review fan-out,
+machine verdict and CI gate, `baseline` entry, `plan`/evidence/manual tasks, principles layer.
 
-### Non-blockers
+## Round 2 — 2026-12-06 ~21:08 — same agent and model
 
-- The architecture error table omits six `E_TASK_*` codes, `E_NO_OWNER`, `E_DIRTY` and `E_RUN_ACTIVE`.
-- `TASK_NO_TASKS` reads as if a finished spec has no tasks — say "no task line at all".
-- `[X]` is accepted by the grammar but unreachable in the claim rules — drop it from the grammar.
-- `Mode:` and the `_Tests:` vocabulary are used but never defined.
-- `Report.ok` has no stated meaning.
-- A fresh `new` skeleton is critical-red while CI checks `specs/` — drafts must not break the build.
+**Verdict: CHANGES REQUESTED** · 12 blockers · 14 non-blockers · 6.4 min
+
+1. `tasks.md:197` — task 20 (wave 4) installs two skills whose payloads are created by tasks 26–27
+   in wave 6; the worker cannot pass its own test.
+2. `architecture.md:90` — `src/checker/*` may not touch the filesystem, but five modules placed
+   there scan the tree and call git.
+3. `contracts/cli.md:267` — the exit-code summary names two exit-1 codes while the tables define
+   seven.
+4. `contracts/cli.md:29` — `--json` is "exactly one object" and NDJSON in the same contract.
+5. `intent.md:375` — `claim` commits "exactly one line" while the contract also writes an evidence
+   file.
+6. `intent.md:434` — the review's first line needs a task count the `Report` shape does not carry.
+7. `intent.md:483` — `plan --json` has two different shapes.
+8. `principles.md:3` — the rule count is 7, 8 and 9 in three places.
+9. `principles.md:29` — `spec-root` fails the repository's own worked example under `examples/`.
+10. `principles.md:10` — `no-provenance` has no closed name list, so it can never fail.
+11. `tasks.md:40` — the draft/archived skip is owned by two tasks, and the earlier one depends on
+    a parser from the same wave.
+12. `intent.md:501` — R30.5 has no observable subject and its named check tests something else.
+
+Disposition: this is round 2 of the cap. These twelve are recorded as debt, fixed in an authoring
+pass before wave 0, and **not** re-gated a third time. Wave 0 starts on the fixed text.
+
+## Timing note
+
+Round 2 took 6.4 min, slightly more than round 1 (5.9), because the specification grew by four
+requirements and by ten tasks between the two rounds. The per-artifact review fan-out that
+Requirement 26 demands does not exist in this harness yet — it is part of the product being
+specified, so this number is the baseline the product must beat, not a measurement of the product.

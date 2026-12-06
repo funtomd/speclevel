@@ -216,8 +216,31 @@ the grilled log covers the decisions that shaped the scope and the contracts —
 trivia does not count; every decision that fixed a boundary, an interface, a data shape or a non-goal
 must be in it, with the answer that produced it. The exact question joins the required review rubric
 in `contracts/review.md`, and a blocker on it cites `violates principle 8`. The total stays at eight
-rules, inside the limit of nine, and the mechanical registry does not change — no new mechanical id.
+rules at that moment and grows to nine with the language rule; both figures sit inside the limit of
+nine, and the mechanical registry does not change — no new mechanical id.
 
 **Change.** `principles.md` gains rule 8 with a `review` check; `contracts/review.md` gains a
 `## Review rubric` section that lists every review-only principle with the question and the citation
-form.
+form. Rule 9 (`language-boundaries`) arrives later from the language policy, so the file ends at nine
+rules: six mechanical, three review.
+
+### Q20. The gate caught the same class twice — what changes in the writing, not the text?
+
+**Answer.** Incremental validation: `speclevel check --file <path>` and `--only <artifact>`
+(intent, architecture, contracts, tasks, graph, grill, principles) validate one artifact or one file
+in under a second, without a model; the authoring skill runs the matching subset after every block it
+writes and may not move to the next block until it is green. Derived values: a number that describes
+a list — error codes, principles, tasks, waves, contracts — is never typed by hand; it is omitted
+("see the catalogue") or the checker recomputes it and reports `DERIVED_MISMATCH` at critical when the
+stated number differs from the counted one. Forward consumption: every task declares `Outputs` and
+`Inputs`, and the graph check fails with `GRAPH_FORWARD_CONSUMPTION` when a task consumes something
+created in a later wave, or in the same wave without an `after` edge — the exact defect of a task
+installing skills whose payloads a later wave creates. The authoring loop is write a block, run its
+check, fix, next: it never drafts a whole spec and then validates, and the whole-spec gate must find
+no mechanical finding at all — if it does, the loop is broken, not the spec. The repository dogfoods
+it: a pre-commit hook runs `speclevel check specs`, and the author's own work is green before every
+commit.
+
+**Change.** Requirements 32 to 35; two checkers (`derived`, `forward`) and the `Tree` port that lets
+them scan without breaking the checker boundary; `Outputs:`/`Inputs:` in the task grammar; four new
+codes; the incremental flags; the authoring skill; and the pre-commit hook.

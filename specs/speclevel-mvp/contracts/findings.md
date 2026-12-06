@@ -41,9 +41,12 @@ a checker cannot escalate its own advice.
   ok: false,                       // true exactly when summary.critical === 0
   checked: [ { spec: "specs/store-admin", status: "grilled", findings: [ /* Finding[] */ ] } ],
   global:  [ /* Finding[] for results that belong to no spec: SPEC_OUTSIDE_ROOT, REF_*, SPEC_EMPTY */ ],
-  summary: { specs: 1, critical: 2, warn: 3, info: 4 }
+  summary: { specs: 1, tasks: 38, critical: 2, warn: 3, info: 4 }
 }
 ```
+
+`summary.tasks` is the number of task lines the check saw, so the review's opening line
+`check: <n> tasks, <c> critical` reads its two numbers from the report instead of counting on its own.
 
 `checked[]` carries `status` because a skipped specification is visible in the report without being
 validated: a `draft` or `archived` spec appears with an empty `findings` array while `--all` is
@@ -151,12 +154,17 @@ fixed in the catalogue and in `contracts/spec-format.md`; a checker may not exte
 | `GRILL_NO_CHANGE` | warn | A question has no `Change.` paragraph |
 | `REVIEW_ROUND_OUT_OF_ORDER` | critical | `review.md` lists a round whose number is not greater than the previous one |
 | `REVIEW_ROUND_NO_VERDICT` | critical | A review round carries no verdict line |
-| `REVIEW_ROUND_INCOMPLETE` | warn | A review round carries no date or no agent |
+| `REVIEW_ROUND_INCOMPLETE` | warn | A review round heading carries no date, or the round names no agent |
 | `PRINCIPLES_MISSING` | warn | `principles.md` is absent at the repository root |
 | `PRINCIPLE_COUNT` | warn | `principles.md` holds fewer than five or more than nine rules |
 | `PRINCIPLE_NO_CHECK` | critical | A rule has no `Check:` line |
 | `PRINCIPLE_UNKNOWN_CHECK` | critical | A `Check:` line names an unknown mechanical id, or a review rule carries no question |
 | `PRINCIPLE_VIOLATED` | critical | A mechanical principle's check failed |
+| `DERIVED_MISMATCH` | critical | A stated count of tasks, waves, principles, contracts or finding codes differs from the counted one |
+| `TASK_NO_IO` | critical | A task block declares no `Outputs:` or no `Inputs:` |
+| `TASK_DUPLICATE_OUTPUT` | critical | Two tasks declare the same output path |
+| `GRAPH_FORWARD_CONSUMPTION` | critical | A task consumes a path another task outputs in a later wave, or in the same wave without an `after` edge |
+| `GRAPH_UNOWNED_INPUT` | warn | A task consumes a path that no task outputs and no repository file provides |
 
-The graph family above is exactly seventeen codes; `contracts/spec-format.md` owns the artefact
-grammar and this table owns the conditions.
+The `GRAPH_*` family above is defined by this table and by nothing else; a count of it belongs to the
+checker, not to a sentence.

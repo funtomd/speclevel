@@ -90,7 +90,7 @@ with a documented exit code, so that I can embed it in a script without guessing
 #### Acceptance Criteria
 
 1. WHEN `speclevel --version` runs THE CLI SHALL print one semver line and exit 0 (check: `test/cli.test.js`).
-2. WHEN `speclevel --help` runs THE CLI SHALL print the commands `init`, `new`, `check`, `status`, `start`, `ship`, `context`, `claim`, `done` and `release` and exit 0 (check: `test/cli.test.js`).
+2. WHEN `speclevel --help` runs THE CLI SHALL print the commands `init`, `new`, `check`, `status`, `start`, `ship`, `context`, `plan`, `baseline`, `claim`, `done` and `release` and exit 0 (check: `test/cli.test.js`).
 3. IF the command is unknown THEN THE CLI SHALL print `E_USAGE` to stderr, write nothing to stdout and exit 2 (check: `test/cli.test.js`).
 4. IF the Node major version is below 20 THEN EVERY COMMAND EXCEPT `--version` AND `--help` SHALL print `E_NODE_VERSION` to stderr and exit 2 before touching the filesystem; `--version` and `--help` run on any Node version and exit 0 (check: `test/cli.test.js`).
 5. WHEN any command finishes THE CLI SHALL exit with 0, 1 or 2 only, as defined by `contracts/cli.md` (check: `test/e2e.test.js`).
@@ -307,7 +307,7 @@ I never open a second file or ask a person for the state.
 3. IF `status` is absent or is not one of `draft`, `grilled`, `approved`, `in-progress`, `shipped`, `archived` THEN THE CHECKER SHALL report `LIFECYCLE_UNKNOWN_STATUS` at `critical` (check: `test/checker/lifecycle.test.js`).
 4. IF the status is `in-progress` or `shipped` and `branch` is empty THEN THE CHECKER SHALL report `LIFECYCLE_NO_BRANCH` at `critical` (check: `test/checker/lifecycle.test.js`).
 5. IF the status is `shipped` and `shipped` is absent or does not match `^[0-9a-f]{7,40}$` THEN THE CHECKER SHALL report `LIFECYCLE_NO_COMMIT` at `critical` (check: `test/checker/lifecycle.test.js`).
-6. IF `started` or `updated` does not match `YYYY-MM-DD` THEN THE CHECKER SHALL report `LIFECYCLE_BAD_DATE` at `warn` (check: `test/checker/lifecycle.test.js`).
+6. IF `started`, `updated` or `archived` does not match `YYYY-MM-DD`, or `updated` is absent, THEN THE CHECKER SHALL report `LIFECYCLE_BAD_DATE` at `warn` (check: `test/checker/lifecycle.test.js`).
 
 ### Requirement 18: Lifecycle transitions
 
@@ -372,7 +372,7 @@ released when it stops, so that two workers never build the same thing.
 
 #### Acceptance Criteria
 
-1. WHEN `speclevel claim <spec> <task> --owner <id>` runs THE CLI SHALL change the marker to `[~]`, record the owner on the task line, and commit exactly that line (check: `test/commands/claim.test.js`).
+1. WHEN `speclevel claim <spec> <task> --owner <id>` runs THE CLI SHALL change the marker to `[~]`, record the owner on the task line, and commit the marker line together with the task's evidence file as a single commit (check: `test/commands/claim.test.js`).
 2. IF another owner already holds the task THEN THE CLI SHALL print `E_TASK_CLAIMED`, exit 1 and leave the file unchanged (check: `test/commands/claim.test.js`).
 3. WHEN the same owner claims a task it already holds THE CLI SHALL report `unchanged` and exit 0 (check: `test/commands/claim.test.js`).
 4. WHEN `speclevel done` runs on a task held by the caller THE CLI SHALL set `[x]`, drop the owner record and commit (check: `test/commands/claim.test.js`).
@@ -498,7 +498,7 @@ that the review scope comes from evidence and not from a claim.
 2. WHEN a code task depends on an open manual task THE PLAN SHALL report that task as blocked (check: `test/commands/plan.test.js`).
 3. WHEN `claim` runs THE CLI SHALL write `specs/<name>/evidence/<task>.json` with the owner and the start time (check: `test/commands/claim.test.js`).
 4. WHEN `done` runs THE CLI SHALL record into the same file the files the task touched, taken from `git diff --name-only` since the claim commit (check: `test/commands/claim.test.js`).
-5. WHEN `check` or a review derives a file scope THE SCOPE SHALL come from the evidence files, not from the task text (check: `test/commands/claim.test.js`).
+5. WHEN `speclevel context <spec> <task>` runs and an evidence file exists for that task THE BUNDLE SHALL list the files recorded there instead of the task's `Files:` line (check: `test/commands/context.test.js`).
 6. WHEN the execution skill sees a manual task IT SHALL NOT claim it, complete it or mark it done (check: `test/skill-execute.test.js`).
 7. WHEN a code task depends on an open manual task THE SKILL SHALL stop the run and report it (check: `test/skill-execute.test.js`).
 
@@ -519,3 +519,54 @@ can fail a violation.
 7. IF the rule count is outside five to nine THEN THE CHECKER SHALL report `PRINCIPLE_COUNT` at `warn` (check: `test/checker/principles.test.js`).
 8. WHEN a review blocker touches a principle THEN THE BLOCKER SHALL cite its number as `violates principle <n>` (check: `test/skill-review.test.js`).
 9. WHEN a specification contradicts a principle THE REVIEW SHALL return `CHANGES REQUESTED` and the status SHALL NOT become `approved` (check: `test/skill-review.test.js`).
+
+### Requirement 32: Incremental validation
+
+**User Story:** As an author, I want to check the one block I just wrote in under a second, so that a
+defect is found while the block is still in my hands instead of at the end of a whole draft.
+
+#### Acceptance Criteria
+
+1. WHEN `check --file <path>` runs THE CLI SHALL validate only that file and finish in under one second for a file of up to 2 000 lines (check: `test/commands/check-subset.test.js`).
+2. WHEN `check --only <artifact>` runs THE CLI SHALL run only that artifact's checker, where the artifact is one of `intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`, `principles` (check: `test/commands/check-subset.test.js`).
+3. IF `--only` names an artifact outside that set THEN THE CLI SHALL print `E_USAGE` and exit 2 (check: `test/commands/check-subset.test.js`).
+4. WHEN `--file` or `--only` runs THE CLI SHALL make no network call and start no model (check: `test/commands/check-subset.test.js`).
+5. WHEN `--only=tasks` runs and the file also has a wave graph THEN THE CLI SHALL NOT report a graph finding, because a subset reports only what it ran (check: `test/commands/check-subset.test.js`).
+
+### Requirement 33: Derived values are counted, never typed
+
+**User Story:** As a maintainer, I want a stated count to be recomputed by the checker, so that the
+two drifts we already paid for — a code count and a rule count — cannot happen again.
+
+#### Acceptance Criteria
+
+1. WHEN a specification states a count for tasks, waves, principles, contracts or finding codes THE CHECKER SHALL recompute that count and report `DERIVED_MISMATCH` at `critical` when the stated and the counted numbers differ (check: `test/checker/derived.test.js`).
+2. WHEN the count is written as a reference instead — "see the catalogue", "the waves below" — THE CHECKER SHALL report nothing (check: `test/checker/derived.test.js`).
+3. WHEN `DERIVED_MISMATCH` is reported IT SHALL name the file, the line, the stated number and the counted number (check: `test/checker/derived.test.js`).
+4. WHEN a count describes a subset — the `GRAPH_*` family, the mechanical principles — IT SHALL be written as a reference and never as a number, because a subset has no single source of truth (check: `test/checker/derived.test.js`).
+
+### Requirement 34: Forward consumption is a graph error
+
+**User Story:** As a coordinator, I want a task that needs something a later wave creates to fail the
+graph check, so that a worker never opens a task whose input does not exist yet.
+
+#### Acceptance Criteria
+
+1. WHEN a task block is parsed IT SHALL declare `Outputs:` and `Inputs:`, each a list of paths or the word `none` (check: `test/checker/tasks.test.js`).
+2. IF a task declares no `Outputs:` or no `Inputs:` THEN THE CHECKER SHALL report `TASK_NO_IO` at `critical` (check: `test/checker/tasks.test.js`).
+3. IF two tasks declare the same output path THEN THE CHECKER SHALL report `TASK_DUPLICATE_OUTPUT` at `critical` (check: `test/checker/tasks.test.js`).
+4. IF a task consumes a path that another task outputs in a later wave, or in the same wave without an `after` edge THEN THE CHECKER SHALL report `GRAPH_FORWARD_CONSUMPTION` at `critical` (check: `test/checker/forward.test.js`).
+5. IF a task consumes a path that no task outputs and no repository file provides THEN THE CHECKER SHALL report `GRAPH_UNOWNED_INPUT` at `warn` (check: `test/checker/forward.test.js`).
+
+### Requirement 35: The authoring loop
+
+**User Story:** As an owner, I want the spec written block by block against the checker, so that the
+whole-spec gate only ever judges meaning and never structure.
+
+#### Acceptance Criteria
+
+1. WHEN an authoring skill has written a block of a specification IT SHALL run the matching `check --only` before starting the next block (check: `test/skill-author.test.js`).
+2. IF that subset reports a finding THEN THE SKILL SHALL fix the block before continuing and SHALL NOT draft the remaining blocks first (check: `test/skill-author.test.js`).
+3. WHEN the whole-spec gate runs on a specification written by the loop IT SHALL find no mechanical finding (check: `test/e2e.test.js`).
+4. WHEN a commit is made in this repository THE PRE-COMMIT HOOK SHALL run `speclevel check specs` and refuse the commit on a non-zero exit (check: `.githooks/pre-commit`).
+5. WHEN the CLI is not built yet THE HOOK SHALL print a note and allow the commit instead of failing on a missing binary (check: `.githooks/pre-commit`).

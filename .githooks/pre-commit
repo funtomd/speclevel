@@ -1,0 +1,26 @@
+#!/bin/sh
+# Pre-commit gate: the specification must be structurally clean before a commit lands.
+# While the CLI is not built yet the hook prints a note and allows the commit, so a fresh
+# checkout is never blocked by a binary it does not have.
+
+set -u
+
+if [ ! -f bin/speclevel.js ]; then
+  echo "speclevel: not built yet (bin/speclevel.js missing) - skipping the spec gate"
+  exit 0
+fi
+
+if [ ! -d specs ]; then
+  echo "speclevel: no specs/ directory - nothing to check"
+  exit 0
+fi
+
+node bin/speclevel.js check specs --fail-on=critical
+status=$?
+if [ "$status" -ne 0 ]; then
+  echo ""
+  echo "speclevel: the specification is not clean - the commit was refused."
+  echo "Fix the findings above and commit again."
+  exit "$status"
+fi
+exit 0

@@ -37,6 +37,7 @@ speclevel/
 │   ├── evidence.js               # per-task evidence file: claim, files touched, done
 │   ├── runstate.js               # .run.json lock, .run.jsonl events, --watch tail
 │   ├── scan.js                   # baseline inventory: modules, exports, schemas
+│   ├── tree.js                   # Tree port: list, read, exists, gitDiff
 │   ├── delegation.js             # spawn/wait/collect interface, null binding by default
 │   ├── commands/
 │   │   ├── init.js               # workspace, templates, agent integration
@@ -60,6 +61,8 @@ speclevel/
 │   │   ├── grill.js
 │   │   ├── review.js             # review.md rounds
 │   │   ├── principles.js         # principles.md rules and their mechanical checks
+│   │   ├── derived.js            # stated counts recomputed
+│   │   ├── forward.js            # Inputs/Outputs forward-consumption check
 │   │   ├── refs.js               # `spec: <name>` marker scan
 │   │   └── gate.js               # specs touched by a diff, verdict and blocker gate
 │   ├── render/
@@ -87,8 +90,11 @@ speclevel/
 
 Module boundaries, enforced by review:
 
-- `src/checker/*` never touches `process`, `console` or the filesystem. Input: text and file names.
-  Output: findings.
+- `src/checker/*` never touches `process`, `console` or the filesystem directly. A checker that must
+  look at the tree — `discover`, `location`, `principles`, `refs`, `gate` — receives a `Tree` port
+  from the command that owns it: `{ list(dir), read(path), exists(path), gitDiff(base) }`. The port is
+  the only place a filesystem call happens, so a checker is testable against an in-memory tree and no
+  module under `src/checker/` imports `node:fs` or `node:child_process`.
 - `src/commands/*` are the only modules that read and write the disk, and the only ones that decide
   an exit code.
 - `src/render/*` receives a finished report and returns a string. It never terminates a process.
@@ -120,14 +126,15 @@ Module boundaries, enforced by review:
   version: "0.1.0",
   ok: false,
   checked: [ { spec: "specs/store-admin", findings: [ /* deterministic order */ ] } ],
-  summary: { specs: 1, critical: 2, warn: 3, info: 4 }
+  summary: { specs: 1, tasks: 38, critical: 2, warn: 3, info: 4 }
 }
 
 // Config — .speclevel/config.json
 { version: 1, specsDir: "specs", agents: ["opencode"] }
 
 // Lifecycle — parsed frontmatter of intent.md
-{ status: "grilled", branch: null, started: null, shipped: null, updated: "2026-12-06" }
+{ status: "grilled", branch: null, started: null, shipped: null,
+  archived: null, verdict: null, reviewed: null, blockers: null, updated: "2026-12-06" }
 
 // SpecModel — what a spec directory parses into
 {
@@ -289,7 +296,7 @@ The execution skill `execute-spec` is not a command: it is an agent asset that c
 Every public interface is defined by one file, and every file is referenced from this section so the
 checker can prove the architecture and the contract directory agree:
 
-- `contracts/cli.md` — the whole command surface: fourteen command forms, their inputs, their outputs
+- `contracts/cli.md` — the whole command surface: every command form, its inputs, its outputs
   and a per-command error table with exit codes.
 - `contracts/lifecycle.md` — the six states, the forward-only guard, the frontmatter fields and the
   invariants `check` enforces.

@@ -1,8 +1,8 @@
 # Principles
 
-Seven rules this repository is judged against. Every rule carries a `Check:` line, because a rule
+Nine rules this repository is judged against. Every rule carries a `Check:` line, because a rule
 without a check is advice an agent may ignore. `speclevel check` runs the mechanical ones; the review
-answers the others and cites the number.
+answers the others and cites the number. Six are mechanical and three are review.
 
 1. **Zero runtime dependencies** — the package declares none and installs nothing.
    Check: mechanical no-dependencies
@@ -27,7 +27,8 @@ answers the others and cites the number.
    Check: mechanical error-conditions
 
 7. **Specifications live in `specs/` and nowhere else** — an agent directory holds configuration,
-   never a specification.
+   never a specification; the only exception is the worked example, whose specification travels with
+   its code under `examples/`.
    Check: mechanical spec-root
 
 8. **The grilled log covers the decisions that shaped the scope and the contracts** — a log that

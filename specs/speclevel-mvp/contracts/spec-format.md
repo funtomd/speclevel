@@ -96,6 +96,24 @@ Two fixed word lists drive two findings, and neither may be extended inside a ch
   files; `no` — no test file for this task at all.
 - `_Requirements:` is a comma-separated list of identifiers shaped `N.M`, where the part before the
   dot is a requirement number from `intent.md` and the part after may carry a lowercase letter.
+- `Outputs:` names every path the task creates or rewrites, and `Inputs:` names every path or artifact
+  it consumes; both are required, and the word `none` stands for an empty list. A task block without
+  either is `TASK_NO_IO` at `critical`. The pair is what makes forward consumption checkable: a task
+  may not consume a path that another task outputs later, and two tasks may not claim the same output.
+
+### Derived counts
+
+A number that describes a list is never typed. It is either written as a reference — "see the
+catalogue", "the waves below" — or stated in the plain form `<n> tasks`, `<n> waves`, `<n> principles`,
+`<n> contracts`, `<n> finding codes`, which the checker recomputes and compares. A mismatch is
+`DERIVED_MISMATCH` at `critical`, naming the file, the line and both numbers.
+
+A subset has no single source of truth — the number of `GRAPH_*` codes, of mechanical principles, of
+tools in a family — so a subset is always referenced and never counted.
+
+The check reads the specification's own artifacts and nothing else: `intent.md`, `architecture.md`,
+`contracts/*.md`, `tasks.md`, `grill.md`, `review.md`. A sample in a README, an example under
+`examples/`, and a sentence in a hook are outside its scope, because they describe a different tree.
 
 A `Mode:` line at the top of `tasks.md` declares the test policy of the whole specification, and it
 is one of two values: `stabilize` — every behaviour gets an owning test and coverage is a first-class
@@ -135,24 +153,21 @@ placeholder marker.
 
 ### `review.md` grammar
 
-Each round is a level-two heading `## Round <N>` followed by a metadata list and an optional blocker
-list:
+Each round is a level-two heading `## Round <N> — <date> — <agent> on <model>`, followed by a
+verdict line and an optional blocker list:
 
 ```markdown
-## Round 2 — 2026-12-06
+## Round 2 — 2026-12-06 ~21:08 — `spec-review` on `<model id>`
 
-- agent: spec-review
-- model: <model id>
-- date: 2026-12-06
-- verdict: CHANGES REQUESTED
+**Verdict: CHANGES REQUESTED** · 12 blockers · 14 non-blockers · 6.4 min
 
-### Blockers
-
-- `intent.md:92` — requirement 1.4 contradicts the CLI error table.
+1. `tasks.md:197` — a task installs a skill whose payload a later wave creates — move the payload
+   into an earlier wave.
 ```
 
-Round numbers increase strictly, an earlier round is never edited, and every round carries `date`,
-`agent` and `verdict`. The verdict vocabulary is closed: `APPROVED`, `CHANGES REQUESTED`, `BLOCKED`.
+Round numbers increase strictly, an earlier round is never edited, the heading carries the date and
+the agent, and the block carries one verdict line of the form `**Verdict: <V>**` where `<V>` is
+`APPROVED`, `CHANGES REQUESTED` or `BLOCKED`. Everything after the verdict line is free prose.
 
 ### Template tokens
 

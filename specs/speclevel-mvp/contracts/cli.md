@@ -2,7 +2,7 @@
 
 ## Interface
 
-One binary, `speclevel`, with fourteen command forms. Every command writes its result to stdout and its
+One binary, `speclevel`, with the command forms below. Every command writes its result to stdout and its
 diagnostics to stderr, never both to the same stream.
 
 | Command | Purpose |
@@ -18,15 +18,16 @@ diagnostics to stderr, never both to the same stream.
 | `speclevel context <spec> <task>` | Print the execution bundle for one task |
 | `speclevel plan <spec>` | Print the waves, each task's blocked-by set, and the next task |
 | `speclevel baseline <name>` | Scaffold a specification from the code that already exists |
-| `speclevel claim <spec> <task>` | Claim a task and commit the marker line |
-| `speclevel done <spec> <task>` | Mark a claimed task done and commit the marker line |
-| `speclevel release <spec> <task>` | Return a claimed task to unchecked and commit the marker line |
+| `speclevel claim <spec> <task>` | Claim a task and commit the marker line plus its evidence file |
+| `speclevel done <spec> <task>` | Mark a claimed task done and commit the marker line plus its evidence file |
+| `speclevel release <spec> <task>` | Return a claimed task to unchecked and commit the marker line plus its evidence file |
 
 The execution skill `execute-spec` is an agent asset, not a command: it drives the four task
 commands below and is described in `contracts/delegation.md`.
 
 `--version` and `--help` are handled before the Node version check and before any filesystem access.
-Every command accepts `--json`; stdout then carries exactly one object and nothing else.
+Every command accepts `--json`; stdout then carries newline-delimited objects — stage events first,
+the payload last — and nothing else.
 
 ## Inputs
 
@@ -69,6 +70,8 @@ specification file.
 | `--specs-dir` | path | no | config, then `specs` | Root used when `<path>` is absent |
 | `--fail-on` | `critical\|warn\|none` | no | `critical` | Severity threshold for exit 1 |
 | `--all` | flag | no | off | Validate drafts and archived specifications too |
+| `--file` | path | no | — | Validate only this file, whatever artifact it belongs to |
+| `--only` | `intent\|architecture\|contracts\|tasks\|graph\|grill\|principles` | no | — | Run only that artifact's checker |
 | `--refs` | flag | no | off | Also resolve `spec: <name>` markers found in the source |
 | `--gate` | flag | no | off | Gate the specifications touched by a diff instead of validating the tree |
 | `--base` | ref | no | `HEAD` | Commit or ref the gate diffs against |
@@ -81,6 +84,12 @@ list. With `--all` it is validated like any other.
 
 `--watch` reads `specs/<name>/.run.jsonl` and follows it until `specs/<name>/.run.json` disappears,
 then exits with the code recorded in the last event. It starts no work of its own.
+
+`--file` and `--only` are the incremental mode: they run one checker and print only its findings, in
+under a second, with no model and no network. `--file` infers the artifact from the path; `--only`
+names it. Neither implies `--gate`, `--all` or `--refs`, and a subset report carries
+`"subset": "<artifact>"` so a caller cannot mistake it for the whole-spec verdict. When both are
+given, `--file` decides the target and `--only` the checker, and a mismatch is `E_USAGE`.
 
 `--gate` changes what the command looks at: every path in `git diff --name-only <base>` that lies
 under `specs/` is resolved to a specification directory, and only those are judged. For each, the
@@ -244,7 +253,7 @@ ends, then the payload as the final line.
 `status`, `start` and `ship` return `{ "event": "result", "command": "...", "name": "...", "from": "...", "to": "..." }`;
 `claim`, `done` and `release` return `{ "event": "result", "command": "claim", "spec": "...", "task": "7", "from": " ", "to": "~", "owner": "agent-3", "commit": "<sha>" }`;
 `context` returns `{ "event": "result", "command": "context", "spec": "...", "task": "7", "requirements": [], "architecture": [], "contracts": [], "files": [], "verification": { "commands": [], "checks": [] } }`;
-`plan` returns `{ "event": "result", "command": "plan", "spec": "...", "waves": [], "tasks": [ { "number": "7", "wave": 2, "state": "open", "blockedBy": [] } ], "next": "7" }`;
+`plan` returns `{ "event": "result", "command": "plan", "spec": "...", "waves": [0, 1], "tasks": [ { "number": "7", "title": "...", "wave": 2, "state": "open", "blockedBy": ["1", "2"] } ], "next": "7" }`;
 `baseline` returns `{ "event": "result", "command": "baseline", "spec": "...", "modules": [], "exports": [], "schemas": [] }`;
 `check` returns `{ "event": "report", "report": Report }` as its last line.
 
@@ -264,7 +273,7 @@ The line is the whole return value, so the calling agent needs no file hunt.
 | The command did what was asked | 0 |
 | No finding at or above `--fail-on` for `check` | 0 |
 | At least one finding at or above `--fail-on` for `check` | 1 |
-| A refusal that is not a fault: `E_SPEC_EXISTS`, `E_TRANSITION` | 1 |
+| A refusal that is not a fault: `E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY` | 1 |
 | An execution error from the tables below | 2 |
 
 ## Errors
@@ -376,7 +385,7 @@ These two forms run on any Node version: they are the only ones that never pass 
 | `E_TASK_STATE` | The task is `[x]`, so it cannot be claimed | 1 |
 | `E_TASK_MANUAL` | The task title begins with `[M]`, so an agent may not claim it | 1 |
 | `E_NO_OWNER` | Neither `--owner` nor `SPECLEVEL_OWNER` is present | 2 |
-| `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line | 1 |
+| `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line and its evidence file | 1 |
 | `E_GIT` | git is unavailable, the directory is not a repository, or the commit failed | 2 |
 | `E_USAGE` | A positional argument is missing, or an unknown flag is given | 2 |
 | `E_IO` | `tasks.md` could not be read or written | 2 |
@@ -393,7 +402,7 @@ These two forms run on any Node version: they are the only ones that never pass 
 | `E_TASK_STATE` | The task is `[ ]`, so it is not claimed and cannot be finished | 1 |
 | `E_TASK_MANUAL` | The task title begins with `[M]`, so an agent may not complete it | 1 |
 | `E_NO_OWNER` | Neither `--owner` nor `SPECLEVEL_OWNER` is present | 2 |
-| `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line | 1 |
+| `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line and its evidence file | 1 |
 | `E_GIT` | git is unavailable, the directory is not a repository, or the commit failed | 2 |
 | `E_USAGE` | A positional argument is missing, or an unknown flag is given | 2 |
 | `E_IO` | `tasks.md` could not be read or written | 2 |
@@ -410,7 +419,7 @@ These two forms run on any Node version: they are the only ones that never pass 
 | `E_TASK_STATE` | The task is `[x]`, so it cannot be released | 1 |
 | `E_TASK_MANUAL` | The task title begins with `[M]`, so an agent may not touch it | 1 |
 | `E_NO_OWNER` | Neither `--owner` nor `SPECLEVEL_OWNER` is present | 2 |
-| `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line | 1 |
+| `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line and its evidence file | 1 |
 | `E_GIT` | git is unavailable, the directory is not a repository, or the commit failed | 2 |
 | `E_USAGE` | A positional argument is missing, or an unknown flag is given | 2 |
 | `E_IO` | `tasks.md` could not be read or written | 2 |
