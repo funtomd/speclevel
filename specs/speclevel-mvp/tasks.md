@@ -58,7 +58,7 @@ yet.
   - _Requirements: 17.1_
   - _Tests: yes_
 
-- [ ] 5. Repository principles
+- [x] 5. Repository principles
   - Files: `principles.md`
   - Outputs: `principles.md`
   - Inputs: `specs/speclevel-mvp/contracts/principles.md`
