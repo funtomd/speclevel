@@ -4,6 +4,9 @@ branch:
 started:
 shipped:
 updated: 2026-12-06
+verdict: CHANGES REQUESTED
+reviewed: 2026-12-06
+blockers: 14
 ---
 
 # Intent: speclevel MVP
@@ -49,8 +52,8 @@ One npm package on Node >= 20 with zero runtime dependencies, providing:
   and a documented exit code;
 - `speclevel status`, `speclevel start`, `speclevel ship` — move a specification forward through its
   lifecycle and record the branch and the commit that closed it;
-- a specification format of five artifacts: `intent.md`, `architecture.md`, `contracts/<domain>.md`,
-  `tasks.md`, `grill.md`;
+- a specification format of six artifacts: `intent.md`, `architecture.md`, `contracts/<domain>.md`,
+  `tasks.md`, `grill.md` and `review.md`;
 - a shipped, read-only reviewing agent instruction;
 - agent skills for opencode, Claude Code and Codex.
 
@@ -89,7 +92,7 @@ with a documented exit code, so that I can embed it in a script without guessing
 1. WHEN `speclevel --version` runs THE CLI SHALL print one semver line and exit 0 (check: `test/cli.test.js`).
 2. WHEN `speclevel --help` runs THE CLI SHALL print the commands `init`, `new`, `check`, `status`, `start`, `ship`, `context`, `claim`, `done` and `release` and exit 0 (check: `test/cli.test.js`).
 3. IF the command is unknown THEN THE CLI SHALL print `E_USAGE` to stderr, write nothing to stdout and exit 2 (check: `test/cli.test.js`).
-4. IF the Node major version is below 20 THEN THE CLI SHALL print `E_NODE_VERSION` to stderr and exit 2 before touching the filesystem (check: `test/cli.test.js`).
+4. IF the Node major version is below 20 THEN EVERY COMMAND EXCEPT `--version` AND `--help` SHALL print `E_NODE_VERSION` to stderr and exit 2 before touching the filesystem; `--version` and `--help` run on any Node version and exit 0 (check: `test/cli.test.js`).
 5. WHEN any command finishes THE CLI SHALL exit with 0, 1 or 2 only, as defined by `contracts/cli.md` (check: `test/e2e.test.js`).
 
 ### Requirement 2: `init` lays out the workspace
@@ -133,6 +136,7 @@ question is still open, so that a wish never reaches a worker disguised as a req
 5. IF a requirement has no numbered acceptance criterion THEN THE CHECKER SHALL report `INTENT_NO_AC` at `critical` (check: `test/checker/intent.test.js`).
 6. IF an acceptance criterion names no check THEN THE CHECKER SHALL report `INTENT_AC_UNTESTABLE` at `critical` (check: `test/checker/intent.test.js`).
 7. WHEN any finding is produced THE CHECKER SHALL name the file and a 1-based line number (check: `test/checker/intent.test.js`).
+8. IF `intent.md` contains no heading of the form `### Requirement <N>:` THEN THE CHECKER SHALL report `INTENT_NONE_FOUND` at `warn` (check: `test/checker/intent.test.js`).
 
 ### Requirement 5: `check` validates the architecture-to-contract link
 
@@ -175,6 +179,7 @@ in both directions, so that no task and no requirement disappears silently.
 7. IF a checkbox does not match `- [ ] N. Title` THEN THE CHECKER SHALL report `TASK_MALFORMED_CHECKBOX` at `warn` (check: `test/checker/tasks.test.js`).
 8. WHEN the task pass finishes THE CHECKER SHALL report `TASK_STATUS` at `info` with open, claimed and done counts, and `TASK_IN_PROGRESS` at `info` when the claimed count is above zero (check: `test/checker/tasks.test.js`).
 9. IF a task lacks `_Type:` or `_Tests:` THEN THE CHECKER SHALL report `TASK_NO_TYPE` or `TASK_NO_TESTS` at `warn` (check: `test/checker/tasks.test.js`).
+10. IF `tasks.md` contains no task line at all, whatever its marker THEN THE CHECKER SHALL report `TASK_NO_TASKS` at `warn` (check: `test/checker/tasks.test.js`).
 
 ### Requirement 8: `check` validates the wave graph
 
@@ -214,6 +219,8 @@ so that no agent directory becomes a second, invisible source of truth.
 
 1. IF a specification artifact is found under a dot-directory of the project root other than `.git` THEN THE CHECKER SHALL report `SPEC_OUTSIDE_ROOT` at `critical` (check: `test/checker/location.test.js`).
 2. WHEN a directory name starts with `_` or `.` THE CHECKER SHALL NOT treat it as a specification (check: `test/checker/discover.test.js`).
+3. IF the checked directory holds none of the six artifact kinds THEN THE CHECKER SHALL report `SPEC_EMPTY` at `warn` (check: `test/checker/discover.test.js`).
+4. IF a spec-shaped directory is skipped because its name starts with `_` or `.` THEN THE CHECKER SHALL report `SPEC_NAME_IGNORED` at `info` (check: `test/checker/discover.test.js`).
 
 ### Requirement 11: Machine-readable report
 
@@ -222,7 +229,7 @@ that a warning is never mistaken for a blocker.
 
 #### Acceptance Criteria
 
-1. WHEN `--json` is given THE CLI SHALL write exactly one JSON object to stdout and nothing else (check: `test/checker/index.test.js`).
+1. WHEN `--json` is given THE CLI SHALL write one JSON object per line to stdout — stage events first, the report last — and nothing else on stdout (check: `test/checker/index.test.js`).
 2. WHEN a finding is produced THE CLI SHALL represent it with `code`, `severity`, `file`, `line` and `message` (check: `test/findings.test.js`).
 3. WHEN the same input is checked twice THE CLI SHALL produce byte-identical JSON: specs by path, findings by file, then line, then code (check: `test/render.test.js`).
 4. WHEN the report is complete THE CLI SHALL include a summary with the spec count and a count per severity (check: `test/render.test.js`).
@@ -252,6 +259,7 @@ I do not restate the convention in every conversation.
 2. WHEN `init` installs the Claude Code convention THE CLI SHALL create `.claude/skills/speclevel/SKILL.md` and a managed block in `CLAUDE.md` (check: `test/agents.test.js`).
 3. WHEN `init` installs the Codex convention THE CLI SHALL create `.codex/skills/speclevel/SKILL.md` and a managed block in `AGENTS.md` (check: `test/agents.test.js`).
 4. WHEN `init` runs again THE CLI SHALL replace only the text between the markers and leave the rest of the file byte-identical (check: `test/agents.test.js`).
+5. WHEN `init` installs a convention THE CLI SHALL also install the execution skill as `<skillsDir>/execute-spec/SKILL.md` and the reviewing skill as `<skillsDir>/speclevel-review/SKILL.md` (check: `test/commands/init.test.js`).
 
 ### Requirement 14: Worked example and continuous check
 
@@ -271,9 +279,9 @@ that I can decide in one screen.
 
 #### Acceptance Criteria
 
-1. WHEN the README is read THEN IT SHALL show the sequence `init`, `new`, `check` with no missing step (check: `test/e2e.test.js`).
-2. WHEN the README comparison is read THEN IT SHALL contain measured numbers for both the deterministic and the semantic layer, and no unquantified adjective (check: `test/e2e.test.js`).
-3. WHEN the README is read THEN IT SHALL link to `examples/todo-cli` (check: `test/e2e.test.js`).
+1. WHEN the README is read THEN IT SHALL show the sequence `init`, `new`, `check` with no missing step (check: `test/readme.test.js`).
+2. WHEN the README comparison is read THEN IT SHALL contain the numbers produced by the procedure in `architecture.md`, for the deterministic layer and for one semantic round of the example, each with the command that produced it, and no unquantified adjective (check: `test/readme.test.js`).
+3. WHEN the README is read THEN IT SHALL link to `examples/todo-cli` (check: `test/readme.test.js`).
 
 ### Requirement 16: Package and delivery
 
@@ -284,7 +292,8 @@ brings foreign code into my project.
 
 1. WHEN `package.json` is read THEN IT SHALL declare neither `dependencies` nor `devDependencies` (check: `test/packaging.test.js`).
 2. WHEN `npm pack --dry-run` runs THEN THE ARCHIVE SHALL contain `bin`, `src`, `assets/templates` and `assets/skills` (check: `test/packaging.test.js`).
-3. WHEN the sources are read THEN EVERY IMPORT SHALL be a built-in `node:` module and `engines.node` SHALL be `>=20` (check: `test/packaging.test.js`).
+3. WHEN the sources are read THEN EVERY BARE import SHALL be a built-in `node:` module, relative imports SHALL stay inside `src/`, and `engines.node` SHALL be `>=20` (check: `test/packaging.test.js`).
+4. WHEN `package.json` is read THEN IT SHALL declare `"license": "MIT"`, and the repository SHALL carry a `LICENSE` file (check: `test/packaging.test.js`).
 
 ### Requirement 17: Lifecycle state in the frontmatter
 
@@ -323,8 +332,10 @@ leaving the repository, so that history stays readable and the working set stays
 
 #### Acceptance Criteria
 
-1. WHEN `check` runs without `--all` THE CLI SHALL skip every specification whose status is `archived` and report no finding for it (check: `test/checker/index.test.js`).
-2. WHEN `check --all` runs THE CLI SHALL validate archived specifications like any other (check: `test/checker/index.test.js`).
+1. WHEN `check` runs without `--all` THE CLI SHALL validate only specifications whose status is neither `draft` nor `archived`, and report no finding for the others (check: `test/checker/index.test.js`).
+2. WHEN `check --all` runs THE CLI SHALL validate every status, drafts and archives included (check: `test/checker/index.test.js`).
+3. IF `status <name> archived` is requested and any task is neither done nor manual, or the mechanical check reports a `critical` finding, or `blockers` is above zero THEN THE CLI SHALL print `E_ARCHIVE_BLOCKED` and exit 1 (check: `test/commands/transition.test.js`).
+4. WHEN a specification becomes `archived` THE CLI SHALL write `archived: YYYY-MM-DD` into the frontmatter (check: `test/commands/transition.test.js`).
 
 ### Requirement 20: Source references a specification by id
 
@@ -369,6 +380,7 @@ released when it stops, so that two workers never build the same thing.
 6. IF `done` or `release` runs on a task held by another owner THEN THE CLI SHALL print `E_TASK_FOREIGN` and exit 1 (check: `test/commands/claim.test.js`).
 7. IF `tasks.md` carries any other uncommitted change THEN THE CLI SHALL print `E_DIRTY`, exit 1 and commit nothing (check: `test/commands/claim.test.js`).
 8. IF a claimed task records no owner THEN THE CHECKER SHALL report `TASK_NO_OWNER` at `critical` (check: `test/checker/tasks.test.js`).
+9. IF an unchecked or done task still records an owner THEN THE CHECKER SHALL report `TASK_STALE_OWNER` at `warn` (check: `test/checker/tasks.test.js`).
 
 ### Requirement 23: The execution skill
 
@@ -377,12 +389,14 @@ execution is a repeatable procedure and not an improvised session.
 
 #### Acceptance Criteria
 
-1. WHEN `execute-spec` is loaded IT SHALL take one argument, the spec name, and read that spec's `tasks.md` (check: `test/agents.test.js`).
-2. WHEN the ready set is computed THE SKILL SHALL include only unchecked tasks whose wave predecessors and `after` dependencies are all done (check: `test/agents.test.js`).
-3. WHEN a task is about to start THE SKILL SHALL claim it with `speclevel claim` before reading code (check: `test/agents.test.js`).
-4. WHEN a bundle is needed THE SKILL SHALL use the same source as `speclevel context` (check: `test/agents.test.js`).
-5. WHEN the work is handed off THE SKILL SHALL delegate through the delegation interface and fall back to doing the work itself when no binding is configured (check: `test/agents.test.js`).
-6. WHEN the work is reported finished THE SKILL SHALL mark the task done only after the verification commands pass, and release it otherwise (check: `test/agents.test.js`).
+1. WHEN `execute-spec` is loaded IT SHALL take one argument, the spec name, and read that spec's `tasks.md` (check: `test/skill-execute.test.js`).
+2. WHEN the ready set is computed THE SKILL SHALL include only unchecked tasks whose wave predecessors and `after` dependencies are all done (check: `test/skill-execute.test.js`).
+3. WHEN a task is about to start THE SKILL SHALL claim it with `speclevel claim` before reading code (check: `test/skill-execute.test.js`).
+4. WHEN a bundle is needed THE SKILL SHALL use the same source as `speclevel context` (check: `test/skill-execute.test.js`).
+5. WHEN the work is handed off THE SKILL SHALL delegate through the delegation interface and fall back to doing the work itself when no binding is configured (check: `test/skill-execute.test.js`).
+6. WHEN the work is reported finished THE SKILL SHALL mark the task done only after the verification commands pass, and release it otherwise (check: `test/skill-execute.test.js`).
+7. WHEN the skill is loaded IT SHALL carry a rationalization table: one row per excuse an agent makes before guessing, each with the action that replaces it (check: `test/skill-execute.test.js`).
+8. WHEN a task names only files, or says "make it work", THE SKILL SHALL treat the task as unclear, stop, and fix the artifact instead of guessing (check: `test/skill-execute.test.js`).
 
 ### Requirement 24: Harness-neutral delegation
 
@@ -394,4 +408,114 @@ the tool works with a plain coding agent and never depends on someone else's run
 1. WHEN the sources are read THEN THE PACKAGE SHALL define the delegation interface with the operations spawn, wait and collect (check: `test/delegation.test.js`).
 2. WHEN the package is read THEN IT SHALL contain no binding implementation and no import of a binding (check: `test/packaging.test.js`).
 3. WHEN no binding is configured THE SKILL SHALL perform the work itself and report `D_NO_BINDING` as a note, not as a failure (check: `test/delegation.test.js`).
-4. WHEN the repository is scanned THEN NO FILE SHALL reference an external harness or binding repository (check: `test/packaging.test.js`).
+4. WHEN the repository is scanned THEN NO FILE SHALL reference an external harness or binding repository, and the scan SHALL exclude the test file that holds the forbidden names (check: `test/packaging.test.js`).
+
+### Requirement 25: A running check is observable
+
+**User Story:** As the person waiting, I want every stage of a long run to announce itself, so that
+a run producing nothing for nineteen minutes cannot be mistaken for a hung process.
+
+#### Acceptance Criteria
+
+1. BEFORE any step that can take more than a second THE CLI SHALL print one line naming the stage, the target and the start time; WHEN the step returns THE CLI SHALL print one line with the outcome and the elapsed time (check: `test/commands/runstate.test.js`).
+2. WHILE `check` runs on a specification THE CLI SHALL hold `specs/<name>/.run.json` containing `{command, startedAt, pid, args}`, and remove it when the process exits, by success or by failure (check: `test/commands/runstate.test.js`).
+3. IF a second `check` targets a specification that is already held THEN THE CLI SHALL print `E_RUN_ACTIVE` and exit 1 without reading that spec (check: `test/commands/runstate.test.js`).
+4. WHEN `speclevel status` runs on a held specification THE CLI SHALL print `reviewing since HH:MM` before the state line (check: `test/commands/runstate.test.js`).
+5. WHEN `--json` is given THE CLI SHALL emit one object per stage, `{"event":"stage","name":"<stage>","state":"started"|"finished","elapsedMs":<n>}`, and the report as the last line (check: `test/commands/runstate.test.js`).
+6. WHEN the run also writes its events to `specs/<name>/.run.jsonl` THEN `speclevel check --watch <spec>` SHALL tail that file until `specs/<name>/.run.json` disappears and exit with the observed code (check: `test/commands/runstate.test.js`).
+
+### Requirement 26: The review is a skill, not a command
+
+**User Story:** As an owner, I want the semantic layer to be an agent session driven by a skill, so
+that the CLI stays deterministic and a review is auditable from its own artifact.
+
+#### Acceptance Criteria
+
+1. WHEN the reviewing skill starts IT SHALL take the spec name and, before anything else, run `speclevel check --json` and print `check: <n> tasks, <c> critical` (check: `test/skill-review.test.js`).
+2. WHEN the mechanical check returns THE SKILL SHALL start one read-only pass per artifact — `intent.md`, `architecture.md`, `tasks.md`, `grill.md` and each file in `contracts/` — concurrently, each pass seeing only its own file plus the contract files that file references (check: `test/skill-review.test.js`).
+3. WHEN a pass starts and when it ends THE SKILL SHALL print one line naming the artifact, the start time and the finding count, and no step SHALL block without such a line (check: `test/skill-review.test.js`).
+4. WHEN the per-artifact passes finish THE SKILL SHALL run one merge pass over the links between artifacts, and ONLY that pass SHALL judge the links (check: `test/skill-review.test.js`).
+5. WHEN the run ends THE SKILL SHALL write the verdict into `specs/<name>/review.md`, appending a round and never overwriting an earlier one (check: `test/skill-review.test.js`).
+6. WHEN a round is written IT SHALL carry the round number, the date, the agent and model, the blockers as `file:line` and the verdict (check: `test/checker/review.test.js`).
+7. WHEN the skill returns THE ANSWER SHALL be exactly one line `<VERDICT> · <n> blockers · specs/<name>/review.md` (check: `test/skill-review.test.js`).
+8. WHEN the verdict is `APPROVED` THE SKILL SHALL set the frontmatter status to `approved` and record the review date; WHEN the verdict is `CHANGES REQUESTED` THE SKILL SHALL restore the status it found and still record the review date (check: `test/skill-review.test.js`).
+9. IF `review.md` lists rounds out of order, or a round without a verdict THEN THE CHECKER SHALL report `REVIEW_ROUND_OUT_OF_ORDER` or `REVIEW_ROUND_NO_VERDICT` at `critical` (check: `test/checker/review.test.js`).
+10. IF `review.md` carries a round without a date or an agent THEN THE CHECKER SHALL report `REVIEW_ROUND_INCOMPLETE` at `warn` (check: `test/checker/review.test.js`).
+11. WHEN the reviewing skill is loaded IT SHALL carry the same rationalization table and the same unclear-task rule as the execution skill (check: `test/skill-review.test.js`).
+
+### Requirement 27: Machine verdict and merge gate
+
+**User Story:** As a maintainer, I want the verdict in a machine-readable field and a gate that
+reads it, so that CI can block a merge and a prose file never has to be parsed.
+
+#### Acceptance Criteria
+
+1. WHEN a review round ends THE SKILL SHALL write `verdict`, `reviewed` and `blockers` into the frontmatter of `intent.md` (check: `test/skill-review.test.js`).
+2. IF `verdict` is present and is not one of `APPROVED`, `CHANGES REQUESTED` or `BLOCKED` THEN THE CHECKER SHALL report `LIFECYCLE_UNKNOWN_VERDICT` at `critical` (check: `test/checker/lifecycle.test.js`).
+3. IF `blockers` is present and is not a non-negative integer THEN THE CHECKER SHALL report `LIFECYCLE_BAD_BLOCKERS` at `critical` (check: `test/checker/lifecycle.test.js`).
+4. WHEN `check --gate [--base <ref>]` runs THE CLI SHALL take every specification touched by `git diff --name-only <ref>` and exit 1 for each one whose status is neither `approved` nor `shipped` (check: `test/commands/gate.test.js`).
+5. WHEN a gated specification records `blockers` above zero THE CLI SHALL exit 1 (check: `test/commands/gate.test.js`).
+6. WHEN the diff touches no specification THE CLI SHALL exit 0 (check: `test/commands/gate.test.js`).
+7. WHEN `--gate` runs THE CLI SHALL print one line per gated specification, `<spec> <status> blockers=<n>` (check: `test/commands/gate.test.js`).
+
+### Requirement 28: Baseline entry for a live repository
+
+**User Story:** As someone with a large codebase and no specs, I want the first draft of a
+specification generated from the code I already have, so that adoption does not start from a blank
+page.
+
+#### Acceptance Criteria
+
+1. WHEN `speclevel baseline <name>` runs THE CLI SHALL create `specs/<name>/` with `intent.md`, `architecture.md`, `tasks.md` and one contract file (check: `test/commands/baseline.test.js`).
+2. WHEN the scan runs THE CLI SHALL inventory every module directory, every exported symbol and every schema file, and write that inventory into `architecture.md` (check: `test/commands/baseline.test.js`).
+3. WHEN the scan finds no source file THE CLI SHALL still create the four artifacts with an empty inventory and exit 0 (check: `test/commands/baseline.test.js`).
+4. IF the target directory already holds a specification artifact THEN THE CLI SHALL print `E_SPEC_EXISTS` and exit 1 (check: `test/commands/baseline.test.js`).
+5. WHEN the generated specification is read ITS status SHALL be `draft` (check: `test/commands/baseline.test.js`).
+6. WHEN `--json` is given THE CLI SHALL print `{ "event": "result", "command": "baseline", "spec": "...", "modules": [], "exports": [], "schemas": [] }` (check: `test/commands/baseline.test.js`).
+
+### Requirement 29: Plan and preflight
+
+**User Story:** As a worker, I want the next task chosen for me by a command and the ground checked
+before I start, so that I never pick work out of order or build on a moved file.
+
+#### Acceptance Criteria
+
+1. WHEN `speclevel plan <spec> --json` runs THE CLI SHALL return `waves`, each task with its number and a `blockedBy` array naming the tasks that must finish first (check: `test/commands/plan.test.js`).
+2. WHEN the plan is computed THE CLI SHALL return `next`: the first task in wave order that is unchecked, is not manual, and whose wave predecessors and `after` dependencies are done (check: `test/commands/plan.test.js`).
+3. WHEN every task is done or manual THE CLI SHALL return `next: null` (check: `test/commands/plan.test.js`).
+4. WHEN the execution skill runs IT SHALL take its task from `plan` and SHALL NOT select a task by itself (check: `test/skill-execute.test.js`).
+5. WHEN preflight runs THE SKILL SHALL report each of three conditions — a file named in a task that does not exist, a source file changed after `reviewed`, a specification older than the threshold — and SHALL stop only on a missing file (check: `test/skill-execute.test.js`).
+6. WHEN the threshold is not configured THE SKILL SHALL use 14 days (check: `test/skill-execute.test.js`).
+
+### Requirement 30: Task evidence and manual tasks
+
+**User Story:** As a reviewer, I want the files a task actually touched recorded when it closes, so
+that the review scope comes from evidence and not from a claim.
+
+#### Acceptance Criteria
+
+1. WHEN a task title begins with `[M]` THE TASK SHALL be manual work, outside what an agent may execute (check: `test/checker/tasks.test.js`).
+2. WHEN a code task depends on an open manual task THE PLAN SHALL report that task as blocked (check: `test/commands/plan.test.js`).
+3. WHEN `claim` runs THE CLI SHALL write `specs/<name>/evidence/<task>.json` with the owner and the start time (check: `test/commands/claim.test.js`).
+4. WHEN `done` runs THE CLI SHALL record into the same file the files the task touched, taken from `git diff --name-only` since the claim commit (check: `test/commands/claim.test.js`).
+5. WHEN `check` or a review derives a file scope THE SCOPE SHALL come from the evidence files, not from the task text (check: `test/commands/claim.test.js`).
+6. WHEN the execution skill sees a manual task IT SHALL NOT claim it, complete it or mark it done (check: `test/skill-execute.test.js`).
+7. WHEN a code task depends on an open manual task THE SKILL SHALL stop the run and report it (check: `test/skill-execute.test.js`).
+
+### Requirement 31: Project principles, enforceable
+
+**User Story:** As the owner of a repository, I want the rules the product lives by to be numbered
+files with a check each, so that a review can cite a number instead of an opinion and the validator
+can fail a violation.
+
+#### Acceptance Criteria
+
+1. WHEN `principles.md` is read THEN IT SHALL hold between five and nine numbered rules (check: `test/checker/principles.test.js`).
+2. WHEN a rule is read THEN IT SHALL carry a `Check:` line naming `mechanical <id>` or `review <question>` (check: `test/checker/principles.test.js`).
+3. IF a rule has no `Check:` line THEN THE CHECKER SHALL report `PRINCIPLE_NO_CHECK` at `critical` (check: `test/checker/principles.test.js`).
+4. IF a `Check:` line names a mechanical id outside the registry or a review rule with no question THEN THE CHECKER SHALL report `PRINCIPLE_UNKNOWN_CHECK` at `critical` (check: `test/checker/principles.test.js`).
+5. WHEN the validator runs THE CHECKER SHALL run every mechanical principle and report `PRINCIPLE_VIOLATED` at `critical` with the principle number and check id when it fails (check: `test/checker/principles.test.js`).
+6. IF `principles.md` is absent THEN THE CHECKER SHALL report `PRINCIPLES_MISSING` at `warn` (check: `test/checker/principles.test.js`).
+7. IF the rule count is outside five to nine THEN THE CHECKER SHALL report `PRINCIPLE_COUNT` at `warn` (check: `test/checker/principles.test.js`).
+8. WHEN a review blocker touches a principle THEN THE BLOCKER SHALL cite its number as `violates principle <n>` (check: `test/skill-review.test.js`).
+9. WHEN a specification contradicts a principle THE REVIEW SHALL return `CHANGES REQUESTED` and the status SHALL NOT become `approved` (check: `test/skill-review.test.js`).

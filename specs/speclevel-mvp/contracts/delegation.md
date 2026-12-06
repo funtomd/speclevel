@@ -8,21 +8,26 @@ agent loads — not a CLI command. It drives four commands: `context`, `claim`, 
 
 ### The skill algorithm
 
-1. Read `tasks.md` and the wave graph.
-2. Compute the **ready set**: every unchecked task whose wave predecessors are all `[x]` and whose
-   `after` dependencies are all `[x]`. A task in a wave that is partly done and partly blocked is not
-   ready; the wave is the unit of proof, the task is the unit of work.
-3. For each ready task, in wave order and up to a concurrency the skill states explicitly:
-   1. build the bundle with the same source as `speclevel context <spec> <task>`;
-   2. claim the task with `speclevel claim <spec> <task> --owner <id>` before reading any code;
-   3. delegate the bundle through the delegation interface, or do the work itself when no binding is
-      configured;
-   4. wait, then collect the result;
-   5. run the verification commands from the bundle;
-   6. on success call `speclevel done`; on failure call `speclevel release` and report the failure
-      with the command output.
-4. Stop when the ready set is empty. A claim that fails because another owner holds the task is not
-   an error of the run: skip that task and continue.
+1. Take the spec name. Ask `speclevel plan <spec> --json` for the plan: the waves, every task's
+   `blockedBy`, and `next`. **The skill never chooses a task itself** — if `plan` says `null`, the run
+   stops.
+2. Run **preflight** before the first claim and report each condition it finds:
+   - a file named in `Files:` that does not exist — a blocker: the run stops;
+   - a source file touched by a task that changed after the specification's `reviewed` date — a
+     warning: the review is stale, the run continues;
+   - a specification whose `reviewed` date is older than the threshold (default 14 days) — a warning.
+3. For `next`, claim it with `speclevel claim <spec> <task> --owner <id>` before reading any code.
+   The claim also opens the evidence file, which is where the task's real file scope will land.
+4. Build the bundle with the same source as `speclevel context <spec> <task>`.
+5. Delegate the bundle through the delegation interface, or do the work itself when no binding is
+   configured.
+6. Run the verification commands from the bundle.
+7. On success call `speclevel done` — which records the files the task touched — and ask `plan`
+   again. On failure call `speclevel release` and report the output.
+
+A **manual** task — a title beginning with `[M]` — is never claimed, completed or released by the
+skill, and a code task whose `blockedBy` contains an open manual task stops the run with that
+dependency named. Manual work belongs to a person, and the plan is what keeps the agent away from it.
 
 The skill never marks a task done on the strength of a claim about the work; it marks it done after
 the verification commands pass.
@@ -91,3 +96,8 @@ A task line after `claim`, before `done`:
 | `D_VERIFY_FAILED` | A verification command exited non-zero; the task is released and the output is reported |
 | `D_NOT_READY` | A task was requested whose wave predecessors are not all done |
 | `D_UNKNOWN_TASK` | The requested task number does not exist in `tasks.md` |
+| `D_PREFLIGHT_MISSING_FILE` | Preflight found a file named in `Files:` that does not exist; the run stops |
+| `D_PREFLIGHT_STALE_SOURCE` | A file a task will touch changed after `reviewed`; the run continues and says so |
+| `D_PREFLIGHT_STALE_SPEC` | `reviewed` is older than the threshold, 14 days by default; the run continues and says so |
+| `D_MANUAL_BLOCKED` | The next code task is blocked by an open manual task; the run stops and names it |
+| `D_TASK_UNCLEAR` | A task names only files or says "make it work"; the specification is fixed before work starts |

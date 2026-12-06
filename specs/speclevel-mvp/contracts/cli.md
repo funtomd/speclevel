@@ -1,8 +1,8 @@
-# Contract: CLI surface
+﻿# Contract: CLI surface
 
 ## Interface
 
-One binary, `speclevel`, with twelve command forms. Every command writes its result to stdout and its
+One binary, `speclevel`, with fourteen command forms. Every command writes its result to stdout and its
 diagnostics to stderr, never both to the same stream.
 
 | Command | Purpose |
@@ -16,6 +16,8 @@ diagnostics to stderr, never both to the same stream.
 | `speclevel start <name> --branch <branch>` | Move a specification to `in-progress` and record its branch |
 | `speclevel ship <name> --commit <sha>` | Move a specification to `shipped` and record its commit |
 | `speclevel context <spec> <task>` | Print the execution bundle for one task |
+| `speclevel plan <spec>` | Print the waves, each task's blocked-by set, and the next task |
+| `speclevel baseline <name>` | Scaffold a specification from the code that already exists |
 | `speclevel claim <spec> <task>` | Claim a task and commit the marker line |
 | `speclevel done <spec> <task>` | Mark a claimed task done and commit the marker line |
 | `speclevel release <spec> <task>` | Return a claimed task to unchecked and commit the marker line |
@@ -32,7 +34,7 @@ Every command accepts `--json`; stdout then carries exactly one object and nothi
 
 | Input | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `--dir` | path | `.` | Project root for `init`, `new`, `status`, `start`, `ship` |
+| `--dir` | path | `.` | Project root: the base for `--specs-dir`, the reference scan and the git working directory |
 | `--json` | flag | off | Machine-readable output |
 | `--help` | flag | off | Usage text |
 | `--version` | flag | off | Semver line |
@@ -48,14 +50,14 @@ Every command accepts `--json`; stdout then carries exactly one object and nothi
 `--agent=auto` installs a convention when its directory exists in the project root, all matches when
 several exist, and `opencode` when none does. Specification artifacts are written only under
 `specs/`: the template set lands in `specs/_template/`. An agent directory receives agent
-configuration only — an instruction block, a skill and the reviewing instruction — never a
+configuration only вЂ” an instruction block, a skill and the reviewing instruction вЂ” never a
 specification file.
 
 ### `speclevel new`
 
 | Input | Type | Required | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `<name>` | string | yes | — | Slug matching `^[a-z0-9][a-z0-9-]{0,63}$` |
+| `<name>` | string | yes | вЂ” | Slug matching `^[a-z0-9][a-z0-9-]{0,63}$` |
 | `--specs-dir` | path | no | config, then `specs` | Root that receives the directory |
 | `--force` | flag | no | off | Write into a target that already holds artifacts |
 
@@ -66,12 +68,25 @@ specification file.
 | `<path>` | path | no | every spec under `--specs-dir` | Spec directory; a file argument uses its directory |
 | `--specs-dir` | path | no | config, then `specs` | Root used when `<path>` is absent |
 | `--fail-on` | `critical\|warn\|none` | no | `critical` | Severity threshold for exit 1 |
-| `--all` | flag | no | off | Validate archived specifications too |
+| `--all` | flag | no | off | Validate drafts and archived specifications too |
 | `--refs` | flag | no | off | Also resolve `spec: <name>` markers found in the source |
+| `--gate` | flag | no | off | Gate the specifications touched by a diff instead of validating the tree |
+| `--base` | ref | no | `HEAD` | Commit or ref the gate diffs against |
+| `--watch` | flag | no | off | Tail the stage events of a run already in progress instead of starting one |
 | `--no-color` | flag | no | off | Disable ANSI colour in text output |
 
-Without `--all`, a specification whose status is `archived` is skipped: it is not validated and it
-produces no finding. With `--all` it is validated like any other.
+Without `--all`, a specification whose status is `draft` or `archived` is skipped: it is not
+validated and it produces no finding, though it still appears in the report with an empty finding
+list. With `--all` it is validated like any other.
+
+`--watch` reads `specs/<name>/.run.jsonl` and follows it until `specs/<name>/.run.json` disappears,
+then exits with the code recorded in the last event. It starts no work of its own.
+
+`--gate` changes what the command looks at: every path in `git diff --name-only <base>` that lies
+under `specs/` is resolved to a specification directory, and only those are judged. For each, the
+command exits 1 when the status is neither `approved` nor `shipped`, or when `blockers` is above
+zero. A diff that touches no specification exits 0: the gate judges what it was given and nothing
+else. `--gate` and `--all` are mutually exclusive; `--gate` ignores `--fail-on` and uses its own rule.
 
 ### `speclevel status`
 
@@ -102,6 +117,12 @@ produces no finding. With `--all` it is validated like any other.
 `git rev-parse --verify <branch>`, so the stored value is always a sha; when git is unavailable or
 the ref does not resolve, the command fails with `E_GIT` and writes nothing.
 
+One rule serves all three commands. A target state equal to the current state is a no-op reported as
+`unchanged` with exit 0 and no write вЂ” unless the command carries a value that differs from the
+recorded one (a different `--branch` for `start`, a different `--commit` for `ship`), which is
+`E_TRANSITION`. A target state earlier than the current one is `E_TRANSITION` too. Nothing else can
+happen: there is no fourth outcome.
+
 ### `speclevel context`
 
 | Input | Type | Required | Meaning |
@@ -113,14 +134,45 @@ the ref does not resolve, the command fails with `E_GIT` and writes nothing.
 
 The bundle is assembled from the specification alone, in this order:
 
-1. the intent excerpt — every `### Requirement N:` block whose number appears in the task's
+1. the intent excerpt вЂ” every `### Requirement N:` block whose number appears in the task's
    `_Requirements:` line, with its acceptance criteria unchanged;
-2. the architecture sections — `## Overview` always, plus every `## ` section whose body mentions a
+2. the architecture sections вЂ” `## Overview` always, plus every `## ` section whose body mentions a
    path from the task's `Files:` list, in document order, without duplicates;
-3. the contracts — only the contract files the task block names by path, nothing else;
+3. the contracts вЂ” only the contract files the task block names by path, nothing else;
 4. the task block itself, including its file list and metadata;
-5. the verification commands — the fenced blocks of `## Verification` plus the `(check: ...)`
+5. the verification commands вЂ” the fenced blocks of `## Verification` plus the `(check: ...)`
    references of the criteria selected in step 1.
+
+### `speclevel plan`
+
+| Input | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `<spec>` | string | yes | Slug of an existing specification |
+| `--json` | flag | no | Emit the plan as one object |
+| `--specs-dir` | path | no | Root that holds the specification |
+
+The plan is derived from `tasks.md` and the wave graph alone. Each task reports `number`, `title`,
+`wave`, `state` (`open`, `claimed`, `done`, `manual`) and `blockedBy` вЂ” every task that must finish
+first, from both the wave order and the `after` edges. `next` is the first task in wave order that is
+`open` and whose `blockedBy` set is entirely `done`; a task blocked by an open manual task is reported
+with that dependency and is never `next`.
+
+### `speclevel baseline`
+
+| Input | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `<name>` | string | yes | Slug for the generated specification |
+| `--dir` | path | no | Project root to scan |
+| `--force` | flag | no | Write into a directory that already holds artifacts |
+| `--json` | flag | no | Emit the inventory as one object |
+
+The scan walks the project, skipping `.git/`, `node_modules/`, `specs/`, `dist/`, `build/` and every
+dot-directory, and records three inventories: module directories (a directory holding two or more
+source files), exported symbols (an `export` declaration, per language family the scanner recognizes:
+`.js`, `.mjs`, `.ts`, `.py`, `.go`, `.rs`, `.java`, `.cs`), and schema files (a file whose name
+matches `schema`, `migration` or `*.sql`). The result is written into the generated
+`architecture.md` under `## Components`, and the other three artifacts carry the usual sections with
+placeholder markers where an author must decide.
 
 ### `speclevel claim`, `done`, `release`
 
@@ -146,8 +198,23 @@ The three commands share one rule set:
   `E_DIRTY` rather than sweep unrelated work into the commit.
 - A missing owner on a command that needs one is `E_NO_OWNER`; git being absent or failing is
   `E_GIT`.
+- `claim` writes `specs/<name>/evidence/<task>.json` with `{task, owner, claimedAt, claimCommit, files: []}`
+  and commits it with the marker line; `done` fills `files` from
+  `git diff --name-only <claimCommit>..HEAD` and records `doneAt`. That file is the only source of a
+  task's real file scope: the review and any diff scope read it instead of the task text.
+- A manual task вЂ” one whose title begins with `[M]` вЂ” is refused by all three commands with
+  `E_TASK_MANUAL`.
 
 ## Outputs
+
+**Progress.** No step blocks silently. Before any step that can take more than a second, one line
+names the stage, the target and the start time; when the step returns, one line carries the outcome
+and the elapsed time:
+
+```
+stage mechanical specs/store-admin start 20:31:07
+stage mechanical specs/store-admin ok 4 findings 0.42s
+```
 
 **Text.**
 
@@ -164,17 +231,31 @@ The three commands share one rule set:
   `<file>:<line> <CODE> <message>`, then one summary line
   `<n> specs, <c> critical, <w> warn, <i> info`.
 
-**JSON.** One object per run:
+**JSON.** Newline-delimited objects, one per line: a stage event when a stage starts and when it
+ends, then the payload as the final line.
 
-```json
-{ "command": "check", "report": { "tool": "speclevel", "version": "0.1.0", "ok": false, "checked": [], "summary": { "specs": 1, "critical": 0, "warn": 0, "info": 0 } } }
+```
+{"event":"stage","name":"mechanical","target":"specs/store-admin","state":"started","at":"2026-12-06T20:31:07Z"}
+{"event":"stage","name":"mechanical","state":"finished","elapsedMs":420,"findings":4}
+{"event":"report","report":{ "tool": "speclevel", ... }}
 ```
 
-`init` and `new` return `{ "command": "...", "actions": [ { "path": "...", "status": "created" } ] }`;
-`status`, `start` and `ship` return `{ "command": "...", "name": "...", "from": "...", "to": "..." }`;
-`claim`, `done` and `release` return `{ "command": "claim", "spec": "...", "task": "7", "from": " ", "to": "~", "owner": "agent-3", "commit": "<sha>" }`;
-`context` returns `{ "command": "context", "spec": "...", "task": "7", "requirements": [], "architecture": [], "contracts": [], "files": [], "verification": [] }`;
-`check` returns `{ "command": "check", "report": Report }`.
+`init` and `new` return `{ "event": "result", "command": "...", "actions": [ { "path": "...", "status": "created" } ] }`;
+`status`, `start` and `ship` return `{ "event": "result", "command": "...", "name": "...", "from": "...", "to": "..." }`;
+`claim`, `done` and `release` return `{ "event": "result", "command": "claim", "spec": "...", "task": "7", "from": " ", "to": "~", "owner": "agent-3", "commit": "<sha>" }`;
+`context` returns `{ "event": "result", "command": "context", "spec": "...", "task": "7", "requirements": [], "architecture": [], "contracts": [], "files": [], "verification": { "commands": [], "checks": [] } }`;
+`plan` returns `{ "event": "result", "command": "plan", "spec": "...", "waves": [], "tasks": [ { "number": "7", "wave": 2, "state": "open", "blockedBy": [] } ], "next": "7" }`;
+`baseline` returns `{ "event": "result", "command": "baseline", "spec": "...", "modules": [], "exports": [], "schemas": [] }`;
+`check` returns `{ "event": "report", "report": Report }` as its last line.
+
+**The reviewing skill.** `review` is not a command: it is an agent session driven by a skill
+(`contracts/review.md`). When that session ends, its answer is exactly one line:
+
+```
+CHANGES REQUESTED В· 14 blockers В· specs/speclevel-mvp/review.md
+```
+
+The line is the whole return value, so the calling agent needs no file hunt.
 
 **Exit codes.**
 
@@ -217,6 +298,7 @@ The three commands share one rule set:
 | `E_USAGE` | Unknown flag, unknown `--fail-on` value, or more than one positional argument | 2 |
 | `E_NOT_FOUND` | `<path>` or `--specs-dir` does not exist | 2 |
 | `E_NOT_DIR` | `<path>` exists but is not a directory | 2 |
+| `E_RUN_ACTIVE` | `specs/<name>/.run.json` exists and its pid is alive, so another run holds the specification | 1 |
 | `E_CONFIG` | `.speclevel/config.json` does not parse or sets a non-string `specsDir` | 2 |
 | `E_IO` | A specification or source file could not be read during discovery or reference scanning | 2 |
 | `E_NODE_VERSION` | The Node major version is below 20 | 2 |
@@ -229,8 +311,10 @@ The three commands share one rule set:
 | `E_SPEC_NOT_FOUND` | No specification directory matches the name under `--specs-dir` | 2 |
 | `E_BAD_STATE` | The target state is not one of the six lifecycle states | 2 |
 | `E_TRANSITION` | The target state is earlier than the current one; states move forward only | 1 |
+| `E_TRANSITION` | The target state equals the current one and the command carries a value that differs from the recorded one (a different `--branch`, a different `--commit`) | 1 |
 | `E_NO_BRANCH` | The target state is `in-progress` and the specification records no branch | 2 |
 | `E_NO_COMMIT` | The target state is `shipped` and the specification records no commit | 2 |
+| `E_ARCHIVE_BLOCKED` | The target state is `archived` and an open task, a `critical` finding or a non-zero `blockers` stands in the way | 1 |
 | `E_USAGE` | The name or the state is missing, or an unknown flag is given | 2 |
 | `E_IO` | The frontmatter could not be read or written, or `intent.md` has no frontmatter block | 2 |
 | `E_NODE_VERSION` | The Node major version is below 20 | 2 |
@@ -241,7 +325,7 @@ The three commands share one rule set:
 | Code | Condition | Exit |
 | --- | --- | --- |
 | `E_SPEC_NOT_FOUND` | No specification directory matches the name under `--specs-dir` | 2 |
-| `E_TRANSITION` | The specification is already `in-progress`, or already `shipped` or `archived` | 1 |
+| `E_TRANSITION` | The specification is already `shipped` or `archived`, so the target `in-progress` is backward; an already `in-progress` specification is a no-op instead | 1 |
 | `E_NO_BRANCH` | `--branch` is absent or empty | 2 |
 | `E_USAGE` | The name is missing or an unknown flag is given | 2 |
 | `E_IO` | The frontmatter could not be read or written, or `intent.md` has no frontmatter block | 2 |
@@ -253,7 +337,7 @@ The three commands share one rule set:
 | Code | Condition | Exit |
 | --- | --- | --- |
 | `E_SPEC_NOT_FOUND` | No specification directory matches the name under `--specs-dir` | 2 |
-| `E_TRANSITION` | The specification is not `in-progress`: it was never started, or it is already shipped or archived | 1 |
+| `E_TRANSITION` | The specification is `approved` or earlier, so it was never started, or it is `archived`; an already `shipped` specification is a no-op instead | 1 |
 | `E_BAD_COMMIT` | `--commit` does not match `^[0-9a-f]{7,40}$` | 2 |
 | `E_GIT` | `--branch` was given and git could not resolve it to a commit sha | 2 |
 | `E_USAGE` | Both `--commit` and `--branch` are given, neither is given, or an unknown flag appears | 2 |
@@ -266,7 +350,9 @@ The three commands share one rule set:
 | Code | Condition | Exit |
 | --- | --- | --- |
 | `E_USAGE` | The command is unknown, or an unknown flag follows a command | 2 |
-| `E_NODE_VERSION` | The Node major version is below 20 | 2 |
+
+These two forms run on any Node version: they are the only ones that never pass the version gate, so
+`E_NODE_VERSION` cannot be produced by them.
 
 ### `speclevel context`
 
@@ -288,6 +374,7 @@ The three commands share one rule set:
 | `E_TASK_NOT_FOUND` | `tasks.md` defines no task with that number | 2 |
 | `E_TASK_CLAIMED` | The task is `[~]` and owned by a different owner | 1 |
 | `E_TASK_STATE` | The task is `[x]`, so it cannot be claimed | 1 |
+| `E_TASK_MANUAL` | The task title begins with `[M]`, so an agent may not claim it | 1 |
 | `E_NO_OWNER` | Neither `--owner` nor `SPECLEVEL_OWNER` is present | 2 |
 | `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line | 1 |
 | `E_GIT` | git is unavailable, the directory is not a repository, or the commit failed | 2 |
@@ -304,6 +391,7 @@ The three commands share one rule set:
 | `E_TASK_NOT_FOUND` | `tasks.md` defines no task with that number | 2 |
 | `E_TASK_FOREIGN` | The task is `[~]` and owned by a different owner | 1 |
 | `E_TASK_STATE` | The task is `[ ]`, so it is not claimed and cannot be finished | 1 |
+| `E_TASK_MANUAL` | The task title begins with `[M]`, so an agent may not complete it | 1 |
 | `E_NO_OWNER` | Neither `--owner` nor `SPECLEVEL_OWNER` is present | 2 |
 | `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line | 1 |
 | `E_GIT` | git is unavailable, the directory is not a repository, or the commit failed | 2 |
@@ -320,6 +408,7 @@ The three commands share one rule set:
 | `E_TASK_NOT_FOUND` | `tasks.md` defines no task with that number | 2 |
 | `E_TASK_FOREIGN` | The task is `[~]` and owned by a different owner | 1 |
 | `E_TASK_STATE` | The task is `[x]`, so it cannot be released | 1 |
+| `E_TASK_MANUAL` | The task title begins with `[M]`, so an agent may not touch it | 1 |
 | `E_NO_OWNER` | Neither `--owner` nor `SPECLEVEL_OWNER` is present | 2 |
 | `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line | 1 |
 | `E_GIT` | git is unavailable, the directory is not a repository, or the commit failed | 2 |
@@ -327,3 +416,33 @@ The three commands share one rule set:
 | `E_IO` | `tasks.md` could not be read or written | 2 |
 | `E_NODE_VERSION` | The Node major version is below 20 | 2 |
 | `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |
+
+### `speclevel plan`
+
+| Code | Condition | Exit |
+| --- | --- | --- |
+| `E_SPEC_NOT_FOUND` | No specification directory matches the spec name | 2 |
+| `E_USAGE` | The spec name is missing, or an unknown flag is given | 2 |
+| `E_CONFIG` | `.speclevel/config.json` does not parse or sets a non-string `specsDir` | 2 |
+| `E_IO` | A specification file could not be read | 2 |
+| `E_NODE_VERSION` | The Node major version is below 20 | 2 |
+| `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |
+
+### `speclevel baseline`
+
+| Code | Condition | Exit |
+| --- | --- | --- |
+| `E_BAD_NAME` | The name does not match the slug pattern | 2 |
+| `E_SPEC_EXISTS` | The target directory already holds a specification artifact and `--force` is absent | 1 |
+| `E_USAGE` | The name is missing, or an unknown flag is given | 2 |
+| `E_CONFIG` | `.speclevel/config.json` does not parse or sets a non-string `specsDir` | 2 |
+| `E_IO` | The scan could not read a directory, or a generated file could not be written | 2 |
+| `E_NODE_VERSION` | The Node major version is below 20 | 2 |
+| `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |
+
+### `speclevel check --gate`
+
+| Code | Condition | Exit |
+| --- | --- | --- |
+| `E_GIT` | `--base` does not resolve, or git is unavailable, so the diff cannot be read | 2 |
+| `E_USAGE` | `--gate` is combined with `--all` | 2 |

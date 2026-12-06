@@ -1,0 +1,31 @@
+# Principles
+
+Seven rules this repository is judged against. Every rule carries a `Check:` line, because a rule
+without a check is advice an agent may ignore. `speclevel check` runs the mechanical ones; the review
+answers the others and cites the number.
+
+1. **Zero runtime dependencies** — the package declares none and installs nothing.
+   Check: mechanical no-dependencies
+
+2. **No external harness or toolkit is named** — behaviour is described, never the tool it came from.
+   Check: mechanical no-provenance
+
+3. **Every specification carries a grilled decision log** — questions, answers and what each answer
+   changed, written before the spec.
+   Check: mechanical grilled-log
+
+4. **Requirements describe observable behaviour** — a criterion states what a user or a caller can
+   observe, never a function, a module or a data structure.
+   Check: review Does any acceptance criterion name an implementation detail instead of an observable effect?
+
+5. **No silent long operation** — every step that can block prints a line with its start time before
+   it blocks, and its outcome with the elapsed time when it returns.
+   Check: review Does every step that can take more than a second announce itself before it blocks?
+
+6. **Every error code has a stated condition** — a code without the condition that produces it is a
+   wish with a number.
+   Check: mechanical error-conditions
+
+7. **Specifications live in `specs/` and nowhere else** — an agent directory holds configuration,
+   never a specification.
+   Check: mechanical spec-root

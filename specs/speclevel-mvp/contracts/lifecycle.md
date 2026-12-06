@@ -49,7 +49,14 @@ tasks is claimed, and `shipped` only after every task is done.
 | `branch` | string | from `in-progress` onward, except `archived` | `start` |
 | `started` | ISO date | no | `start` |
 | `shipped` | commit sha, `^[0-9a-f]{7,40}$` | when `status` is `shipped` | `ship` |
+| `archived` | ISO date | when `status` is `archived` | the archive transition |
+| `verdict` | `APPROVED`, `CHANGES REQUESTED` or `BLOCKED` | no | a review round |
+| `reviewed` | ISO date | no | a review round |
+| `blockers` | non-negative integer | no | a review round |
 | `updated` | ISO date | always | every transition |
+
+The review fields are written by the reviewing skill, never by a command: `check` and the transition
+commands read them and refuse to act on an inconsistent value.
 
 The supported YAML subset is flat: one `key: value` pair per line, no nesting, no lists, no quoting
 rules beyond a single-line scalar. A frontmatter block that is absent, unterminated or unparsable is
@@ -64,10 +71,15 @@ One guard serves all three commands:
 
 1. read `status` from the frontmatter;
 2. reject an unknown state, both as current and as target;
-3. reject a target ordinal lower than the current one;
-4. if the target is `in-progress` and `branch` is empty, refuse;
-5. if the target is `shipped` and `shipped` is absent or malformed, refuse;
-6. write the target state and `updated`, preserving every other field and every other line of the
+3. treat a target equal to the current state as a no-op `unchanged` with exit 0 and no write, unless
+   the command carries a value that differs from the recorded one (a different `--branch` for
+   `start`, a different `--commit` for `ship`), which is `E_TRANSITION`;
+4. reject a target ordinal lower than the current one;
+5. if the target is `in-progress` and `branch` is empty, refuse;
+6. if the target is `shipped` and `shipped` is absent or malformed, refuse;
+7. if the target is `archived`, refuse unless every task is done or manual, the mechanical check
+   reports no `critical` finding, and `blockers` is absent or zero;
+8. write the target state and `updated`, preserving every other field and every other line of the
    file byte for byte.
 
 `start` additionally requires `--branch` and writes `branch` and `started`.
@@ -101,7 +113,10 @@ state.
 | `LIFECYCLE_UNKNOWN_STATUS` | critical | The `status` value is not one of the six states, or is absent |
 | `LIFECYCLE_NO_BRANCH` | critical | The status is `in-progress` or `shipped` and `branch` is empty |
 | `LIFECYCLE_NO_COMMIT` | critical | The status is `shipped` and `shipped` is absent or does not match `^[0-9a-f]{7,40}$` |
-| `LIFECYCLE_BAD_DATE` | warn | `started` or `updated` is present and does not match `YYYY-MM-DD` |
+| `LIFECYCLE_BAD_DATE` | warn | `started`, `updated` or `archived` is present and does not match `YYYY-MM-DD`, or `updated` is absent |
+| `LIFECYCLE_UNKNOWN_VERDICT` | critical | `verdict` is present and is not `APPROVED`, `CHANGES REQUESTED` or `BLOCKED` |
+| `LIFECYCLE_BAD_BLOCKERS` | critical | `blockers` is present and is not a non-negative integer |
+| `E_ARCHIVE_BLOCKED` | exit 1 | The archive transition found an open task, a `critical` finding, or a non-zero `blockers` |
 | `E_TRANSITION` | exit 1 | The target ordinal is lower than the current one, or `ship` is called on a specification that is not `in-progress` |
 | `E_NO_BRANCH` | exit 2 | `status` targets `in-progress` with no recorded branch, or `start` is called without `--branch` |
 | `E_NO_COMMIT` | exit 2 | `status` targets `shipped` with no recorded commit |

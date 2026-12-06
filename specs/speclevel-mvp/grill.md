@@ -9,7 +9,9 @@ word; the `Change` line names the artefact that the answer moved.
 which file answers "what", "how" and "which exact interface".
 
 **Change.** Contracts became a directory, not a section: `contracts/` is a first-class part of the
-suite, and `check` validates it as its own artifact.
+suite, and `check` validates it as its own artifact. The set grew twice after this answer — `grill.md`
+(Q3) and `review.md` (Q15) — so the spec now defines six artifact kinds: `intent.md`,
+`architecture.md`, `contracts/`, `tasks.md`, `grill.md`, `review.md`.
 
 ### Q2. Where do contracts live?
 
@@ -85,9 +87,9 @@ intent.md, with the fields status, branch, started, shipped, updated. Allowed st
 transitions: draft -> grilled -> approved -> in-progress -> shipped -> archived. The commands are
 `speclevel status <name> <state>`, `speclevel start <name> --branch <branch>` and
 `speclevel ship <name> --commit <sha>`, where `--commit` may be replaced by `--branch` and resolves
-HEAD; each is a contract in `contracts/cli.md` with exit codes and an error table. The validator
-rejects an unknown status, a transition that goes backwards, in-progress without a branch, and
-shipped without a commit.
+that ref through git; each is a contract in `contracts/cli.md` with exit codes and an error table. The
+validator rejects an unknown status, a transition that goes backwards, in-progress without a branch,
+and shipped without a commit.
 
 **Change.** `intent.md` opens with a frontmatter block; `contracts/lifecycle.md` defines the six
 states, the ordinal order and the transition guard; `contracts/cli.md` gains three command contracts;
@@ -131,3 +133,77 @@ for a specific harness lives in a separate repository and is never referenced fr
 **Change.** `contracts/delegation.md` fixes the interface and the null-binding fallback;
 `src/delegation.js` exists in the plan with no implementation of a binding; a packaging test greps
 the repository for any binding name and must find nothing.
+
+### Q14. Must a long run announce itself?
+
+**Answer.** A running check is observable: no long operation may block silently. Before any call that
+can take more than a second, print one line naming the stage, the target and the start time; on
+return, print the outcome and the elapsed time. `check` writes `specs/<name>/.run.json` while it runs
+— `{command, startedAt, pid, args}` — and removes it on exit; a second run against a held spec refuses
+with `E_RUN_ACTIVE`. `status` prints `reviewing since HH:MM` when a run is active. `--json` emits one
+event per stage and `--watch` tails those events. Rationale, measured: a review that produced nothing
+for 19 minutes could not be distinguished from a hung process.
+
+**Change.** Requirement 25, the run-state module, the lock and event files in the format contract, the
+`E_RUN_ACTIVE` refusal, `--watch`, and the rule that `--json` is newline-delimited rather than one
+object.
+
+### Q15. Is the review a command or a skill?
+
+**Answer.** The review must NOT be a CLI command that calls a model: the CLI is deterministic only.
+The review is an agent session driven by a skill. Input: the spec name. Steps: run
+`speclevel check --json` and print `check: <n> tasks, <c> critical` before anything else; fan out one
+read-only pass per artifact — intent, architecture, tasks, grill, each contract file — in parallel,
+each seeing only its own file plus the contracts it references, printing a line per pass with start
+time and finding count; then one merge pass over the links; then write the verdict to
+`specs/<name>/review.md`. The artifact holds rounds appended with number, date, agent and model,
+blockers as `file:line`, and the verdict, and is never overwritten. The skill returns exactly one line
+`<VERDICT> · <n> blockers · specs/<name>/review.md` so the caller needs no file hunt. The skill updates
+the frontmatter and restores the previous status on `CHANGES REQUESTED`. Nothing may run silently.
+Rationale, measured: a monolithic review of 1 500 lines took 5.9 minutes and returned JSON into a log
+file no agent could consume.
+
+**Change.** `review.md` becomes a sixth artifact with its own grammar and checker; `contracts/review.md`
+becomes the skill contract; the return line is stated in `contracts/cli.md`; the plan gains a review
+checker and a skill asset.
+
+### Q16. Can a prose verdict block a merge?
+
+**Answer.** Machine verdict and CI gate: the review writes `verdict`, `reviewed` and `blockers` into
+the intent frontmatter, and `speclevel check --gate` exits 1 when a spec touched by the diff is not
+approved or shipped, or carries open blockers, so CI can block a merge. Rationale: a prose `review.md`
+cannot gate a PR.
+
+**Change.** Requirement 27, two lifecycle fields and their findings, two gate findings, `check
+--gate` with `--base`, and a frontmatter update in the reviewing skill.
+
+### Q17. How does the tool meet a live repository, and how is work chosen?
+
+**Answer.** Baseline entry: `speclevel baseline <name>` scaffolds intent, architecture, contracts and
+tasks by scanning existing code — modules, exported API, schema — because without it the tool cannot
+be adopted on a live repo. Plan and execute: `speclevel plan <spec> --json` returns waves, per-task
+`blockedBy` and `next`, and the execute-spec skill MUST take its task from the plan and never pick one
+by itself. Before work the skill runs preflight — files referenced in tasks that are missing, source
+files changed after the spec was approved, a spec older than N days — reporting each and stopping only
+on missing files. Task evidence and manual tasks: `claim` and `done` record the files the task
+actually touched in the spec's evidence, and the review and diff scope derive from it. A task whose
+text starts with `[M]` is manual work an agent cannot do; the agent never claims or completes it, and
+a code task that depends on an open `[M]` stops the run.
+
+**Change.** Requirements 28, 29 and 30; two commands; the evidence file in the format contract; the
+`[M]` marker in the task grammar; the plan-driven and preflight rules in the delegation contract.
+
+### Q18. What rules does the repository itself enforce?
+
+**Answer.** Project principles, enforceable: a `principles.md` file at the repository root holds 5–9
+numbered rules that every spec and every review is judged against. Each rule must carry a `Check:`
+line naming how it is verified — `mechanical` with the check id the validator runs, or `review` with
+the question the reviewer answers. A rule without a Check line is a validator finding, and the file
+may not be a wish list. The validator runs every mechanical principle and reports
+`PRINCIPLE_VIOLATED` at critical. The review cites the principle number in a blocker, so a finding is
+anchored to a repository rule and not to taste. A spec that contradicts a principle cannot reach
+approved. Rationale: a prose constitution is advice an agent may ignore; a numbered rule with a check
+is a contract the gate can enforce.
+
+**Change.** Requirement 31, `principles.md` seeded with seven rules, `contracts/principles.md` with
+the closed registry of mechanical check ids, and a principles checker in the plan.

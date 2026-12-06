@@ -11,6 +11,7 @@ export const CATALOGUE;                                  // CatalogueEntry[]
 export function makeFinding(code, file, line, message);  // Finding
 export function createReport();                          // Report, empty
 export function addSpecResult(report, specPath, findings);
+export function addGlobalFindings(report, findings);     // project-level results
 export function sortReport(report);                      // deterministic order
 export function summarize(report);                       // { specs, critical, warn, info }
 ```
@@ -23,8 +24,8 @@ a checker cannot escalate its own advice.
 | Input | Type | Meaning |
 | --- | --- | --- |
 | `code` | string | A code from the catalogue; an unknown code is an internal defect |
-| `file` | string | Path relative to the spec directory, for example `tasks.md` |
-| `line` | integer or null | 1-based line number; `null` only for a finding about the spec as a whole |
+| `file` | string | Path relative to the spec directory, or to the project root for a global finding |
+| `line` | integer or null | 1-based line number; `null` only for a finding about a whole artifact |
 | `message` | string | One sentence, no line breaks, no trailing period required |
 
 ## Outputs
@@ -33,25 +34,34 @@ a checker cannot escalate its own advice.
 // Finding
 { code: "TASK_DUP_NUMBER", severity: "critical", file: "tasks.md", line: 23, message: "..." }
 
-// Report
+// Report — the only object `--json` may emit as its final line
 {
   tool: "speclevel",
   version: "0.1.0",
-  ok: false,
-  checked: [ { spec: "specs/store-admin", findings: [ /* Finding[] */ ] } ],
+  ok: false,                       // true exactly when summary.critical === 0
+  checked: [ { spec: "specs/store-admin", status: "grilled", findings: [ /* Finding[] */ ] } ],
+  global:  [ /* Finding[] for results that belong to no spec: SPEC_OUTSIDE_ROOT, REF_*, SPEC_EMPTY */ ],
   summary: { specs: 1, critical: 2, warn: 3, info: 4 }
 }
 ```
 
+`checked[]` carries `status` because a skipped specification is visible in the report without being
+validated: a `draft` or `archived` spec appears with an empty `findings` array while `--all` is
+absent. `global[]` is the bucket for every result that belongs to no spec directory — a specification
+artifact found under an agent directory, a source-reference marker, or a directory that is not a
+specification at all. `summary` counts `checked[]` and `global[]` together, and `summary.specs`
+counts only validated specifications.
+
 Ordering is part of the contract: `checked` by `spec` ascending, findings by `file`, then `line`
-ascending with `null` first, then `code` ascending. The report carries no timestamp, no host name
-and no absolute path, so two runs over the same tree produce byte-identical JSON.
+ascending with `null` first, then `code` ascending; `global` follows the same finding order. The
+report carries no timestamp, no host name and no absolute path, so two runs over the same tree
+produce byte-identical JSON.
 
 Severity policy, applied uniformly:
 
 - `critical` — the machine-readable contract of the specification is broken: a missing artifact, a
   duplicate or gap in numbering, an unknown reference, broken JSON, a cycle, a wave contradiction,
-  an untestable criterion, a contract without a condition.
+  an untestable criterion, a contract without a condition, a claimed task without an owner.
 - `warn` — the specification is readable but incomplete: a missing section, a task without metadata,
   an uncovered requirement, an unassigned task, a block order that disagrees with the waves.
 - `info` — advice with no action implied: status counters, a redundant edge, a skipped directory.
@@ -65,15 +75,14 @@ because a claimed task is now a supported state with its own commands and its ow
 class, the code and the counter survive; only the advice changed, from "you forgot to close it" to
 "this is what is being worked on".
 
-The format has no checklist artifact of its own. If a specification happens to carry
-`checklists/*.md` with `CHK` items, the two checklist codes below still apply; otherwise they are
-never emitted.
+The placeholder markers are `NEEDS CLARIFICATION`, `TBD`, `TODO`, `FIXME` and `???`. The list is
+fixed in the catalogue and in `contracts/spec-format.md`; a checker may not extend it locally.
 
 ## Errors
 
 | Code | Severity | Condition |
 | --- | --- | --- |
-| `SPEC_EMPTY` | warn | The spec directory holds none of `intent.md`, `architecture.md`, `tasks.md`, `grill.md` or a non-empty `contracts/` |
+| `SPEC_EMPTY` | warn | The checked directory holds none of the six artifact kinds |
 | `SPEC_OUTSIDE_ROOT` | critical | A specification artifact exists under a dot-directory of the project root other than `.git` |
 | `SPEC_NAME_IGNORED` | info | A spec-shaped directory was skipped because its name starts with `_` or `.` |
 | `REF_UNKNOWN_SPEC` | critical | A `spec: <name>` marker names no specification under `specs/` |
@@ -83,12 +92,16 @@ never emitted.
 | `LIFECYCLE_UNKNOWN_STATUS` | critical | The `status` value is absent or is not one of the six lifecycle states |
 | `LIFECYCLE_NO_BRANCH` | critical | The status is `in-progress` or `shipped` and `branch` is empty |
 | `LIFECYCLE_NO_COMMIT` | critical | The status is `shipped` and `shipped` is absent or does not match `^[0-9a-f]{7,40}$` |
-| `LIFECYCLE_BAD_DATE` | warn | `started` or `updated` does not match `YYYY-MM-DD` |
+| `LIFECYCLE_BAD_DATE` | warn | `updated` is absent, or `started`, `updated` or `archived` does not match `YYYY-MM-DD` |
+| `LIFECYCLE_UNKNOWN_VERDICT` | critical | `verdict` is present and is not `APPROVED`, `CHANGES REQUESTED` or `BLOCKED` |
+| `LIFECYCLE_BAD_BLOCKERS` | critical | `blockers` is present and is not a non-negative integer |
+| `GATE_NOT_APPROVED` | critical | `check --gate` found a specification touched by the diff whose status is neither `approved` nor `shipped` |
+| `GATE_OPEN_BLOCKERS` | critical | `check --gate` found a gated specification with `blockers` above zero |
 | `INTENT_MISSING` | critical | `intent.md` does not exist |
 | `INTENT_NO_SCOPE` | warn | `intent.md` has no `## Scope` section |
 | `INTENT_NO_NON_GOALS` | warn | `intent.md` has no `## Non-Goals` section |
-| `INTENT_PLACEHOLDER` | critical | A line contains `NEEDS CLARIFICATION`, `TBD`, `TODO`, `FIXME` or `???` |
-| `INTENT_VAGUE_TERM` | info | A line contains a vague adjective and no digit |
+| `INTENT_PLACEHOLDER` | critical | A line contains a placeholder marker from the fixed list |
+| `INTENT_VAGUE_TERM` | info | A line contains a word from the vague-term list in `contracts/spec-format.md` and no digit |
 | `INTENT_NONE_FOUND` | warn | No heading matches `### Requirement <N>: <title>` |
 | `INTENT_NO_AC` | critical | A requirement has no numbered item under `#### Acceptance Criteria` |
 | `INTENT_AC_UNTESTABLE` | critical | An acceptance criterion carries no `(check: ...)` reference |
@@ -101,7 +114,7 @@ never emitted.
 | `CONTRACT_NO_ERROR_TABLE` | critical | The `## Errors` section holds no table row |
 | `CONTRACT_BAD_TABLE` | critical | The error table header lacks `Code` or `Condition` |
 | `CONTRACT_ERROR_NO_CONDITION` | critical | An error row leaves the Condition cell empty |
-| `TASK_NO_TASKS` | warn | No line matches `- [ ] N. Title` |
+| `TASK_NO_TASKS` | warn | `tasks.md` contains no task line at all, whatever its marker |
 | `TASK_DUP_NUMBER` | critical | A task number repeats |
 | `TASK_NUMBER_GAP` | critical | The task numbering has a missing number below its maximum |
 | `TASK_NO_FILES` | critical | A task block has no `Files:` line naming a path |
@@ -109,7 +122,7 @@ never emitted.
 | `TASK_UNKNOWN_REQUIREMENT` | critical | A task references a requirement that `intent.md` does not define |
 | `COVERAGE_UNCOVERED_REQUIREMENT` | warn | A requirement is referenced by no task |
 | `TASK_MALFORMED_CHECKBOX` | warn | A checkbox line does not match the task grammar |
-| `TASK_STATUS` | info | Counters of open, in-progress and done tasks |
+| `TASK_STATUS` | info | Counters of open, claimed and done tasks |
 | `TASK_IN_PROGRESS` | info | At least one task carries the `[~]` marker; a reported count of claimed work, not a defect |
 | `TASK_NO_OWNER` | critical | A task is `[~]` and the task line records no owner |
 | `TASK_STALE_OWNER` | warn | A task is `[ ]` or `[x]` and the task line still records an owner |
@@ -136,5 +149,14 @@ never emitted.
 | `GRILL_TOO_FEW` | critical | `grill.md` holds fewer than three answered questions |
 | `GRILL_UNANSWERED` | critical | A question has an empty answer or carries a placeholder marker |
 | `GRILL_NO_CHANGE` | warn | A question has no `Change.` paragraph |
-| `CHECKLIST_OPEN_ITEMS` | warn | `checklists/*.md` carries unchecked `CHK` items |
-| `CHECKLIST_ALL_DONE` | info | Every `CHK` item is checked |
+| `REVIEW_ROUND_OUT_OF_ORDER` | critical | `review.md` lists a round whose number is not greater than the previous one |
+| `REVIEW_ROUND_NO_VERDICT` | critical | A review round carries no verdict line |
+| `REVIEW_ROUND_INCOMPLETE` | warn | A review round carries no date or no agent |
+| `PRINCIPLES_MISSING` | warn | `principles.md` is absent at the repository root |
+| `PRINCIPLE_COUNT` | warn | `principles.md` holds fewer than five or more than nine rules |
+| `PRINCIPLE_NO_CHECK` | critical | A rule has no `Check:` line |
+| `PRINCIPLE_UNKNOWN_CHECK` | critical | A `Check:` line names an unknown mechanical id, or a review rule carries no question |
+| `PRINCIPLE_VIOLATED` | critical | A mechanical principle's check failed |
+
+The graph family above is exactly seventeen codes; `contracts/spec-format.md` owns the artefact
+grammar and this table owns the conditions.

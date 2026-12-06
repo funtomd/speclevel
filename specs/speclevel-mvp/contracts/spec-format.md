@@ -2,21 +2,30 @@
 
 ## Interface
 
-A specification is a directory `specs/<name>/` at the repository root. It contains exactly five
-artifact kinds:
+A specification is a directory `specs/<name>/` at the repository root. It contains six artifact
+kinds:
 
 | Path | Holds |
 | --- | --- |
 | `intent.md` | Frontmatter with the lifecycle state, then what the product is and why, the wish, scope, non-goals, out of scope, numbered requirements |
-| `architecture.md` | Components, data model, error model, CLI surface, testing strategy — the "how" |
+| `architecture.md` | Components, data model, error model, CLI surface, data impact, testing strategy — the "how" |
 | `contracts/<domain>.md` | One public interface per file: interface, inputs, outputs, error table |
 | `tasks.md` | Numbered tasks with file lists and metadata, plus the wave graph |
 | `grill.md` | Every question asked before the spec, the owner's answer, what it changed |
+| `review.md` | One section per review round: number, date, agent, model, blockers as `file:line`, verdict |
 
 `specs/` is the only directory where these artifacts may live. A specification artifact found under
 any dot-directory of the project root, other than `.git`, is a defect reported as
 `SPEC_OUTSIDE_ROOT`. An agent directory such as `.opencode/`, `.claude/` or `.codex/` may hold agent
 configuration — instruction files, skills, agent profiles — and never a specification.
+
+Two transient files live beside the artifacts and are not artifacts: `.run.json` (the lock and run
+header) and `.run.jsonl` (the stage event log). Both are ignored by `check`, both matter only while a
+run is alive, and both are listed in `.gitignore`.
+
+`evidence/<task>.json` holds what a task actually did: the owner, the claim time and commit, the done
+time, and the files the task touched. It is written by `claim` and `done`, never by hand, and it is
+the only source of a task's real file scope.
 
 ### `intent.md` grammar
 
@@ -36,6 +45,16 @@ After the frontmatter:
   reference is a test path, a command or a CI job. A criterion without that reference is a wish and
   is reported as `INTENT_AC_UNTESTABLE`.
 
+Two fixed word lists drive two findings, and neither may be extended inside a checker:
+
+- **placeholder markers** — `NEEDS CLARIFICATION`, `TBD`, `TODO`, `FIXME`, `???`; any occurrence in
+  `intent.md` or in a `grill.md` answer is `INTENT_PLACEHOLDER` or `GRILL_UNANSWERED` at `critical`.
+- **vague terms** — `быстро`, `быстрый`, `быстрая`, `быстрое`, `надёжно`, `надёжный`, `надёжная`,
+  `удобно`, `удобный`, `интуитивно`, `масштабируемо`, `масштабируемый`, `безопасно`, `безопасный`,
+  `эффективно`, `эффективный`, `fast`, `robust`, `intuitive`, `seamless`, `scalable`, `secure`,
+  `efficient`, `user-friendly`, `performant`. A line that contains one of them and no digit is
+  `INTENT_VAGUE_TERM` at `info`, once per line at most.
+
 ### `tasks.md` grammar
 
 ```
@@ -47,19 +66,33 @@ After the frontmatter:
   - _Tests: yes_
 ```
 
-- The task line starts in column 0 and matches `- [ ] N. Title`; the marker is one of ` `, `~`, `x`
-  or `X`, and an optional `*` between the marker and the number marks an optional task.
+- The task line starts in column 0 and matches `- [ ] N. Title`; the marker is one of ` `, `~`, `x`,
+  and an optional `*` between the marker and the number marks an optional task. Any other character
+  in the brackets is `TASK_MALFORMED_CHECKBOX`.
 - The marker is the task state: ` ` unchecked, `~` claimed, `x` done. A claimed task line ends with
   `<!-- owner: <id> -->`; the `claim`, `done` and `release` commands are its only writers, and
-  `check` reports a claimed task without an owner as `TASK_NO_OWNER` at `critical`. Task state is
-  independent of the specification lifecycle: a spec is `in-progress` while any of its tasks is
-  claimed.
+  `check` reports a claimed task without an owner as `TASK_NO_OWNER` at `critical`, and an owner left
+  on an unchecked or done task as `TASK_STALE_OWNER` at `warn`. Task state is independent of the
+  specification lifecycle: a spec is `in-progress` while any of its tasks is claimed.
+- A title that begins with `[M]` marks manual work — an external account, a human signature, a
+  production switch that no agent may perform. A manual task is never claimed, completed or released
+  by an agent, it may stay open indefinitely, and any task that depends on it is blocked for as long
+  as it stays open. Archive treats it as done-or-acceptable.
 - The task block is every following line up to the next task line or the next `## ` heading.
 - `Files:` is required and names at least one path; a task without it is reported as
   `TASK_NO_FILES` at `critical`.
-- `_Type:` is one of `backend`, `ui`, `docs`; `_Tests:` is one of `yes`, `no`, `mvp`.
+- `_Type:` is one of `backend`, `ui`, `docs`.
+- `_Tests:` is one of `yes`, `no`, `mvp`, with these meanings: `yes` — locked behaviour, covered by
+  owning tests and regression-sensitive; `mvp` — one owning test per behaviour, no fuzz and no golden
+  files; `no` — no test file for this task at all.
 - `_Requirements:` is a comma-separated list of identifiers shaped `N.M`, where the part before the
   dot is a requirement number from `intent.md` and the part after may carry a lowercase letter.
+
+A `Mode:` line at the top of `tasks.md` declares the test policy of the whole specification, and it
+is one of two values: `stabilize` — every behaviour gets an owning test and coverage is a first-class
+task; `experiment` — tasks write no new tests, and an existing test that goes red on an intended
+behaviour change is quarantined rather than rewritten. Only the presence of `_Tests:` is validated;
+the mode is read by the execution skill, not by the checker.
 
 ### `## Task Dependency Graph`
 
@@ -91,6 +124,27 @@ Each question is a level-three heading `### Q<N>. <text>`, followed by a paragra
 `**Answer.**` and a paragraph that starts with `**Change.**`. An answer is non-empty and carries no
 placeholder marker.
 
+### `review.md` grammar
+
+Each round is a level-two heading `## Round <N>` followed by a metadata list and an optional blocker
+list:
+
+```markdown
+## Round 2 — 2026-12-06
+
+- agent: spec-review
+- model: <model id>
+- date: 2026-12-06
+- verdict: CHANGES REQUESTED
+
+### Blockers
+
+- `intent.md:92` — requirement 1.4 contradicts the CLI error table.
+```
+
+Round numbers increase strictly, an earlier round is never edited, and every round carries `date`,
+`agent` and `verdict`. The verdict vocabulary is closed: `APPROVED`, `CHANGES REQUESTED`, `BLOCKED`.
+
 ### Template tokens
 
 A template may contain `{{name}}` and `{{date}}`. Substitution is a single pass: `{{name}}` becomes
@@ -102,16 +156,19 @@ the spec slug, `{{date}}` becomes an ISO date. Any other `{{...}}` token is left
 | --- | --- | --- |
 | `specsDir` | string | `--specs-dir` flag, then `.speclevel/config.json`, then `specs` |
 | `target` | string or absent | positional argument of `check` |
-| `--all` | flag | Validate archived specifications too |
+| `--all` | flag | Validate drafts and archived specifications too |
 | specification files | text | Read from disk by the `check` command |
 
 Discovery rules:
 
-- a directory is a specification when its name does not start with `_` or `.` and it holds
-  `intent.md`, `architecture.md`, `tasks.md`, `grill.md` or a non-empty `contracts/`;
+- a directory is a specification when its name does not start with `_` or `.` and it holds one of
+  `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, `review.md` or a non-empty `contracts/`;
 - a directory whose name starts with `_` or `.` is never a specification: `specs/_template/` exists
   to be copied, not checked, and is reported only as `SPEC_NAME_IGNORED` at `info`;
-- a specification whose status is `archived` is skipped unless `--all` is given;
+- a specification whose status is `draft` or `archived` is skipped unless `--all` is given; a
+  directory that holds artifacts but no recognizable frontmatter is still validated, because the
+  defect is what it reports;
+- a checked directory that holds no artifact at all is `SPEC_EMPTY` at `warn`;
 - every dot-directory of the project root except `.git` is scanned for misplaced specification
   artifacts.
 
@@ -143,7 +200,8 @@ A parsed `SpecModel`:
   architecture: { contractRefs: string[] },
   contracts: [ { file: "contracts/cli.md", errorRows: [{ code, condition }] } ],
   tasks:   { items: Map<string, { files: string[], type, tests, refs: string[] }>, order: string[] },
-  grill:   { questions: [ { id, answered: boolean, hasChange: boolean } ] }
+  grill:   { questions: [ { id, answered: boolean, hasChange: boolean } ] },
+  review:  { rounds: [ { number, date, agent, model, verdict, blockers: string[] } ] }
 }
 ```
 
@@ -153,7 +211,7 @@ Findings produced from this model follow `contracts/findings.md`.
 
 | Code | Severity | Condition |
 | --- | --- | --- |
-| `SPEC_EMPTY` | warn | The directory holds none of the five artifact kinds |
+| `SPEC_EMPTY` | warn | The checked directory holds none of the six artifact kinds |
 | `SPEC_OUTSIDE_ROOT` | critical | A specification artifact exists under a dot-directory of the project root other than `.git` |
 | `SPEC_NAME_IGNORED` | info | A spec-shaped directory was skipped because its name starts with `_` or `.` |
 | `REF_UNKNOWN_SPEC` | critical | A `spec: <name>` marker names no specification under `specs/` |
