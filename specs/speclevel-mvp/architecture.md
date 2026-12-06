@@ -1,4 +1,4 @@
-﻿# Architecture: speclevel MVP
+# Architecture: speclevel MVP
 
 ## Overview
 
@@ -9,7 +9,7 @@ therefore testable without a temporary directory, and identical input produces a
 report.
 
 The second choice: **the finding catalogue is the single source of truth**. No checker writes a
-code or a severity as a literal вЂ” both come from the catalogue. A test walks the catalogue and
+code or a severity as a literal — both come from the catalogue. A test walks the catalogue and
 demands a fixture that produces each code, so a ported class can never be lost silently.
 
 The third choice: **state lives in the specification, not in the tool**. The lifecycle block is
@@ -20,69 +20,69 @@ archives, and no database or sidecar is needed.
 
 ```
 speclevel/
-в”њв”Ђв”Ђ package.json                  # ESM, bin, files, engines, no dependencies
-в”њв”Ђв”Ђ bin/speclevel.js              # shebang wrapper, the only package entry
-в”њв”Ђв”Ђ src/
-в”‚   в”њв”Ђв”Ђ cli.js                    # argv parsing, command dispatch, --help / --version
-в”‚   в”њв”Ђв”Ђ exit.js                   # exit-code constants and the error table
-в”‚   в”њв”Ђв”Ђ version.js                # semver read from package.json
-в”‚   в”њв”Ђв”Ђ findings.js               # code catalogue, finding factory, report assembly
-в”‚   в”њв”Ђв”Ђ config.js                 # .speclevel/config.json: read, validate, defaults
-в”‚   в”њв”Ђв”Ђ frontmatter.js            # flat YAML block: parse, edit in place, serialise
-в”‚   в”њв”Ђв”Ђ lifecycle.js              # states, ordinals, transition guard
-в”‚   в”њв”Ђв”Ђ git.js                    # `git rev-parse --verify <ref>` through child_process
-в”‚   в”њв”Ђв”Ђ fs-utils.js               # readText, writeAtomic, isNonEmptyDir, mkParent
-в”‚   в”њв”Ђв”Ђ markers.js                # task marker and owner comment: parse, rewrite, commit one line
-в”‚   в”њв”Ђв”Ђ context.js                # bundle builder for one task
-в”‚   в”њв”Ђв”Ђ evidence.js               # per-task evidence file: claim, files touched, done
-в”‚   в”њв”Ђв”Ђ runstate.js               # .run.json lock, .run.jsonl events, --watch tail
-в”‚   в”њв”Ђв”Ђ scan.js                   # baseline inventory: modules, exports, schemas
-в”‚   в”њв”Ђв”Ђ delegation.js             # spawn/wait/collect interface, null binding by default
-в”‚   в”њв”Ђв”Ђ commands/
-в”‚   в”‚   в”њв”Ђв”Ђ init.js               # workspace, templates, agent integration
-в”‚   в”‚   в”њв”Ђв”Ђ new.js                # specs/<name>/ skeleton
-в”‚   в”‚   в”њв”Ђв”Ђ baseline.js           # spec scaffolded from existing code
-в”‚   в”‚   в”њв”Ђв”Ђ check.js              # read, assemble, render, gate
-в”‚   в”‚   в”њв”Ђв”Ђ plan.js               # waves, blockedBy, next
-в”‚   в”‚   в”њв”Ђв”Ђ transition.js         # status, start, ship
-в”‚   в”‚   в”њв”Ђв”Ђ context.js            # context bundle, --out and --json
-в”‚   в”‚   в””в”Ђв”Ђ claim.js              # claim, done, release
-в”‚   в”њв”Ђв”Ђ checker/
-в”‚   в”‚   в”њв”Ђв”Ђ index.js              # spec directory -> report
-в”‚   в”‚   в”њв”Ђв”Ђ discover.js           # spec roots, ignored names
-в”‚   в”‚   в”њв”Ђв”Ђ location.js           # outside-root scan, SPEC_OUTSIDE_ROOT
-в”‚   в”‚   в”њв”Ђв”Ђ lifecycle.js          # frontmatter and state invariants
-в”‚   в”‚   в”њв”Ђв”Ђ intent.js
-в”‚   в”‚   в”њв”Ђв”Ђ architecture.js
-в”‚   в”‚   в”њв”Ђв”Ђ contracts.js
-в”‚   в”‚   в”њв”Ђв”Ђ tasks.js
-в”‚   в”‚   в”њв”Ђв”Ђ graph.js
-в”‚   в”‚   в”њв”Ђв”Ђ grill.js
-в”‚   в”‚   в”њв”Ђв”Ђ review.js             # review.md rounds
-в”‚   в”‚   в”њв”Ђв”Ђ principles.js         # principles.md rules and their mechanical checks
-в”‚   в”‚   в”њв”Ђв”Ђ refs.js               # `spec: <name>` marker scan
-в”‚   в”‚   в””в”Ђв”Ђ gate.js               # specs touched by a diff, verdict and blocker gate
-в”‚   в”њв”Ђв”Ђ render/
-в”‚   в”‚   в”њв”Ђв”Ђ text.js
-в”‚   в”‚   в””в”Ђв”Ђ json.js
-в”‚   в””в”Ђв”Ђ agents/
-в”‚       в””в”Ђв”Ђ conventions.js        # agent -> instruction file + skills dir + agent dir
-в”њв”Ђв”Ђ assets/
-в”‚   в”њв”Ђв”Ђ templates/
-в”‚   в”‚   в”њв”Ђв”Ђ intent.md
-в”‚   в”‚   в”њв”Ђв”Ђ architecture.md
-в”‚   в”‚   в”њв”Ђв”Ђ tasks.md
-в”‚   в”‚   в”њв”Ђв”Ђ grill.md
-в”‚   в”‚   в””в”Ђв”Ђ contracts/example.md
-в”‚   в”њв”Ђв”Ђ skills/{opencode,claude,codex}/speclevel/SKILL.md
-в”‚   в”њв”Ђв”Ђ skills/execute-spec.md    # execution skill, installed per convention
-в”‚   в”њв”Ђв”Ђ skills/review-spec.md     # reviewing skill, installed per convention
-в”‚   в””в”Ђв”Ђ agents/review.md          # read-only reviewing instruction
-в”њв”Ђв”Ђ test/
-в”‚   в”њв”Ђв”Ђ fixtures/<case>/
-в”‚   в””в”Ђв”Ђ *.test.js
-в”њв”Ђв”Ђ examples/todo-cli/
-в””в”Ђв”Ђ .github/workflows/ci.yml
+├── package.json                  # ESM, bin, files, engines, no dependencies
+├── bin/speclevel.js              # shebang wrapper, the only package entry
+├── src/
+│   ├── cli.js                    # argv parsing, command dispatch, --help / --version
+│   ├── exit.js                   # exit-code constants and the error table
+│   ├── version.js                # semver read from package.json
+│   ├── findings.js               # code catalogue, finding factory, report assembly
+│   ├── config.js                 # .speclevel/config.json: read, validate, defaults
+│   ├── frontmatter.js            # flat YAML block: parse, edit in place, serialise
+│   ├── lifecycle.js              # states, ordinals, transition guard
+│   ├── git.js                    # `git rev-parse --verify <ref>` through child_process
+│   ├── fs-utils.js               # readText, writeAtomic, isNonEmptyDir, mkParent
+│   ├── markers.js                # task marker and owner comment: parse, rewrite, commit one line
+│   ├── context.js                # bundle builder for one task
+│   ├── evidence.js               # per-task evidence file: claim, files touched, done
+│   ├── runstate.js               # .run.json lock, .run.jsonl events, --watch tail
+│   ├── scan.js                   # baseline inventory: modules, exports, schemas
+│   ├── delegation.js             # spawn/wait/collect interface, null binding by default
+│   ├── commands/
+│   │   ├── init.js               # workspace, templates, agent integration
+│   │   ├── new.js                # specs/<name>/ skeleton
+│   │   ├── baseline.js           # spec scaffolded from existing code
+│   │   ├── check.js              # read, assemble, render, gate
+│   │   ├── plan.js               # waves, blockedBy, next
+│   │   ├── transition.js         # status, start, ship
+│   │   ├── context.js            # context bundle, --out and --json
+│   │   └── claim.js              # claim, done, release
+│   ├── checker/
+│   │   ├── index.js              # spec directory -> report
+│   │   ├── discover.js           # spec roots, ignored names
+│   │   ├── location.js           # outside-root scan, SPEC_OUTSIDE_ROOT
+│   │   ├── lifecycle.js          # frontmatter and state invariants
+│   │   ├── intent.js
+│   │   ├── architecture.js
+│   │   ├── contracts.js
+│   │   ├── tasks.js
+│   │   ├── graph.js
+│   │   ├── grill.js
+│   │   ├── review.js             # review.md rounds
+│   │   ├── principles.js         # principles.md rules and their mechanical checks
+│   │   ├── refs.js               # `spec: <name>` marker scan
+│   │   └── gate.js               # specs touched by a diff, verdict and blocker gate
+│   ├── render/
+│   │   ├── text.js
+│   │   └── json.js
+│   └── agents/
+│       └── conventions.js        # agent -> instruction file + skills dir + agent dir
+├── assets/
+│   ├── templates/
+│   │   ├── intent.md
+│   │   ├── architecture.md
+│   │   ├── tasks.md
+│   │   ├── grill.md
+│   │   └── contracts/example.md
+│   ├── skills/{opencode,claude,codex}/speclevel/SKILL.md
+│   ├── skills/execute-spec.md    # execution skill, installed per convention
+│   ├── skills/review-spec.md     # reviewing skill, installed per convention
+│   └── agents/review.md          # read-only reviewing instruction
+├── test/
+│   ├── fixtures/<case>/
+│   └── *.test.js
+├── examples/todo-cli/
+└── .github/workflows/ci.yml
 ```
 
 Module boundaries, enforced by review:
@@ -105,7 +105,7 @@ Module boundaries, enforced by review:
 ## Data Model
 
 ```js
-// Finding вЂ” one unit of a check result
+// Finding — one unit of a check result
 {
   code: "TASK_DUP_NUMBER",     // from the catalogue
   severity: "critical",        // taken from the catalogue, never from the caller
@@ -123,13 +123,13 @@ Module boundaries, enforced by review:
   summary: { specs: 1, critical: 2, warn: 3, info: 4 }
 }
 
-// Config вЂ” .speclevel/config.json
+// Config — .speclevel/config.json
 { version: 1, specsDir: "specs", agents: ["opencode"] }
 
-// Lifecycle вЂ” parsed frontmatter of intent.md
+// Lifecycle — parsed frontmatter of intent.md
 { status: "grilled", branch: null, started: null, shipped: null, updated: "2026-12-06" }
 
-// SpecModel вЂ” what a spec directory parses into
+// SpecModel — what a spec directory parses into
 {
   dir: "specs/store-admin",
   lifecycle: Lifecycle,
@@ -140,16 +140,16 @@ Module boundaries, enforced by review:
   grill: { questions: [{ id, answered, hasChange }] }
 }
 
-// Graph вЂ” the JSON under ## Task Dependency Graph
+// Graph — the JSON under ## Task Dependency Graph
 {
   waves: [ { id: 0, tasks: ["1", "2"], dependsOn: [0] } ],
   after: { "9": ["8"] }
 }
 
-// TaskMarker вЂ” one parsed task line
+// TaskMarker — one parsed task line
 { number: "7", marker: "~", owner: "agent-3", title: "Wave graph checker", line: 118 }
 
-// Bundle вЂ” the material one task needs, from src/context.js
+// Bundle — the material one task needs, from src/context.js
 {
   task: "7",
   requirements: [ { id: "8", title: "...", lines: ["..."] } ],
@@ -159,7 +159,7 @@ Module boundaries, enforced by review:
   verification: { commands: ["node --test"], checks: ["test/checker/graph.test.js"] }
 }
 
-// Delegation вЂ” the interface the core defines and never implements
+// Delegation — the interface the core defines and never implements
 //   spawn(TaskEnvelope) -> Promise<Handle>
 //   wait(Handle)        -> Promise<WorkerResult>
 //   collect(WorkerResult) -> Promise<TaskOutcome>
@@ -194,7 +194,7 @@ Invariants:
 
 Two families, never mixed.
 
-**Execution errors** вЂ” the command could not do what was asked. Printed to stderr as
+**Execution errors** — the command could not do what was asked. Printed to stderr as
 `<CODE>: <description>`; exit 2, except the two refusals below, which are exit 1 because refusing is
 not a fault.
 
@@ -226,14 +226,14 @@ not a fault.
 | `E_IO` | A read or write failed: `EACCES`, `ENOSPC`, `EISDIR` | 2 |
 | `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |
 
-**Check findings** вЂ” the command succeeded, the specification did not. Printed to stdout; the exit
+**Check findings** — the command succeeded, the specification did not. Printed to stdout; the exit
 code depends on `--fail-on`.
 
 The full catalogue, with one condition per code, lives in `contracts/findings.md`. The severity rule
 is uniform: `critical` only where a machine-readable contract of the specification breaks (a
 duplicate, a gap, an unknown reference, broken JSON, a cycle, a missing artifact, an unknown state,
 an untestable criterion); prose defects are `warn`; advice is `info`. A ported class keeps its
-original severity вЂ” in particular an uncovered requirement stays `warn`, so any fixture that must
+original severity — in particular an uncovered requirement stays `warn`, so any fixture that must
 prove exit 1 uses a `critical` finding instead.
 
 ## Data Impact
@@ -289,18 +289,18 @@ The execution skill `execute-spec` is not a command: it is an agent asset that c
 Every public interface is defined by one file, and every file is referenced from this section so the
 checker can prove the architecture and the contract directory agree:
 
-- `contracts/cli.md` вЂ” the whole command surface: fourteen command forms, their inputs, their outputs
+- `contracts/cli.md` — the whole command surface: fourteen command forms, their inputs, their outputs
   and a per-command error table with exit codes.
-- `contracts/lifecycle.md` вЂ” the six states, the forward-only guard, the frontmatter fields and the
+- `contracts/lifecycle.md` — the six states, the forward-only guard, the frontmatter fields and the
   invariants `check` enforces.
-- `contracts/spec-format.md` вЂ” the five artifacts, the task grammar and its three markers, the
+- `contracts/spec-format.md` — the five artifacts, the task grammar and its three markers, the
   wave-graph JSON, the discovery rules, the source-reference marker and the specification-root rule.
-- `contracts/findings.md` вЂ” the `Finding` and `Report` shapes and the complete code catalogue.
-- `contracts/review.md` вЂ” the reviewing skill, its fan-out, the round it appends and the one-line
+- `contracts/findings.md` — the `Finding` and `Report` shapes and the complete code catalogue.
+- `contracts/review.md` — the reviewing skill, its fan-out, the round it appends and the one-line
   return.
-- `contracts/principles.md` вЂ” `principles.md` at the repository root: the rule grammar, the closed
+- `contracts/principles.md` — `principles.md` at the repository root: the rule grammar, the closed
   registry of mechanical check ids, and what a violation means.
-- `contracts/delegation.md` вЂ” the execution skill, the spawn/wait/collect interface and the
+- `contracts/delegation.md` — the execution skill, the spawn/wait/collect interface and the
   harness-neutrality rule.
 
 A contract is owned by exactly one file so that a reviewer can judge one interface without reading
@@ -328,7 +328,7 @@ library, matching the zero-dependency rule.
 Fixtures are directories: `test/fixtures/<case>/` holds the specification files and an
 `expected.json` listing the expected codes and line numbers. The test compares sets of codes, never
 message text, so messages stay free to improve. One test per finding class; boundaries are
-enumerated explicitly вЂ” line number, duplicate, gap, cycle, contradiction, archived skip вЂ” with no
+enumerated explicitly — line number, duplicate, gap, cycle, contradiction, archived skip — with no
 random generation and no golden report files.
 
 ## Verification

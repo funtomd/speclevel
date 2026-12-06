@@ -1,63 +1,53 @@
-# Наработка: speclevel
+# Idea: speclevel (English summary)
 
-Черновик идеи для `architect`. Это не спека — это то, из чего спека пишется.
+The original wish for this product was written in Russian, as the owner dictated it. It is kept
+verbatim at [`idea.ru.md`](idea.ru.md) and is the source the specification was written from; this
+file exists so the repository stays readable in English, and it adds nothing the Russian original does
+not say.
 
-## Цель
+## What it asks for
 
-Публичный инструмент для людей, которые делают софт с агентами. Он превращает пожелание
-в спеку, проверяет спеку **детерминированно и бесплатно** до написания кода и передаёт
-её воркерам вместе с контрактами и списком проверок.
+A public tool for people who build software with AI coding agents. It turns a wish into a
+specification, checks that specification deterministically and for free before any code exists, and
+hands it to workers together with the contracts and the checks they must run.
 
-Отличие от существующих инструментов, которое должно быть измеримым:
+Three things were meant to make it measurably different from the tools that came before:
 
-1. проверка структуры — локальный скрипт, а не LLM-проход: ноль рублей, миллисекунды,
-   одинаковый ответ на одинаковый файл;
-2. контракты по доменам (эндпоинт → запрос → ответ → таблица кодов ошибок) как
-   обязательный артефакт;
-3. раздел «Проверка перед сдачей»: точные команды, которые воркер обязан прогнать,
-   и ожидаемый результат.
+1. the structural check is a local script, not a model pass — no cost, milliseconds, the same answer
+   for the same file;
+2. per-domain contracts — endpoint, request, response, error-code table — are a mandatory artifact;
+3. a "verification before handover" section states the exact commands a worker must run and the
+   result it must see.
 
-## Что входит в MVP
+## What the MVP covers
 
-- **CLI** `speclevel` (npm, Node ≥ 20, ноль зависимостей):
-  - `init` — раскладывает шаблоны спек и скиллы агента в проект;
-  - `check [specs/<name>]` — валидатор структуры одной или всех спек, код возврата 1 при
-    критических находках, флаг `--json`;
-  - `new <name>` — создаёт каталог спеки из шаблонов.
-- **Формат спеки**: `requirements.md` (требования с пронумерованными AC, Non-Goals,
-  `## Decisions from grilling`), `design.md` (контракты по доменам, модель данных, ошибки,
-  стратегия тестов), `tasks.md` (нумерованные задачи с файлами, `_Requirements:_`,
-  `_Tests:_`, `## Task Dependency Graph` — JSON волн с `after`).
-- **Валидатор**: нумерация задач (сплошная, без дублей), покрытие требований задачами
-  в обе стороны, граф волн (циклы, дубли, противоречия, порядок блоков), ссылки на
-  несуществующие требования, раздел «Проверка перед сдачей», раздел контрактов.
-- **Скиллы агентов** для opencode, Claude Code и Codex: `init` определяет агент и
-  раскладывает нужную конвенцию (`AGENTS.md` / `CLAUDE.md` + каталог скиллов).
-- **Пример**: одна спека целиком (RU) плюс сгенерированный по ней код и его `DEVIATIONS.md`.
-- **CI**: GitHub Actions запускает `speclevel check` на примере и на самом репозитории.
+- A CLI `speclevel` on npm, Node >= 20, zero dependencies: `init` lays out the templates and the
+  agent integration, `new <name>` creates a specification, `check` validates one or all of them and
+  returns a documented exit code.
+- A specification format in which every artifact answers one question: `intent.md` what and why,
+  `architecture.md` how, `contracts/` which exact interface, `tasks.md` which work, `grill.md` which
+  decisions were taken, `review.md` what the review found.
+- A validator for task numbering, two-way coverage, the wave graph with `after` edges, references to
+  requirements that do not exist, the verification section and the contract sections.
+- Agent skills for opencode, Claude Code and Codex: `init` detects the agent and installs the right
+  convention.
+- One worked example — a full specification in Russian, the code generated from it, and its
+  `DEVIATIONS.md`.
+- CI that runs the check on the example and on the repository itself.
 
-## Что не входит
+## What it deliberately leaves out
 
-- Генерация кода, запуск воркеров, оркестрация, очереди, гейт-сервер.
-- Грилинг как обязательный шаг (документируем, но не заставляем).
-- Поддержка чужих форматов спек и адаптеры под них.
-- Веб-интерфейс.
+- Code generation, worker orchestration, queues and a gate server.
+- Grilling as a mandatory step: it is documented, never enforced by the tool.
+- Foreign specification formats and adapters for them.
+- A web interface.
 
-## Приёмка
+## Acceptance the owner named
 
-- `npx speclevel check` на нашем собственном примере — exit 0; на намеренно сломанной копии —
-  exit 1 с адресом строки.
-- Валидатор покрыт тестами на фикстурах (дубль номера, цикл волн, непокрытое требование,
-  задача в двух волнах, `after`-ребро против волн).
-- `init` для трёх агентов, проверенный на чистом каталоге: после установки агент видит
-  скилл и знает команды.
-- README отвечает на «почему не другие инструменты» таблицей с числами нашего сравнения и ссылкой
-  на воспроизводимый пример.
+`npx speclevel check` passes on the example and fails with a line address on a deliberately broken
+copy; the validator is covered by fixtures; `init` works for three agents on a clean directory; and
+the README answers "why not the others" with numbers from a reproducible comparison.
 
-## Открытые вопросы для грилинга
-
-- Кто пишет спеку: только агент-архитектор или человек руками тоже (и насколько шаблон
-  должен быть удобен без агента)?
-- Насколько строго проверять `design.md`: только наличие секций контракта или ещё и
-  формат таблицы кодов ошибок?
-- Нужен ли `speclevel gate` (вызов модели по спеке) в MVP или это второй релиз?
+The specification that answers this wish lives in
+[`../specs/speclevel-mvp/`](../specs/speclevel-mvp/). The decisions taken while turning the wish into
+that specification are recorded in its `grill.md`.

@@ -49,11 +49,20 @@ Two fixed word lists drive two findings, and neither may be extended inside a ch
 
 - **placeholder markers** — `NEEDS CLARIFICATION`, `TBD`, `TODO`, `FIXME`, `???`; any occurrence in
   `intent.md` or in a `grill.md` answer is `INTENT_PLACEHOLDER` or `GRILL_UNANSWERED` at `critical`.
-- **vague terms** — `быстро`, `быстрый`, `быстрая`, `быстрое`, `надёжно`, `надёжный`, `надёжная`,
-  `удобно`, `удобный`, `интуитивно`, `масштабируемо`, `масштабируемый`, `безопасно`, `безопасный`,
-  `эффективно`, `эффективный`, `fast`, `robust`, `intuitive`, `seamless`, `scalable`, `secure`,
-  `efficient`, `user-friendly`, `performant`. A line that contains one of them and no digit is
-  `INTENT_VAGUE_TERM` at `info`, once per line at most.
+- **vague terms** — twenty-five tokens. The sixteen Russian ones are written as Unicode escapes so
+  this file stays ASCII, as principle 9 requires; the implementation stores them in the same
+  escaped form, and the English nine are listed as written. A line that contains one of them and
+  no digit is `INTENT_VAGUE_TERM` at `info`, once per line at most.
+  `\u0431\u044B\u0441\u0442\u0440\u043E`, `\u0431\u044B\u0441\u0442\u0440\u044B\u0439`,
+  `\u0431\u044B\u0441\u0442\u0440\u0430\u044F`, `\u0431\u044B\u0441\u0442\u0440\u043E\u0435`,
+  `\u043D\u0430\u0434\u0451\u0436\u043D\u043E`, `\u043D\u0430\u0434\u0451\u0436\u043D\u044B\u0439`,
+  `\u043D\u0430\u0434\u0451\u0436\u043D\u0430\u044F`, `\u0443\u0434\u043E\u0431\u043D\u043E`,
+  `\u0443\u0434\u043E\u0431\u043D\u044B\u0439`, `\u0438\u043D\u0442\u0443\u0438\u0442\u0438\u0432\u043D\u043E`,
+  `\u043C\u0430\u0441\u0448\u0442\u0430\u0431\u0438\u0440\u0443\u0435\u043C\u043E`, `\u043C\u0430\u0441\u0448\u0442\u0430\u0431\u0438\u0440\u0443\u0435\u043C\u044B\u0439`,
+  `\u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E`, `\u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u044B\u0439`,
+  `\u044D\u0444\u0444\u0435\u043A\u0442\u0438\u0432\u043D\u043E`, `\u044D\u0444\u0444\u0435\u043A\u0442\u0438\u0432\u043D\u044B\u0439`,
+  `fast`, `robust`, `intuitive`, `seamless`, `scalable`, `secure`, `efficient`,
+  `user-friendly`, `performant`.
 
 ### `tasks.md` grammar
 

@@ -34,3 +34,8 @@ answers the others and cites the number.
    lists only trivia does not count; every decision that fixed a boundary, an interface, a data shape
    or a non-goal must be in it, with the answer that produced it.
    Check: review Does the grilled log record every decision that fixed a scope boundary, an interface, a data shape or a non-goal - or does it only list questions that changed nothing?
+
+9. **The repository is written in English** — code, CLI messages, specifications, contracts,
+   templates and skills are English; only `README.ru.md` beside the English `README.md`, the Russian
+   original of this wish in `docs/idea.ru.md`, and the worked example are localised.
+   Check: mechanical language-boundaries

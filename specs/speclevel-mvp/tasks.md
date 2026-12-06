@@ -137,7 +137,7 @@ ordering inside a wave is an explicit `after` edge.
 - [ ] 14. Principles checker
   - Files: `src/checker/principles.js`, `test/checker/principles.test.js`
   - Findings: `PRINCIPLES_MISSING`, `PRINCIPLE_COUNT`, `PRINCIPLE_NO_CHECK`, `PRINCIPLE_UNKNOWN_CHECK`, `PRINCIPLE_VIOLATED`.
-  - The registry of mechanical ids is a table in the module mirroring `contracts/principles.md`: `no-dependencies`, `no-provenance`, `grilled-log`, `error-conditions`, `spec-root`. Each id is a small function returning pass or a reason string.
+  - The registry of mechanical ids is a table in the module mirroring `contracts/principles.md`: `no-dependencies`, `no-provenance`, `grilled-log`, `error-conditions`, `spec-root`, `language-boundaries`. Each id is a small function returning pass or a reason string; `language-boundaries` walks the tree and fails on any character in U+0400–U+04FF outside `README.ru.md`, `docs/idea.ru.md` and `examples/`.
   - `PRINCIPLE_VIOLATED` carries the principle number, its title and the check id, so a failure points at a repository rule.
   - _Type: backend_
   - _Requirements: 31.3, 31.4, 31.5, 31.6, 31.7_

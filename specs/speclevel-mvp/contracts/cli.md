@@ -1,4 +1,4 @@
-﻿# Contract: CLI surface
+# Contract: CLI surface
 
 ## Interface
 
@@ -50,14 +50,14 @@ Every command accepts `--json`; stdout then carries exactly one object and nothi
 `--agent=auto` installs a convention when its directory exists in the project root, all matches when
 several exist, and `opencode` when none does. Specification artifacts are written only under
 `specs/`: the template set lands in `specs/_template/`. An agent directory receives agent
-configuration only вЂ” an instruction block, a skill and the reviewing instruction вЂ” never a
+configuration only — an instruction block, a skill and the reviewing instruction — never a
 specification file.
 
 ### `speclevel new`
 
 | Input | Type | Required | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `<name>` | string | yes | вЂ” | Slug matching `^[a-z0-9][a-z0-9-]{0,63}$` |
+| `<name>` | string | yes | — | Slug matching `^[a-z0-9][a-z0-9-]{0,63}$` |
 | `--specs-dir` | path | no | config, then `specs` | Root that receives the directory |
 | `--force` | flag | no | off | Write into a target that already holds artifacts |
 
@@ -118,7 +118,7 @@ else. `--gate` and `--all` are mutually exclusive; `--gate` ignores `--fail-on` 
 the ref does not resolve, the command fails with `E_GIT` and writes nothing.
 
 One rule serves all three commands. A target state equal to the current state is a no-op reported as
-`unchanged` with exit 0 and no write вЂ” unless the command carries a value that differs from the
+`unchanged` with exit 0 and no write — unless the command carries a value that differs from the
 recorded one (a different `--branch` for `start`, a different `--commit` for `ship`), which is
 `E_TRANSITION`. A target state earlier than the current one is `E_TRANSITION` too. Nothing else can
 happen: there is no fourth outcome.
@@ -134,13 +134,13 @@ happen: there is no fourth outcome.
 
 The bundle is assembled from the specification alone, in this order:
 
-1. the intent excerpt вЂ” every `### Requirement N:` block whose number appears in the task's
+1. the intent excerpt — every `### Requirement N:` block whose number appears in the task's
    `_Requirements:` line, with its acceptance criteria unchanged;
-2. the architecture sections вЂ” `## Overview` always, plus every `## ` section whose body mentions a
+2. the architecture sections — `## Overview` always, plus every `## ` section whose body mentions a
    path from the task's `Files:` list, in document order, without duplicates;
-3. the contracts вЂ” only the contract files the task block names by path, nothing else;
+3. the contracts — only the contract files the task block names by path, nothing else;
 4. the task block itself, including its file list and metadata;
-5. the verification commands вЂ” the fenced blocks of `## Verification` plus the `(check: ...)`
+5. the verification commands — the fenced blocks of `## Verification` plus the `(check: ...)`
    references of the criteria selected in step 1.
 
 ### `speclevel plan`
@@ -152,7 +152,7 @@ The bundle is assembled from the specification alone, in this order:
 | `--specs-dir` | path | no | Root that holds the specification |
 
 The plan is derived from `tasks.md` and the wave graph alone. Each task reports `number`, `title`,
-`wave`, `state` (`open`, `claimed`, `done`, `manual`) and `blockedBy` вЂ” every task that must finish
+`wave`, `state` (`open`, `claimed`, `done`, `manual`) and `blockedBy` — every task that must finish
 first, from both the wave order and the `after` edges. `next` is the first task in wave order that is
 `open` and whose `blockedBy` set is entirely `done`; a task blocked by an open manual task is reported
 with that dependency and is never `next`.
@@ -202,7 +202,7 @@ The three commands share one rule set:
   and commits it with the marker line; `done` fills `files` from
   `git diff --name-only <claimCommit>..HEAD` and records `doneAt`. That file is the only source of a
   task's real file scope: the review and any diff scope read it instead of the task text.
-- A manual task вЂ” one whose title begins with `[M]` вЂ” is refused by all three commands with
+- A manual task — one whose title begins with `[M]` — is refused by all three commands with
   `E_TASK_MANUAL`.
 
 ## Outputs
@@ -252,7 +252,7 @@ ends, then the payload as the final line.
 (`contracts/review.md`). When that session ends, its answer is exactly one line:
 
 ```
-CHANGES REQUESTED В· 14 blockers В· specs/speclevel-mvp/review.md
+CHANGES REQUESTED · 14 blockers · specs/speclevel-mvp/review.md
 ```
 
 The line is the whole return value, so the calling agent needs no file hunt.

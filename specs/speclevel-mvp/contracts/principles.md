@@ -22,7 +22,8 @@ Grammar:
 - The file must hold between five and nine rules.
 
 The mechanical check registry is closed and lives in this contract. A `Check:` line naming any other
-id is a specification defect, because the validator would silently skip it:
+id is a specification defect, because the validator would silently skip it. Six ids exist; adding a
+rule that needs a seventh means editing this table first:
 
 | Check id | Runs | Passes when |
 | --- | --- | --- |
@@ -31,6 +32,7 @@ id is a specification defect, because the validator would silently skip it:
 | `grilled-log` | `grill.md` | the file exists and answers at least three questions |
 | `error-conditions` | every `contracts/*.md` | every error-table row states a non-empty condition |
 | `spec-root` | the project tree | no specification artifact exists outside `specs/` |
+| `language-boundaries` | the repository tree | no character in U+0400–U+04FF appears outside `README.ru.md`, `docs/idea.ru.md` and the worked example under `examples/` |
 
 The validator runs every mechanical principle and reports `PRINCIPLE_VIOLATED` at `critical` with the
 principle number and the underlying check id, so a violation points at a repository rule rather than
