@@ -1,0 +1,210 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { severityOf } from '../../src/findings.js';
+import {
+  PLACEHOLDER_MARKERS,
+  VAGUE_TERMS,
+  checkIntent,
+  parseRequirements,
+} from '../../src/checker/intent.js';
+
+const CLEAN = `---
+status: draft
+updated: 2026-12-06
+---
+
+# Intent: demo
+
+## Scope
+
+The tool checks one specification.
+
+## Non-Goals
+
+It never edits a file.
+
+### Requirement 1: One check
+
+#### Acceptance Criteria
+
+1. WHEN the check runs THEN it SHALL report a finding (check: \`test/a.test.js\`).
+
+### Requirement 2: Another check
+
+#### Acceptance Criteria
+
+1. WHEN the check runs THEN it SHALL exit 0 (check: \`test/b.test.js\`).
+`;
+
+const REAL_INTENT = new URL('../../specs/speclevel-mvp/intent.md', import.meta.url);
+
+const pairs = (findings) => findings.map((finding) => [finding.code, finding.line]);
+
+const only = (findings, code) => pairs(findings.filter((finding) => finding.code === code));
+
+function replaced(fixture, from, to) {
+  const text = fixture.replace(from, to);
+  assert.notEqual(text, fixture, `fixture replacement "${from}" did not apply`);
+  return text;
+}
+
+test('a clean intent.md produces no finding', () => {
+  assert.deepEqual(checkIntent({ text: CLEAN }), []);
+});
+
+test('INTENT_MISSING: absent or empty text, at no line', () => {
+  for (const text of [undefined, null, '', '  \n\n']) {
+    assert.deepEqual(pairs(checkIntent({ text })), [['INTENT_MISSING', null]]);
+  }
+});
+
+test('INTENT_NO_SCOPE: no "## Scope" heading', () => {
+  const text = replaced(CLEAN, '## Scope', '## Goal');
+  assert.deepEqual(pairs(checkIntent({ text })), [['INTENT_NO_SCOPE', null]]);
+});
+
+test('INTENT_NO_NON_GOALS: no "## Non-Goals" heading', () => {
+  const text = replaced(CLEAN, '## Non-Goals', '## Exclusions');
+  assert.deepEqual(pairs(checkIntent({ text })), [['INTENT_NO_NON_GOALS', null]]);
+});
+
+test('INTENT_PLACEHOLDER: one finding per line, frontmatter included', () => {
+  const frontmatter = `---\nnote: TBD\n---\n${CLEAN}`;
+  assert.deepEqual(only(checkIntent({ text: frontmatter }), 'INTENT_PLACEHOLDER'), [['INTENT_PLACEHOLDER', 2]]);
+  assert.deepEqual(only(checkIntent({ text: '# Intent\n\nTODO and FIXME\n' }), 'INTENT_PLACEHOLDER'), [['INTENT_PLACEHOLDER', 3]]);
+});
+
+test('INTENT_VAGUE_TERM: once per line and never on a line with a digit', () => {
+  const text = '## Scope\n\nfast\n\nrobust and seamless\n\nThe fast path has 3 steps.\n\n## Non-Goals\n';
+  assert.deepEqual(only(checkIntent({ text }), 'INTENT_VAGUE_TERM'), [['INTENT_VAGUE_TERM', 3], ['INTENT_VAGUE_TERM', 5]]);
+});
+
+test('INTENT_NONE_FOUND: no "### Requirement <N>: <title>" heading at all', () => {
+  const text = '# Intent\n\n## Scope\n\nA tool.\n\n## Non-Goals\n\nNone.\n';
+  assert.deepEqual(pairs(checkIntent({ text })), [['INTENT_NONE_FOUND', null]]);
+});
+
+test('INTENT_NO_AC: an empty or absent Acceptance Criteria section', () => {
+  const text = `## Scope
+x
+
+## Non-Goals
+y
+
+### Requirement 1: Empty
+
+#### Acceptance Criteria
+
+### Requirement 2: Absent
+
+Some prose.
+
+### Requirement 3: Fine
+
+#### Acceptance Criteria
+
+1. WHEN it runs THEN it SHALL exit 0 (check: \`test/a.test.js\`).
+`;
+  assert.deepEqual(only(checkIntent({ text }), 'INTENT_NO_AC'), [['INTENT_NO_AC', 7], ['INTENT_NO_AC', 11]]);
+});
+
+test('INTENT_AC_UNTESTABLE: a criterion without a check reference', () => {
+  const text = `## Scope
+x
+
+## Non-Goals
+y
+
+### Requirement 1: Checked
+
+#### Acceptance Criteria
+
+1. WHEN it runs THEN it SHALL exit 0.
+2. WHEN it fails THEN it SHALL print E_USAGE (check: \`test/a.test.js\`).
+3. WHEN it is empty THEN it SHALL do nothing (check: ).
+`;
+  assert.deepEqual(only(checkIntent({ text }), 'INTENT_AC_UNTESTABLE'), [['INTENT_AC_UNTESTABLE', 11], ['INTENT_AC_UNTESTABLE', 13]]);
+});
+
+test('both lists match case-insensitively and only as whole words', () => {
+  assert.equal(only(checkIntent({ text: 'tbd\n' }), 'INTENT_PLACEHOLDER').length, 1);
+  assert.deepEqual(only(checkIntent({ text: 'The tool is FAST.\n' }), 'INTENT_VAGUE_TERM'), [['INTENT_VAGUE_TERM', 1]]);
+  assert.deepEqual(only(checkIntent({ text: '\u0411\u044B\u0441\u0442\u0440\u043E\n' }), 'INTENT_VAGUE_TERM'), [['INTENT_VAGUE_TERM', 1]]);
+  assert.deepEqual(only(checkIntent({ text: 'examples/todo-cli/specs\n' }), 'INTENT_PLACEHOLDER'), []);
+  assert.deepEqual(only(checkIntent({ text: 'The check is insecure.\n' }), 'INTENT_VAGUE_TERM'), []);
+  assert.deepEqual(only(checkIntent({ text: 'Open ??? here.\n' }), 'INTENT_PLACEHOLDER'), [['INTENT_PLACEHOLDER', 1]]);
+});
+
+test('findings come sorted by line, null first, then by code', () => {
+  const text = 'TBD\n\nThe tool is fast.\n';
+  assert.deepEqual(pairs(checkIntent({ text })), [
+    ['INTENT_NONE_FOUND', null],
+    ['INTENT_NO_NON_GOALS', null],
+    ['INTENT_NO_SCOPE', null],
+    ['INTENT_PLACEHOLDER', 1],
+    ['INTENT_VAGUE_TERM', 3],
+  ]);
+});
+
+test('severity comes from the catalogue and the file argument is reported', () => {
+  const [finding] = checkIntent({ text: '', file: 'specs/x/intent.md' });
+  assert.equal(finding.file, 'specs/x/intent.md');
+  assert.equal(finding.severity, severityOf('INTENT_MISSING'));
+  assert.equal(finding.severity, 'critical');
+  assert.equal(severityOf('INTENT_NO_SCOPE'), 'warn');
+  assert.equal(severityOf('INTENT_VAGUE_TERM'), 'info');
+});
+
+test('parseRequirements reads numbers as strings, 1-based lines, references and headings', () => {
+  const { requirements, headings } = parseRequirements(CLEAN);
+  assert.deepEqual(headings, { scope: 8, nonGoals: 12, outOfScope: null });
+  assert.deepEqual(
+    requirements.map((requirement) => [requirement.number, requirement.title, requirement.line]),
+    [['1', 'One check', 16], ['2', 'Another check', 22]],
+  );
+  assert.deepEqual(
+    requirements[0].criteria.map((criterion) => [criterion.line, criterion.checkRef, criterion.hasNumber]),
+    [[20, '`test/a.test.js`', true]],
+  );
+});
+
+test('a criterion block ends at the next heading and numbered prose outside it is ignored', () => {
+  const text = `### Requirement 1: One
+
+#### Acceptance Criteria
+
+1. WHEN it runs THEN it SHALL exit 0 (check: \`test/a.test.js\`).
+
+#### Notes
+
+2. This numbered note is not a criterion.
+
+## Scope
+
+3. Not a criterion either.
+
+## Non-Goals
+`;
+  const { requirements } = parseRequirements(text);
+  assert.equal(requirements.length, 1);
+  assert.deepEqual(requirements[0].criteria.map((criterion) => criterion.line), [5]);
+});
+
+test('the two word lists are frozen and hold the contract tokens', () => {
+  assert.equal(Object.isFrozen(PLACEHOLDER_MARKERS), true);
+  assert.equal(Object.isFrozen(VAGUE_TERMS), true);
+  assert.deepEqual([...PLACEHOLDER_MARKERS], ['NEEDS CLARIFICATION', 'TBD', 'TODO', 'FIXME', '???']);
+  assert.equal(VAGUE_TERMS.length, 25);
+  assert.equal(new Set(VAGUE_TERMS).size, 25);
+  for (const term of ['fast', 'user-friendly', 'performant']) {
+    assert.equal(VAGUE_TERMS.includes(term), true);
+  }
+});
+
+test('the real intent.md of this specification produces none of the eight findings', () => {
+  const text = readFileSync(REAL_INTENT, 'utf8');
+  assert.ok(text.length > 1000, 'the fixture is the specification this task implements');
+  assert.deepEqual(checkIntent({ text, file: 'specs/speclevel-mvp/intent.md' }), []);
+});
