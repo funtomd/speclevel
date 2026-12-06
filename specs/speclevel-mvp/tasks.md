@@ -100,7 +100,7 @@ yet.
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
   - _Tests: yes_
 
-- [ ] 9. Lifecycle checker
+- [~] 9. Lifecycle checker
   - Files: `src/checker/lifecycle.js`, `test/checker/lifecycle.test.js`
   - Outputs: `src/checker/lifecycle.js`, `test/checker/lifecycle.test.js`
   - Inputs: `src/findings.js`, `src/frontmatter.js`
@@ -110,7 +110,7 @@ yet.
   - _Requirements: 17.2, 17.3, 17.4, 17.5, 17.6, 27.2, 27.3_
   - _Tests: yes_
 
-- [ ] 10. Task marker parser and `tasks.md` checker
+- [~] 10. Task marker parser and `tasks.md` checker
   - Files: `src/markers.js`, `src/checker/tasks.js`, `test/markers.test.js`, `test/checker/tasks.test.js`
   - Outputs: `src/markers.js`, `src/checker/tasks.js`, `test/markers.test.js`, `test/checker/tasks.test.js`
   - Inputs: `src/findings.js`
@@ -131,7 +131,7 @@ yet.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9_
   - _Tests: yes_
 
-- [ ] 12. `grill.md` checker
+- [~] 12. `grill.md` checker
   - Files: `src/checker/grill.js`, `test/checker/grill.test.js`
   - Outputs: `src/checker/grill.js`, `test/checker/grill.test.js`
   - Inputs: `src/findings.js`
