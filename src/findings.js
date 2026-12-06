@@ -1,0 +1,242 @@
+// Finding catalogue and report model.
+//
+// The catalogue is the only place where a finding code and its severity are
+// defined (see specs/speclevel-mvp/contracts/findings.md, "## Errors"). Every
+// code of that table appears exactly once here, in contract order, with the
+// severity stated there and nothing else.
+
+export const SEVERITIES = Object.freeze(['critical', 'warn', 'info']);
+
+// [code, severity] in the exact order of the contract's error table.
+const ERROR_TABLE = [
+  ['SPEC_EMPTY', 'warn'],
+  ['SPEC_OUTSIDE_ROOT', 'critical'],
+  ['SPEC_NAME_IGNORED', 'info'],
+  ['REF_UNKNOWN_SPEC', 'critical'],
+  ['REF_ARCHIVED_SPEC', 'warn'],
+  ['REF_NONE_FOUND', 'info'],
+  ['LIFECYCLE_NO_FRONTMATTER', 'critical'],
+  ['LIFECYCLE_UNKNOWN_STATUS', 'critical'],
+  ['LIFECYCLE_NO_BRANCH', 'critical'],
+  ['LIFECYCLE_NO_COMMIT', 'critical'],
+  ['LIFECYCLE_BAD_DATE', 'warn'],
+  ['LIFECYCLE_UNKNOWN_VERDICT', 'critical'],
+  ['LIFECYCLE_BAD_BLOCKERS', 'critical'],
+  ['GATE_NOT_APPROVED', 'critical'],
+  ['GATE_OPEN_BLOCKERS', 'critical'],
+  ['INTENT_MISSING', 'critical'],
+  ['INTENT_NO_SCOPE', 'warn'],
+  ['INTENT_NO_NON_GOALS', 'warn'],
+  ['INTENT_PLACEHOLDER', 'critical'],
+  ['INTENT_VAGUE_TERM', 'info'],
+  ['INTENT_NONE_FOUND', 'warn'],
+  ['INTENT_NO_AC', 'critical'],
+  ['INTENT_AC_UNTESTABLE', 'critical'],
+  ['ARCH_MISSING', 'critical'],
+  ['ARCH_MISSING_SECTION', 'warn'],
+  ['ARCH_UNREFERENCED_CONTRACT', 'critical'],
+  ['ARCH_UNKNOWN_CONTRACT', 'warn'],
+  ['CONTRACTS_EMPTY', 'critical'],
+  ['CONTRACT_MISSING_SECTION', 'critical'],
+  ['CONTRACT_NO_ERROR_TABLE', 'critical'],
+  ['CONTRACT_BAD_TABLE', 'critical'],
+  ['CONTRACT_ERROR_NO_CONDITION', 'critical'],
+  ['TASK_NO_TASKS', 'warn'],
+  ['TASK_DUP_NUMBER', 'critical'],
+  ['TASK_NUMBER_GAP', 'critical'],
+  ['TASK_NO_FILES', 'critical'],
+  ['TASK_NO_REQUIREMENTS_REF', 'warn'],
+  ['TASK_UNKNOWN_REQUIREMENT', 'critical'],
+  ['COVERAGE_UNCOVERED_REQUIREMENT', 'warn'],
+  ['TASK_MALFORMED_CHECKBOX', 'warn'],
+  ['TASK_STATUS', 'info'],
+  ['TASK_IN_PROGRESS', 'info'],
+  ['TASK_NO_OWNER', 'critical'],
+  ['TASK_STALE_OWNER', 'warn'],
+  ['TASK_NO_TYPE', 'warn'],
+  ['TASK_NO_TESTS', 'warn'],
+  ['GRAPH_NO_HEADING', 'warn'],
+  ['GRAPH_NO_JSON', 'critical'],
+  ['GRAPH_UNCLOSED_JSON', 'critical'],
+  ['GRAPH_INVALID_JSON', 'critical'],
+  ['GRAPH_UNKNOWN_TASK', 'critical'],
+  ['GRAPH_TASK_IN_MULTIPLE_WAVES', 'critical'],
+  ['GRAPH_TASK_UNASSIGNED', 'warn'],
+  ['GRAPH_BLOCK_ORDER', 'warn'],
+  ['GRAPH_AFTER_NOT_OBJECT', 'critical'],
+  ['GRAPH_AFTER_NOT_ARRAY', 'critical'],
+  ['GRAPH_AFTER_UNKNOWN_TASK', 'critical'],
+  ['GRAPH_AFTER_SELF', 'critical'],
+  ['GRAPH_AFTER_CONTRADICTS_WAVES', 'critical'],
+  ['GRAPH_AFTER_CYCLE', 'critical'],
+  ['GRAPH_AFTER_REDUNDANT', 'info'],
+  ['GRAPH_WAVE_UNKNOWN_DEPENDS_ON', 'warn'],
+  ['GRAPH_WAVE_CYCLE', 'critical'],
+  ['GRILL_MISSING', 'critical'],
+  ['GRILL_TOO_FEW', 'critical'],
+  ['GRILL_UNANSWERED', 'critical'],
+  ['GRILL_NO_CHANGE', 'warn'],
+  ['REVIEW_ROUND_OUT_OF_ORDER', 'critical'],
+  ['REVIEW_ROUND_NO_VERDICT', 'critical'],
+  ['REVIEW_ROUND_INCOMPLETE', 'warn'],
+  ['PRINCIPLES_MISSING', 'warn'],
+  ['PRINCIPLE_COUNT', 'warn'],
+  ['PRINCIPLE_NO_CHECK', 'critical'],
+  ['PRINCIPLE_UNKNOWN_CHECK', 'critical'],
+  ['PRINCIPLE_VIOLATED', 'critical'],
+  ['DERIVED_MISMATCH', 'critical'],
+  ['TASK_NO_IO', 'critical'],
+  ['TASK_DUPLICATE_OUTPUT', 'critical'],
+  ['GRAPH_FORWARD_CONSUMPTION', 'critical'],
+  ['GRAPH_UNOWNED_INPUT', 'warn'],
+];
+
+export const CATALOGUE = Object.freeze(
+  ERROR_TABLE.map(([code, severity]) => Object.freeze({ code, severity })),
+);
+
+const SEVERITY_BY_CODE = new Map(CATALOGUE.map((entry) => [entry.code, entry.severity]));
+
+/**
+ * The catalogue severity of a code. An unknown code is an internal defect, so
+ * this throws instead of guessing a level.
+ */
+export function severityOf(code) {
+  const severity = SEVERITY_BY_CODE.get(code);
+  if (severity === undefined) {
+    throw new Error(`unknown finding code: ${code}`);
+  }
+  return severity;
+}
+
+/**
+ * One finding. The severity always comes from the catalogue; a fifth argument
+ * (a caller-supplied severity) is accepted and ignored, so a checker cannot
+ * escalate its own advice.
+ */
+export function makeFinding(code, file, line, message) {
+  return { code, severity: severityOf(code), file, line, message };
+}
+
+/** An empty report. Key order is part of the JSON contract. */
+export function createReport(version = null) {
+  return {
+    tool: 'speclevel',
+    version,
+    ok: true,
+    checked: [],
+    global: [],
+    summary: { specs: 0, tasks: 0, critical: 0, warn: 0, info: 0 },
+  };
+}
+
+/**
+ * Record the result of checking one specification.
+ *
+ * `meta.status` defaults to null and `meta.tasks` to 0; the task count is a
+ * running total because the checked entry itself carries no task counter.
+ */
+export function addSpecResult(report, specPath, findings, meta = {}) {
+  report.checked.push({
+    spec: specPath,
+    status: meta.status ?? null,
+    findings: Array.from(findings),
+  });
+  report.summary.tasks += meta.tasks ?? 0;
+  summarize(report);
+  return report;
+}
+
+/** Append project-level findings that belong to no specification. */
+export function addGlobalFindings(report, findings) {
+  for (const finding of findings) {
+    report.global.push(finding);
+  }
+  summarize(report);
+  return report;
+}
+
+/**
+ * Put the report in contract order, in place: checked by spec ascending,
+ * findings by file, then line (null first), then code; global likewise.
+ */
+export function sortReport(report) {
+  report.checked.sort((a, b) => compareStrings(a.spec, b.spec));
+  for (const entry of report.checked) {
+    entry.findings.sort(compareFindings);
+  }
+  report.global.sort(compareFindings);
+  summarize(report);
+  return report;
+}
+
+/**
+ * Recompute the counters and `ok` from the findings actually present.
+ *
+ * `summary.tasks` is preserved: it is accumulated by `addSpecResult` from each
+ * specification's own task count and is not derivable from the checked entries.
+ */
+export function summarize(report) {
+  const summary = report.summary;
+  summary.specs = report.checked.length;
+
+  let critical = 0;
+  let warn = 0;
+  let info = 0;
+  const tally = (findings) => {
+    for (const finding of findings) {
+      if (finding.severity === 'critical') {
+        critical += 1;
+      } else if (finding.severity === 'warn') {
+        warn += 1;
+      } else if (finding.severity === 'info') {
+        info += 1;
+      }
+    }
+  };
+
+  for (const entry of report.checked) {
+    tally(entry.findings);
+  }
+  tally(report.global);
+
+  summary.critical = critical;
+  summary.warn = warn;
+  summary.info = info;
+  report.ok = critical === 0;
+  return summary;
+}
+
+function compareFindings(a, b) {
+  const byFile = compareStrings(a.file, b.file);
+  if (byFile !== 0) {
+    return byFile;
+  }
+  const byLine = compareLines(a.line, b.line);
+  if (byLine !== 0) {
+    return byLine;
+  }
+  return compareStrings(a.code, b.code);
+}
+
+function compareLines(a, b) {
+  const left = a === null || a === undefined ? null : a;
+  const right = b === null || b === undefined ? null : b;
+  if (left === right) {
+    return 0;
+  }
+  if (left === null) {
+    return -1;
+  }
+  if (right === null) {
+    return 1;
+  }
+  return left - right;
+}
+
+function compareStrings(a, b) {
+  if (a === b) {
+    return 0;
+  }
+  return a < b ? -1 : 1;
+}
