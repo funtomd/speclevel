@@ -110,7 +110,7 @@ yet.
   - _Requirements: 17.2, 17.3, 17.4, 17.5, 17.6, 27.2, 27.3_
   - _Tests: yes_
 
-- [~] 10. Task marker parser and `tasks.md` checker
+- [x] 10. Task marker parser and `tasks.md` checker
   - Files: `src/markers.js`, `src/checker/tasks.js`, `test/markers.test.js`, `test/checker/tasks.test.js`
   - Outputs: `src/markers.js`, `src/checker/tasks.js`, `test/markers.test.js`, `test/checker/tasks.test.js`
   - Inputs: `src/findings.js`
