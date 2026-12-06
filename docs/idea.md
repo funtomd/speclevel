@@ -1,9 +1,9 @@
 # Idea: speclevel (English summary)
 
-The original wish for this product was written in Russian, as the owner dictated it. It is kept
-verbatim at [`idea.ru.md`](idea.ru.md) and is the source the specification was written from; this
-file exists so the repository stays readable in English, and it adds nothing the Russian original does
-not say.
+The original wish for this product was written in Russian, as the owner dictated it. A Russian
+edition of this
+file is kept at [`idea.ru.md`](idea.ru.md); both describe the same wish, and the specification was
+written from it. This file exists so the repository stays readable in English.
 
 ## What it asks for
 
@@ -37,8 +37,10 @@ Three things were meant to make it measurably different from the tools that came
 
 ## What it deliberately leaves out
 
-- Code generation, worker orchestration, queues and a gate server.
-- Grilling as a mandatory step: it is documented, never enforced by the tool.
+- Code generation and worker orchestration: the core defines a harness-neutral delegation interface
+  and ships no binding, so it never runs a worker itself. No queues and no gate server.
+- Grilling as a quality gate: the tool enforces that a decision log exists and answers at least three
+  questions; whether the questions were the right ones is the review's judgement, not a check.
 - Foreign specification formats and adapters for them.
 - A web interface.
 
