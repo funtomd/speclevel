@@ -17,12 +17,25 @@ export const REQUIRED_SECTIONS = Object.freeze([
 ]);
 
 const CONTRACTS_DIR = 'contracts';
-// A backticked contract path: under `contracts/`, ending in `.md`, no spaces and
-// no empty segment. `contracts/sub/x.md` is a valid reference; `contracts/x` is
-// prose, because a reference is written with `.md`.
-const CONTRACT_REF = /^contracts\/(?:[^/\s]+\/)*[^/\s]+\.md$/;
+// A contract reference is a flat `contracts/<name>.md`: one `<name>` segment
+// with no slash or backslash and no dot-only segment. A nested path such as
+// `contracts/sub/x.md`, or one that ascends like `contracts/../cli.md`, is
+// prose rather than a reference; `contracts/x` is prose too, because a
+// reference is written with `.md`.
+const CONTRACT_REF = /^contracts\/([^/\\\s]+)\.md$/;
 const HEADING = /^##[ \t]+(\S.*?)[ \t]*$/;
 const TICKED = /`([^`]+)`/g;
+
+// A flat contract path — exactly `contracts/<name>.md`, where `<name>` is a
+// single segment that is neither `.` nor `..`.
+function isContractRef(candidate) {
+  const match = CONTRACT_REF.exec(candidate);
+  if (match === null) {
+    return false;
+  }
+  const name = match[1];
+  return name !== '.' && name !== '..';
+}
 
 function splitLines(text) {
   return text.split(/\r?\n/);
@@ -59,9 +72,9 @@ export function parseSections(text) {
   }));
 }
 
-// Every backticked `contracts/<name>.md` path, unique, in first-appearance
+// Every backticked flat `contracts/<name>.md` path, unique, in first-appearance
 // order. A backticked path that merely ends in `.md` but is not under
-// `contracts/` is not a reference.
+// `contracts/` is not a reference, and neither is a nested or ascending path.
 export function parseContractRefs(text) {
   return collectRefs(text).map((ref) => ref.path);
 }
@@ -78,7 +91,7 @@ function collectRefs(text) {
     let match;
     while ((match = TICKED.exec(lines[index])) !== null) {
       const candidate = match[1].trim();
-      if (!CONTRACT_REF.test(candidate) || seen.has(candidate)) {
+      if (!isContractRef(candidate) || seen.has(candidate)) {
         continue;
       }
       seen.add(candidate);
@@ -88,16 +101,11 @@ function collectRefs(text) {
   return refs;
 }
 
-function lastSegment(target) {
-  const parts = target.split('/');
-  return parts[parts.length - 1];
-}
-
 // Findings for one architecture file. `tree` is the Tree port and `dir` is the
 // specification directory relative to the project root (`specs/<name>`); the
 // only filesystem access is the listing of `<dir>/contracts`.
 export function checkArchitecture({ text, file = 'architecture.md', tree, dir } = {}) {
-  const absent = text === null || text === undefined || text.trim() === '';
+  const absent = typeof text !== 'string' || text.trim() === '';
   if (absent) {
     return [makeFinding('ARCH_MISSING', file, null, 'architecture.md is missing')];
   }
@@ -118,26 +126,30 @@ export function checkArchitecture({ text, file = 'architecture.md', tree, dir } 
   }
 
   const contractsDir = dir ? `${dir}/${CONTRACTS_DIR}` : CONTRACTS_DIR;
-  const present = tree.list(contractsDir).filter((name) => name.endsWith('.md'));
+  const present = tree
+    .list(contractsDir)
+    .filter((name) => name.endsWith('.md'))
+    .filter((name) => !tree.isDir(`${contractsDir}/${name}`))
+    .map((name) => `${CONTRACTS_DIR}/${name}`);
   const presentSet = new Set(present);
   const refs = collectRefs(text);
-  const referenced = new Set(refs.map((ref) => lastSegment(ref.path)));
+  const referenced = new Set(refs.map((ref) => ref.path));
 
-  for (const name of present) {
-    if (!referenced.has(name)) {
+  for (const path of present) {
+    if (!referenced.has(path)) {
       findings.push(
         makeFinding(
           'ARCH_UNREFERENCED_CONTRACT',
           file,
           null,
-          `contract "${name}" is not referenced from architecture.md`,
+          `contract "${path}" is not referenced from architecture.md`,
         ),
       );
     }
   }
 
   for (const ref of refs) {
-    if (!presentSet.has(lastSegment(ref.path))) {
+    if (!presentSet.has(ref.path)) {
       findings.push(
         makeFinding(
           'ARCH_UNKNOWN_CONTRACT',
