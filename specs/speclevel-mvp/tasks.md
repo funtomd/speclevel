@@ -90,7 +90,7 @@ yet.
   - _Requirements: 5.1, 5.2, 5.3, 5.4_
   - _Tests: yes_
 
-- [~] 8. Contract file checker
+- [x] 8. Contract file checker
   - Files: `src/checker/contracts.js`, `test/checker/contracts.test.js`
   - Outputs: `src/checker/contracts.js`, `test/checker/contracts.test.js`
   - Inputs: `src/findings.js`
