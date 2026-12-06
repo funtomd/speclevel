@@ -207,3 +207,17 @@ is a contract the gate can enforce.
 
 **Change.** Requirement 31, `principles.md` seeded with seven rules, `contracts/principles.md` with
 the closed registry of mechanical check ids, and a principles checker in the plan.
+
+### Q19. Can a log be closed while it is empty?
+
+**Answer.** Principle 3 stays as it is: a grilled log must exist and answer at least three questions,
+checked mechanically. Add principle 8, review-only, so the log cannot be formally closed while empty:
+the grilled log covers the decisions that shaped the scope and the contracts — a log that lists only
+trivia does not count; every decision that fixed a boundary, an interface, a data shape or a non-goal
+must be in it, with the answer that produced it. The exact question joins the required review rubric
+in `contracts/review.md`, and a blocker on it cites `violates principle 8`. The total stays at eight
+rules, inside the limit of nine, and the mechanical registry does not change — no new mechanical id.
+
+**Change.** `principles.md` gains rule 8 with a `review` check; `contracts/review.md` gains a
+`## Review rubric` section that lists every review-only principle with the question and the citation
+form.

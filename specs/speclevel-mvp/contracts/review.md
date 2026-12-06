@@ -50,6 +50,23 @@ agent makes just before it guesses, and the action that replaces the excuse:
 unfinished: the skill reports it and stops, and the specification is fixed before work starts. The
 same rule binds the execution skill.
 
+## Review rubric
+
+Every `review` principle is a question the merge pass must answer, and the answer is recorded in the
+round whether it passes or fails. A failing answer becomes a blocker that names the principle, so the
+finding is anchored to a repository rule instead of a taste. Principles 1, 2, 3, 6 and 7 are
+mechanical: the validator runs them and the review does not repeat the work.
+
+| Principle | The question | A blocker cites |
+| --- | --- | --- |
+| 4 | Does any acceptance criterion name an implementation detail instead of an observable effect? | violates principle 4 |
+| 5 | Does every step that can take more than a second announce itself before it blocks? | violates principle 5 |
+| 8 | Does the grilled log record every decision that fixed a scope boundary, an interface, a data shape or a non-goal - or does it only list questions that changed nothing? | violates principle 8 |
+
+A log that answers three trivia questions passes principle 3 and fails principle 8: the mechanical
+check proves the log exists and is answered, the review proves it carries the decisions that fixed the
+specification. Both must hold before the status can become `approved`.
+
 ## Inputs
 
 | Input | Type | Meaning |

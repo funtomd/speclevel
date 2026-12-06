@@ -29,3 +29,8 @@ answers the others and cites the number.
 7. **Specifications live in `specs/` and nowhere else** — an agent directory holds configuration,
    never a specification.
    Check: mechanical spec-root
+
+8. **The grilled log covers the decisions that shaped the scope and the contracts** — a log that
+   lists only trivia does not count; every decision that fixed a boundary, an interface, a data shape
+   or a non-goal must be in it, with the answer that produced it.
+   Check: review Does the grilled log record every decision that fixed a scope boundary, an interface, a data shape or a non-goal - or does it only list questions that changed nothing?
