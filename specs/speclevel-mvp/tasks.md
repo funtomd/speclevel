@@ -100,7 +100,7 @@ yet.
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
   - _Tests: yes_
 
-- [~] 9. Lifecycle checker
+- [x] 9. Lifecycle checker
   - Files: `src/checker/lifecycle.js`, `test/checker/lifecycle.test.js`
   - Outputs: `src/checker/lifecycle.js`, `test/checker/lifecycle.test.js`
   - Inputs: `src/findings.js`, `src/frontmatter.js`
