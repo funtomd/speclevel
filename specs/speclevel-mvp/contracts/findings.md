@@ -131,6 +131,8 @@ fixed in the catalogue and in `contracts/spec-format.md`; a checker may not exte
 | `TASK_STALE_OWNER` | warn | A task is `[ ]` or `[x]` and the task line still records an owner |
 | `TASK_NO_TYPE` | warn | A task block has no `_Type:` line |
 | `TASK_NO_TESTS` | warn | A task block has no `_Tests:` line |
+| `TASK_EVIDENCE_MISSING` | warn | A task is marked done and no `evidence/<task>.json` exists for it |
+| `TASK_ALREADY_IMPLEMENTED` | warn | A task is open and every path in its `Outputs:` already exists in the working tree |
 | `GRAPH_NO_HEADING` | warn | The section `## Task Dependency Graph` is absent |
 | `GRAPH_NO_JSON` | critical | No JSON object follows the heading |
 | `GRAPH_UNCLOSED_JSON` | critical | Braces do not balance inside the graph JSON |
