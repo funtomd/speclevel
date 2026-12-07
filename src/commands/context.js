@@ -11,6 +11,7 @@ import path from 'node:path';
 import { parseTasks } from '../markers.js';
 import { buildBundle, renderBundle } from '../context.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
+import { read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_OK } from '../exit.js';
 import { writeAtomic } from '../fs-utils.js';
 import { assertValid } from '../schema.js';
@@ -94,6 +95,22 @@ function readSpecFile(tree, file) {
   }
 }
 
+// Requirement 30.5: the evidence record lists the files the task actually
+// touched. It is optional and never fatal, so a missing, empty or malformed
+// record leaves the task block's own `Files:` line in charge.
+function readEvidenceFiles(specDir, task) {
+  let record;
+  try {
+    record = readEvidence(specDir, task);
+  } catch {
+    return null;
+  }
+  if (record === null || !Array.isArray(record.files) || record.files.length === 0) {
+    return null;
+  }
+  return { files: record.files.map(String), source: `evidence/${task}.json` };
+}
+
 export async function run(name, argv, globals) {
   const { positionals, specsDir, out } = parseArgs(argv);
   const { spec, task: taskNumber } = pickArgs(positionals);
@@ -117,6 +134,8 @@ export async function run(name, argv, globals) {
     throw new CliError('E_TASK_NOT_FOUND', `tasks.md defines no task ${taskNumber}`);
   }
 
+  const evidence = readEvidenceFiles(path.resolve(projectRoot, specDir), task.number);
+
   const contractTexts = [];
   for (const target of task.files) {
     if (!CONTRACT_REF.test(target)) {
@@ -128,7 +147,7 @@ export async function run(name, argv, globals) {
     }
   }
 
-  const payload = buildBundle({ specName: spec, specDir, intentText, architectureText, taskText, task, contractTexts });
+  const payload = buildBundle({ specName: spec, specDir, intentText, architectureText, taskText, task, contractTexts, evidence });
   assertValid('bundle', payload);
 
   const text = globals.json

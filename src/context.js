@@ -12,6 +12,8 @@ import { parseSections } from './checker/architecture.js';
 const CONTRACT_REF = /^contracts\/[^/\\]+\.md$/;
 // The task's own `_Requirements:` line inside its block.
 const REQUIREMENTS_FIELD = /^\s*-\s*_Requirements:\s*(.*)$/;
+// The task's own `Files:` line, whose list the evidence may replace.
+const FILES_FIELD = /^(\s*)-\s*Files:\s*(.*)$/;
 const H2 = /^##\s/;
 const H3 = /^###\s/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -55,6 +57,47 @@ function taskBlockText(taskText, task) {
   }
   const lines = splitLines(taskText);
   return lines.slice(start - 1, end).map(stripCr).join('\n');
+}
+
+// A non-empty evidence file list, or null when the record is absent, empty or
+// unusable: the evidence is optional and the task block stays in charge.
+function normalizeEvidence(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const files = Array.isArray(value.files) ? value.files.map(String) : [];
+  if (files.length === 0) {
+    return null;
+  }
+  return { files, source: asText(value.source) || 'evidence' };
+}
+
+// Requirement 30.5: the evidence list replaces the task's `Files:` line, and one
+// short line names the source so the reader can see which list won.
+function taskBlockWithEvidence(blockText, evidence) {
+  const text = asText(blockText).replace(/\r/g, '').trim();
+  if (evidence === null) {
+    return text;
+  }
+  const list = evidence.files.map((file) => `\`${file}\``).join(', ');
+  const note = `_files from ${evidence.source}_`;
+  const out = [];
+  let replaced = false;
+  for (const line of text.split('\n')) {
+    const match = FILES_FIELD.exec(line);
+    if (!replaced && match !== null) {
+      out.push(`${match[1]}- Files: ${list}`);
+      out.push(`${match[1]}  ${note}`);
+      replaced = true;
+      continue;
+    }
+    out.push(line);
+  }
+  if (!replaced) {
+    out.push(`- Files: ${list}`);
+    out.push(`  ${note}`);
+  }
+  return out.join('\n');
 }
 
 // The requirement numbers a task names. `4.1` selects block 4 and a bare `3`
@@ -300,7 +343,10 @@ function defaultSections(sources) {
  *
  * `task` is a parsed task block (`src/markers.js`), `taskText` the whole
  * `tasks.md` the block is cut from, and `contractTexts` the `[{ path, text }]`
- * of the contracts the task names that exist. The payload carries the five
+ * of the contracts the task names that exist. `evidence`, when it carries a
+ * non-empty `files` list, replaces the bundle's files and the task section's
+ * `Files:` line (Requirement 30.5); every other section keeps the task block's
+ * own list. The payload carries the five
  * required keys plus `sections`, the rendered bodies the same payload renders
  * from; a payload may carry extra keys by `contracts/schemas.md`.
  */
@@ -312,13 +358,15 @@ export function buildBundle(options = {}) {
   const taskText = asText(input.taskText);
   const task = input.task && typeof input.task === 'object' ? input.task : null;
   const contractTexts = Array.isArray(input.contractTexts) ? input.contractTexts : [];
+  const evidence = normalizeEvidence(input.evidence);
 
-  const blockText = taskBlockText(taskText, task);
+  const taskFiles = task && Array.isArray(task.files) ? task.files.map(String) : [];
+  const files = evidence === null ? taskFiles : evidence.files;
+  const blockText = taskBlockWithEvidence(taskBlockText(taskText, task), evidence);
   const numbers = requirementNumbers(blockText, task);
   const requirementBlocks = selectRequirements(intentText, numbers);
-  const files = task && Array.isArray(task.files) ? task.files.map(String) : [];
-  const architecture = selectArchitecture(architectureText, files);
-  const contracts = selectContracts(files, contractTexts);
+  const architecture = selectArchitecture(architectureText, taskFiles);
+  const contracts = selectContracts(taskFiles, contractTexts);
   const commands = selectCommands(architectureText, 'Verification');
   const checks = dedupe(requirementBlocks.flatMap((block) => block.checks));
 

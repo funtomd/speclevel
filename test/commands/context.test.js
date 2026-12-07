@@ -149,6 +149,24 @@ function cli(dir, args) {
   return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
 }
 
+// `specs/demo/evidence/<task>.json` as `claim` and `done` write it.
+function writeEvidence(dir, task, record) {
+  const evidenceDir = path.join(dir, 'specs', 'demo', 'evidence');
+  mkdirSync(evidenceDir, { recursive: true });
+  writeFileSync(path.join(evidenceDir, `${task}.json`), record);
+}
+
+function evidenceRecord(files) {
+  return JSON.stringify({
+    task: '35',
+    owner: 'tester',
+    claimedAt: '2026-01-01T00:00:00.000Z',
+    claimCommit: 'abc1234',
+    doneAt: '2026-01-02T00:00:00.000Z',
+    files,
+  }, null, 2);
+}
+
 test('the five sections appear in order and each heading names its source file', () => {
   inProject((dir) => {
     const result = cli(dir, ['context', 'demo', '35']);
@@ -247,6 +265,51 @@ test('--json prints one payload that validates against the bundle schema', () =>
       '`test/b.test.js`',
       '`test/c.test.js`',
     ]);
+  });
+});
+
+test('an evidence record replaces the task Files line in the bundle and the JSON', () => {
+  inProject((dir) => {
+    writeEvidence(dir, '35', evidenceRecord(['src/recorded.js', 'src/other.js']));
+
+    const json = cli(dir, ['context', 'demo', '35', '--json']);
+    assert.equal(json.status, 0, json.stderr);
+    const lines = json.stdout.trimEnd().split('\n');
+    const payload = JSON.parse(lines[lines.length - 1]);
+    const verdict = validate('bundle', payload);
+    assert.ok(verdict.ok, JSON.stringify(verdict));
+    assert.deepEqual(payload.files, ['src/recorded.js', 'src/other.js']);
+
+    const markdown = cli(dir, ['context', 'demo', '35']);
+    assert.equal(markdown.status, 0, markdown.stderr);
+    assert.match(markdown.stdout, /- Files: `src\/recorded\.js`, `src\/other\.js`/);
+    assert.match(markdown.stdout, /files from evidence\/35\.json/);
+    assert.doesNotMatch(markdown.stdout, /- Files: `contracts\/cli\.md`/);
+  });
+});
+
+test('an evidence record with an empty file list falls back to the task block', () => {
+  inProject((dir) => {
+    writeEvidence(dir, '35', evidenceRecord([]));
+
+    const result = cli(dir, ['context', 'demo', '35', '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = result.stdout.trimEnd().split('\n');
+    const payload = JSON.parse(lines[lines.length - 1]);
+    assert.deepEqual(payload.files, ['contracts/cli.md', 'src/one.js', 'src/two.js']);
+    assert.doesNotMatch(result.stdout, /files from evidence/);
+  });
+});
+
+test('a malformed evidence record falls back to the task block without failing', () => {
+  inProject((dir) => {
+    writeEvidence(dir, '35', '{"task":"35","owner":"tester","files":"not-an-array"}\n');
+
+    const result = cli(dir, ['context', 'demo', '35']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /- Files: `contracts\/cli\.md`, `src\/one\.js`, `src\/two\.js`/);
+    assert.doesNotMatch(result.stdout, /files from evidence/);
   });
 });
 
