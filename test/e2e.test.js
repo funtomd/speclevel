@@ -68,8 +68,10 @@ function cli(cwd, args) {
   return result;
 }
 
+// A project file is written with LF here, but `core.autocrlf=true` is not the only way a checked
+// out or rebuilt file arrives with CRLF, so the read normalises before any anchored assertion.
 function read(projectDir, relative) {
-  return readFileSync(path.join(projectDir, ...relative.split('/')), 'utf8');
+  return readFileSync(path.join(projectDir, ...relative.split('/')), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function write(projectDir, relative, text) {

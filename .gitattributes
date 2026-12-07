@@ -1,0 +1,3 @@
+# The suite compares text read from the checkout against text in the index, so a checkout must not
+# rewrite line endings: every file is stored and checked out with LF.
+* text=auto eol=lf
