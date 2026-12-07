@@ -302,6 +302,34 @@ test('a superseded specification resolves superseded_by against the discovered n
   assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), false);
 });
 
+test('a single-specification run resolves superseded_by against the whole root', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files, { target: 'specs/a' });
+  const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), false);
+  assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/a']);
+  assert.equal(report.summary.specs, 1);
+});
+
+test('a single-specification run still reports a superseded_by that resolves to nothing', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED_MISSING }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files, { target: 'specs/a' });
+  const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), true);
+});
+
 test('superseded_by naming no specification is reported once, in its own specification', () => {
   const files = {
     'principles.md': PRINCIPLES,

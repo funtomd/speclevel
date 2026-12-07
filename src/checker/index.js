@@ -26,7 +26,7 @@ import { version } from '../version.js';
 import { read as readEvidenceFile } from '../evidence.js';
 
 import { checkGraph, parseGraph } from './graph.js';
-import { discoverSpecs, isSpecDir, readSpecFiles } from './discover.js';
+import { discoverSpecs, isSpecDir, normalizeSpecsDir, readSpecFiles } from './discover.js';
 import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
 import { checkPrinciples, parseRules } from './principles.js';
@@ -417,6 +417,24 @@ function specEntry(tree, dir) {
   };
 }
 
+// The names a lifecycle reference resolves to: the whole specification root,
+// discovered independently of the validated subset. A single-specification run
+// (what `speclevel check <path>` does) must still resolve a sibling's name, or
+// `superseded_by` would be judged against a list that cannot hold it and a valid
+// specification would take a false critical. A root discovery cannot reach
+// answers `null`, which keeps the checker at presence only rather than judging a
+// partial list.
+function specificationNames(tree, search) {
+  try {
+    if (!tree.isDir(normalizeSpecsDir(search))) {
+      return null;
+    }
+    return discoverSpecs(tree, search).specs.map((spec) => spec.name);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Check a project.
  *
@@ -442,7 +460,9 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
 
   const target = typeof opts.target === 'string' && opts.target !== '' ? opts.target : null;
   const projectLevelOnly = artifact === 'principles';
+  const search = typeof opts.search === 'string' && opts.search !== '' ? opts.search : specsDir;
   let specs;
+  let specNames;
   if (target !== null) {
     const entry = specEntry(tree, target);
     specs = [entry];
@@ -451,10 +471,14 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
         makeFinding('SPEC_EMPTY', target, null, `directory "${target}" holds no specification artifacts`),
       ]);
     }
+    // The validated set stays this one specification, but a `superseded_by`
+    // reference resolves against the whole root, so the names come from
+    // discovery rather than from `specs`.
+    specNames = specificationNames(tree, search);
   } else {
-    const search = typeof opts.search === 'string' && opts.search !== '' ? opts.search : specsDir;
     const discovered = discoverSpecs(tree, search);
     specs = discovered.specs;
+    specNames = specs.map((spec) => spec.name);
     addGlobalFindings(report, discovered.findings);
   }
 
@@ -490,7 +514,7 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           file: opts.file,
           specPath,
           readEvidence: opts.readEvidence,
-          specNames: specs.map((spec) => spec.name),
+          specNames,
         },
       });
       addSpecResult(report, spec.dir, result.findings, {

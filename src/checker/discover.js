@@ -25,7 +25,7 @@ function skippedName(name) {
 
 // Store the specs directory with '/' separators and no trailing slash, so a
 // reported `dir` is platform-independent.
-function normalizeSpecsDir(specsDir) {
+export function normalizeSpecsDir(specsDir) {
   const raw = specsDir === undefined || specsDir === null ? '' : String(specsDir);
   let normalized = raw.replace(/\\/g, '/');
   if (normalized === '.') return '';
