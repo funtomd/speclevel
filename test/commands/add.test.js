@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { parseAmendment } from '../../src/amend.js';
 import { checkTree } from '../../src/checker/index.js';
 import { parseGraph } from '../../src/checker/graph.js';
 
@@ -320,6 +321,70 @@ test('add fragment appends a before-and-after pair under the amendment Fragments
     assert.equal(amendment.match(/^### `.+`$/gm).length, 2, 'the template fragment and the new one');
     assert.match(amendment, /^before:$/m);
     assert.match(amendment, /^after:$/m);
+  });
+});
+
+// The text a reader actually sees: every `<!-- ... -->` region is an example, not document structure.
+function withoutComments(text) {
+  return text.replace(/<!--[\s\S]*?-->/g, '');
+}
+
+function amendmentProject(dir) {
+  spec(dir);
+  cpSync(path.join(TEMPLATES, 'amendment.md'), path.join(dir, SPEC, 'amendments', '001-widen-the-scope.md'));
+}
+
+test('add fragment lands in the live Fragments body, never inside the commented New tasks example', () => {
+  inProject((dir) => {
+    amendmentProject(dir);
+
+    const result = cli(dir, ['add', 'store-admin', 'fragment', '--amendment', '001']);
+    assert.equal(result.status, 0, result.stderr);
+
+    const amendment = read(dir, SPEC, 'amendments', '001-widen-the-scope.md');
+    const live = withoutComments(amendment);
+    const lines = live.split(/\r?\n/);
+    const fragmentsAt = lines.indexOf('## Fragments');
+    const headingAt = lines.indexOf('### `<file>`');
+    assert.ok(fragmentsAt !== -1, 'the Fragments section is live');
+    assert.ok(headingAt > fragmentsAt, 'the new fragment heading sits under ## Fragments');
+    const nextLive = lines.findIndex((line, index) => index > fragmentsAt && /^##[ \t]/.test(line));
+    assert.ok(nextLive === -1 || headingAt < nextLive, 'no live heading stands between the two');
+
+    // The shipped example keeps its own section commented; the bug made it live by closing the comment early.
+    assert.ok(!live.includes('## New tasks'), 'the commented example stays commented');
+    assert.ok(!live.includes('- [ ] <N>.'), 'the example task line stays commented');
+    assert.ok(
+      lines.indexOf('### `contracts/example.md`') < headingAt,
+      'the new fragment follows the template one',
+    );
+  });
+});
+
+test('the amendment with an added fragment still parses and lists it under Fragments', () => {
+  inProject((dir) => {
+    amendmentProject(dir);
+    assert.equal(cli(dir, ['add', 'store-admin', 'fragment', '--amendment', '001']).status, 0);
+
+    const file = '001-widen-the-scope.md';
+    const baseline = parseAmendment(readFileSync(path.join(TEMPLATES, 'amendment.md'), 'utf8'), file)
+      .errors.filter((error) => error.code === 'BLOCK_MALFORMED').length;
+
+    const parsed = parseAmendment(read(dir, SPEC, 'amendments', file), file);
+    assert.deepEqual(
+      parsed.errors.filter((error) => error.code === 'STRUCTURE_UNDECLARED'),
+      [],
+      JSON.stringify(parsed.errors),
+    );
+    // Only the fresh fragment's own two placeholder bodies are malformed; nothing else grew a finding.
+    const malformed = parsed.errors.filter((error) => error.code === 'BLOCK_MALFORMED');
+    assert.equal(malformed.length, baseline + 2, JSON.stringify(malformed));
+    assert.ok(malformed.every((error) => /still carries a placeholder marker/.test(error.message)));
+
+    assert.equal(parsed.fragments.length, 2, 'the template fragment and the added one');
+    assert.match(parsed.fragments[1].before, /NEEDS CLARIFICATION/);
+    assert.match(parsed.fragments[1].after, /NEEDS CLARIFICATION/);
+    assert.deepEqual(parsed.newTasks, [], 'the commented example declares no task');
   });
 });
 

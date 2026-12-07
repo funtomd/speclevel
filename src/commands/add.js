@@ -441,56 +441,89 @@ export function appendTask(tasksText, { wave, block } = {}) {
   return lines.join('\n');
 }
 
-// The index of the next level-two heading after `from`, skipping fenced code, or the line count.
-function sectionEnd(lines, from) {
+// Whether an HTML comment is still open at the end of `line`, given the state it started in. Every
+// marker is read in order, so `<!-- ... -->` on one line closes where it opened and a marker inside a
+// comment never opens a nested one.
+function commentAfter(line, open) {
+  let rest = line;
+  let inside = open;
+  for (;;) {
+    const marker = inside ? '-->' : '<!--';
+    const at = rest.indexOf(marker);
+    if (at === -1) {
+      return inside;
+    }
+    rest = rest.slice(at + marker.length);
+    inside = !inside;
+  }
+}
+
+// The structure of a document as it is actually read: a level-two heading inside an HTML comment or a
+// fenced code block is an example, never a section. A shipped template keeps its optional `## New
+// tasks` example inside `<!-- ... -->`, so treating that text as a heading would put a fragment inside
+// the comment. Returns the live heading indices and, per line, whether the line is live content
+// (entirely outside every comment) rather than a comment region.
+function scanLines(lines) {
+  const live = new Array(lines.length).fill(false);
+  const headings = [];
   let fence = null;
-  for (let index = from + 1; index < lines.length; index += 1) {
+  let comment = false;
+
+  for (let index = 0; index < lines.length; index += 1) {
     const line = stripCr(lines[index] ?? '');
     const fenceMatch = FENCE.exec(line);
     if (fence !== null) {
+      // Inside a fence every marker is literal; the close is the same run of the opening character.
+      live[index] = true;
       if (fenceMatch !== null && fenceMatch[1][0] === fence.char && fenceMatch[1].length >= fence.length) {
         fence = null;
       }
       continue;
     }
-    if (fenceMatch !== null) {
+    if (!comment && fenceMatch !== null) {
       fence = { char: fenceMatch[1][0], length: fenceMatch[1].length };
+      live[index] = true;
       continue;
     }
-    if (H2.test(line)) {
+    if (!comment && H2.test(line)) {
+      headings.push(index);
+    }
+    const wasOpen = comment;
+    comment = commentAfter(line, comment);
+    live[index] = !wasOpen && !comment;
+  }
+
+  return { live, headings };
+}
+
+// The index of the next live level-two heading after `from`, or the line count.
+function sectionEnd(lines, from) {
+  const { headings } = scanLines(lines);
+  for (const index of headings) {
+    if (index > from) {
       return index;
     }
   }
   return lines.length;
 }
 
-// The first level-two heading that matches `pattern`, skipping fenced code.
+// The first live level-two heading that matches `pattern`.
 function findSection(lines, pattern) {
-  let fence = null;
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = stripCr(lines[index] ?? '');
-    const fenceMatch = FENCE.exec(line);
-    if (fence !== null) {
-      if (fenceMatch !== null && fenceMatch[1][0] === fence.char && fenceMatch[1].length >= fence.length) {
-        fence = null;
-      }
-      continue;
-    }
-    if (fenceMatch !== null) {
-      fence = { char: fenceMatch[1][0], length: fenceMatch[1].length };
-      continue;
-    }
-    if (pattern.test(line)) {
+  const { headings } = scanLines(lines);
+  for (const index of headings) {
+    if (pattern.test(stripCr(lines[index] ?? ''))) {
       return index;
     }
   }
   return -1;
 }
 
-// The index just past the last non-blank line between `from` and `end`.
+// The index just past the last non-blank live line between `from` and `end`. A comment is not content,
+// so an optional example kept at the bottom of a section never becomes the insertion point.
 function endOfSection(lines, from, end) {
+  const { live } = scanLines(lines);
   let index = end - 1;
-  while (index > from && stripCr(lines[index] ?? '').trim() === '') {
+  while (index > from && (stripCr(lines[index] ?? '').trim() === '' || !live[index])) {
     index -= 1;
   }
   return Math.max(index + 1, from + 1);
