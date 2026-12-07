@@ -482,7 +482,7 @@ yet.
   - _Requirements: 14.2_
   - _Tests: mvp_
 
-- [~] 46. End-to-end CLI tests <!-- owner: conductor -->
+- [x] 46. End-to-end CLI tests
   - Files: `test/e2e.test.js`
   - Outputs: `test/e2e.test.js`
   - Inputs: `bin/speclevel.js`, `test/commands/plan.test.js`, `examples/todo-cli/DEVIATIONS.md`
