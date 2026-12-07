@@ -24,8 +24,9 @@ Only what a lane needs, so the parser is ours and needs no dependency:
   an empty value, or a list opened by `- ` on the following indented lines;
 - a list item is either a scalar or a map whose first entry follows the dash on the same line:
   `- id: intent`;
-- a line whose first non-space character is `#` is a comment; there are no inline comments, no
-  anchors, no aliases, no multi-line scalars, no quoting rules and no tags;
+- a line whose first non-space character is `#` is a comment; there are no inline comments, so a `#`
+  after a value is part of that value: `path: x # y` is the scalar `x # y`; no anchors, no aliases,
+  no multi-line scalars, no quoting rules and no tags;
 - an empty value with no nested block is the empty string, and `[]` is the empty list.
 
 Anything outside this list is `SCHEMA_INVALID` (or `PROFILE_INVALID` for the JSON file) at critical
@@ -66,9 +67,10 @@ that set, or a missing one of the first five, is `SCHEMA_INVALID`.
 | `sections` | list of strings | level-two heading titles checked in a custom `file` artifact; ignored for a built-in id and for a `dir` |
 
 `lane` must equal the file's base name, and the base name must match the id pattern. A lane whose
-`lane` value is `heavy` must require every artifact of the frame set; that set is a constant in code —
-`intent`, `architecture`, `contracts`, `tasks`, `grill`, `review` — and never a value read from these
-files, so editing the data cannot weaken the guarantee.
+`lane` value is `heavy` must require every artifact of the frame set with `required: true`, so six
+records with one of them optional do not satisfy it; that set is a constant in code — `intent`,
+`architecture`, `contracts`, `tasks`, `grill`, `review` — and never a value read from these files, so
+editing the data cannot weaken the guarantee.
 
 ### Profile file
 
@@ -80,10 +82,11 @@ The object set is closed: `version`, `name`, `verbs`. `name` must equal the file
 `^[a-z][a-z0-9-]{0,31}$`. `verbs` is an array of strings, each naming a verb of the command surface;
 a repeated name is `PROFILE_DUP_VERB` at warn, because the array is a set.
 
-A verb is valid in a profile when the CLI implements it, or when the registry reserves it for another
-unit. The registry is one module and it lists both: the verbs the dispatcher implements, and the verbs
-reserved for the `verb-surface` unit. A reserved verb is accepted and reported at warn, so a profile
-may be written before the unit that implements it lands, and the gap is visible instead of fatal.
+A verb is valid in a profile when the dispatcher implements it. The registry is one module and it is the
+dispatcher's own table, so the two cannot drift; a name outside it is `PROFILE_UNKNOWN_VERB` at
+critical, because a profile that promises a verb the CLI does not have would fail at the call instead of
+at the check. The `verb-surface` unit adds its three verbs to the dispatcher in its own merge and lands
+before this specification, so a profile written here names implemented verbs only.
 
 ### Selection at run time
 
@@ -91,21 +94,49 @@ may be written before the unit that implements it lands, and the gap is visible 
 | --- | --- |
 | Which lane does a specification use? | `workflow:` in the `intent.md` frontmatter, then `defaultWorkflow` in `.speclevel/config.json`, then `heavy` |
 | Which profile does a process use? | `--profile <name>`, then `profile` in `.speclevel/config.json`, then `default` |
-| Which profile does `--help` use? | `--profile <name>`, then `default`, and no file is read: `--help` is answered before any filesystem access, as the frozen entry-point contract requires |
+| Which profile does `--help` use? | none: `--help` prints every command the dispatcher implements and reads no file, because the frozen entry-point contract answers it before any filesystem access; a hidden verb is listed there and refuses at the call with `E_VERB_HIDDEN` |
 
 `workflow` and `explore` are two optional flat frontmatter fields; an unknown key elsewhere in the
 block is still preserved byte for byte, so this contract extends the block without editing the frozen
 lifecycle contract.
 
+`check --only <value>` accepts the seven frozen values — `intent`, `architecture`, `contracts`, `tasks`,
+`graph`, `grill`, `principles` — and any artifact id a declared lane defines; it runs exactly that one
+checker, reports `subset`, and validates no data file. `--file` behaves the same way. A value that is
+neither a frozen value nor a lane artifact id is `E_USAGE` at exit 2, and a whole run, which is `check`
+without `--only` or `--file`, validates both data-file kinds.
+
 ### `speclevel schema [<lane>]`
 
 | Form | Prints |
 | --- | --- |
-| `speclevel schema` | every lane id, the file it came from, and its artifact ids in declared order |
+| `speclevel schema` | every declared lane, with the file it came from and its artifacts in declared order |
 | `speclevel schema <lane>` | that lane's records with `path`, `kind`, `required`, `requires` and `sections` |
-| either, with `--json` | one `{ "event": "result", "command": "schema", ... }` object |
+| either, with `--json` | the object quoted below |
 
-The verb is exposed by the expanded profile only. It reads the data files and writes nothing.
+```js
+// the only shape `schema --json` may print, as its last line
+{
+  event: "result",
+  command: "schema",
+  lane: "heavy" | null,          // the requested lane, or null when none was named
+  lanes: [                        // every lane when `lane` is null, otherwise exactly one
+    {
+      lane: "heavy",
+      source: "bundled" | "project",
+      file: ".speclevel/schema/heavy.yaml",
+      artifacts: [
+        { id: "intent", path: "intent.md", kind: "file",
+          required: true, requires: [], sections: [] }
+      ]
+    }
+  ]
+}
+```
+
+The verb is hidden from the `default` profile and prints nothing else. It reads the data files and
+writes nothing; an unreadable or unparsable file is `E_DATA_FILE` at exit 2, because this command acts on
+the data rather than validating it.
 
 ## Inputs
 
@@ -141,9 +172,9 @@ Reading is pure apart from the tree it is handed: the loaders take text, and the
 ```
 
 A data-file finding lands in the report's project-level bucket with the file path relative to the
-project root, and the report summarises it like any other finding. `check` validates both data-file
-kinds on every run, whatever `--only` says, because they describe the container rather than one
-artifact.
+project root, and the report summarises it like any other finding. A whole run — `check` without
+`--only` or `--file` — validates both data-file kinds, because they describe the container rather than
+one artifact; the incremental mode validates neither, so it stays one checker and one `subset`.
 
 ## Errors
 
@@ -159,11 +190,11 @@ artifact.
 | `SCHEMA_REQUIRES_UNKNOWN` | critical | A `requires` edge names an id the same lane does not declare |
 | `SCHEMA_REQUIRES_SELF` | critical | A record lists its own id in `requires` |
 | `SCHEMA_REQUIRES_CYCLE` | critical | The `requires` edges form a cycle |
-| `SCHEMA_HEAVY_INCOMPLETE` | critical | A lane whose `lane` value is `heavy` does not require every id of the frame set |
+| `SCHEMA_HEAVY_INCOMPLETE` | critical | A lane whose `lane` value is `heavy` does not require every id of the frame set with `required: true` |
 | `SCHEMA_PATH_OUTSIDE` | critical | A `path` is absolute, carries a `..` segment, carries a backslash, or resolves outside the specification directory |
 | `SCHEMA_NO_SECTIONS` | warn | A custom `file` artifact declares no sections, so only its presence is checked |
 | `SCHEMA_UNKNOWN_LANE` | critical | `workflow` or `defaultWorkflow` names a lane no file declares |
-| `SCHEMA_ARTIFACT_MISSING` | critical | A required artifact is absent and its id is not one the frozen catalogue already reports as missing (`intent`, `architecture`, `contracts`, `grill`) — so `tasks.md`, `review.md` or a custom id; `review.md` only from the `approved` state onward |
+| `SCHEMA_ARTIFACT_MISSING` | critical | A required artifact is absent and its id is one the frozen catalogue does not report as missing — `review.md`, from the `approved` state onward, and any custom id; a missing `tasks.md` and every other frozen artifact keep the verdict they have today |
 | `SECTION_MISSING` | warn | A custom artifact lacks a level-two heading its lane declares |
 | `SECTION_PLACEHOLDER` | critical | A custom artifact carries a placeholder marker from the fixed list the format contract declares |
 
@@ -173,18 +204,17 @@ artifact.
 | --- | --- | --- |
 | `PROFILE_INVALID` | critical | The file is not valid JSON, or is not an object with `version`, `name` and a `verbs` array of strings, or its `name` differs from the file's base name or fails the id pattern |
 | `PROFILE_VERSION` | critical | `version` is absent or is not `1` |
-| `PROFILE_UNKNOWN_VERB` | critical | A profile exposes a verb the CLI neither implements nor reserves |
+| `PROFILE_UNKNOWN_VERB` | critical | A profile exposes a verb the dispatcher does not implement |
 | `PROFILE_UNREACHABLE_VERB` | critical | An implemented verb appears in no declared profile, so no profile exposes it |
 | `PROFILE_MISSING_DEFAULT` | critical | No declared profile is named `default` |
-| `PROFILE_RESERVED_UNIMPLEMENTED` | warn | A profile exposes a verb reserved for the `verb-surface` unit while that unit is not merged |
 | `PROFILE_DUP_VERB` | warn | `verbs` lists the same name twice |
 
 ### Execution
 
 | Code | Exit | Condition |
 | --- | --- | --- |
-| `E_DATA_FILE` | 2 | A schema or profile file cannot be read, or does not parse, when a command needs it |
+| `E_DATA_FILE` | 2 | A command that must act on a schema or profile file — the `schema` verb, or the dispatcher resolving `--profile` or the `profile` key — cannot read or parse it; `check` never raises this code and reports a finding instead |
 | `E_SCHEMA_NOT_FOUND` | 2 | `schema <lane>` names a lane no file declares |
 | `E_PROFILE_NOT_FOUND` | 2 | `--profile` or the `profile` key names a profile no file declares |
 | `E_VERB_HIDDEN` | 2 | The verb exists and the active profile does not expose it; the message names the profile that does |
-| `E_USAGE` | 2 | `--only` names an artifact id no declared lane defines, or a flag value is outside its vocabulary |
+| `E_USAGE` | 2 | `--only` names a value that is neither one of the seven frozen values nor an artifact id a declared lane defines, or another flag value is outside its vocabulary |

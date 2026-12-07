@@ -20,6 +20,7 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - Every row of both contracts' `## Errors` tables whose Severity cell is `critical`, `warn` or `info` enters the single `CATALOGUE` with exactly that severity; a refusal row has no severity and is not a finding, so it does not enter.
   - `makeFinding` stays the only factory and still takes the severity from the catalogue; no checker writes a severity of its own.
   - `test/findings.test.js` parses both tables, collects the rows carrying a severity, and asserts equality in both directions with the catalogue entries whose code starts `SCHEMA_`, `SECTION_`, `PROFILE_` or `EXPLORE_`; it also proves that no such code appears twice.
+  - The paths stay valid after this specification is archived, because the frozen lifecycle keeps an archived specification in its own directory: the archive is a state, not a move, so the test reads the same two files for the life of the repository.
   - The first specification's catalogue table is not read as a source and not edited.
   - _Type: backend_
   - _Requirements: 12.1_
@@ -30,7 +31,7 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - Outputs: `src/yaml.js`, `test/yaml.test.js`
   - Inputs: `specs/schema-profiles-explore/contracts/data-files.md`
   - `parseDocument(text)` returns `{ok: true, value}` or `{ok: false, error: {line, message}}` and never throws; a map becomes an object, a list an array, a scalar a string.
-  - Two-space indentation, no tabs; a line whose first non-space character is `#` is a comment; no inline comments, no anchors, no multi-line scalars, no quoting rules; `[]` is the empty list; `key:` with nothing after it and no indented block is the empty string.
+  - Two-space indentation, no tabs; a line whose first non-space character is `#` is a comment; there are no inline comments, so a `#` after a value stays inside that value and `path: x # y` yields the scalar `x # y`; no anchors, no multi-line scalars, no quoting rules; `[]` is the empty list; `key:` with nothing after it and no indented block is the empty string.
   - A duplicate key at one level, an indent that skips a level, a tab anywhere, a list item with no parent key and a stray colon in a key are errors with a 1-based line; a scalar keeps every colon after the first.
   - The idiom `- id: intent` opens a map inside a list, and the following indented lines of the same item attach to it.
   - _Type: backend_
@@ -41,12 +42,13 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - Files: `src/verbs.js`, `src/profile.js`, `test/profile.test.js`
   - Outputs: `src/verbs.js`, `src/profile.js`, `test/profile.test.js`
   - Inputs: `specs/schema-profiles-explore/contracts/data-files.md`
-  - `src/verbs.js` is the single registry: `implemented` lists every verb the dispatcher implements, including `schema`; `reserved` lists `raise`, `amend` and `retro` with `reservedUnit: "verb-surface"`; `isKnown`, `isImplemented` and `isReserved` are the only predicates.
+  - `src/verbs.js` is the single registry and it is the dispatcher's own table: `verbs` lists every implemented verb, including `schema`; `isKnown` and `isImplemented` are the only predicates, and there is no second list of names.
   - `parseProfile(text, file)` returns a Profile or a typed error for a file that is not a JSON object with `version`, `name` and a `verbs` array of strings, or whose `name` differs from the file's base name; the object set is closed.
   - `resolveProfile({flag, config, files})` applies the order flag, then the `profile` key, then `default`, and reports which source decided; it reads no file.
-  - A duplicate name in `verbs` is preserved by the loader, because the finding belongs to the checker; the loader never deduplicates silently.
+  - A duplicate name in `verbs` is preserved by the loader, because the finding belongs to the checker; the loader never deduplicates silently. A name the registry lacks is kept for the same reason.
+  - `test/profile.test.js` compares the registry with the dispatcher's table, so a verb added to one and not the other fails the suite.
   - _Type: backend_
-  - _Requirements: 7.1_
+  - _Requirements: 7.1, 7.3_
   - _Tests: yes_
 
 - [ ] 4. Configuration keys for the lane and the profile
@@ -78,11 +80,12 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - Inputs: `src/schema.js`, `src/findings.js`, `specs/schema-profiles-explore/contracts/data-files.md`
   - Findings: `SCHEMA_INVALID`, `SCHEMA_REQUIRES_UNKNOWN`, `SCHEMA_REQUIRES_SELF`, `SCHEMA_REQUIRES_CYCLE`, `SCHEMA_DUP_ARTIFACT`, `SCHEMA_UNKNOWN_KIND`, `SCHEMA_VERSION`, `SCHEMA_BAD_NAME`, `SCHEMA_PATH_OUTSIDE`, `SCHEMA_NO_SECTIONS`, `SCHEMA_HEAVY_INCOMPLETE`, `SCHEMA_UNKNOWN_LANE`, `SCHEMA_ARTIFACT_MISSING`.
   - A loader failure becomes `SCHEMA_INVALID` at the line the loader reports, so a data file that does not parse produces one finding instead of an exception.
-  - A cycle finding names every artifact on the cycle; a duplicate names both lines; a bad path names the segment that leaves the directory.
-  - A missing required artifact keeps its frozen code where the catalogue reports its absence (`INTENT_MISSING`, `ARCH_MISSING`, `CONTRACTS_EMPTY`, `GRILL_MISSING`); `SCHEMA_ARTIFACT_MISSING` covers `tasks.md`, `review.md` and custom ids, and `review.md` is required from the `approved` state onward and not before.
+  - A cycle finding names every artifact on the cycle; a duplicate names both lines; a bad path names the segment that leaves the directory; a self-edge is `SCHEMA_REQUIRES_SELF`, reported once and before the cycle check so a one-record cycle is not also reported as a cycle.
+  - A missing required artifact keeps its frozen code where the catalogue reports its absence (`INTENT_MISSING`, `ARCH_MISSING`, `CONTRACTS_EMPTY`, `GRILL_MISSING`); `SCHEMA_ARTIFACT_MISSING` covers `review.md` and custom ids only, and `review.md` is required from the `approved` state onward and not before, so no specification that passes today starts failing.
+  - A lane declared `heavy` is measured on `required: true`, not on the presence of a record: six records with one of them optional is `SCHEMA_HEAVY_INCOMPLETE`.
   - The checker takes the parsed lanes, the specification state and a `Tree`; it imports no `node:fs`.
   - _Type: backend_
-  - _Requirements: 2.3, 3.1, 3.2, 3.3, 3.4, 4.2, 5.2, 6.4_
+  - _Requirements: 2.3, 3.1, 3.2, 3.3, 3.4, 3.6, 4.2, 5.2, 6.4_
   - _Tests: yes_
 
 - [ ] 7. Universal section checker for a custom artifact
@@ -102,11 +105,11 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - Files: `src/checker/profile.js`, `test/checker/profile.test.js`
   - Outputs: `src/checker/profile.js`, `test/checker/profile.test.js`
   - Inputs: `src/profile.js`, `src/verbs.js`, `src/findings.js`
-  - Findings: `PROFILE_INVALID`, `PROFILE_VERSION`, `PROFILE_UNKNOWN_VERB`, `PROFILE_UNREACHABLE_VERB`, `PROFILE_MISSING_DEFAULT`, `PROFILE_RESERVED_UNIMPLEMENTED`, `PROFILE_DUP_VERB`.
-  - The unreachable rule compares every implemented verb against the union of the declared profiles, so a verb no profile lists is critical; the reserved rule reports one finding per reserved verb, naming the profile that lists it and the unit that owns it.
+  - Findings: `PROFILE_INVALID`, `PROFILE_VERSION`, `PROFILE_UNKNOWN_VERB`, `PROFILE_UNREACHABLE_VERB`, `PROFILE_MISSING_DEFAULT`, `PROFILE_DUP_VERB`.
+  - The unreachable rule compares every registry verb against the union of the declared profiles, so a verb no profile lists is critical; a name the registry lacks is critical in every profile that lists it.
   - The checker reads the parsed profiles and the registry; it takes no `Tree` and imports no `node:fs`.
   - _Type: backend_
-  - _Requirements: 7.3, 8.1, 8.2, 8.3_
+  - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5_
   - _Tests: yes_
 
 - [ ] 9. Exploration checker and the misplaced-file scan
@@ -114,11 +117,11 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - Outputs: `src/checker/explore.js`, `test/checker/explore.test.js`
   - Inputs: `src/findings.js`, `specs/schema-profiles-explore/contracts/exploration.md`
   - Findings: `EXPLORE_BAD_SECTION`, `EXPLORE_PLACEHOLDER`, `EXPLORE_LINK_UNKNOWN`, `EXPLORE_BAD_SLUG`, `EXPLORE_INSIDE_SPECS`.
-  - The file grammar is the four level-two headings in order plus the `Option`, `Cost` and `Risk` column titles of the options table; the link is a slug resolved under `.speclevel/explore/`.
+  - The file grammar is the four level-two headings in this order — `## Question`, `## Options`, `## Recommendation`, `## Read` — plus the `Option`, `Cost` and `Risk` column titles of the options table; a heading out of order is the same finding as a missing one; the link is a slug resolved under `.speclevel/explore/`.
   - The misplaced scan walks `specs/` through the `Tree` and reports one finding per Markdown file carrying all four headings; it reports nothing for a file that carries three.
   - The placeholder list is imported, never copied; the checker imports no `node:fs`.
   - _Type: backend_
-  - _Requirements: 11.1, 11.2, 11.3_
+  - _Requirements: 11.1, 11.2, 11.3, 11.5_
   - _Tests: yes_
 
 - [ ] 10. Bundled lanes and profiles
@@ -137,7 +140,8 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - Outputs: `src/commands/schema.js`, `test/commands/schema.test.js`
   - Inputs: `src/schema.js`, `assets/schema/light.yaml`, `assets/schema/heavy.yaml`, `specs/schema-profiles-explore/contracts/data-files.md`
   - With no argument it prints one line per lane: the lane id, the file it came from and its artifact ids in declared order; with a lane it prints that lane's records with `path`, `kind`, `required`, `requires` and `sections`.
-  - `--json` emits one `{ "event": "result", "command": "schema", ... }` object; an unknown lane is `E_SCHEMA_NOT_FOUND` at exit 2; unreadable or unparsable data is `E_DATA_FILE`.
+  - `--json` prints exactly the object `contracts/data-files.md` quotes — `event`, `command`, `lane` (the requested lane or null), and `lanes`, each with `lane`, `source`, `file` and `artifacts` — and nothing else on that line; the test asserts that shape key by key rather than a truncated prefix.
+  - An unknown lane is `E_SCHEMA_NOT_FOUND` at exit 2; an unreadable or unparsable file is `E_DATA_FILE` at exit 2, because this command acts on the data instead of validating it.
   - It writes nothing, and every step that can take more than a second announces itself before it blocks.
   - _Type: backend_
   - _Requirements: 1.5_
@@ -148,7 +152,8 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - Outputs: `src/checker/index.js`, `src/commands/check.js`, `test/commands/check.test.js`
   - Inputs: `src/schema.js`, `src/checker/schema.js`, `src/checker/sections.js`, `src/checker/profile.js`, `src/checker/explore.js`, `src/config.js`, `src/findings.js`, `assets/schema/light.yaml`, `assets/schema/heavy.yaml`, `assets/profiles/default.json`, `assets/profiles/expanded.json`
   - For each specification, resolve the lane from `workflow`, then `defaultWorkflow`, then `heavy`, and run only the checkers the lane declares: a required artifact's own frozen checker when the lane requires it, the section checker for a custom artifact, nothing for an artifact the lane omits.
-  - Validate both data-file kinds on every run, whatever `--only` says, and put those findings in `global[]` with a project-relative path; resolve `--only` against the artifact ids the declared lanes define and refuse an id nothing defines as `E_USAGE`.
+  - Validate both data-file kinds on a whole run, put those findings in `global[]` with a project-relative path, and never raise `E_DATA_FILE`: a file that does not parse is `SCHEMA_INVALID` or `PROFILE_INVALID` at critical, and the run falls back to the bundled data for that lane or profile so the rest of the report still exists.
+  - `--only` and `--file` keep the frozen incremental mode: one checker, one `subset` report, and no data file validated. `--only` accepts the seven frozen values and any artifact id a declared lane defines; a value that is neither is `E_USAGE`.
   - Resolve the `explore:` link of each specification and run the misplaced-file scan once per run; a specification with an exploration file and no `grill.md` still reports `GRILL_MISSING`.
   - `--fail-on`, `--gate`, `--base`, `--all`, `--file` and `--watch` keep their frozen meaning; a tree without project data files produces no finding from the new families.
   - _Type: backend_
@@ -161,8 +166,8 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - Inputs: `src/profile.js`, `src/verbs.js`, `src/config.js`, `src/commands/schema.js`, `assets/profiles/default.json`, `assets/profiles/expanded.json`
   - `--profile <name>` is global and wins over the configuration key, which wins over `default`; an unknown name is `E_PROFILE_NOT_FOUND` at exit 2.
   - A verb outside the active profile exits 2 with `E_VERB_HIDDEN`, and the message names the profile that exposes it; `--json` emits `{ "event": "error", "code": "E_VERB_HIDDEN", "verb": "...", "profile": "..." }`.
-  - `--help` lists the active profile's verbs only and resolves the profile from `--profile` or `default` without reading a file, because it is answered before any filesystem access; `--version` is unchanged.
-  - `schema` is dispatched lazily like every other command, so a tree without the module still answers `--help`.
+  - `--help` prints the dispatcher's full table and reads no file, so it is answered before the Node check and before any filesystem access; a verb the active profile hides stays listed there and refuses at the call, and the test asserts the same output with and without `--profile`.
+  - `schema` is dispatched lazily like every other command, so a tree without the module still answers `--help`; invoking it under `default` exits 2 with `E_VERB_HIDDEN`.
   - _Type: backend_
   - _Requirements: 9.1, 9.2, 9.3, 9.4, 10.2_
   - _Tests: yes_
@@ -174,8 +179,8 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   - `init` writes `.speclevel/schema/light.yaml`, `.speclevel/schema/heavy.yaml`, `.speclevel/profiles/default.json` and `.speclevel/profiles/expanded.json`, and installs `explore-spec` beside the execution and the reviewing skills for every selected convention.
   - `--dry-run` lists every planned file as `created`, `unchanged`, `replaced` or `skipped` and writes nothing; the managed instruction block and `--force` keep their frozen behaviour.
   - The skill asset carries the algorithm of `contracts/exploration.md`, the four headings, the one return line and the refusal to write under `specs/`; it names no external toolkit, as principle 2 requires.
-  - The three authoring skills name the exploration step before the first grill question and the lane read before the first artifact is written; they point at `explore-spec` by name and never repeat its algorithm.
-  - `test/commands/init.test.js` asserts the installed file set per convention, the two strings in every authoring skill, and that `--dry-run` writes nothing.
+  - The three authoring skills name the exploration step before the first grill question and the lane read before the first artifact is written; each carries the two literals `contracts/exploration.md` quotes verbatim — `explore-spec` and `.speclevel/explore/` — and points at the skill rather than repeating its algorithm.
+  - `test/commands/init.test.js` asserts the installed file set per convention, both literals in every installed authoring skill, that the installed copy equals the asset, and that `--dry-run` writes nothing.
   - _Type: backend_
   - _Requirements: 10.1, 10.3, 13.3_
   - _Tests: yes_
@@ -217,7 +222,6 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
   "after": {
     "6": ["5"],
     "7": ["5"],
-    "15": ["14"],
     "16": ["13", "14"]
   }
 }
@@ -238,10 +242,12 @@ because the frozen format reserves the graph's `dependsOn` for wave ids.
   both a contract dependency and a file overlap, so the unit merges first and this branch is cut after
   it. No other unit is named: nothing here consumes its contract or shares a file with it, and if the
   conductor finds another overlap, the order is that unit first.
-- Until `verb-surface` is merged, the three verbs sit in `verbs.reserved` and every profile that lists
-  one reports `PROFILE_RESERVED_UNIMPLEMENTED` at warn, which is how the gap stays visible without
-  blocking a build. The warning disappears when the unit lands; no task in this specification
-  implements, documents or tests their behaviour.
+- That order is what makes the profiles honest: `src/verbs.js` is the dispatcher's own table, so once
+  `verb-surface` has merged, `raise`, `amend` and `retro` are implemented verbs and the bundled
+  `expanded` profile may name them without any finding. There is no reserved class and no transitional
+  warning; a tree where the dispatcher lacks one of those verbs is a tree where the declared dependency
+  was not honoured, and `PROFILE_UNKNOWN_VERB` says so at critical. No task here implements those three
+  verbs, documents their behaviour or tests it.
 - Review order: the whole specification first, then waves ascending, then the `after` edges inside a
   wave. Inside wave 0 the diffs are independent; inside wave 1 only `6` and `7` wait for `5`.
 - `src/findings.js` is edited by task 1 only; every checker consumes it.
@@ -269,7 +275,7 @@ because the frozen format reserves the graph's `dependsOn` for wave ids.
 - Every data-file checker takes the `Tree` port, so the grammar findings of tasks 6, 7 and 9 are provable
   against an in-memory tree and no test needs a temporary directory or a real filesystem write.
 - The verb registry is injected into profile resolution and into the help renderer, so a hidden verb and
-  a filtered `--help` are testable without spawning a process.
+  the fixed help text are testable without spawning a process.
 - The project root reaches every reader through `--dir`, so a fixture project is a directory and not an
   environment variable; nothing in tasks 5 to 16 reads a process environment for a path.
 - The exploration root and the specified root are both derived from one resolution of `--dir`, so the
@@ -286,10 +292,11 @@ result:
 npm test
 node bin/speclevel.js check specs --fail-on=critical
 node bin/speclevel.js --profile expanded schema
-node bin/speclevel.js --profile default --help
+node bin/speclevel.js --help
 ```
 
 Expected: `npm test` exits 0 with no failing test; `check` prints a summary with zero `critical`
-findings and exits 0; `schema` lists the bundled lanes; `--help` under `default` names no `raise`,
-`amend`, `retro`, `baseline` or `schema`, and under `expanded` names all of them. A red line is a reason
-not to hand the task back, never a reason to rewrite the test.
+findings and exits 0; `schema` lists the bundled lanes under `expanded` and exits 2 with
+`E_VERB_HIDDEN` without it; `--help` lists every implemented command and prints the same text with and
+without an added `--profile expanded`. A red line is a reason not to hand the task back, never a reason
+to rewrite the test.

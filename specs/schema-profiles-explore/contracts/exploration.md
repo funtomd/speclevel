@@ -31,6 +31,12 @@ The step has no stakes and no gate: nothing in the tool reads its output except 
 and the optional link from `intent.md`. It never substitutes for the grilling and never for the
 specification, and a specification without an exploration file is valid.
 
+**What the authoring skill must carry.** The three installed authoring skills are text installed by
+`init`, so the two literals a test asserts are fixed here rather than invented by a worker: every
+authoring skill asset SHALL contain the skill name `explore-spec` and the path `.speclevel/explore/`,
+verbatim. The test compares the installed file with the asset and looks for those two strings; nothing
+else about the wording is contractual, so the prose may improve without breaking a test.
+
 ### The exploration file
 
 Path: `.speclevel/explore/<slug>.md`, where the slug matches `^[a-z][a-z0-9-]{0,63}$`. The project root
@@ -98,7 +104,7 @@ lane and never satisfies the grill requirement.
 | --- | --- | --- | --- |
 | `EXPLORE_WRITE_REFUSED` | refusal | — | The skill was asked to write a path under `specs/`, or any second file; it writes nothing and names the path |
 | `EXPLORE_NO_INPUT` | refusal | — | The wish or the slug is absent; the skill asks for it and writes nothing |
-| `EXPLORE_BAD_SECTION` | finding | warn | The file misses `## Question`, `## Options`, `## Recommendation` or `## Read`, or the options table lacks one of its three column titles |
+| `EXPLORE_BAD_SECTION` | finding | warn | The file misses `## Question`, `## Options`, `## Recommendation` or `## Read`, carries them out of that order, or its options table lacks one of the three column titles |
 | `EXPLORE_PLACEHOLDER` | finding | critical | The file carries a placeholder marker from the fixed list the format contract declares |
 | `EXPLORE_LINK_UNKNOWN` | finding | critical | `explore:` names a slug with no file under `.speclevel/explore/` |
 | `EXPLORE_BAD_SLUG` | finding | critical | The `explore:` value does not match the slug pattern or escapes the exploration directory |

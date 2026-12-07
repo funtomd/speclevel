@@ -29,7 +29,7 @@ speclevel/
 │   ├── yaml.js                   # restricted YAML subset: parse a document into maps and lists
 │   ├── schema.js                 # lane records: parse, closed-field check, frame set, resolution
 │   ├── profile.js                # profile records: parse, closure, verb resolution
-│   ├── verbs.js                  # one registry: implemented verbs, reserved verbs and their unit
+│   ├── verbs.js                  # one registry: every verb the dispatcher implements
 │   ├── config.js                 # + profile and defaultWorkflow keys, version 1 unchanged
 │   ├── cli.js                    # + --profile, hidden-verb refusal, --help filtered by profile
 │   ├── exit.js                   # + E_VERB_HIDDEN, E_DATA_FILE, E_SCHEMA_NOT_FOUND, E_PROFILE_NOT_FOUND
@@ -93,11 +93,10 @@ Module boundaries, unchanged in spirit and extended by one rule:
 { name: "default", source: "bundled" | "project", file: ".speclevel/profiles/default.json",
   verbs: ["init", "new", "check", "status", "start", "ship", "plan", "context", "claim", "done", "release"] }
 
-// VerbRegistry — the single list
-{ implemented: ["init", "new", "check", "schema", "status", "start", "ship", "plan", "context",
-                "baseline", "claim", "done", "release"],
-  reserved:    ["raise", "amend", "retro"],   // owned by the verb-surface unit
-  reservedUnit: "verb-surface" }
+// VerbRegistry — one list, and the dispatcher's table is the same list
+{ verbs: ["init", "new", "check", "schema", "status", "start", "ship", "plan", "context",
+          "baseline", "claim", "done", "release",
+          "raise", "amend", "retro"] }   // added by the verb-surface unit, which lands first
 
 // FrameSet — a constant, not data
 ["intent", "architecture", "contracts", "tasks", "grill", "review"]
@@ -126,8 +125,11 @@ Invariants:
   the frame set is the only thing a `heavy` lane is measured against.
 - A data finding carries the path relative to the project root; a specification finding carries the path
   relative to the specification directory. The two never mix in one bucket.
-- A verb in `reserved` but not in `implemented` is a warning per profile that lists it, and disappears
-  the moment the unit lands. A verb in neither list is a critical finding.
+- A verb a profile names that the registry does not hold is `PROFILE_UNKNOWN_VERB` at critical; a verb
+  the registry holds that no profile names is `PROFILE_UNREACHABLE_VERB` at critical. There is no third
+  class: the `verb-surface` unit adds its three verbs to the dispatcher in its own merge, which is why
+  that unit lands before this one, and the registry is the dispatcher's own table rather than a second
+  list that could drift.
 - An absent `workflow` resolves to `heavy` through `defaultWorkflow` and then the constant default, so
   every specification written before this change is validated exactly as it was.
 
@@ -140,18 +142,18 @@ Two families, as before, plus a third kind of result that is neither: a **data f
 | Code | Condition |
 | --- | --- |
 | `E_VERB_HIDDEN` | The verb exists and the active profile does not expose it; the message names the profile that does |
-| `E_DATA_FILE` | A schema or a profile file cannot be read or does not parse while a command needs it |
+| `E_DATA_FILE` | A command that must act on a schema or a profile file — the `schema` verb, or the dispatcher resolving `--profile` or the `profile` key — cannot read or parse it; `check` never raises it and reports `SCHEMA_INVALID` or `PROFILE_INVALID` instead |
 | `E_SCHEMA_NOT_FOUND` | `schema <lane>` names a lane no file declares |
 | `E_PROFILE_NOT_FOUND` | `--profile` or the `profile` key names a profile no file declares |
-| `E_USAGE` | `--only` names an artifact id no declared lane defines, or a flag value is outside its vocabulary |
+| `E_USAGE` | `--only` names a value that is neither one of the seven frozen values nor an artifact id a declared lane defines, or another flag value is outside its vocabulary |
 
 **Check findings** — stdout, severity from the catalogue, exit decided by `--fail-on`. The new families
 are declared in this specification's contracts, not in the first specification's catalogue, and the
 registry is one. The severity rule is the existing one: critical where a machine-readable contract
 breaks — an edge to a missing artifact, a cycle, a duplicate, a lane that cannot produce the frame, a
 verb no profile exposes, a reference to a file that does not exist, an exploration artifact under
-`specs/`; warn where the contract holds but the work is incomplete — a missing section, a reserved verb,
-a lane with nothing to check; no finding at all for a behaviour that is correct but unusual.
+`specs/`; warn where the contract holds but the work is incomplete — a missing section, a lane with
+nothing to check; no finding at all for a behaviour that is correct but unusual.
 
 A data finding and a specification finding both land in the existing `Report`: data findings in
 `global[]`, because they belong to no specification directory, and lane findings about one
@@ -161,9 +163,9 @@ specification in `checked[]` beside its other findings.
 
 | Form | Change |
 | --- | --- |
-| `speclevel --help` | Lists the active profile's verbs, not the whole table; resolves the profile from `--profile` or `default` and reads no file, because the frozen contract answers `--help` before any filesystem access |
+| `speclevel --help` | Lists every command the dispatcher implements and reads no file, so it stays ahead of the Node check and of every filesystem access; a hidden verb is listed there and refuses at the call, and `--profile` does not change the text |
 | `speclevel --version` | Unchanged |
-| `speclevel schema [<lane>]` | New; expanded profile only; prints lanes, reads nothing else |
+| `speclevel schema [<lane>]` | New; hidden from `default`; prints lanes as the object `contracts/data-files.md` quotes |
 | every existing command | Unchanged unless named below |
 
 | Flag or key | Meaning |
@@ -171,8 +173,8 @@ specification in `checked[]` beside its other findings.
 | `--profile <name>` | Global; selects the profile for this process |
 | `.speclevel/config.json` → `profile` | Fallback profile, `default` last |
 | `.speclevel/config.json` → `defaultWorkflow` | Lane used when `workflow` is absent |
-| `check --only <artifact id>` | Any id a declared lane defines, not only the seven built-in checkers |
-| `check` | Reads the lane of each specification before choosing its checkers; validates both data-file kinds on every run |
+| `check --only <value>` | One of the seven frozen values (`intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`, `principles`) or any artifact id a declared lane defines; the run covers that one checker, reports `subset`, and validates no data file |
+| `check` | Reads the lane of each specification before choosing its checkers; validates both data-file kinds on a whole run, and never raises `E_DATA_FILE` |
 
 `init` gains the two data directories and one skill asset; `--dry-run` lists them like every other file.
 The bundle is copied, never generated, so a project can read the lane it runs under.
@@ -211,17 +213,17 @@ first specification fixed. Levels:
 
 | Level | Files | Proves |
 | --- | --- | --- |
-| Parser | `test/yaml.test.js` | the subset accepts what the grammar shows and rejects a tab, a bad indent, an inline comment, a stray colon |
-| Loaders | `test/schema.test.js`, `test/profile.test.js` | the closed record, the frame constant, resolution order, the reserved verb |
+| Parser | `test/yaml.test.js` | the subset accepts what the grammar shows, keeps `#` inside a value, and rejects a tab, a bad indent, a duplicate key and a list item with no parent key |
+| Loaders | `test/schema.test.js`, `test/profile.test.js` | the closed record, the frame constant, resolution order, and the registry compared with the dispatcher's table |
 | Data files | `test/data-files.test.js` | the bundled lanes and profiles satisfy their own grammar, `light` and `heavy` hold what they promise, `expanded` contains `default` |
 | Checkers | `test/checker/{schema,sections,profile,explore}.test.js` | every code at its line, and no finding on a clean tree, against an in-memory tree |
 | Catalogue | `test/findings.test.js` | every code of both contracts is in the catalogue and every new catalogue code is in one of them |
-| Commands | `test/commands/{schema,check,init}.test.js`, `test/cli.test.js` | lane-driven dispatch, `--only` ids, `--profile`, `E_VERB_HIDDEN`, `--help` filtering, `init` payload |
+| Commands | `test/commands/{schema,check,init}.test.js`, `test/cli.test.js` | lane-driven dispatch, the `--only` vocabulary and its `subset` report, `--profile`, `E_VERB_HIDDEN`, the fixed `--help` text, `init` payload |
 | End to end | `test/e2e.test.js` | a third lane declared by a fixture project runs with no code change; the first specification still passes; a misplaced exploration file exits 1 |
 
 Boundaries are enumerated explicitly — an empty lane, a self-edge, a two-node cycle, a lane that keeps
-five of six frame artifacts, a profile with a duplicate verb, a reserved verb, an escaping slug — with
-no fuzz and no golden report file.
+five of six frame artifacts or keeps six with one optional, a profile with a duplicate verb or a wrong
+version, an escaping slug — with no fuzz and no golden report file.
 
 ## Verification
 
@@ -236,6 +238,7 @@ node bin/speclevel.js --profile default --help
 ```
 
 Expected: `npm test` exits 0 with no failing test; `check` prints a summary with zero `critical`
-findings and exits 0; `schema` prints the bundled lanes; `--help` under `default` lists no `raise`,
-`amend`, `retro`, `baseline` or `schema`, and under `expanded` lists all of them. A red line is a reason
-not to hand the task back, never a reason to rewrite the test.
+findings and exits 0; `schema` prints the bundled lanes; `--help` lists no `raise`, `amend`, `retro`,
+`baseline` or `schema` with or without `--profile`, and `--profile expanded schema` works while
+`schema` alone exits 2 with `E_VERB_HIDDEN`. A red line is a reason not to hand the task back, never a
+reason to rewrite the test.
