@@ -1,0 +1,368 @@
+// Payload schemas and the validator every emitter calls.
+//
+// The contract is specs/speclevel-mvp/contracts/schemas.md: seven payloads, the
+// keys each one requires, the type of each declared key and the allowed values
+// where a value is a closed set. Validation never coerces — a number where a
+// string is declared is a mismatch, not a repaired payload — and an undeclared
+// key is allowed, because forward compatibility is cheap.
+//
+// A rule is one of the type names ('string', 'number', 'boolean', 'integer',
+// 'object', 'array', 'null'), 'string[]', a `/` union such as 'string/null', a
+// nested descriptor (the same object shape as a schema) or an array descriptor
+// ({ type: 'array', items, minItems }). A typed string rule may carry a
+// `pattern` and a `format` name for the reason text; the contract names two
+// such formats, a decimal string and an ISO date. `closed` on an object rule
+// names the allowed values of its keys.
+//
+// Pure: no filesystem, no process, no console.
+
+import { CliError } from './exit.js';
+
+// The seven states of contracts/lifecycle.md, in ordinal order. Declared here
+// rather than imported from the lifecycle checker: the payload layer owns the
+// payload vocabulary and must not depend on a checker module.
+const LIFECYCLE_STATES = Object.freeze([
+  'draft',
+  'grilled',
+  'approved',
+  'in-progress',
+  'shipped',
+  'archived',
+  'superseded',
+]);
+
+const PLAN_STATES = Object.freeze(['ready', 'blocked', 'already-implemented']);
+const RUNSTATE_EVENT_STATES = Object.freeze(['started', 'finished']);
+const AMENDMENT_STATES = Object.freeze(['draft', 'approved', 'applied', 'rejected']);
+
+// `evidence.task` is a decimal string, and `lifecycle.updated` is an ISO date:
+// both are allowed-value rules the contract states outside the plain types.
+const DECIMAL_STRING = Object.freeze({
+  type: 'string',
+  format: 'decimal string',
+  pattern: /^\d+$/,
+});
+const ISO_DATE = Object.freeze({
+  type: 'string',
+  format: 'YYYY-MM-DD date',
+  pattern: /^\d{4}-\d{2}-\d{2}$/,
+});
+
+export const SCHEMA_NAMES = Object.freeze([
+  'report',
+  'plan',
+  'bundle',
+  'evidence',
+  'runstate',
+  'lifecycle',
+  'amendment',
+]);
+
+export const SCHEMAS = Object.freeze({
+  report: {
+    type: 'object',
+    required: ['tool', 'version', 'ok', 'checked', 'global', 'summary'],
+    keys: {
+      tool: 'string',
+      version: 'string',
+      ok: 'boolean',
+      checked: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['spec', 'status', 'findings'],
+          keys: {
+            spec: 'string',
+            status: 'string',
+            findings: { type: 'array', items: { type: 'object' } },
+          },
+          closed: { status: LIFECYCLE_STATES },
+        },
+      },
+      global: { type: 'array', items: { type: 'object' } },
+      summary: {
+        type: 'object',
+        required: ['specs', 'tasks', 'critical', 'warn', 'info'],
+        keys: {
+          specs: 'integer',
+          tasks: 'integer',
+          critical: 'integer',
+          warn: 'integer',
+          info: 'integer',
+        },
+      },
+    },
+  },
+
+  plan: {
+    type: 'object',
+    required: ['command', 'spec', 'waves', 'tasks', 'next', 'drifted'],
+    keys: {
+      command: 'string',
+      spec: 'string',
+      waves: 'array',
+      tasks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['number', 'title', 'wave', 'state', 'blockedBy'],
+          keys: {
+            number: 'integer',
+            title: 'string',
+            wave: 'integer',
+            state: 'string',
+            blockedBy: { type: 'array', items: 'integer' },
+          },
+          closed: { state: PLAN_STATES },
+        },
+      },
+      next: 'string/null',
+      drifted: 'array',
+    },
+  },
+
+  bundle: {
+    type: 'object',
+    required: ['task', 'requirements', 'architecture', 'contracts', 'files', 'verification'],
+    keys: {
+      task: 'string',
+      requirements: 'array',
+      architecture: 'array',
+      contracts: 'array',
+      files: 'array',
+      verification: {
+        type: 'object',
+        required: ['commands', 'checks'],
+        keys: {
+          commands: 'array',
+          checks: 'array',
+        },
+      },
+    },
+  },
+
+  evidence: {
+    type: 'object',
+    required: ['task', 'owner', 'claimedAt', 'claimCommit', 'doneAt', 'files'],
+    keys: {
+      task: DECIMAL_STRING,
+      owner: 'string',
+      claimedAt: 'string',
+      claimCommit: 'string/null',
+      doneAt: 'string/null',
+      files: 'string[]',
+    },
+  },
+
+  runstate: {
+    type: 'object',
+    required: ['command', 'startedAt', 'pid', 'args'],
+    keys: {
+      command: 'string',
+      startedAt: 'string',
+      pid: 'integer',
+      args: 'string[]',
+      events: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['event', 'state'],
+          keys: {
+            event: 'string',
+            state: 'string',
+          },
+          closed: { state: RUNSTATE_EVENT_STATES },
+        },
+      },
+    },
+  },
+
+  lifecycle: {
+    type: 'object',
+    required: ['status', 'updated', 'revision'],
+    keys: {
+      status: 'string',
+      updated: ISO_DATE,
+      revision: 'integer',
+    },
+    closed: { status: LIFECYCLE_STATES },
+  },
+
+  amendment: {
+    type: 'object',
+    required: ['status', 'revision', 'affects', 'evidence'],
+    keys: {
+      status: 'string',
+      revision: 'integer',
+      affects: { type: 'array', minItems: 1 },
+      evidence: 'string',
+    },
+    closed: { status: AMENDMENT_STATES },
+  },
+});
+
+const TYPE_TESTS = Object.freeze({
+  string: (value) => typeof value === 'string',
+  number: (value) => typeof value === 'number',
+  boolean: (value) => typeof value === 'boolean',
+  integer: (value) => typeof value === 'number' && Number.isInteger(value),
+  object: (value) => value !== null && typeof value === 'object' && !Array.isArray(value),
+  array: (value) => Array.isArray(value),
+  null: (value) => value === null,
+});
+
+function describe(value) {
+  if (value === null) {
+    return 'null';
+  }
+  if (Array.isArray(value)) {
+    return 'array';
+  }
+  return typeof value;
+}
+
+// A payload path, rendered for a human: the root is `payload`, a child is
+// `parent.key` and an array item is `parent[index]`.
+function label(at) {
+  return at === '' ? 'payload' : at;
+}
+
+function join(at, key) {
+  return at === '' ? key : `${at}.${key}`;
+}
+
+function show(value) {
+  return typeof value === 'string' ? `"${value}"` : String(value);
+}
+
+function mismatch(at, text) {
+  return { path: at, reason: `${label(at)} ${text}` };
+}
+
+// The first mismatch the rule finds, or null when the value matches. The rule is
+// applied exactly as declared, so nothing is coerced along the way.
+function check(value, rule, at) {
+  if (typeof rule === 'string') {
+    return checkType(value, rule, at);
+  }
+  if (rule === null || typeof rule !== 'object') {
+    throw new Error(`unknown schema rule: ${String(rule)}`);
+  }
+  if (rule.type === 'object') {
+    return checkObject(value, rule, at);
+  }
+  if (rule.type === 'array') {
+    return checkArray(value, rule, at);
+  }
+  return checkType(value, rule, at);
+}
+
+function checkType(value, rule, at) {
+  const type = typeof rule === 'string' ? rule : rule.type;
+  if (type.includes('/')) {
+    for (const part of type.split('/')) {
+      if (checkType(value, part, at) === null) {
+        return null;
+      }
+    }
+    return mismatch(at, `is declared ${type}, found ${describe(value)}`);
+  }
+  if (type === 'string[]') {
+    if (!Array.isArray(value)) {
+      return mismatch(at, `is declared string[], found ${describe(value)}`);
+    }
+    for (let index = 0; index < value.length; index += 1) {
+      if (typeof value[index] !== 'string') {
+        return mismatch(`${at}[${index}]`, `is declared string, found ${describe(value[index])}`);
+      }
+    }
+    return null;
+  }
+  const test = TYPE_TESTS[type];
+  if (test === undefined) {
+    throw new Error(`unknown schema rule: ${type}`);
+  }
+  if (!test(value)) {
+    return mismatch(at, `is declared ${type}, found ${describe(value)}`);
+  }
+  if (typeof rule === 'object' && rule.pattern !== undefined && !rule.pattern.test(value)) {
+    return mismatch(at, `is not a ${rule.format}`);
+  }
+  return null;
+}
+
+function checkObject(value, rule, at) {
+  if (!TYPE_TESTS.object(value)) {
+    return mismatch(at, `is declared object, found ${describe(value)}`);
+  }
+  for (const key of rule.required ?? []) {
+    if (!Object.hasOwn(value, key)) {
+      return mismatch(join(at, key), 'is required but missing');
+    }
+  }
+  for (const [key, child] of Object.entries(rule.keys ?? {})) {
+    if (!Object.hasOwn(value, key)) {
+      continue;
+    }
+    const childAt = join(at, key);
+    const problem = check(value[key], child, childAt);
+    if (problem !== null) {
+      return problem;
+    }
+    const allowed = rule.closed?.[key];
+    if (allowed !== undefined && !allowed.includes(value[key])) {
+      return mismatch(childAt, `is not one of ${allowed.join(', ')} (found ${show(value[key])})`);
+    }
+  }
+  return null;
+}
+
+function checkArray(value, rule, at) {
+  if (!Array.isArray(value)) {
+    return mismatch(at, `is declared array, found ${describe(value)}`);
+  }
+  if (rule.minItems !== undefined && value.length < rule.minItems) {
+    const items = rule.minItems === 1 ? 'item' : 'items';
+    return mismatch(at, `must hold at least ${rule.minItems} ${items}, found ${value.length}`);
+  }
+  if (rule.items !== undefined) {
+    for (let index = 0; index < value.length; index += 1) {
+      const problem = check(value[index], rule.items, `${at}[${index}]`);
+      if (problem !== null) {
+        return problem;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Validate a payload against the schema of its name.
+ *
+ * Returns `{ ok: true }`, or `{ ok: false, reason, path }` where `reason` is one
+ * sentence and `path` is the dotted path of the first mismatch. An unknown
+ * schema name is a programmer error, so it throws instead of reporting.
+ */
+export function validate(name, value) {
+  if (!Object.hasOwn(SCHEMAS, name)) {
+    throw new Error(`unknown payload schema: ${name}`);
+  }
+  const problem = check(value, SCHEMAS[name], '');
+  if (problem === null) {
+    return { ok: true };
+  }
+  return { ok: false, reason: problem.reason, path: problem.path };
+}
+
+/**
+ * The payload, or `E_INTERNAL` naming the reason and the path: a malformed
+ * payload is the tool's defect, never the caller's, so it exits 2.
+ */
+export function assertValid(name, value) {
+  const result = validate(name, value);
+  if (result.ok) {
+    return value;
+  }
+  const where = result.path === '' ? '<root>' : result.path;
+  throw new CliError('E_INTERNAL', `${result.reason} at ${where}`);
+}

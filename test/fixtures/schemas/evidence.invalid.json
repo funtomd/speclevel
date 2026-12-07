@@ -1,0 +1,8 @@
+{
+  "task": "14a",
+  "owner": "agent-4",
+  "claimedAt": "2026-12-07T09:15:00.000Z",
+  "claimCommit": "abc1234",
+  "doneAt": null,
+  "files": ["src/evidence.js", "test/evidence.test.js"]
+}

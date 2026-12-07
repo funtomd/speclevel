@@ -1,0 +1,11 @@
+{
+  "task": "15",
+  "requirements": ["42.1", "42.2", "42.3", "42.5"],
+  "architecture": ["contracts/schemas.md"],
+  "contracts": ["schemas.md"],
+  "files": ["src/schema.js", "test/schema.test.js"],
+  "verification": {
+    "commands": ["node --test --test-concurrency=4 test/schema.test.js", "npm test"],
+    "checks": ["a valid fixture passes validation", "an invalid fixture names its path"]
+  }
+}

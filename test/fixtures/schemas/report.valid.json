@@ -1,0 +1,23 @@
+{
+  "tool": "speclevel",
+  "version": "0.1.0",
+  "ok": false,
+  "checked": [
+    {
+      "spec": "specs/store-admin",
+      "status": "grilled",
+      "findings": [
+        {
+          "code": "TASK_DUP_NUMBER",
+          "severity": "critical",
+          "file": "tasks.md",
+          "line": 23,
+          "block": "task:7",
+          "message": "task 7 is declared twice"
+        }
+      ]
+    }
+  ],
+  "global": [],
+  "summary": { "specs": 1, "tasks": 38, "critical": 1, "warn": 0, "info": 0 }
+}
