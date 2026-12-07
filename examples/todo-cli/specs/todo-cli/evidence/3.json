@@ -1,0 +1,11 @@
+{
+  "task": "3",
+  "owner": "example-worker",
+  "claimedAt": "2026-12-06T11:00:00.000Z",
+  "claimCommit": "",
+  "doneAt": "2026-12-06T12:20:00.000Z",
+  "files": [
+    "examples/todo-cli/src/cli.js",
+    "examples/todo-cli/package.json"
+  ]
+}
