@@ -444,7 +444,7 @@ yet.
   - _Requirements: 24.1, 24.3_
   - _Tests: yes_
 
-- [~] 42. `baseline` command
+- [~] 42. `baseline` command <!-- owner: conductor -->
   - Files: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Outputs: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Inputs: `assets/templates/architecture.md`, `src/config.js`
