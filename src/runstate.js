@@ -14,21 +14,25 @@
 // `exitCode` field; `end` writes that event itself (`{"event":"run", ...}`) just
 // before it removes the lock, which is the `contracts/cli.md` "Outputs" promise.
 //
-// The lock is taken with an exclusive create (`'wx'`), so the create itself is the
-// claim and two callers cannot both observe "no lock" and both win. A stale lock —
-// a dead pid or an unparsable file — is removed and the exclusive create retried.
+// The lock is published atomically: the header is written to a unique temp file and
+// hard-linked onto the lock name, so `link` fails with EEXIST when a lock exists and
+// a reader never observes an empty or half-written lock. A stale lock — a dead pid,
+// or a broken file older than `STALE_MTIME_MS` — is moved aside and compared before
+// it is deleted, so two reclaimers cannot delete each other's fresh lock. A broken
+// lock younger than that threshold is treated as live and never reclaimed.
 //
 // A reused pid can keep a dead lock alive: `pidAlive` does not check the host,
 // which is the documented limit of the staleness rule.
 
 import {
   appendFileSync,
-  closeSync,
   existsSync,
+  linkSync,
   mkdirSync,
-  openSync,
   readFileSync,
+  renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -163,21 +167,96 @@ function withSpecDir(header, specDir) {
 // run, whatever its pid says.
 const LOCK_ATTEMPTS = 3;
 
-// Create the lock file exclusively and write the header through the new handle.
-// `'wx'` fails with EEXIST when the file already exists, so the open is the claim.
-function claimLock(runFile, text) {
-  const handle = openSync(runFile, 'wx');
+// A broken lock — empty or unparsable — is only trusted to be stale once it is this
+// old. Anything younger may be the split second before another writer publishes a
+// complete header, so it is treated as live instead of being deleted.
+const STALE_MTIME_MS = 30 * 1000;
+
+// Remove a file without letting a cleanup fault mask the real outcome.
+function removeQuietly(filePath) {
   try {
-    writeFileSync(handle, text, 'utf8');
-  } finally {
-    closeSync(handle);
+    rmSync(filePath, { force: true });
+  } catch {
+    // a leftover temp file is harmless
   }
 }
 
-// Start a run: claim the lock with an exclusive create, and only then empty the
-// event log so the new run owns its own log. A stale lock — a dead pid or an
-// unparsable file — is removed and the claim retried; a live one throws before the
-// log is touched.
+// Publish the lock header atomically. The header lands in a unique temp file first,
+// and `link` either creates the lock name pointing at that complete content or fails
+// with EEXIST when a lock already exists — it never leaves a partially written lock.
+function publishLock(runFile, text) {
+  const temp = `${runFile}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    writeFileSync(temp, text, 'utf8');
+    linkSync(temp, runFile);
+  } finally {
+    removeQuietly(temp);
+  }
+}
+
+// The age of the lock file in milliseconds, or null when it disappeared.
+function lockAgeMs(runFile) {
+  try {
+    return Date.now() - statSync(runFile).mtimeMs;
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      return null;
+    }
+    throw error;
+  }
+}
+
+// Whether the lock named by `text` holds a live run. A parsed header answers from
+// its pid; a broken (empty or unparsable) one is live only while it is too young to
+// be trusted as stale.
+function inspectLock(text, runFile) {
+  const parsed = parseJson(text);
+  if (parsed.ok) {
+    return isLiveLock(parsed.value) ? 'live' : 'stale';
+  }
+  const age = lockAgeMs(runFile);
+  if (age === null) {
+    return 'absent';
+  }
+  return age < STALE_MTIME_MS ? 'live' : 'stale';
+}
+
+// Delete a stale lock without racing another reclaimer. The rename is the atomic
+// claim: only one reclaimer can move the lock aside, and what it moved is compared
+// with what it judged stale. Equal content is really the stale lock and is deleted;
+// different content is a fresh lock another caller published in between, which is put
+// back untouched. Renaming aside and unlinking the copy is what makes the removal
+// safe when two processes reclaim the same dead lock at once.
+function reclaimLock(runFile, observed) {
+  const temp = `${runFile}.${process.pid}.${Date.now()}.stale`;
+  try {
+    renameSync(runFile, temp);
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      return; // another caller released it between our read and the rename
+    }
+    throw error;
+  }
+  const moved = readIfPresent(temp);
+  if (moved !== null && moved !== observed) {
+    // Another caller won while we read: a fresh lock is in our temp file now, so put
+    // it back (a lock that reappeared meanwhile wins) and delete nothing.
+    try {
+      linkSync(temp, runFile);
+    } catch (error) {
+      if (error?.code !== 'EEXIST') {
+        removeQuietly(temp);
+        throw error;
+      }
+    }
+  }
+  removeQuietly(temp);
+}
+
+// Start a run: publish the lock header atomically, and only then empty the event log
+// so the new run owns its own log. A stale lock — a dead pid, or a broken file past
+// `STALE_MTIME_MS` — is moved aside and reclaimed; a live lock, including a broken
+// one younger than that threshold, throws before the log is touched.
 export function begin(specDir, options = {}) {
   const {
     command,
@@ -205,25 +284,37 @@ export function begin(specDir, options = {}) {
 
   for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt += 1) {
     try {
-      claimLock(runFile, text);
+      publishLock(runFile, text);
     } catch (error) {
       if (error?.code !== 'EEXIST') {
         throw ioError(`cannot write ${runFile}: ${messageOf(error)}`, error);
       }
+
       const existing = readIfPresent(runFile);
       if (existing === null) {
-        // The holder removed it between the failed create and the read: try again.
+        // The holder released it between the failed link and the read: try again.
         continue;
       }
-      const parsed = parseJson(existing);
-      if (parsed.ok && isLiveLock(parsed.value)) {
+      let state;
+      try {
+        state = inspectLock(existing, runFile);
+      } catch (inspectError) {
+        throw ioError(`cannot read ${runFile}: ${messageOf(inspectError)}`, inspectError);
+      }
+      if (state === 'absent') {
+        continue;
+      }
+      if (state === 'live') {
         throw new CliError('E_RUN_ACTIVE', 'another run already holds this specification');
       }
       try {
-        rmSync(runFile, { force: true });
-      } catch (removeError) {
-        throw ioError(`cannot remove ${runFile}: ${messageOf(removeError)}`, removeError);
+        reclaimLock(runFile, existing);
+      } catch (reclaimError) {
+        throw ioError(`cannot remove ${runFile}: ${messageOf(reclaimError)}`, reclaimError);
       }
+      // The stale lock is gone, or a fresh lock another caller published was put
+      // back. Either way the claim is retried: a fresh lock the next attempt meets
+      // answers E_RUN_ACTIVE with nothing deleted.
       continue;
     }
 

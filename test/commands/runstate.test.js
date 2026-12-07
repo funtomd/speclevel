@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -29,6 +29,13 @@ function lockPath(dir) {
 
 function rawLock(dir) {
   return JSON.parse(readFileSync(lockPath(dir), 'utf8'));
+}
+
+// Move a file's mtime backwards (and forwards never), so a broken lock can look
+// older than the stale threshold the claim trusts.
+function ageFile(file, ms) {
+  const when = new Date(Date.now() - ms);
+  utimesSync(file, when, when);
 }
 
 test('begin writes the four-field header and end removes the lock', () => {
@@ -88,7 +95,7 @@ test('a live lock refuses the second begin and leaves the held run untouched', (
   }
 });
 
-test('a stale or unparseable lock is reclaimed and the new run owns the log', () => {
+test('a stale or broken-but-old lock is reclaimed and the new run owns the log', () => {
   const dir = tempDir();
   try {
     writeFileSync(path.join(dir, LOG_FILE), '{"event":"stage","name":"old","state":"finished"}\n');
@@ -100,9 +107,59 @@ test('a stale or unparseable lock is reclaimed and the new run owns the log', ()
 
     writeFileSync(path.join(dir, LOG_FILE), '{"event":"stage","name":"old","state":"finished"}\n');
     writeFileSync(lockPath(dir), '{ not json');
+    ageFile(lockPath(dir), 60 * 1000);
     begin(dir, { command: 'check' });
     assert.equal(rawLock(dir).command, 'check');
-    assert.deepEqual(readEvents(dir), [], 'an unparsable lock is reclaimed and its log replaced');
+    assert.deepEqual(readEvents(dir), [], 'an old unparsable lock is reclaimed and its log replaced');
+
+    writeFileSync(path.join(dir, LOG_FILE), '{"event":"stage","name":"old","state":"finished"}\n');
+    writeFileSync(lockPath(dir), '');
+    ageFile(lockPath(dir), 60 * 1000);
+    begin(dir, { command: 'check' });
+    assert.equal(rawLock(dir).command, 'check');
+    assert.deepEqual(readEvents(dir), [], 'an old empty lock is reclaimed and its log replaced');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a fresh empty or unparsable lock is treated as live and never reclaimed', () => {
+  const dir = tempDir();
+  try {
+    writeFileSync(lockPath(dir), '');
+    assert.throws(
+      () => begin(dir, { command: 'check' }),
+      (error) => {
+        assert.ok(error instanceof CliError);
+        assert.equal(error.code, 'E_RUN_ACTIVE');
+        return true;
+      },
+    );
+    assert.equal(readFileSync(lockPath(dir), 'utf8'), '', 'the half-written lock is still there');
+    assert.equal(existsSync(path.join(dir, LOG_FILE)), false, 'a refused claim writes no log');
+
+    writeFileSync(lockPath(dir), '{ not json');
+    assert.throws(() => begin(dir, { command: 'check' }), (error) => error.code === 'E_RUN_ACTIVE');
+    assert.equal(readFileSync(lockPath(dir), 'utf8'), '{ not json', 'the young broken lock is untouched');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('begin publishes the header whole and leaves no temp file behind', () => {
+  const dir = tempDir();
+  try {
+    // A stale lock forces the reclaim path, and the publish right after it must still
+    // land a complete header in one step.
+    writeFileSync(lockPath(dir), JSON.stringify({ command: 'old', startedAt: '2000-01-01T00:00:00.000Z', pid: -1, args: [] }));
+    const run = begin(dir, { command: 'check', args: ['specs/x'] });
+
+    const header = JSON.parse(readFileSync(lockPath(dir), 'utf8'));
+    assert.deepEqual(Object.keys(header), ['command', 'startedAt', 'pid', 'args'], 'the lock never reads half-written');
+    assert.equal(header.command, 'check');
+    assert.equal(header.pid, process.pid);
+    assert.deepEqual(run, header);
+    assert.deepEqual(readdirSync(dir).sort(), [LOG_FILE, RUN_FILE].sort(), 'no temp file survives the claim');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
