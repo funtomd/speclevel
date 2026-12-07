@@ -1,7 +1,7 @@
 // The transition commands on a temporary project (Requirements 18.1-18.8, 19.3-19.5).
 //
 // The command is driven directly, with an `out` sink, so the result line and the
-// `CliError` it raises are observed without a child process; one case also runs
+// `CliError` it raises are observed without a child process; three cases also run
 // the installed binary to prove the boundary prints and exits as the error table
 // says. `ship --branch` runs in a fresh git repository, because that form
 // resolves a ref.
@@ -210,6 +210,16 @@ function git(cwd, args) {
   return result.stdout;
 }
 
+// The installed binary, so a printed error line and an exit status are observed
+// rather than reconstructed.
+function binary(dir, args, env = {}) {
+  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+  });
+}
+
 test('status moves one state forward and prints the arrow line', async () => {
   const dir = project('grilled');
   try {
@@ -261,6 +271,43 @@ test('ship --branch resolves the ref to a sha in a git repository', async () => 
     assert.equal(code, 0);
     assert.equal(stdout, 'demo: in-progress -> shipped\n');
     assert.match(read(dir, 'specs/demo/intent.md'), new RegExp(`^shipped: ${head}$`, 'm'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ship --branch with an unresolvable ref is E_GIT and leaves intent.md unchanged', () => {
+  const dir = project('in-progress', { branch: 'feature/store' });
+  try {
+    git(dir, ['init', '-q']);
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-qm', 'base']);
+    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'));
+
+    const result = binary(dir, ['ship', 'demo', '--branch', 'refs/heads/does-not-exist']);
+
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^E_GIT: /);
+    assert.deepEqual(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md')), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ship --branch outside a git repository is E_GIT and leaves intent.md unchanged', () => {
+  const dir = project('in-progress', { branch: 'feature/store' });
+  try {
+    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'));
+
+    // The directory is not a repository, and the ceiling keeps git from finding one
+    // above it, so "git is unavailable" holds on every machine.
+    const result = binary(dir, ['ship', 'demo', '--branch', 'main'], { GIT_CEILING_DIRECTORIES: dir });
+
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^E_GIT: /);
+    assert.deepEqual(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md')), before);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
