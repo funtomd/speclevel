@@ -13,7 +13,6 @@
 // that commit. `src/evidence.js` owns the file; this module owns when it is
 // written and what the two moments mean.
 
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -21,7 +20,7 @@ import { parseAmendment } from '../amend.js';
 import { complete, evidencePath, open, read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { readText, writeAtomic } from '../fs-utils.js';
-import { changedSince, commitOnly, resolveRef } from '../git.js';
+import { changedSince, commitOnly, dirtyPaths, resolveRef } from '../git.js';
 import { parseTasks, rewriteLine } from '../markers.js';
 import { assertValid } from '../schema.js';
 
@@ -132,25 +131,12 @@ function repositoryPath(projectRoot, file) {
 }
 
 // Refuse a `tasks.md` that already carries an uncommitted change: the marker
-// commit must never sweep unrelated edits into itself. `git status` is scoped to
-// the one path, so untracked work elsewhere is irrelevant. git.js exposes no
-// status query and edits to it are out of this task's scope, so the single scoped
-// call lives here; it is a read, never a write.
+// commit must never sweep unrelated edits into itself. The query is scoped to
+// the one path, so untracked work elsewhere is irrelevant, and it goes through
+// `git.js`, the only module that spawns a process.
 function assertClean(taskFile, projectRoot) {
   const relative = repositoryPath(projectRoot, taskFile);
-  let stdout;
-  try {
-    stdout = execFileSync('git', ['status', '--porcelain', '--', relative], {
-      cwd: projectRoot,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-  } catch (error) {
-    const stderr = String(error?.stderr ?? '').trim();
-    throw new CliError('E_GIT', stderr || String(error?.message ?? 'git status failed'), 2);
-  }
-  if (stdout.trim() !== '') {
+  if (dirtyPaths(projectRoot, [relative]).length > 0) {
     throw new CliError('E_DIRTY', `${relative} has an uncommitted change; commit or revert it first`, EXIT_FINDINGS);
   }
 }

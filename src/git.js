@@ -81,3 +81,30 @@ export function changedSince(ref, cwd) {
 export function changedInCommit(sha, cwd) {
   return toLines(run(['show', '--name-only', '--format=', sha], cwd));
 }
+
+// The path a `--porcelain` line names: two status columns, one space, then the
+// path. A rename prints `old -> new`, and the destination is the path that
+// carries the change.
+function porcelainPath(line) {
+  const entry = line.slice(3);
+  const arrow = entry.lastIndexOf(' -> ');
+  return arrow === -1 ? entry : entry.slice(arrow + 4);
+}
+
+// Repository-relative paths with an uncommitted change, optionally narrowed to
+// `paths`; an empty tree (or an empty `paths` list, which asks about nothing)
+// answers `[]`. Untracked files are included, because a status line is a status
+// line whatever the index says.
+export function dirtyPaths(cwd, paths = null) {
+  if (Array.isArray(paths) && paths.length === 0) {
+    return [];
+  }
+  const args = ['status', '--porcelain'];
+  if (Array.isArray(paths)) {
+    args.push('--', ...paths);
+  }
+  return run(args, cwd)
+    .split(/\r?\n/)
+    .filter((line) => line.length > 3)
+    .map(porcelainPath);
+}
