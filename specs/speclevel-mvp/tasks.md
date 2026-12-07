@@ -121,7 +121,7 @@ yet.
   - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 22.8, 22.9, 30.1, 34.1, 34.2, 34.3_
   - _Tests: yes_
 
-- [ ] 11. Wave graph checker
+- [x] 11. Wave graph checker
   - Files: `src/checker/graph.js`, `test/checker/graph.test.js`
   - Outputs: `src/checker/graph.js`, `test/checker/graph.test.js`
   - Inputs: `src/markers.js`
