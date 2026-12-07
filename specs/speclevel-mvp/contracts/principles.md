@@ -31,7 +31,7 @@ rule that needs a seventh means editing this table first:
 | `no-provenance` | the repository tree | no file names an external harness or a foreign toolkit, the test file that holds the names excluded |
 | `grilled-log` | `grill.md` | the file exists and answers at least three questions |
 | `error-conditions` | every `contracts/*.md` | every error-table row states a non-empty condition |
-| `spec-root` | the project tree | no specification artifact exists outside `specs/` and the worked example under `examples/` |
+| `spec-root` | the project tree | no specification artifact exists outside `specs/`, the worked example under `examples/`, and the bundled template set under `assets/templates/` |
 | `language-boundaries` | the repository tree | no character in U+0400–U+04FF appears outside `README.ru.md`, `docs/idea.ru.md` and the worked example under `examples/` |
 
 ### Forbidden names, as data
