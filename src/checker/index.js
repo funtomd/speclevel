@@ -26,7 +26,7 @@ import { version } from '../version.js';
 import { read as readEvidenceFile } from '../evidence.js';
 
 import { checkGraph, parseGraph } from './graph.js';
-import { discoverSpecs, isSpecDir, readSpecFiles } from './discover.js';
+import { discoverSpecs, isSpecDir, normalizeSpecsDir, readSpecFiles } from './discover.js';
 import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
 import { checkPrinciples, parseRules } from './principles.js';
@@ -229,11 +229,12 @@ function runOne(name, context) {
     principlesText,
     artifactEntries,
     readEvidence,
+    specNames,
   } = context;
 
   switch (name) {
     case 'lifecycle':
-      return checkLifecycle({ text: files.intent });
+      return checkLifecycle({ text: files.intent, specNames });
     case 'intent':
       return checkIntent({ text: files.intent });
     case 'architecture':
@@ -307,7 +308,9 @@ function runAll(context) {
  * `readSpecFiles` result (read from `tree` when absent), `lifecycle` the status
  * discovery reported, `tree` the Tree port. `options.artifact` narrows the run to
  * one checker for `--file`/`--only`; `options.file` narrows a family checker to
- * one file; `options.all` disables the draft-and-archived skip.
+ * one file; `options.all` disables the draft-and-archived skip;
+ * `options.specNames` lets the lifecycle checker verify `superseded_by` against
+ * the discovered specification names.
  *
  * Returns `{ spec, status, validated, findings, tasks }`, where `tasks` is the
  * number of task lines the specification holds.
@@ -389,6 +392,7 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     readEvidence: reader,
     contractFile: artifact === 'contracts' ? file : null,
     amendmentFile: artifact === 'amendments' ? file : null,
+    specNames: Array.isArray(opts.specNames) ? opts.specNames : null,
   };
 
   const findings = artifact !== null ? runOne(CHECKER_BY_ARTIFACT[artifact], context) : runAll(context);
@@ -411,6 +415,24 @@ function specEntry(tree, dir) {
     empty: !isSpecDir(tree, dir),
     files,
   };
+}
+
+// The names a lifecycle reference resolves to: the whole specification root,
+// discovered independently of the validated subset. A single-specification run
+// (what `speclevel check <path>` does) must still resolve a sibling's name, or
+// `superseded_by` would be judged against a list that cannot hold it and a valid
+// specification would take a false critical. A root discovery cannot reach
+// answers `null`, which keeps the checker at presence only rather than judging a
+// partial list.
+function specificationNames(tree, search) {
+  try {
+    if (!tree.isDir(normalizeSpecsDir(search))) {
+      return null;
+    }
+    return discoverSpecs(tree, search).specs.map((spec) => spec.name);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -438,7 +460,9 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
 
   const target = typeof opts.target === 'string' && opts.target !== '' ? opts.target : null;
   const projectLevelOnly = artifact === 'principles';
+  const search = typeof opts.search === 'string' && opts.search !== '' ? opts.search : specsDir;
   let specs;
+  let specNames;
   if (target !== null) {
     const entry = specEntry(tree, target);
     specs = [entry];
@@ -447,10 +471,14 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
         makeFinding('SPEC_EMPTY', target, null, `directory "${target}" holds no specification artifacts`),
       ]);
     }
+    // The validated set stays this one specification, but a `superseded_by`
+    // reference resolves against the whole root, so the names come from
+    // discovery rather than from `specs`.
+    specNames = specificationNames(tree, search);
   } else {
-    const search = typeof opts.search === 'string' && opts.search !== '' ? opts.search : specsDir;
     const discovered = discoverSpecs(tree, search);
     specs = discovered.specs;
+    specNames = specs.map((spec) => spec.name);
     addGlobalFindings(report, discovered.findings);
   }
 
@@ -486,6 +514,7 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           file: opts.file,
           specPath,
           readEvidence: opts.readEvidence,
+          specNames,
         },
       });
       addSpecResult(report, spec.dir, result.findings, {

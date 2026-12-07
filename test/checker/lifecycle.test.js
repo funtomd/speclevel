@@ -28,7 +28,7 @@ function lines(findings) {
 }
 
 test('stateOrdinal is the index of each state and null for anything else', () => {
-  assert.deepEqual(LIFECYCLE_STATES.map((state) => stateOrdinal(state)), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(LIFECYCLE_STATES.map((state) => stateOrdinal(state)), [0, 1, 2, 3, 4, 5, 6]);
   for (const value of ['Draft', 'draft ', 'done', '', null, undefined, 3, {}]) {
     assert.equal(stateOrdinal(value), null, String(value));
   }
@@ -87,7 +87,7 @@ test('an absent status is LIFECYCLE_UNKNOWN_STATUS at line null', () => {
   assert.equal(findings[0].line, null);
 });
 
-test('a status outside the six states is LIFECYCLE_UNKNOWN_STATUS at its own line', () => {
+test('a status outside the seven states is LIFECYCLE_UNKNOWN_STATUS at its own line', () => {
   const findings = checkLifecycle({ text: doc('updated: 2026-12-06', 'status: done') });
   assert.deepEqual(codes(findings), ['LIFECYCLE_UNKNOWN_STATUS']);
   assert.equal(findings[0].line, 3);
@@ -196,6 +196,54 @@ test('archived needs nothing beyond status, but a written sha is still checked',
 
   const good = doc('status: archived', 'shipped: 0a1b2c3', 'updated: 2026-12-06');
   assert.deepEqual(checkLifecycle({ text: good }), []);
+});
+
+test('superseded is the seventh state, after archived', () => {
+  assert.equal(stateOrdinal('superseded'), 6);
+  assert.equal(isForward('archived', 'superseded'), true);
+  assert.equal(isForward('superseded', 'draft'), false);
+});
+
+test('superseded without superseded_by is LIFECYCLE_NO_SUPERSEDED_BY at the field line', () => {
+  const file = 'specs/x/intent.md';
+  const absent = checkLifecycle({ text: doc('status: superseded', 'updated: 2026-12-06'), file });
+  assert.deepEqual(codes(absent), ['LIFECYCLE_NO_SUPERSEDED_BY']);
+  assert.equal(absent[0].file, file);
+  assert.equal(absent[0].line, null);
+  assert.equal(absent[0].severity, 'critical');
+  assert.match(absent[0].message, /superseded_by/);
+
+  const empty = checkLifecycle({
+    text: doc('status: superseded', 'updated: 2026-12-06', 'superseded_by:'),
+    file,
+  });
+  assert.deepEqual(codes(empty), ['LIFECYCLE_NO_SUPERSEDED_BY']);
+  assert.equal(empty[0].line, 4);
+  assert.equal(empty[0].severity, 'critical');
+});
+
+test('superseded_by is resolved against specNames when they are provided', () => {
+  const text = doc('status: superseded', 'updated: 2026-12-06', 'superseded_by: other');
+
+  assert.deepEqual(checkLifecycle({ text, specNames: ['other'] }), []);
+  // Without the list only presence can be checked.
+  assert.deepEqual(checkLifecycle({ text }), []);
+
+  const named = checkLifecycle({ text, specNames: ['different'] });
+  assert.deepEqual(codes(named), ['LIFECYCLE_NO_SUPERSEDED_BY']);
+  assert.equal(named[0].line, 4);
+  assert.equal(named[0].severity, 'critical');
+  assert.match(named[0].message, /other/);
+});
+
+test('a superseded specification still has its dates checked', () => {
+  const findings = checkLifecycle({
+    text: doc('status: superseded', 'updated: 06.12.2026', 'superseded_by: other'),
+    specNames: ['other'],
+  });
+  assert.deepEqual(codes(findings), ['LIFECYCLE_BAD_DATE']);
+  assert.equal(findings[0].line, 3);
+  assert.equal(findings[0].severity, 'warn');
 });
 
 test('a finding is reported at the 1-based line of its key inside the block', () => {
