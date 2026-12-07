@@ -1,0 +1,384 @@
+// Proofs for `claim`, `done` and `release` (task 37): the three markers, the
+// owner comment and the evidence record.
+//
+// Every case works in its own temporary git repository copied from one committed
+// template, spawns the real binary against it, and removes the directory
+// afterwards. A refusal case compares `tasks.md` and the evidence file before and
+// after, because "nothing was written" is the promise, not an implementation
+// detail.
+
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const CLI = path.join(ROOT, 'bin', 'speclevel.js');
+
+const TASKS = [
+  '# Tasks: demo',
+  '',
+  '- [ ] 1. First task',
+  '- [x] 2. Finished task',
+  '- [ ] 3. [M] Manual step',
+  '',
+].join('\n');
+
+// A fixed identity keeps a machine without a global git identity working.
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: 'Test Owner',
+  GIT_AUTHOR_EMAIL: 'test@example.invalid',
+  GIT_COMMITTER_NAME: 'Test Owner',
+  GIT_COMMITTER_EMAIL: 'test@example.invalid',
+};
+
+let template;
+
+function git(cwd, args) {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } });
+  assert.equal(result.status, 0, `git ${args.join(' ')} failed: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+function makeTemplate() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-claim-template-'));
+  git(dir, ['init', '-q']);
+  git(dir, ['config', 'core.autocrlf', 'false']);
+  git(dir, ['config', 'commit.gpgsign', 'false']);
+  mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
+  writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), TASKS);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'initial']);
+  return dir;
+}
+
+before(() => {
+  template = makeTemplate();
+});
+
+after(() => {
+  rmSync(template, { recursive: true, force: true });
+});
+
+// A copy of the template per case: committing in one case never leaks into another.
+function withRepo(body) {
+  const parent = mkdtempSync(path.join(tmpdir(), 'speclevel-claim-'));
+  const dir = path.join(parent, 'repo');
+  cpSync(template, dir, { recursive: true });
+  try {
+    body(dir);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+}
+
+function cli(dir, args, env = {}) {
+  const result = spawnSync(process.execPath, [CLI, ...args, '--dir', dir], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, ...GIT_ENV, SPECLEVEL_OWNER: '', ...env },
+  });
+  assert.equal(result.error, undefined, String(result.error));
+  return result;
+}
+
+function claim(dir, task = '1', owner = 'agent-1') {
+  return cli(dir, ['claim', 'demo', task, '--owner', owner]);
+}
+
+function read(dir, relative) {
+  return readFileSync(path.join(dir, relative), 'utf8');
+}
+
+function tasksText(dir) {
+  return read(dir, 'specs/demo/tasks.md');
+}
+
+function recordFile(dir, task) {
+  return path.join(dir, 'specs', 'demo', 'evidence', `${task}.json`);
+}
+
+function evidenceExists(dir, task) {
+  return existsSync(recordFile(dir, task));
+}
+
+function evidence(dir, task) {
+  return JSON.parse(read(dir, `specs/demo/evidence/${task}.json`));
+}
+
+function head(dir) {
+  return git(dir, ['rev-parse', 'HEAD']);
+}
+
+function touchedFiles(dir) {
+  return git(dir, ['show', '--name-only', '--format=', 'HEAD'])
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .sort();
+}
+
+// The state a refusal must leave untouched: the commit, the task file and one
+// evidence file. Read before and after the command under test.
+function state(dir, task = '1') {
+  const file = recordFile(dir, task);
+  return {
+    head: head(dir),
+    text: tasksText(dir),
+    record: existsSync(file) ? readFileSync(file, 'utf8') : null,
+  };
+}
+
+function assertRefused(dir, result, code, exit, before, task = '1') {
+  assert.equal(result.status, exit, result.stderr);
+  assert.match(result.stderr, new RegExp(`^${code}: `, 'm'));
+  assert.deepEqual(state(dir, task), before, 'a refusal wrote nothing');
+}
+
+function assertUnchanged(dir, result, stdout, before) {
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, stdout);
+  assert.deepEqual(state(dir), before, 'an unchanged answer wrote nothing');
+}
+
+test('claim marks the task, appends the owner comment and opens the evidence record', () => {
+  withRepo((dir) => {
+    const initial = head(dir);
+    const result = claim(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1:   -> ~\n');
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+
+    const record = evidence(dir, '1');
+    assert.equal(record.task, '1');
+    assert.equal(record.owner, 'agent-1');
+    assert.equal(record.claimCommit, initial);
+    assert.match(record.claimedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+    assert.equal(record.doneAt, null);
+    assert.deepEqual(record.files, []);
+
+    assert.notEqual(head(dir), initial, 'claim created a commit');
+    assert.deepEqual(touchedFiles(dir), ['specs/demo/evidence/1.json', 'specs/demo/tasks.md']);
+    assert.equal(git(dir, ['status', '--porcelain']), '', 'the tree is clean after the commit');
+  });
+});
+
+test('claiming twice by the same owner is unchanged and writes nothing', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+    const before = state(dir);
+
+    const second = claim(dir);
+
+    assertUnchanged(dir, second, 'demo#1: ~ -> ~\n', before);
+  });
+});
+
+test('claiming a task held by another owner is E_TASK_CLAIMED and changes nothing', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+    const before = state(dir);
+
+    assertRefused(dir, claim(dir, '1', 'agent-2'), 'E_TASK_CLAIMED', 1, before);
+  });
+});
+
+test('claiming a done task is E_TASK_STATE and changes nothing', () => {
+  withRepo((dir) => {
+    const before = state(dir, '2');
+
+    assertRefused(dir, claim(dir, '2'), 'E_TASK_STATE', 1, before, '2');
+  });
+});
+
+test('claiming a manual task is E_TASK_MANUAL and changes nothing', () => {
+  withRepo((dir) => {
+    const before = state(dir, '3');
+
+    assertRefused(dir, claim(dir, '3'), 'E_TASK_MANUAL', 1, before, '3');
+  });
+});
+
+test('claiming without an owner is E_NO_OWNER, exit 2', () => {
+  withRepo((dir) => {
+    const before = state(dir);
+
+    assertRefused(dir, cli(dir, ['claim', 'demo', '1']), 'E_NO_OWNER', 2, before);
+    assert.equal(evidenceExists(dir, '1'), false);
+  });
+});
+
+test('an unknown task is E_TASK_NOT_FOUND, exit 2', () => {
+  withRepo((dir) => {
+    const before = state(dir, '99');
+
+    assertRefused(dir, claim(dir, '99'), 'E_TASK_NOT_FOUND', 2, before, '99');
+  });
+});
+
+test('an unknown specification is E_SPEC_NOT_FOUND, exit 2', () => {
+  withRepo((dir) => {
+    const before = state(dir);
+
+    assertRefused(dir, cli(dir, ['claim', 'absent', '1', '--owner', 'agent-1']), 'E_SPEC_NOT_FOUND', 2, before);
+  });
+});
+
+test('an unrelated edit to tasks.md is E_DIRTY and leaves the file as it was', () => {
+  withRepo((dir) => {
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An unrelated note.\n`);
+    const before = state(dir);
+
+    assertRefused(dir, claim(dir), 'E_DIRTY', 1, before);
+    assert.equal(evidenceExists(dir, '1'), false);
+  });
+});
+
+test('--no-commit writes both files, commits nothing and reports a null commit', () => {
+  withRepo((dir) => {
+    const initial = head(dir);
+
+    const result = cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1', '--no-commit', '--json']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout.trim()), {
+      event: 'result',
+      command: 'claim',
+      spec: 'demo',
+      task: '1',
+      from: ' ',
+      to: '~',
+      owner: 'agent-1',
+      commit: null,
+    });
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+    assert.equal(evidence(dir, '1').claimCommit, initial);
+    assert.equal(head(dir), initial, 'no commit was created');
+    assert.notEqual(git(dir, ['status', '--porcelain', '--', 'specs/demo/tasks.md']), '');
+  });
+});
+
+test('done moves a claimed task to done, drops the owner and fills the files from the diff', () => {
+  withRepo((dir) => {
+    const initial = head(dir);
+    assert.equal(claim(dir).status, 0);
+
+    mkdirSync(path.join(dir, 'src'), { recursive: true });
+    writeFileSync(path.join(dir, 'src', 'a.js'), 'export const a = 1;\n');
+    git(dir, ['add', 'src/a.js']);
+    git(dir, ['commit', '-q', '-m', 'work']);
+    const beforeDone = head(dir);
+
+    const result = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1: ~ -> x\n');
+    assert.match(tasksText(dir), /^- \[x\] 1\. First task$/m);
+    assert.doesNotMatch(tasksText(dir), /owner:/);
+
+    const record = evidence(dir, '1');
+    assert.equal(record.owner, 'agent-1');
+    assert.equal(record.claimCommit, initial);
+    assert.match(record.doneAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+    assert.ok(record.files.includes('src/a.js'), `files: ${JSON.stringify(record.files)}`);
+    assert.ok(record.files.every((file) => !path.isAbsolute(file)));
+
+    assert.notEqual(head(dir), beforeDone, 'done created a commit');
+    assert.deepEqual(touchedFiles(dir), ['specs/demo/evidence/1.json', 'specs/demo/tasks.md']);
+  });
+});
+
+test('done on an unchecked task is E_TASK_STATE and changes nothing', () => {
+  withRepo((dir) => {
+    const before = state(dir);
+
+    assertRefused(dir, cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']), 'E_TASK_STATE', 1, before);
+  });
+});
+
+test('done on another owner\'s task is E_TASK_FOREIGN and leaves the record untouched', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+    const before = state(dir);
+
+    assertRefused(dir, cli(dir, ['done', 'demo', '1', '--owner', 'agent-2']), 'E_TASK_FOREIGN', 1, before);
+  });
+});
+
+test('done with an amendment naming the task still open is E_AMEND_OPEN', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+    const before = state(dir);
+    const amendments = path.join(dir, 'specs', 'demo', 'amendments');
+    mkdirSync(amendments, { recursive: true });
+    writeFileSync(path.join(amendments, '001-widen-scope.md'), [
+      '---',
+      'status: approved',
+      'revision: 1',
+      'affects: 1',
+      'evidence: docs/amendment.md',
+      '---',
+      '',
+      '## Fragments',
+      '',
+    ].join('\n'));
+
+    assertRefused(dir, cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']), 'E_AMEND_OPEN', 1, before);
+  });
+});
+
+test('done with a deviation naming the task still open is E_DEVIATION_OPEN', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+    const before = state(dir);
+    writeFileSync(path.join(dir, 'specs', 'demo', 'deviations.md'), [
+      `## D1 \u2014 2026-12-07`,
+      '',
+      '- task: 1',
+      '- status: open',
+      '- why: the platform field is absent',
+      '',
+    ].join('\n'));
+
+    assertRefused(dir, cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']), 'E_DEVIATION_OPEN', 1, before);
+  });
+});
+
+test('release returns a claimed task to open and keeps the evidence file', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+    const beforeRelease = head(dir);
+    const record = evidence(dir, '1');
+
+    const result = cli(dir, ['release', 'demo', '1', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^demo#1: ~ ->\s*$/);
+    assert.match(tasksText(dir), /^- \[ \] 1\. First task$/m);
+    assert.doesNotMatch(tasksText(dir), /owner:/);
+    assert.deepEqual(evidence(dir, '1'), record, 'release does not rewrite the record');
+    assert.notEqual(head(dir), beforeRelease, 'release created a commit');
+  });
+});
+
+test('releasing an unchecked task is unchanged and writes nothing', () => {
+  withRepo((dir) => {
+    const before = state(dir);
+
+    const result = cli(dir, ['release', 'demo', '1', '--owner', 'agent-1']);
+
+    assertUnchanged(dir, result, 'demo#1:   ->  \n', before);
+  });
+});
+
+test('releasing a done task is E_TASK_STATE and changes nothing', () => {
+  withRepo((dir) => {
+    const before = state(dir, '2');
+
+    assertRefused(dir, cli(dir, ['release', 'demo', '2', '--owner', 'agent-1']), 'E_TASK_STATE', 1, before, '2');
+  });
+});
