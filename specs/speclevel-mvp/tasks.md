@@ -435,7 +435,7 @@ yet.
   - _Requirements: 29.1, 29.2, 29.3, 29.7, 29.8, 29.9, 30.2_
   - _Tests: yes_
 
-- [ ] 41. Delegation interface
+- [~] 41. Delegation interface <!-- owner: conductor -->
   - Files: `src/delegation.js`, `test/delegation.test.js`
   - Outputs: `src/delegation.js`, `test/delegation.test.js`
   - Inputs: `src/context.js`
