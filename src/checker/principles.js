@@ -1,0 +1,589 @@
+// `principles.md` checker: the rule grammar and the six mechanical checks.
+//
+// Pure by contract: text in, findings out. The repository is read through the
+// Tree port, so this module imports neither `node:fs` nor `node:child_process`.
+// The forbidden-name list is data in the principles contract and is read from it
+// on every call; no name is typed in this module (see
+// specs/speclevel-mvp/contracts/principles.md, "### Forbidden names, as data").
+
+import { makeFinding } from '../findings.js';
+import { ARTIFACTS, isSpecDir } from './discover.js';
+import { parseErrorRows } from './contracts.js';
+import { parseQuestions } from './grill.js';
+
+// The closed registry of mechanical check ids, in contract order. Every entry
+// has a runner in MECHANICAL_RUNNERS; a `Check: mechanical <id>` line naming
+// anything else is PRINCIPLE_UNKNOWN_CHECK.
+export const MECHANICAL_CHECKS = Object.freeze([
+  'no-dependencies',
+  'no-provenance',
+  'grilled-log',
+  'error-conditions',
+  'spec-root',
+  'language-boundaries',
+]);
+
+// The closed list of forbidden names lives in the contract, not here: this
+// constant names its source and the heading that owns the fenced block, and
+// `readForbiddenNames` turns that block into the actual list at call time.
+export const FORBIDDEN_NAMES = Object.freeze({
+  file: 'contracts/principles.md',
+  heading: '### Forbidden names, as data',
+});
+
+const MIN_RULES = 5;
+const MAX_RULES = 9;
+
+// A rule line: `<n>. **<title>** — <statement>`.
+const RULE_LINE = /^(\d+)\. \*\*(.+?)\*\* — (.*)$/;
+// A `Check:` line inside a rule block.
+const CHECK_LINE = /^\s*Check:(.*)$/;
+const MECHANICAL_CHECK = /^mechanical(?:\s+(\S.*))?$/;
+const REVIEW_CHECK = /^review(?:\s+(\S.*))?$/;
+const FENCED_BLOCK = /```[a-zA-Z]*\r?\n([\s\S]*?)\r?\n```/;
+
+const CYRILLIC = /[\u0400-\u04FF]/;
+const LANGUAGE_EXEMPT = Object.freeze(['README.ru.md', 'docs/idea.ru.md']);
+const ROOT_PREFIXES = Object.freeze(['specs', 'examples']);
+// `.git` is version control metadata, and the other three are generated trees;
+// none of them holds a tracked source file.
+const SKIPPED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build']);
+
+function asText(value) {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  return typeof value === 'string' ? value : String(value);
+}
+
+function join(dir, name) {
+  return dir === '' ? name : `${dir}/${name}`;
+}
+
+function tailName(path) {
+  const cut = path.lastIndexOf('/');
+  return cut === -1 ? path : path.slice(cut + 1);
+}
+
+function readText(tree, path) {
+  let text;
+  try {
+    text = tree.read(path);
+  } catch {
+    return null;
+  }
+  if (typeof text !== 'string' || text.includes('\u0000')) {
+    return null;
+  }
+  return text;
+}
+
+function fileExists(tree, path) {
+  return tree.exists(path) && !tree.isDir(path);
+}
+
+function walkFiles(tree, dir = '') {
+  const files = [];
+  for (const name of tree.list(dir)) {
+    const path = join(dir, name);
+    if (tree.isDir(path)) {
+      if (!SKIPPED_DIRS.has(name)) {
+        files.push(...walkFiles(tree, path));
+      }
+    } else {
+      files.push(path);
+    }
+  }
+  return files;
+}
+
+function walkDirs(tree, dir = '') {
+  const dirs = [dir];
+  for (const name of tree.list(dir)) {
+    if (SKIPPED_DIRS.has(name)) {
+      continue;
+    }
+    const path = join(dir, name);
+    if (tree.isDir(path)) {
+      dirs.push(...walkDirs(tree, path));
+    }
+  }
+  return dirs;
+}
+
+function lineAt(text, index) {
+  let line = 1;
+  for (let position = 0; position < index; position += 1) {
+    if (text[position] === '\n') {
+      line += 1;
+    }
+  }
+  return line;
+}
+
+/**
+ * The closed list of forbidden names, read from the principles contract.
+ *
+ * The names are the non-empty lines of the first fenced block under the
+ * `### Forbidden names, as data` heading. A contract without the heading or the
+ * block carries no list, and the caller has nothing to scan against.
+ */
+export function readForbiddenNames(contractText) {
+  const text = asText(contractText);
+  const headingAt = text.indexOf(FORBIDDEN_NAMES.heading);
+  if (headingAt === -1) {
+    return [];
+  }
+  const afterHeading = text.slice(headingAt + FORBIDDEN_NAMES.heading.length);
+  const block = FENCED_BLOCK.exec(afterHeading);
+  if (block === null) {
+    return [];
+  }
+  return block[1]
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+// The contract file that owns the list: at the project root when one exists,
+// otherwise the first specification that carries contracts/principles.md.
+function locateContract(tree) {
+  const candidates = [];
+  if (fileExists(tree, FORBIDDEN_NAMES.file)) {
+    candidates.push(FORBIDDEN_NAMES.file);
+  }
+  for (const name of tree.list('specs')) {
+    const dir = join('specs', name);
+    if (!tree.isDir(dir)) {
+      continue;
+    }
+    const file = join(dir, FORBIDDEN_NAMES.file);
+    if (fileExists(tree, file)) {
+      candidates.push(file);
+    }
+  }
+  return candidates.length === 0 ? null : candidates[0];
+}
+
+function parseCheck(raw) {
+  const value = raw.trim();
+  const mechanical = MECHANICAL_CHECK.exec(value);
+  if (mechanical !== null) {
+    return { kind: 'mechanical', value: (mechanical[1] ?? '').trim() };
+  }
+  const review = REVIEW_CHECK.exec(value);
+  if (review !== null) {
+    return { kind: 'review', value: (review[1] ?? '').trim() };
+  }
+  return { kind: 'unknown', value };
+}
+
+// A rule line plus every line up to the next rule, with the statement (which may
+// wrap) joined into one string and the Check line located. `extraChecks` holds
+// the lines of a second and later Check line, because the grammar allows exactly
+// one per block.
+function toInternalRule(block) {
+  let statement = block.head.trim();
+  let open = true;
+  let checkLine = null;
+  let check = null;
+  const extraChecks = [];
+
+  for (const entry of block.body) {
+    const rawCheck = CHECK_LINE.exec(entry.text);
+    if (rawCheck !== null) {
+      if (checkLine === null) {
+        checkLine = entry.line;
+        check = parseCheck(rawCheck[1]);
+      } else {
+        extraChecks.push(entry.line);
+      }
+      continue;
+    }
+    if (checkLine !== null || !open) {
+      continue;
+    }
+    const line = entry.text.trim();
+    if (line === '') {
+      open = false;
+      continue;
+    }
+    statement = statement === '' ? line : `${statement} ${line}`;
+  }
+
+  return {
+    number: Number.parseInt(block.number, 10),
+    title: block.title,
+    statement,
+    check,
+    line: block.line,
+    checkLine,
+    extraChecks,
+  };
+}
+
+function readRules(text) {
+  const lines = asText(text).split(/\r?\n/);
+  const blocks = [];
+  let current = null;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = RULE_LINE.exec(lines[index]);
+    if (match !== null) {
+      current = {
+        number: match[1],
+        title: match[2].trim(),
+        line: index + 1,
+        head: match[3],
+        body: [],
+      };
+      blocks.push(current);
+      continue;
+    }
+    if (current !== null) {
+      current.body.push({ line: index + 1, text: lines[index] });
+    }
+  }
+
+  return blocks.map(toInternalRule);
+}
+
+/**
+ * The numbered rules of `principles.md` and the check each one names.
+ *
+ * `statement` is the rule-line text after the em dash plus any wrapped lines,
+ * joined with a space; it stops at a blank line or at the Check line. `check` is
+ * `{ kind: 'mechanical'|'review', value }`, or null when the block carries no
+ * Check line (or a line that names neither kind; the caller reports that).
+ */
+export function parseRules(text) {
+  return readRules(text).map((rule) => ({
+    number: rule.number,
+    title: rule.title,
+    statement: rule.statement,
+    check:
+      rule.check === null || rule.check.kind === 'unknown'
+        ? null
+        : { kind: rule.check.kind, value: rule.check.value },
+    line: rule.line,
+  }));
+}
+
+function checkNoDependencies(tree) {
+  if (!fileExists(tree, 'package.json')) {
+    return 'package.json is missing';
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(tree.read('package.json'));
+  } catch {
+    return 'package.json is not valid JSON';
+  }
+  if (manifest === null || typeof manifest !== 'object') {
+    return 'package.json is not a JSON object';
+  }
+  const declared = ['dependencies', 'devDependencies'].filter((key) => key in manifest);
+  if (declared.length === 0) {
+    return null;
+  }
+  return `package.json declares ${declared.join(' and ')}`;
+}
+
+// A name matters only as a whole word bounded by whitespace, punctuation or a
+// path separator; a letter, a digit or an underscore on either side makes it part
+// of a longer token. `\b` cannot be used because it treats Cyrillic letters as
+// non-word characters.
+function wordPattern(name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
+}
+
+function checkNoProvenance(tree) {
+  const contract = locateContract(tree);
+  if (contract === null) {
+    return null;
+  }
+  const contractText = readText(tree, contract);
+  if (contractText === null) {
+    return null;
+  }
+  const names = readForbiddenNames(contractText);
+  if (names.length === 0) {
+    return null;
+  }
+  const patterns = names.map((name) => ({ name, pattern: wordPattern(name) }));
+  // The contract holds the names as data, and the packaging test asserts the
+  // same list; both are excluded from the scan.
+  const excluded = new Set([contract, 'test/packaging.test.js']);
+
+  for (const file of walkFiles(tree)) {
+    if (excluded.has(file)) {
+      continue;
+    }
+    const source = readText(tree, file);
+    if (source === null) {
+      continue;
+    }
+    const lines = source.split(/\r?\n/);
+    for (let index = 0; index < lines.length; index += 1) {
+      for (const entry of patterns) {
+        if (entry.pattern.test(lines[index])) {
+          return `${file}:${index + 1} names ${entry.name}`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function countAnswered(text) {
+  return parseQuestions(text).filter((question) => question.answered).length;
+}
+
+function checkGrilledLog(tree) {
+  const specDirs = [];
+  for (const name of tree.list('specs')) {
+    if (name.startsWith('.') || name.startsWith('_')) {
+      continue;
+    }
+    const dir = join('specs', name);
+    if (tree.isDir(dir) && isSpecDir(tree, dir)) {
+      specDirs.push(dir);
+    }
+  }
+
+  if (specDirs.length === 0) {
+    if (!fileExists(tree, 'grill.md')) {
+      return 'grill.md does not exist';
+    }
+    const answered = countAnswered(asText(readText(tree, 'grill.md')));
+    if (answered < 3) {
+      return `grill.md answers ${answered} question(s), fewer than three`;
+    }
+    return null;
+  }
+
+  for (const dir of specDirs) {
+    const file = `${dir}/grill.md`;
+    if (!fileExists(tree, file)) {
+      return `${file} does not exist`;
+    }
+    const answered = countAnswered(asText(readText(tree, file)));
+    if (answered < 3) {
+      return `${file} answers ${answered} question(s), fewer than three`;
+    }
+  }
+  return null;
+}
+
+function contractFiles(tree) {
+  const files = [];
+  for (const dir of walkDirs(tree)) {
+    if (dir === '' || tailName(dir) !== 'contracts') {
+      continue;
+    }
+    for (const name of tree.list(dir)) {
+      const file = join(dir, name);
+      if (name.endsWith('.md') && !tree.isDir(file)) {
+        files.push(file);
+      }
+    }
+  }
+  return files;
+}
+
+function checkErrorConditions(tree) {
+  for (const file of contractFiles(tree)) {
+    const text = readText(tree, file);
+    if (text === null) {
+      continue;
+    }
+    for (const row of parseErrorRows(text)) {
+      const condition = row.condition;
+      if (condition !== null && condition.trim() !== '') {
+        continue;
+      }
+      const code = row.code === null ? null : row.code.replace(/^`+|`+$/g, '');
+      const subject = code === null || code === '' ? 'a row' : `${code}`;
+      return `${file}:${row.line} ${subject} states no condition`;
+    }
+  }
+  return null;
+}
+
+function allowedRoot(dir) {
+  return ROOT_PREFIXES.some((prefix) => dir === prefix || dir.startsWith(`${prefix}/`));
+}
+
+function checkSpecRoot(tree) {
+  for (const dir of walkDirs(tree)) {
+    if (allowedRoot(dir)) {
+      continue;
+    }
+    for (const artifact of ARTIFACTS) {
+      const file = join(dir, artifact);
+      if (fileExists(tree, file)) {
+        return `${file} is a specification artifact outside specs/ and examples/`;
+      }
+    }
+    const contracts = join(dir, 'contracts');
+    if (tree.isDir(contracts) && tree.list(contracts).length > 0) {
+      return `${contracts}/ holds a specification contract outside specs/ and examples/`;
+    }
+  }
+  return null;
+}
+
+function languageExempt(file) {
+  return file.startsWith('examples/') || LANGUAGE_EXEMPT.includes(file);
+}
+
+function checkLanguageBoundaries(tree) {
+  for (const file of walkFiles(tree)) {
+    if (languageExempt(file)) {
+      continue;
+    }
+    const text = readText(tree, file);
+    if (text === null) {
+      continue;
+    }
+    const index = text.search(CYRILLIC);
+    if (index !== -1) {
+      return `${file}:${lineAt(text, index)} holds a character in U+0400-U+04FF`;
+    }
+  }
+  return null;
+}
+
+// One runner per MECHANICAL_CHECKS entry. A runner returns null when the rule
+// passes, or the reason of the violation, which becomes the finding's message.
+const MECHANICAL_RUNNERS = Object.freeze({
+  'no-dependencies': checkNoDependencies,
+  'no-provenance': checkNoProvenance,
+  'grilled-log': checkGrilledLog,
+  'error-conditions': checkErrorConditions,
+  'spec-root': checkSpecRoot,
+  'language-boundaries': checkLanguageBoundaries,
+});
+
+function compareFindings(a, b) {
+  if (a.file !== b.file) {
+    return a.file < b.file ? -1 : 1;
+  }
+  const left = a.line === null || a.line === undefined ? null : a.line;
+  const right = b.line === null || b.line === undefined ? null : b.line;
+  if (left !== right) {
+    if (left === null) {
+      return -1;
+    }
+    if (right === null) {
+      return 1;
+    }
+    return left - right;
+  }
+  if (a.code !== b.code) {
+    return a.code < b.code ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Check one `principles.md` text and return its findings, sorted by file, then
+ * line (null first), then code.
+ *
+ * `tree` is the Tree port. Without it only the grammar is validated; the six
+ * mechanical checks need the repository and are skipped. `text` null or empty is
+ * a single PRINCIPLES_MISSING finding: the other checks describe a file that
+ * exists.
+ */
+export function checkPrinciples(options = {}) {
+  const input = options !== null && typeof options === 'object' ? options : {};
+  const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'principles.md';
+  const tree = input.tree ?? null;
+  const findings = [];
+
+  const push = (code, line, message) => {
+    findings.push(makeFinding(code, file, line, message));
+  };
+
+  if (input.text === null || input.text === undefined) {
+    push('PRINCIPLES_MISSING', null, `${file} is missing`);
+    return findings;
+  }
+  const text = asText(input.text);
+  if (text.trim() === '') {
+    push('PRINCIPLES_MISSING', null, `${file} is empty`);
+    return findings;
+  }
+
+  const rules = readRules(text);
+  if (rules.length < MIN_RULES || rules.length > MAX_RULES) {
+    push(
+      'PRINCIPLE_COUNT',
+      null,
+      `${file} holds ${rules.length} rules, outside the ${MIN_RULES} to ${MAX_RULES} allowed`,
+    );
+  }
+
+  for (const rule of rules) {
+    if (rule.check === null) {
+      push(
+        'PRINCIPLE_NO_CHECK',
+        rule.line,
+        `principle ${rule.number} (${rule.title}) has no Check: line`,
+      );
+      continue;
+    }
+
+    if (rule.check.kind === 'unknown') {
+      push(
+        'PRINCIPLE_UNKNOWN_CHECK',
+        rule.checkLine,
+        `principle ${rule.number} (${rule.title}) has a Check: line that names neither mechanical nor review`,
+      );
+      continue;
+    }
+
+    if (rule.check.kind === 'mechanical' && !MECHANICAL_CHECKS.includes(rule.check.value)) {
+      push(
+        'PRINCIPLE_UNKNOWN_CHECK',
+        rule.checkLine,
+        `principle ${rule.number} (${rule.title}) names unknown mechanical check "${rule.check.value}"`,
+      );
+      continue;
+    }
+
+    if (rule.check.kind === 'review' && rule.check.value === '') {
+      push(
+        'PRINCIPLE_UNKNOWN_CHECK',
+        rule.checkLine,
+        `principle ${rule.number} (${rule.title}) asks no review question`,
+      );
+      continue;
+    }
+
+    for (const extraLine of rule.extraChecks) {
+      push(
+        'PRINCIPLE_UNKNOWN_CHECK',
+        extraLine,
+        `principle ${rule.number} (${rule.title}) carries more than one Check: line`,
+      );
+    }
+
+    if (tree === null || rule.check.kind !== 'mechanical') {
+      continue;
+    }
+
+    const reason = MECHANICAL_RUNNERS[rule.check.value](tree);
+    if (reason !== null) {
+      push(
+        'PRINCIPLE_VIOLATED',
+        rule.line,
+        `principle ${rule.number} (${rule.title}) — ${rule.check.value} — ${reason}`,
+      );
+    }
+  }
+
+  findings.sort(compareFindings);
+  return findings;
+}
