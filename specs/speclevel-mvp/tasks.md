@@ -220,7 +220,7 @@ yet.
   - _Requirements: 25.1, 25.2, 25.3, 25.4, 25.6_
   - _Tests: yes_
 
-- [ ] 21. Evidence and drift checker
+- [x] 21. Evidence and drift checker
   - Files: `src/checker/evidence.js`, `test/checker/evidence.test.js`
   - Outputs: `src/checker/evidence.js`, `test/checker/evidence.test.js`
   - Inputs: `src/markers.js`, `src/evidence.js`, `src/tree.js`
