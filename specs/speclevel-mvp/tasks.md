@@ -230,7 +230,7 @@ yet.
   - _Requirements: 30.8, 30.9_
   - _Tests: yes_
 
-- [ ] 22. Amendment and deviation model
+- [x] 22. Amendment and deviation model
   - Files: `src/amend.js`, `test/amend.test.js`
   - Outputs: `src/amend.js`, `test/amend.test.js`
   - Inputs: `src/frontmatter.js`, `src/markers.js`, `src/checker/graph.js`
