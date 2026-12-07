@@ -330,7 +330,7 @@ yet.
   - _Requirements: 37.2, 37.3, 37.4, 38.1, 38.2, 38.3, 38.4_
   - _Tests: yes_
 
-- [ ] 31. Check orchestrator, incremental mode and the merge gate
+- [x] 31. Check orchestrator, incremental mode and the merge gate
   - Files: `src/checker/index.js`, `src/checker/location.js`, `src/checker/gate.js`, `src/commands/check.js`, `test/checker/index.test.js`, `test/checker/location.test.js`, `test/commands/gate.test.js`, `test/commands/check-subset.test.js`
   - Outputs: `src/checker/index.js`, `src/checker/location.js`, `src/checker/gate.js`, `src/commands/check.js`, `test/checker/index.test.js`, `test/checker/location.test.js`, `test/commands/gate.test.js`, `test/commands/check-subset.test.js`
   - Inputs: `src/checker/derived.js`, `src/checker/forward.js`, `src/checker/evidence.js`, `src/runstate.js`, `src/tree.js`
