@@ -149,6 +149,43 @@ test('baseline writes the artifacts and measures the tree into the components se
     assert.match(architecture, /^ {4}├── core \(2 source files\)$/m);
     assert.match(architecture, /^ {4}└── util \(2 source files\)$/m);
 
+    // The sum of the inventory reaches the artifact, not only the `--json` payload: the exported
+    // symbols and the schema files are subsections of `## Components`, and the row count is exact,
+    // so a skipped tree cannot leak in beside them (Requirement 28.2).
+    const tableRows = (title) => {
+      const section = architecture.split(/\r?\n/);
+      const start = section.indexOf(title);
+      assert.notEqual(start, -1, `architecture.md has no "${title}" subsection`);
+      const rows = [];
+      for (let index = start + 1; index < section.length; index += 1) {
+        if (/^#{2,3}[ \t]/.test(section[index])) {
+          break;
+        }
+        if (section[index].startsWith('|')) {
+          rows.push(section[index]);
+        }
+      }
+      return rows;
+    };
+
+    const symbols = tableRows('### Exported symbols');
+    for (const symbol of EXPORTS) {
+      assert.ok(
+        symbols.includes(`| \`${symbol.path}\` | \`${symbol.name}\` |`),
+        `architecture.md does not list ${symbol.path}:${symbol.name} among the exported symbols`,
+      );
+    }
+    assert.equal(symbols.length, EXPORTS.length + 2, `exported-symbol rows: ${symbols.join(' / ')}`);
+
+    const schemas = tableRows('### Schema files');
+    for (const schema of SCHEMAS) {
+      assert.ok(
+        schemas.includes(`| \`${schema.path}\` |`),
+        `architecture.md does not list ${schema.path} among the schema files`,
+      );
+    }
+    assert.equal(schemas.length, SCHEMAS.length + 2, `schema rows: ${schemas.join(' / ')}`);
+
     assert.deepEqual(unexpectedFindings(dir), []);
   });
 });

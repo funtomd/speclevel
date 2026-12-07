@@ -3,7 +3,10 @@
 // It is `new` with a measurement behind it: the same slug rule, the same template loader, the same
 // single-pass substitution and the same refusal when the target already holds an artifact. The one
 // difference is the components inventory — the scan of `src/scan.js` replaces the example table and
-// the example tree inside `## Components`, so the generated architecture describes the real tree.
+// the example tree inside `## Components`, so the generated architecture describes the real tree,
+// and appends the two other inventories (exported symbols, schema files) as `###` subsections of
+// the same section. All three are written into the artifact, not only into the `--json` payload
+// (Requirement 28.2; contracts/cli.md, `speclevel baseline`).
 //
 // The generated specification is deliberately red: the templates keep their placeholder markers and
 // `intent.md` stays `draft`, because a baseline is the first draft an author fills, not a decision
@@ -83,6 +86,37 @@ function moduleRow(module) {
   return `| ${label} | \`${module.path}\` | ${module.files} source files |`;
 }
 
+// The other two inventories are written as subsections of `## Components`; the structure table
+// declares that level-two section and no other for the module inventory, so a level-three heading is
+// the only shape that cannot report itself as an undeclared section.
+const NONE_FOUND = 'none found';
+
+function symbolRow(entry) {
+  return `| \`${entry.path}\` | \`${entry.name}\` |`;
+}
+
+function schemaRow(entry) {
+  return `| \`${entry.path}\` |`;
+}
+
+// The exported-symbol and schema-file inventories: one table each, or the single line `none found`
+// when the scan measured nothing of that kind.
+function inventorySubsections(inventory) {
+  const lines = ['', '### Exported symbols', ''];
+  if (inventory.exports.length === 0) {
+    lines.push(NONE_FOUND);
+  } else {
+    lines.push('| Path | Name |', '| --- | --- |', ...inventory.exports.map(symbolRow));
+  }
+  lines.push('', '### Schema files', '');
+  if (inventory.schemas.length === 0) {
+    lines.push(NONE_FOUND);
+  } else {
+    lines.push('| Path |', '| --- |', ...inventory.schemas.map(schemaRow));
+  }
+  return lines;
+}
+
 function compare(a, b) {
   return a === b ? 0 : a < b ? -1 : 1;
 }
@@ -121,9 +155,10 @@ function renderTree(modules) {
   return lines;
 }
 
-// Replace the example inventory inside `## Components`: the table body rows and the fenced `text`
-// block. Every other line of the section — the heading, the table header, the prose — is kept.
-function replaceInventory(text, modules) {
+// Replace the example inventory inside `## Components`: the table body rows, the fenced `text`
+// block and the two extra inventories. Every other line of the section — the heading, the table
+// header, the prose — is kept.
+function replaceInventory(text, inventory) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const lines = text.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
 
@@ -147,7 +182,7 @@ function replaceInventory(text, modules) {
     while (rows < section.length && section[rows].startsWith('|')) {
       rows += 1;
     }
-    section.splice(header + 2, rows - (header + 2), ...modules.map(moduleRow));
+    section.splice(header + 2, rows - (header + 2), ...inventory.modules.map(moduleRow));
   }
 
   const fence = section.findIndex((line) => FENCE_OPEN.test(line));
@@ -160,9 +195,17 @@ function replaceInventory(text, modules) {
       }
     }
     if (close !== -1) {
-      section.splice(fence + 1, close - fence - 1, ...renderTree(modules));
+      section.splice(fence + 1, close - fence - 1, ...renderTree(inventory.modules));
     }
   }
+
+  // The two remaining inventories go last in the section, after the tree, and before the blank
+  // line that separates the section from the next level-two heading.
+  let tail = section.length;
+  while (tail > 0 && section[tail - 1].trim() === '') {
+    tail -= 1;
+  }
+  section.splice(tail, 0, ...inventorySubsections(inventory));
 
   lines.splice(start, end - start, ...section);
   return lines.join(eol);
@@ -170,7 +213,7 @@ function replaceInventory(text, modules) {
 
 // Write the artifacts, substituting the slug and the date in one pass and measuring the
 // architecture file. A file that already exists is `replaced`, a new one is `created`.
-function writeArtifacts(target, projectRoot, slug, modules) {
+function writeArtifacts(target, projectRoot, slug, inventory) {
   const date = new Date().toISOString().slice(0, 10);
   const actions = [];
   for (const relative of ARTIFACTS) {
@@ -178,7 +221,7 @@ function writeArtifacts(target, projectRoot, slug, modules) {
     const existed = existsSync(file);
     let text = substitute(templateText(projectRoot, relative), slug, date);
     if (relative === 'architecture.md') {
-      text = replaceInventory(text, modules);
+      text = replaceInventory(text, inventory);
     }
     writeAtomic(file, text);
     actions.push({ path: display(file, projectRoot), status: existed ? 'replaced' : 'created' });
@@ -220,7 +263,7 @@ export async function run(name, argv, globals) {
   // The scan runs before the artifacts are written, so a custom specs directory that the scanner
   // does not skip by name still cannot invent a module out of the files this run creates.
   const inventory = scanProject(projectRoot);
-  const actions = writeArtifacts(target, projectRoot, slug, inventory.modules);
+  const actions = writeArtifacts(target, projectRoot, slug, inventory);
 
   emit(slug, actions, inventory, globals?.json === true);
   return EXIT_OK;
