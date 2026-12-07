@@ -415,21 +415,56 @@ function allowedRoot(dir) {
   return ROOT_PREFIXES.some((prefix) => dir === prefix || dir.startsWith(`${prefix}/`));
 }
 
+// A directory beneath a dot-directory of the project root (`.git` never reaches
+// here) may hold agent configuration but never a specification: the spec-format
+// contract reports any artifact there as SPEC_OUTSIDE_ROOT, so a lone artifact
+// counts as a specification and not as configuration.
+function isUnderDotDirectory(dir) {
+  return dir.split('/').some((segment) => segment.startsWith('.'));
+}
+
+// The artifact files directly inside `dir`, in ARTIFACTS order.
+function artifactFiles(tree, dir) {
+  return ARTIFACTS.filter((artifact) => fileExists(tree, join(dir, artifact)));
+}
+
+function holdsContractFiles(tree, dir) {
+  const contracts = join(dir, 'contracts');
+  return tree.isDir(contracts) && tree.list(contracts).length > 0;
+}
+
+// A directory is a specification when it holds `intent.md`, at least two of the
+// five artifacts, or a non-empty `contracts/` directory beside at least one
+// artifact. A lone artifact whose name is not `intent.md` is configuration — an
+// agent instruction file, for instance — and is not a specification. A directory
+// under a dot-directory is a specification as soon as it holds any artifact or
+// contracts, because that location admits configuration alone.
+function isSpecificationDir(tree, dir) {
+  const artifacts = artifactFiles(tree, dir);
+  const contracts = holdsContractFiles(tree, dir);
+  if (isUnderDotDirectory(dir)) {
+    return artifacts.length > 0 || contracts;
+  }
+  if (artifacts.includes('intent.md')) {
+    return true;
+  }
+  if (artifacts.length >= 2) {
+    return true;
+  }
+  return artifacts.length === 1 && contracts;
+}
+
 function checkSpecRoot(tree) {
   for (const dir of walkDirs(tree)) {
-    if (allowedRoot(dir)) {
+    if (allowedRoot(dir) || !isSpecificationDir(tree, dir)) {
       continue;
     }
-    for (const artifact of ARTIFACTS) {
-      const file = join(dir, artifact);
-      if (fileExists(tree, file)) {
-        return `${file} is a specification artifact outside specs/ and examples/`;
-      }
+    const artifacts = artifactFiles(tree, dir);
+    if (artifacts.length > 0) {
+      const file = join(dir, artifacts[0]);
+      return `${file} is a specification artifact outside specs/ and examples/`;
     }
-    const contracts = join(dir, 'contracts');
-    if (tree.isDir(contracts) && tree.list(contracts).length > 0) {
-      return `${contracts}/ holds a specification contract outside specs/ and examples/`;
-    }
+    return `${join(dir, 'contracts')}/ holds a specification contract outside specs/ and examples/`;
   }
   return null;
 }
