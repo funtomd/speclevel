@@ -151,7 +151,7 @@ yet.
   - _Requirements: 34.4, 34.5_
   - _Tests: yes_
 
-- [ ] 14. `review.md` checker
+- [x] 14. `review.md` checker
   - Files: `src/checker/review.js`, `test/checker/review.test.js`
   - Outputs: `src/checker/review.js`, `test/checker/review.test.js`
   - Inputs: `src/findings.js`
@@ -171,7 +171,7 @@ yet.
   - _Requirements: 31.3, 31.4, 31.5, 31.6, 31.7_
   - _Tests: yes_
 
-- [ ] 16. Source reference checker
+- [x] 16. Source reference checker
   - Files: `src/checker/refs.js`, `test/checker/refs.test.js`
   - Outputs: `src/checker/refs.js`, `test/checker/refs.test.js`
   - Inputs: `src/findings.js`, `src/tree.js`
