@@ -231,7 +231,7 @@ yet.
   - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7, 23.8, 29.4, 29.5, 29.6, 30.6, 30.7_
   - _Tests: yes_
 
-- [ ] 22. The `review-spec` skill
+- [x] 22. The `review-spec` skill
   - Files: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Outputs: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/review.md`
