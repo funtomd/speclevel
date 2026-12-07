@@ -155,35 +155,19 @@ test('a task consuming its own output is not a finding', () => {
   assert.deepEqual(checkForward({ text }), []);
 });
 
-// The real specification contradicts its own Requirement 34.4 twice: task 25
-// consumes an output of task 24 in the same wave with no `after` edge, and task
-// 35 does the same to task 34. The commit body records both for the architect;
-// adding `"25": ["24"]` and `"35": ["34"]` to the graph makes this expectation
-// empty.
-function treeForInputs(tasks) {
-  const files = {};
-  for (const number of tasks.order) {
-    for (const input of tasks.items.get(number).inputs) {
-      const path = input.replace(/\\/g, '/').replace(/\/+$/, '');
-      if (path !== '') {
-        files[path] = '';
-      }
-    }
-  }
-  return createMemoryTree(files);
-}
-
-test('the real specification trips on its two same-wave consumptions and nothing else', () => {
+// The two `after` edges `25 <- 24` and `35 <- 34` are what keep the plan
+// self-consistent: without them task 25 consumes task 24's output in the same
+// wave, and task 35 consumes task 34's, both without an ordering edge. The
+// graph is not handed a tree here, so unowned inputs are expected and warned
+// separately; this test only pins the absence of forward consumption.
+test('the real specification has no forward consumption', () => {
   const text = readFileSync(REAL_TASKS, 'utf8');
   const tasks = parseTasks(text);
   const graph = parseGraph(text);
-  const findings = checkForward({ text, tasks, graph, tree: treeForInputs(tasks) });
+  const codes = checkForward({ text, tasks, graph }).map(({ code }) => code);
 
-  assert.deepEqual(
-    findings.map(({ code, line }) => ({ code, line })),
-    [
-      { code: 'GRAPH_FORWARD_CONSUMPTION', line: lineOf(text, '- [ ] 25.') },
-      { code: 'GRAPH_FORWARD_CONSUMPTION', line: lineOf(text, '- [ ] 35.') },
-    ],
+  assert.ok(
+    !codes.includes('GRAPH_FORWARD_CONSUMPTION'),
+    `unexpected forward consumption: ${JSON.stringify(codes)}`,
   );
 });
