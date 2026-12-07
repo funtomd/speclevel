@@ -44,7 +44,27 @@ const FENCED_BLOCK = /```[a-zA-Z]*\r?\n([\s\S]*?)\r?\n```/;
 
 const CYRILLIC = /[\u0400-\u04FF]/;
 const LANGUAGE_EXEMPT = Object.freeze(['README.ru.md', 'docs/idea.ru.md']);
-const ROOT_PREFIXES = Object.freeze(['specs', 'examples']);
+// Where a specification may legitimately live: the specification root, the
+// worked example whose specification travels with its code, and the bundled
+// template set `speclevel init` copies into `specs/_template/` (rule 7).
+const ROOT_PREFIXES = Object.freeze(['specs', 'examples', 'assets/templates']);
+// Configuration directories that sit outside the roots without holding a
+// specification: agent instruction files, skills, agent profiles. A file under
+// one of these prefixes is never a specification artifact, whatever its name —
+// `contracts/spec-format.md` says such a directory "may hold agent
+// configuration ... and never a specification". The bundled template set is the
+// third root above; it is named here too so the asset predicate answers for it.
+const AGENT_ASSET_PREFIXES = Object.freeze([
+  '.opencode/agents',
+  '.opencode/skills',
+  '.claude/agents',
+  '.claude/skills',
+  '.codex/agents',
+  '.codex/skills',
+  'assets/agents',
+  'assets/skills',
+  'assets/templates',
+]);
 // `.git` is version control metadata, and the other three are generated trees;
 // none of them holds a tracked source file.
 const SKIPPED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build']);
@@ -411,25 +431,45 @@ function checkErrorConditions(tree) {
   return null;
 }
 
-function allowedRoot(dir) {
-  return ROOT_PREFIXES.some((prefix) => dir === prefix || dir.startsWith(`${prefix}/`));
+function underPrefixes(dir, prefixes) {
+  return prefixes.some((prefix) => dir === prefix || dir.startsWith(`${prefix}/`));
 }
 
+function allowedRoot(dir) {
+  return underPrefixes(dir, ROOT_PREFIXES);
+}
+
+// An agent asset or template directory: configuration and templates live here,
+// never a specification.
+function isAgentAssetRoot(dir) {
+  return underPrefixes(dir, AGENT_ASSET_PREFIXES);
+}
+
+// The artifact files directly inside `dir`, in ARTIFACTS order.
+function artifactFiles(tree, dir) {
+  return ARTIFACTS.filter((artifact) => fileExists(tree, join(dir, artifact)));
+}
+
+// Rule 7: a specification lives in `specs/` or under the other two roots above
+// — the worked example and the bundled template set. Everywhere else any of the
+// five artifact names — a single one included, and one under any dot-directory
+// — and any non-empty `contracts/` directory is a finding.
+// `discover.isSpecDir` is the one definition of "this directory holds a
+// specification"; only the two exempt prefix lists may pass a directory by.
 function checkSpecRoot(tree) {
   for (const dir of walkDirs(tree)) {
-    if (allowedRoot(dir)) {
+    if (allowedRoot(dir) || isAgentAssetRoot(dir)) {
       continue;
     }
-    for (const artifact of ARTIFACTS) {
-      const file = join(dir, artifact);
-      if (fileExists(tree, file)) {
-        return `${file} is a specification artifact outside specs/ and examples/`;
-      }
+    if (!isSpecDir(tree, dir)) {
+      continue;
     }
-    const contracts = join(dir, 'contracts');
-    if (tree.isDir(contracts) && tree.list(contracts).length > 0) {
-      return `${contracts}/ holds a specification contract outside specs/ and examples/`;
+    const artifacts = artifactFiles(tree, dir);
+    if (artifacts.length > 0) {
+      const file = join(dir, artifacts[0]);
+      return `${file} is a specification artifact outside specs/ and examples/`;
     }
+    return `${join(dir, 'contracts')}/ holds a specification contract outside specs/ and examples/`;
   }
   return null;
 }

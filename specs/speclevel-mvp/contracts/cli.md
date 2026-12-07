@@ -249,6 +249,14 @@ ends, then the payload as the final line.
 {"event":"report","report":{ "tool": "speclevel", ... }}
 ```
 
+A stage that throws ends with
+`{"event":"stage","name":"mechanical","state":"finished","elapsedMs":420,"ok":false,"error":"<one-line message>"}`,
+and a stage that returns carries `"ok":true` beside its own result fields; the state vocabulary therefore
+stays exactly `started` and `finished`, so a consumer reads failure from `ok` and never from a third
+state. Before the lock disappears the run writes its exit code as one last event,
+`{"event":"run","state":"finished","exitCode":<n>}`. `--watch` resolves with that `exitCode`, which is the
+code recorded in the last event promised above.
+
 `init` and `new` return `{ "event": "result", "command": "...", "actions": [ { "path": "...", "status": "created" } ] }`;
 `status`, `start` and `ship` return `{ "event": "result", "command": "...", "name": "...", "from": "...", "to": "..." }`;
 `claim`, `done` and `release` return `{ "event": "result", "command": "claim", "spec": "...", "task": "7", "from": " ", "to": "~", "owner": "agent-3", "commit": "<sha>" }`;

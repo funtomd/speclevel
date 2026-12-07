@@ -161,7 +161,7 @@ yet.
   - _Requirements: 26.6, 26.9, 26.10_
   - _Tests: yes_
 
-- [ ] 15. Principles checker
+- [x] 15. Principles checker
   - Files: `src/checker/principles.js`, `test/checker/principles.test.js`
   - Outputs: `src/checker/principles.js`, `test/checker/principles.test.js`
   - Inputs: `src/findings.js`, `src/tree.js`
@@ -180,7 +180,7 @@ yet.
   - _Requirements: 20.1, 20.2, 20.3, 20.4, 20.5_
   - _Tests: yes_
 
-- [ ] 17. Derived-count checker
+- [x] 17. Derived-count checker
   - Files: `src/checker/derived.js`, `test/checker/derived.test.js`
   - Outputs: `src/checker/derived.js`, `test/checker/derived.test.js`
   - Inputs: `src/findings.js`, `src/markers.js`, `src/checker/contracts.js`, `src/checker/principles.js`
@@ -219,7 +219,7 @@ yet.
   - _Requirements: 12.1, 12.2, 12.3, 12.4, 13.1, 13.2, 13.3, 13.4_
   - _Tests: yes_
 
-- [ ] 21. The `execute-spec` skill
+- [x] 21. The `execute-spec` skill
   - Files: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Outputs: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/delegation.md`
@@ -231,7 +231,7 @@ yet.
   - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7, 23.8, 29.4, 29.5, 29.6, 30.6, 30.7_
   - _Tests: yes_
 
-- [ ] 22. The `review-spec` skill
+- [x] 22. The `review-spec` skill
   - Files: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Outputs: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/review.md`

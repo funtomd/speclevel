@@ -27,8 +27,8 @@ answers the others and cites the number. Six are mechanical and three are review
    Check: mechanical error-conditions
 
 7. **Specifications live in `specs/` and nowhere else** — an agent directory holds configuration,
-   never a specification; the only exception is the worked example, whose specification travels with
-   its code under `examples/`.
+   never a specification; the exceptions are the worked example under `examples/` and the bundled
+   template set under `assets/templates/`, which `speclevel init` copies into `specs/_template/`.
    Check: mechanical spec-root
 
 8. **The grilled log covers the decisions that shaped the scope and the contracts** — a log that
