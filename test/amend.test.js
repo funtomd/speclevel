@@ -102,10 +102,10 @@ function isCliError(code, exit) {
   };
 }
 
-test('the module names its two artifacts and the three lanes', () => {
+test('the module names its two artifacts and the three contract lanes', () => {
   assert.equal(AMENDMENT_DIR, 'amendments');
   assert.equal(DEVIATIONS_FILE, 'deviations.md');
-  assert.deepEqual([...LANES], ['raise', 'add', 'amend']);
+  assert.deepEqual([...LANES], ['deviation', 'amendment', 'scope-change']);
   assert.deepEqual([...AMENDMENT_STATUSES], ['draft', 'approved', 'applied', 'rejected']);
   assert.ok(Object.isFrozen(LANES));
   assert.equal(amendmentPath('specs/x', '001-slug'), path.join('specs/x', 'amendments', '001-slug.md'));
@@ -175,6 +175,14 @@ test('a contract id in affects is accepted as written', () => {
   assert.deepEqual(parsed.errors, []);
 });
 
+test('an affects entry that is neither a task nor a contract id is AMENDMENT_NO_AFFECTS', () => {
+  const text = AMENDMENT.replace('affects: 12, 14, contracts/cli.md#check-errors', 'affects: banana');
+  const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
+  assert.deepEqual(codesOf(parsed), ['AMENDMENT_NO_AFFECTS']);
+  assert.equal(parsed.errors[0].line, 4);
+  assert.match(parsed.errors[0].message, /banana/);
+});
+
 test('an amendment without evidence is AMENDMENT_NO_EVIDENCE at its line', () => {
   const text = AMENDMENT.replace(
     'evidence: src/cli.js:88 - the table cannot express the refusal',
@@ -183,6 +191,33 @@ test('an amendment without evidence is AMENDMENT_NO_EVIDENCE at its line', () =>
   const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
   assert.deepEqual(codesOf(parsed), ['AMENDMENT_NO_EVIDENCE']);
   assert.equal(parsed.errors[0].line, 5);
+});
+
+test('a placeholder in any field or body is BLOCK_MALFORMED at that line', () => {
+  const text = AMENDMENT
+    .replace('revision: 3', `revision: ${PLACEHOLDER}`)
+    .replace('affects: 12, 14, contracts/cli.md#check-errors', `affects: ${PLACEHOLDER}`)
+    .replace('evidence: src/cli.js:88 - the table cannot express the refusal', `evidence: ${PLACEHOLDER}`)
+    .replace('### `contracts/cli.md` - check errors', `### \`${PLACEHOLDER}\``)
+    .replace('- E_ROW: the refusal is not expressible', PLACEHOLDER);
+
+  const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
+  const malformed = parsed.errors.filter((error) => error.code === 'BLOCK_MALFORMED');
+
+  assert.deepEqual(malformed.map((error) => error.line), [3, 4, 5, 12, 14]);
+  assert.deepEqual(
+    malformed.map((error) => /^the "([^"]+)"/.exec(error.message)[1]),
+    ['revision', 'affects', 'evidence', 'fragment heading', 'fragment body'],
+  );
+  assert.equal(parsed.ok, false);
+});
+
+test('an unfilled new-tasks body is BLOCK_MALFORMED too', () => {
+  const text = AMENDMENT.replace('- [ ] 41. Emit the new refusal', `- [ ] ${PLACEHOLDER}`);
+  const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
+  const malformed = parsed.errors.filter((error) => error.code === 'BLOCK_MALFORMED');
+  assert.deepEqual(malformed.map((error) => error.line), [24]);
+  assert.match(malformed[0].message, /new tasks body/);
 });
 
 test('validateShape restates the parsed errors as catalogue findings', () => {
@@ -194,6 +229,18 @@ test('validateShape restates the parsed errors as catalogue findings', () => {
   assert.equal(findings[0].file, 'amendments/001-exit-table.md');
   assert.equal(findings[0].line, 3);
   assert.deepEqual(validateShape(null), []);
+});
+
+test('validateShape reports a placeholder as a critical BLOCK_MALFORMED at its line', () => {
+  const text = AMENDMENT.replace(
+    'evidence: src/cli.js:88 - the table cannot express the refusal',
+    `evidence: ${PLACEHOLDER}`,
+  );
+  const findings = validateShape(parseAmendment(text, 'amendments/001-exit-table.md'));
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.severity, finding.line]),
+    [['BLOCK_MALFORMED', 'critical', 5]],
+  );
 });
 
 test('a deviation that names a contract path is out of its lane', () => {
@@ -227,9 +274,9 @@ test('a deviation that cites only a reason stays clean', () => {
   assert.deepEqual(entries[0].errors, []);
 });
 
-test('scaffold raise writes a placeholder amendment that is red until it is filled', () => {
+test('scaffold amendment writes a placeholder file that is red in every field', () => {
   withSpecDir((specDir) => {
-    const written = scaffold(specDir, { lane: 'raise', id: '001', slug: 'exit-refusal' });
+    const written = scaffold(specDir, { lane: 'amendment', id: '001', slug: 'exit-refusal' });
     const expected = path.join(specDir, AMENDMENT_DIR, '001-exit-refusal.md');
 
     assert.equal(written.path, expected);
@@ -238,50 +285,136 @@ test('scaffold raise writes a placeholder amendment that is red until it is fill
 
     const text = readFileSync(expected, 'utf8');
     assert.match(text, /^status: draft$/m);
-    assert.ok(text.includes(PLACEHOLDER), 'an undecided field carries a placeholder');
-    assert.ok(!text.includes('## New tasks'), 'the raise lane declares no work');
+    assert.match(text, /^revision: NEEDS CLARIFICATION$/m);
+    assert.match(text, /^affects: NEEDS CLARIFICATION$/m);
+    assert.match(text, /^evidence: NEEDS CLARIFICATION$/m);
+    assert.ok(!text.includes('## New tasks'), 'an amendment without work declares none');
 
     const parsed = parseAmendment(text, expected);
     assert.equal(parsed.ok, false);
-    assert.deepEqual(codesOf(parsed), ['AMENDMENT_UNKNOWN_REVISION']);
     assert.equal(parsed.status, 'draft');
     assert.equal(parsed.revision, null);
+    assert.ok(codesOf(parsed).includes('AMENDMENT_UNKNOWN_REVISION'));
+
+    const malformed = parsed.errors.filter((error) => error.code === 'BLOCK_MALFORMED');
+    assert.deepEqual(malformed.map((error) => error.line), [3, 4, 5, 12, 14, 18]);
+    assert.deepEqual(
+      malformed.map((error) => /^the "([^"]+)"/.exec(error.message)[1]),
+      ['revision', 'affects', 'evidence', 'fragment heading', 'fragment body', 'fragment body'],
+    );
   });
 });
 
-test('scaffold amend writes the same amendment with a new-tasks section', () => {
+test('scaffold amendment with tasks marks the new-tasks body as well', () => {
   withSpecDir((specDir) => {
-    const { path: target } = scaffold(specDir, { lane: 'amend', id: '002', slug: 'more-work' });
+    const { path: target } = scaffold(specDir, {
+      lane: 'amendment',
+      id: '002',
+      slug: 'more-work',
+      withTasks: true,
+    });
     const text = readFileSync(target, 'utf8');
     assert.match(text, /## New tasks/);
-    assert.ok(text.includes(PLACEHOLDER));
-    assert.equal(parseAmendment(text, target).ok, false);
+
+    const parsed = parseAmendment(text, target);
+    assert.deepEqual(
+      parsed.errors.filter((error) => error.code === 'BLOCK_MALFORMED').map((error) => error.line),
+      [3, 4, 5, 12, 14, 18, 24],
+    );
   });
 });
 
-test('scaffold add appends a deviation entry and keeps what was there', () => {
+test('scaffold deviation appends an entry and keeps what was there', () => {
   withSpecDir((specDir) => {
     const target = path.join(specDir, DEVIATIONS_FILE);
-    const first = scaffold(specDir, { lane: 'add', id: '1' });
+    const first = scaffold(specDir, { lane: 'deviation', id: '1' });
     assert.equal(first.path, target);
     const once = readFileSync(target, 'utf8');
     assert.match(once, /^## D1 \u2014 \d{4}-\d\d-\d\d$/m);
     assert.ok(once.includes(PLACEHOLDER));
 
-    scaffold(specDir, { lane: 'add', id: 'D2' });
+    scaffold(specDir, { lane: 'deviation', id: 'D2' });
     const twice = readFileSync(target, 'utf8');
     assert.ok(twice.startsWith(once.trimEnd()), 'the earlier entry survives the append');
     assert.match(twice, /^## D2 \u2014 \d{4}-\d\d-\d\d$/m);
   });
 });
 
+test('scaffold deviation writes the given fields verbatim', () => {
+  withSpecDir((specDir) => {
+    scaffold(specDir, {
+      lane: 'deviation',
+      id: '3',
+      fields: {
+        task: '12',
+        evidence: 'src/x.js:1',
+        change: 'read it defensively',
+        why: 'the contract allows it',
+      },
+    });
+    const text = readFileSync(path.join(specDir, DEVIATIONS_FILE), 'utf8');
+    assert.match(text, /^- task: 12$/m);
+    assert.match(text, /^- status: open$/m);
+    assert.match(text, /^- evidence: src\/x\.js:1$/m);
+    assert.match(text, /^- change: read it defensively$/m);
+    assert.match(text, /^- why: the contract allows it$/m);
+    assert.ok(!text.includes(PLACEHOLDER), 'a given field carries no marker');
+  });
+});
+
+test('scaffold writes the given fields verbatim and is green when every field is given', () => {
+  withSpecDir((specDir) => {
+    const { path: target } = scaffold(specDir, {
+      lane: 'amendment',
+      id: '005',
+      slug: 'given',
+      fields: { status: 'draft', revision: '3', affects: ['12'], evidence: 'docs/x.md' },
+    });
+    const text = readFileSync(target, 'utf8');
+    assert.match(text, /^status: draft$/m);
+    assert.match(text, /^revision: 3$/m);
+    assert.match(text, /^affects: 12$/m);
+    assert.match(text, /^evidence: docs\/x\.md$/m);
+    assert.ok(!text.includes(PLACEHOLDER), 'a given field carries no marker');
+
+    const parsed = parseAmendment(text, target, { revision: 3, tasks: ['12'] });
+    assert.deepEqual(parsed.errors, []);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.status, 'draft');
+    assert.equal(parsed.revision, 3);
+    assert.deepEqual(parsed.affects, ['12']);
+  });
+});
+
+test('scaffold marks only the fields it was not given', () => {
+  withSpecDir((specDir) => {
+    const { path: target } = scaffold(specDir, {
+      lane: 'amendment',
+      id: '006',
+      slug: 'partial',
+      fields: { status: 'approved', evidence: 'docs/y.md' },
+    });
+    const text = readFileSync(target, 'utf8');
+    assert.match(text, /^status: approved$/m);
+    assert.match(text, /^revision: NEEDS CLARIFICATION$/m);
+    assert.match(text, /^affects: NEEDS CLARIFICATION$/m);
+    assert.match(text, /^evidence: docs\/y\.md$/m);
+
+    const parsed = parseAmendment(text, target);
+    assert.deepEqual(
+      parsed.errors.filter((error) => error.code === 'BLOCK_MALFORMED').map((error) => error.line),
+      [3, 4],
+    );
+  });
+});
+
 test('scaffold never overwrites an existing amendment', () => {
   withSpecDir((specDir) => {
-    const { path: target } = scaffold(specDir, { lane: 'raise', id: '003', slug: 'kept' });
+    const { path: target } = scaffold(specDir, { lane: 'amendment', id: '003', slug: 'kept' });
     const before = readFileSync(target);
 
     assert.throws(
-      () => scaffold(specDir, { lane: 'raise', id: '003', slug: 'kept' }),
+      () => scaffold(specDir, { lane: 'amendment', id: '003', slug: 'kept' }),
       isCliError('E_SPEC_EXISTS', 1),
     );
     assert.deepEqual(readFileSync(target), before);
@@ -291,15 +424,30 @@ test('scaffold never overwrites an existing amendment', () => {
 test('scaffold refuses a lane it does not know', () => {
   withSpecDir((specDir) => {
     assert.throws(
-      () => scaffold(specDir, { lane: 'scope-change', id: '001', slug: 'x' }),
+      () => scaffold(specDir, { lane: 'hotfix', id: '001', slug: 'x' }),
       isCliError('E_USAGE', 2),
+    );
+  });
+});
+
+test('the scope-change lane is named but belongs to the raise command', () => {
+  withSpecDir((specDir) => {
+    assert.throws(
+      () => scaffold(specDir, { lane: 'scope-change', id: '001', slug: 'x' }),
+      (error) => {
+        assert.ok(error instanceof CliError, 'the fault is a CliError');
+        assert.equal(error.code, 'E_USAGE');
+        assert.equal(error.exit, 2);
+        assert.match(error.message, /scope-change/);
+        return true;
+      },
     );
   });
 });
 
 test('a scaffold turns green one filled field at a time', () => {
   withSpecDir((specDir) => {
-    const { path: target } = scaffold(specDir, { lane: 'raise', id: '004', slug: 'filled' });
+    const { path: target } = scaffold(specDir, { lane: 'amendment', id: '004', slug: 'filled' });
     let text = readFileSync(target, 'utf8');
 
     const step = (fragment, next) => {

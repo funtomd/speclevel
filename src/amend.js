@@ -26,7 +26,14 @@ import { parseTasks } from './markers.js';
 
 export const AMENDMENT_DIR = 'amendments';
 export const DEVIATIONS_FILE = 'deviations.md';
-export const LANES = Object.freeze(['raise', 'add', 'amend']);
+
+// The contract's three lanes, exactly as `raise --kind` names them. They map
+// onto the scaffolds as follows: `deviation` appends one entry to
+// `deviations.md`; `amendment` writes `amendments/NNN-<slug>.md` (plus the
+// optional `## New tasks` section); `scope-change` creates a whole
+// specification from the templates, which the `raise` command owns, so this
+// module names the lane and refuses to write it.
+export const LANES = Object.freeze(['deviation', 'amendment', 'scope-change']);
 export const AMENDMENT_STATUSES = Object.freeze(['draft', 'approved', 'applied', 'rejected']);
 
 // The `NNN-<slug>` stem: three digits, then a lowercase hyphenated slug.
@@ -51,6 +58,8 @@ const DEVIATION_FIELD = /^\s*[-*]\s*(task|status|evidence|change|why)\s*:\s*(.*)
 // A contract id is `contracts/<file>.md`, optionally anchored; a requirement
 // id is `Requirement <N>` or a criterion number such as `38.4`.
 const CONTRACT_ID = /\bcontracts\/[^\s`)]+\.md(?:#[^\s`)]+)?/;
+// A whole `affects` entry: a task number, or one contract id and nothing else.
+const AFFECT_CONTRACT = /^contracts\/[^\s`)]+\.md(?:#[^\s`)]+)?$/;
 const REQUIREMENT_ID = /\b(?:Requirement\s+\d+|\d+\.\d+[a-z]?)\b/;
 
 const TASK_NUMBER = /^\d+$/;
@@ -91,10 +100,6 @@ function hasPlaceholder(value) {
     }
   }
   return false;
-}
-
-function anyPlaceholder(values) {
-  return values.some((value) => hasPlaceholder(value));
 }
 
 /** The path of one amendment: `<specDir>/amendments/<id>.md`. */
@@ -204,8 +209,8 @@ function fencedBlocks(lines, firstLine) {
 }
 
 // Every `### ` heading of a section body that sits outside a fence, with its
-// 1-based line. A fragment subsection names the file whose text changes, so a
-// placeholder there is as undecided as one in a fence.
+// 1-based line: `{ text, line }`. A fragment subsection names the file whose
+// text changes, so a placeholder there is as undecided as one in a fence.
 function subsectionHeadings(section) {
   const headings = [];
   let fence = null;
@@ -224,25 +229,36 @@ function subsectionHeadings(section) {
       continue;
     }
     if (H3.test(line)) {
-      headings.push(line);
+      headings.push({ text: line, line: section.firstLine + index });
     }
   }
   return headings;
 }
 
-// The task numbers a `## New tasks` section declares. The section is a sequence
-// of fenced blocks, and a hand-written section holds the task lines directly, so
-// both shapes are read with the task grammar instead of a second parser.
-function parseNewTasks(lines, from) {
+// The `## New tasks` section: the task numbers it declares plus the body text a
+// placeholder marker can sit in. The section is a sequence of fenced blocks, and
+// a hand-written section holds the task lines directly, so both shapes are read
+// with the task grammar instead of a second parser. Writing the task graph is
+// task 43's job; this module only parses what the amendment declares.
+function newTasksSection(lines, from) {
   const section = findSection(lines, from, NEW_TASKS_HEADING);
   if (section === null) {
-    return [];
+    return null;
   }
   const blocks = fencedBlocks(section.lines, section.firstLine);
-  const body = blocks.length > 0
-    ? blocks.map((block) => block.text).join('\n')
-    : section.lines.join('\n');
-  return parseTasks(body).order;
+  if (blocks.length > 0) {
+    const body = blocks.map((block) => block.text).join('\n');
+    return { tasks: parseTasks(body).order, body, line: blocks[0].line };
+  }
+  // A hand-written section has no fence: point the finding at the first body
+  // line that carries a marker, so it lands where the author must write.
+  const body = section.lines.join('\n');
+  const at = section.lines.findIndex((line) => hasPlaceholder(stripCr(line)));
+  return {
+    tasks: parseTasks(body).order,
+    body,
+    line: at === -1 ? section.firstLine : section.firstLine + at,
+  };
 }
 
 // A known task set from the caller: an array or a Set of numbers, or null when
@@ -314,7 +330,7 @@ export function parseAmendment(text, file, options = {}) {
   }
   const headings = fragmentsSection === null ? [] : subsectionHeadings(fragmentsSection);
 
-  const newTasks = parseNewTasks(lines, from);
+  const newTasks = newTasksSection(lines, from);
 
   const errors = [];
   const push = (code, line, message) => {
@@ -346,6 +362,14 @@ export function parseAmendment(text, file, options = {}) {
 
   if (affects.length === 0) {
     push('AMENDMENT_NO_AFFECTS', lineOf('affects'), 'affects names no task and no contract id');
+  } else if (!affects.some((entry) => TASK_NUMBER.test(entry) || AFFECT_CONTRACT.test(entry))) {
+    // A value that is neither a task number nor a contract id decides nothing,
+    // so it is the same defect as an empty list instead of a silent pass.
+    push(
+      'AMENDMENT_NO_AFFECTS',
+      lineOf('affects'),
+      `affects names no task and no contract id: ${affects.join(', ')}`,
+    );
   } else {
     const tasks = knownTaskSet(settings.tasks);
     if (tasks !== null) {
@@ -365,12 +389,31 @@ export function parseAmendment(text, file, options = {}) {
     push('AMENDMENT_NO_EVIDENCE', lineOf('evidence'), 'the amendment carries no evidence');
   }
 
-  const pending = anyPlaceholder([status, rawRevision, ...affects, evidence])
-    || anyPlaceholder(headings)
-    || anyPlaceholder(fragments.flatMap((fragment) => [fragment.before, fragment.after]));
+  // A field still carrying a placeholder marker is an author decision nobody has
+  // made yet. It is a malformed block, not silence: `check` must stay red on a
+  // file whose fields still say the marker, which is what the lane promises.
+  const placeholder = (name, line, value) => {
+    if (hasPlaceholder(value)) {
+      push('BLOCK_MALFORMED', line, `the "${name}" field still carries a placeholder marker`);
+    }
+  };
+
+  placeholder('status', lineOf('status'), status);
+  placeholder('revision', lineOf('revision'), rawRevision);
+  placeholder('affects', lineOf('affects'), asText(fields.affects));
+  placeholder('evidence', lineOf('evidence'), evidence);
+  for (const heading of headings) {
+    placeholder('fragment heading', heading.line, heading.text);
+  }
+  for (const block of fragmentBlocks) {
+    placeholder('fragment body', block.line, block.text);
+  }
+  if (newTasks !== null) {
+    placeholder('new tasks body', newTasks.line, newTasks.body);
+  }
 
   return {
-    ok: errors.length === 0 && !pending,
+    ok: errors.length === 0,
     id,
     slug,
     status: status === '' ? null : status,
@@ -378,7 +421,7 @@ export function parseAmendment(text, file, options = {}) {
     affects,
     evidence,
     fragments,
-    newTasks,
+    newTasks: newTasks === null ? [] : newTasks.tasks,
     errors,
     file: filePath,
   };
@@ -514,19 +557,24 @@ function titleFromSlug(slug) {
   return asText(slug).split('-').filter((word) => word !== '').join(' ');
 }
 
-function amendmentSkeleton({ id, slug, withTasks }) {
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+// The frontmatter text of one field: the caller's value verbatim (a list joined
+// with ", "), or the marker when the field was not given.
+function fieldText(fields, key) {
+  if (!hasOwn(fields, key) || fields[key] === undefined) {
+    return PLACEHOLDER;
+  }
+  const value = fields[key];
+  return Array.isArray(value) ? value.map(asText).join(', ') : asText(value);
+}
+
+// The body markers a bare scaffold writes: a fragment subsection over its
+// before/after fences, and, when the change adds work, the new-tasks block.
+function placeholderBody(withTasks) {
   const lines = [
-    '---',
-    'status: draft',
-    `revision: ${PLACEHOLDER}`,
-    `affects: ${PLACEHOLDER}`,
-    `evidence: ${PLACEHOLDER}`,
-    '---',
-    '',
-    `# Amendment ${asText(id)}: ${titleFromSlug(slug)}`,
-    '',
-    '## Fragments',
-    '',
     `### \`${PLACEHOLDER}\``,
     '',
     FENCE_LINE,
@@ -538,55 +586,93 @@ function amendmentSkeleton({ id, slug, withTasks }) {
     FENCE_LINE,
   ];
   if (withTasks) {
-    lines.push(
-      '',
-      '## New tasks',
-      '',
-      FENCE_LINE,
-      PLACEHOLDER,
-      FENCE_LINE,
-    );
+    lines.push('', '## New tasks', '', FENCE_LINE, PLACEHOLDER, FENCE_LINE);
+  }
+  return lines;
+}
+
+function amendmentSkeleton({ id, slug, withTasks, fields }) {
+  const status = hasOwn(fields, 'status') && fields.status !== undefined
+    ? asText(fields.status)
+    : 'draft';
+  const lines = [
+    '---',
+    `status: ${status}`,
+    `revision: ${fieldText(fields, 'revision')}`,
+    `affects: ${fieldText(fields, 'affects')}`,
+    `evidence: ${fieldText(fields, 'evidence')}`,
+    '---',
+    '',
+    `# Amendment ${asText(id)}: ${titleFromSlug(slug)}`,
+    '',
+    '## Fragments',
+    '',
+  ];
+  // A marker belongs only to a field the caller did not supply. A scaffold that
+  // was given no field at all also marks the body; one that was given fields
+  // leaves the sections empty, so a fully specified amendment parses green.
+  if (Object.keys(fields).length === 0) {
+    lines.push(...placeholderBody(withTasks));
+  } else if (withTasks) {
+    lines.push('', '## New tasks', '');
   }
   return `${lines.join('\n')}\n`;
 }
 
-function deviationSkeleton({ id }) {
+function deviationSkeleton({ id, fields }) {
+  const value = (key, fallback) => (
+    hasOwn(fields, key) && fields[key] !== undefined ? asText(fields[key]) : fallback
+  );
   const lines = [
     `## D${asText(id)} \u2014 ${new Date().toISOString().slice(0, 10)}`,
     '',
-    `- task: ${PLACEHOLDER}`,
-    '- status: open',
-    `- evidence: ${PLACEHOLDER}`,
-    `- change: ${PLACEHOLDER}`,
-    `- why: ${PLACEHOLDER}`,
+    `- task: ${value('task', PLACEHOLDER)}`,
+    `- status: ${value('status', 'open')}`,
+    `- evidence: ${value('evidence', PLACEHOLDER)}`,
+    `- change: ${value('change', PLACEHOLDER)}`,
+    `- why: ${value('why', PLACEHOLDER)}`,
   ];
   return `${lines.join('\n')}\n`;
 }
 
 /**
- * Write the skeleton of one change lane into `specDir`.
+ * Write the artifact of one change lane into `specDir`.
  *
- * - `raise` writes a new `amendments/NNN-<slug>.md`, a change that rewrites
- *   existing text;
- * - `amend` writes the same file plus a `## New tasks` section, for a change
- *   that also adds work to the plan;
- * - `add` appends a `## D<N> — <date>` entry to `deviations.md`, creating the
- *   file when the specification has no deviation yet.
+ * The contract's lanes map onto the scaffolds as follows:
  *
- * Every field the author must decide is written as a placeholder marker, so the
- * artifact is red until it is filled; a new amendment is never written over an
- * existing file.
+ * - `deviation` appends a `## D<N> — <date>` entry to `deviations.md`, creating
+ *   the file when the specification has no deviation yet;
+ * - `amendment` writes a new `amendments/NNN-<slug>.md`, a change that rewrites
+ *   existing text, plus a `## New tasks` section when `withTasks` is set;
+ * - `scope-change` creates a whole specification from the templates, which the
+ *   `raise` command owns (task 38), so this module names the lane and refuses
+ *   to write it.
+ *
+ * `fields` carries the values the caller already decided - `status`, `revision`,
+ * `affects` and `evidence` for an amendment, `task`, `status`, `evidence`,
+ * `change` and `why` for a deviation. A given value is written verbatim (a list
+ * is joined with ", "); a field the caller did not give is written as a
+ * placeholder marker, so the artifact stays red under `check` until an author
+ * fills it. A new amendment is never written over an existing file.
  */
-export function scaffold(specDir, { lane, id, slug } = {}) {
+export function scaffold(specDir, { lane, id, slug, fields = {}, withTasks = false } = {}) {
   if (!LANES.includes(lane)) {
     throw new CliError('E_USAGE', `unknown lane "${asText(lane)}"; expected one of ${LANES.join(', ')}`);
   }
   const spec = asText(specDir);
   const number = asText(id);
+  const values = fields !== null && typeof fields === 'object' && !Array.isArray(fields) ? fields : {};
 
-  if (lane === 'add') {
+  if (lane === 'scope-change') {
+    throw new CliError(
+      'E_USAGE',
+      'the scope-change lane creates a new specification from the templates; it is the raise command\'s artifact, not a single-file scaffold',
+    );
+  }
+
+  if (lane === 'deviation') {
     const target = path.join(spec, DEVIATIONS_FILE);
-    const entry = deviationSkeleton({ id: number.replace(/^[Dd]/, '') });
+    const entry = deviationSkeleton({ id: number.replace(/^[Dd]/, ''), fields: values });
     const previous = existsSync(target) ? readText(target) : '';
     const text = previous.trim() === ''
       ? entry
@@ -600,6 +686,6 @@ export function scaffold(specDir, { lane, id, slug } = {}) {
   if (existsSync(target)) {
     throw new CliError('E_SPEC_EXISTS', `${target} already exists`);
   }
-  writeAtomic(target, amendmentSkeleton({ id: number, slug, withTasks: lane === 'amend' }));
+  writeAtomic(target, amendmentSkeleton({ id: number, slug, withTasks, fields: values }));
   return { path: target, files: [target] };
 }
