@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseFrontmatter, setFields, stringifyBlock } from '../src/frontmatter.js';
-import { resolveRef, commitOnly, changedSince, changedInCommit, GitError } from '../src/git.js';
+import { resolveRef, commitOnly, changedSince, changedInCommit, showFileAt, GitError } from '../src/git.js';
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -130,4 +130,12 @@ test('changedInCommit returns paths, and both readers fail with E_GIT on a bad r
       return true;
     });
   }
+});
+
+test('showFileAt reads the stored text at a revision and answers null when the path is absent', () => {
+  const text = showFileAt('package.json', 'HEAD', root);
+  assert.equal(typeof text, 'string');
+  assert.match(text, /"name": "speclevel"/);
+  assert.equal(showFileAt('no/such/file-at-head.txt', 'HEAD', root), null);
+  assert.equal(showFileAt('package.json', 'no-such-ref-xyz', root), null);
 });

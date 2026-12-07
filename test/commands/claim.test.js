@@ -24,6 +24,7 @@ const TASKS = [
   '- [ ] 1. First task',
   '- [x] 2. Finished task',
   '- [ ] 3. [M] Manual step',
+  '- [ ] 4. Second open task',
   '',
 ].join('\n');
 
@@ -235,6 +236,66 @@ test('an unrelated edit to tasks.md is E_DIRTY and leaves the file as it was', (
 
     assertRefused(dir, claim(dir), 'E_DIRTY', 1, before);
     assert.equal(evidenceExists(dir, '1'), false);
+  });
+});
+
+test('an unrelated edit to tasks.md refuses claim, done and release alike', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An unrelated note.\n`);
+    const before = state(dir);
+
+    assertRefused(dir, claim(dir, '4', 'agent-2'), 'E_DIRTY', 1, before);
+    assertRefused(dir, cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']), 'E_DIRTY', 1, before);
+    assertRefused(dir, cli(dir, ['release', 'demo', '1', '--owner', 'agent-1']), 'E_DIRTY', 1, before);
+  });
+});
+
+test('claim --no-commit then done succeeds and files hold only committed paths', () => {
+  withRepo((dir) => {
+    const initial = head(dir);
+    const claimed = cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1', '--no-commit']);
+    assert.equal(claimed.status, 0, claimed.stderr);
+    // Uncommitted work must not be reported as delivered: the contract reads
+    // `git diff --name-only <claimCommit>..HEAD`.
+    mkdirSync(path.join(dir, 'src'), { recursive: true });
+    writeFileSync(path.join(dir, 'src', 'wip.js'), 'export const wip = 1;\n');
+
+    const result = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1: ~ -> x\n');
+    assert.match(tasksText(dir), /^- \[x\] 1\. First task$/m);
+    assert.doesNotMatch(tasksText(dir), /owner:/);
+    const record = evidence(dir, '1');
+    assert.equal(record.claimCommit, initial);
+    assert.deepEqual(record.files, [], 'no commit happened between claim and done');
+  });
+});
+
+test('a second claim --no-commit is not refused by the first one\'s pending line', () => {
+  withRepo((dir) => {
+    assert.equal(cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1', '--no-commit']).status, 0);
+
+    const second = cli(dir, ['claim', 'demo', '4', '--owner', 'agent-2', '--no-commit']);
+
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+    assert.match(tasksText(dir), /^- \[~\] 4\. Second open task <!-- owner: agent-2 -->$/m);
+    assert.equal(head(dir), evidence(dir, '1').claimCommit, 'neither claim committed');
+  });
+});
+
+test('a CRLF checkout of tasks.md is not mistaken for an edit', () => {
+  withRepo((dir) => {
+    // `core.autocrlf` hands the working copy CRLF while the stored blob is LF.
+    const file = path.join(dir, 'specs', 'demo', 'tasks.md');
+    writeFileSync(file, tasksText(dir).replace(/\n/g, '\r\n'));
+
+    const result = claim(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->\r$/m);
   });
 });
 

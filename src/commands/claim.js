@@ -6,11 +6,12 @@
 // read and parsed, the task is found, the owner and the state are judged, and only
 // then is the line rewritten. The change is committed through `commitOnly`, scoped
 // to `tasks.md` and the evidence file, so unrelated work in the tree never reaches
-// that commit; a dirty `tasks.md` is refused outright.
+// that commit; a `tasks.md` that differs from `HEAD` by more than task markers is
+// refused outright.
 //
 // The evidence record is opened at claim time with the commit that was HEAD then
-// and completed at done time with the done instant and the paths changed since
-// that commit. `src/evidence.js` owns the file; this module owns when it is
+// and completed at done time with the done instant and the paths changed between
+// that commit and HEAD. `src/evidence.js` owns the file; this module owns when it is
 // written and what the two moments mean.
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -20,8 +21,8 @@ import { parseAmendment } from '../amend.js';
 import { complete, evidencePath, open, read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { readText, writeAtomic } from '../fs-utils.js';
-import { changedSince, commitOnly, dirtyPaths, resolveRef } from '../git.js';
-import { parseTasks, rewriteLine } from '../markers.js';
+import { changedSince, commitOnly, dirtyPaths, resolveRef, showFileAt } from '../git.js';
+import { parseTaskLine, parseTasks, rewriteLine } from '../markers.js';
 import { assertValid } from '../schema.js';
 
 const TASKS_FILE = 'tasks.md';
@@ -130,15 +131,59 @@ function repositoryPath(projectRoot, file) {
   return path.relative(projectRoot, file).split(path.sep).join('/');
 }
 
-// Refuse a `tasks.md` that already carries an uncommitted change: the marker
-// commit must never sweep unrelated edits into itself. The query is scoped to
-// the one path, so untracked work elsewhere is irrelevant, and it goes through
-// `git.js`, the only module that spawns a process.
-function assertClean(taskFile, projectRoot) {
-  const relative = repositoryPath(projectRoot, taskFile);
-  if (dirtyPaths(projectRoot, [relative]).length > 0) {
-    throw new CliError('E_DIRTY', `${relative} has an uncommitted change; commit or revert it first`, EXIT_FINDINGS);
+// A working file under `core.autocrlf` is CRLF while `git show` returns the
+// stored LF bytes; that difference is a checkout artifact, never an edit.
+function normalizeEol(text) {
+  return text.replace(/\r\n/g, '\n');
+}
+
+// True when the working copy differs from the committed text only in task markers
+// and owner comments. The committed line is rebuilt with the marker and the owner
+// the working line already carries — the state this command has judged — so an
+// equality here proves the title, the block fields and every other byte are
+// untouched. The tolerance is per task line, not per file: a batch of pending
+// `--no-commit` runs leaves several claimed lines, and `done` after a
+// `--no-commit` claim finds this task's line already claimed in the working copy.
+function markerOnlyDiff(committed, working) {
+  const before = normalizeEol(committed).split('\n');
+  const now = normalizeEol(working).split('\n');
+  if (before.length !== now.length) {
+    return false;
   }
+  for (let index = 0; index < before.length; index += 1) {
+    if (before[index] === now[index]) {
+      continue;
+    }
+    const base = parseTaskLine(before[index]);
+    const line = parseTaskLine(now[index]);
+    if (base === null || line === null || base.number !== line.number) {
+      return false;
+    }
+    if (rewriteLine(before[index], { marker: line.marker, owner: line.owner }) !== now[index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Refuse a `tasks.md` whose uncommitted difference is more than task markers: the
+// marker commit must never sweep unrelated edits into itself. The evidence record
+// is this command's own output — written and committed here, or left uncommitted by
+// an earlier `--no-commit` — so it never refuses on its own. The query is scoped to
+// the two paths that commit can carry, so untracked work elsewhere is irrelevant,
+// and it goes through `git.js`, the only module that spawns a process.
+function assertClean({ projectRoot, taskFile, recordFile }) {
+  const relative = repositoryPath(projectRoot, taskFile);
+  const record = repositoryPath(projectRoot, recordFile);
+  const dirty = dirtyPaths(projectRoot, [relative, record]);
+  if (!dirty.includes(relative)) {
+    return;
+  }
+  const committed = showFileAt(relative, 'HEAD', projectRoot);
+  if (committed !== null && markerOnlyDiff(committed, readText(taskFile))) {
+    return;
+  }
+  throw new CliError('E_DIRTY', `${relative} has an uncommitted change; commit or revert it first`, EXIT_FINDINGS);
 }
 
 // Rewrite exactly one line of the file, every other byte untouched.
@@ -304,7 +349,7 @@ export async function run(name, argv, globals = {}) {
       throw new CliError('E_TASK_CLAIMED', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
     }
 
-    assertClean(taskFile, projectRoot);
+    assertClean({ projectRoot, taskFile, recordFile });
     const claimCommit = resolveRef('HEAD', projectRoot);
     if (claimCommit === null) {
       throw new CliError('E_GIT', 'git could not resolve HEAD to a commit', 2);
@@ -350,12 +395,14 @@ export async function run(name, argv, globals = {}) {
       throw new CliError('E_DEVIATION_OPEN', `a deviation naming task ${taskNumber} is still open`, EXIT_FINDINGS);
     }
 
-    assertClean(taskFile, projectRoot);
+    assertClean({ projectRoot, taskFile, recordFile });
     const record = readEvidence(specDir, taskNumber);
     if (record === null) {
       throw new CliError('E_IO', `${repositoryPath(projectRoot, recordFile)}: there is no evidence record to complete`, 2);
     }
-    const files = relativeOnly(changedSince(record.claimCommit, projectRoot));
+    // The contract is `git diff --name-only <claimCommit>..HEAD` (contracts/cli.md):
+    // the range stops at HEAD, so uncommitted work is never reported as delivered.
+    const files = relativeOnly(changedSince(`${record.claimCommit}..HEAD`, projectRoot));
     const doneAt = isoNow();
     assertValid('evidence', {
       task: record.task,
@@ -389,7 +436,7 @@ export async function run(name, argv, globals = {}) {
     throw new CliError('E_TASK_FOREIGN', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
   }
 
-  assertClean(taskFile, projectRoot);
+  assertClean({ projectRoot, taskFile, recordFile });
   writeAtomic(taskFile, patchLine(text, found.line, { marker: ' ', owner: null }));
   const commit = commitChange({
     projectRoot,
