@@ -188,6 +188,8 @@ test('CHECK_ORDER fixes the pipeline order and the subset names the contract all
     'graph',
     'grill',
     'principles',
+    'amendments',
+    'deviations',
   ]);
 });
 

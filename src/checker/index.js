@@ -68,8 +68,13 @@ export const CHECK_ORDER = Object.freeze([
 // The two checkers that judge the project rather than one specification.
 export const PROJECT_LEVEL_CHECKS = Object.freeze(['principles', 'refs']);
 
-// The artifact names the incremental mode may name with `--only`, exactly the
-// seven of the acceptance criteria for Requirement 32.
+// The artifact names the incremental mode may name with `--only`. Two artefacts
+// disagree on the set: `specs/speclevel-mvp/contracts/cli.md` line 77 lists nine
+// (`intent|architecture|contracts|tasks|graph|grill|principles|amendments|deviations`)
+// while `specs/speclevel-mvp/intent.md` line 544 (Requirement 32.2) names only the
+// first seven. The conflict is resolved in favour of the CLI contract: all nine are
+// accepted, because the checker map below owns each one. `review` is in neither list
+// and stays `E_USAGE`.
 export const SUBSET_ARTIFACTS = Object.freeze([
   'intent',
   'architecture',
@@ -78,6 +83,8 @@ export const SUBSET_ARTIFACTS = Object.freeze([
   'graph',
   'grill',
   'principles',
+  'amendments',
+  'deviations',
 ]);
 
 // Every artifact name `--file` can infer from a path, mapped to the checker that

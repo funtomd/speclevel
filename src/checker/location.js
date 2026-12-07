@@ -4,9 +4,9 @@
 // the project tree through the Tree port and reports every specification
 // artifact it meets outside that root as `SPEC_OUTSIDE_ROOT` at `critical`,
 // except inside the directories the format names as configuration and template
-// holders: the agent asset roots and the bundled template set. The finding is
-// project-level, so `file` is relative to the project root and the caller puts it
-// in `report.global[]`.
+// holders: the agent asset roots, the bundled template set and the test fixture
+// tree. The finding is project-level, so `file` is relative to the project root and
+// the caller puts it in `report.global[]`.
 //
 // Pure: a Tree port in, findings out. The module imports no filesystem module and
 // reads nothing else.
@@ -25,8 +25,9 @@ const ARTIFACT_DIRS = Object.freeze(['contracts', 'amendments']);
 export const SKIPPED_DIRS = Object.freeze(['.git', 'node_modules', 'dist', 'build']);
 
 // Roots where a spec-shaped file is configuration or a template, never a
-// specification: the worked example, the bundled template set and the agent
-// asset directories `init` installs.
+// specification: the worked example, the bundled template set, the agent asset
+// directories `init` installs and the test fixture tree, whose Markdown files are
+// inputs to a command test rather than specifications of the project.
 export const ALLOWED_PREFIXES = Object.freeze([
   'examples',
   'assets/templates',
@@ -38,6 +39,7 @@ export const ALLOWED_PREFIXES = Object.freeze([
   '.claude/skills',
   '.codex/agents',
   '.codex/skills',
+  'test/fixtures',
 ]);
 
 function normalize(dir) {

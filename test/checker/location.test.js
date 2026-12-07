@@ -48,6 +48,17 @@ test('the bundled template set is exempt', () => {
   );
 });
 
+test('the test fixture tree is exempt', () => {
+  assert.deepEqual(
+    scan({
+      'test/fixtures/x/review.md': '# Review\n',
+      'test/fixtures/y/tasks.md': '# Tasks\n',
+      'test/fixtures/z/contracts/core.md': '# Contract\n',
+    }),
+    [],
+  );
+});
+
 test('a specification-looking file outside the root is reported', () => {
   const findings = scan({
     'docs/tasks.md': '# Tasks\n',
