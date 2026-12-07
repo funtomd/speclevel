@@ -9,6 +9,13 @@
 // directory as a non-enumerable `specDir`, which is how `stage` finds the log. A
 // caller that already holds the directory may pass `{ specDir, out }` instead,
 // where `out` is an optional line sink (the default is `process.stdout`).
+//
+// The watcher resolves with the exit code carried by the last event that has an
+// `exitCode` field; a run writes such an event itself (task 24 is the producer,
+// and `contracts/cli.md:243-249` shows no such example).
+//
+// A reused pid can keep a dead lock alive: `pidAlive` does not check the host,
+// which is the documented limit of the staleness rule.
 
 import {
   appendFileSync,
@@ -52,6 +59,31 @@ function clock(ms) {
 // Seconds with two decimals for the outcome line.
 function seconds(ms) {
   return (ms / 1000).toFixed(2);
+}
+
+// The local start time of a stage event, parsed from its ISO `at` field; a
+// missing or unparseable value falls back to the current time.
+function clockAt(at) {
+  const ms = typeof at === 'string' ? Date.parse(at) : NaN;
+  return clock(Number.isFinite(ms) ? ms : Date.now());
+}
+
+// One text line for a watched event: the documented stage pair for a `stage`
+// event and `<event> <name> <state>` for anything else. A `finished` or `failed`
+// event carries no target of its own, so the caller passes the one its `started`
+// event announced.
+function watchLine(event, target) {
+  if (event.event === 'stage' && event.state === 'started') {
+    return `stage ${event.name} ${event.target} start ${clockAt(event.at)}\n`;
+  }
+  if (event.event === 'stage' && (event.state === 'finished' || event.state === 'failed')) {
+    const where = typeof target === 'string' ? target : '';
+    const outcome = event.state === 'finished' ? 'ok' : 'failed';
+    const findings = typeof event.findings === 'number' ? event.findings : 0;
+    const elapsed = typeof event.elapsedMs === 'number' ? event.elapsedMs : 0;
+    return `stage ${event.name} ${where} ${outcome} ${findings} findings ${seconds(elapsed)}s\n`;
+  }
+  return `${event.event} ${event.name} ${event.state}\n`;
 }
 
 function toIso(now) {
@@ -282,9 +314,11 @@ export async function stage(name, target, run, fn) {
   return result;
 }
 
-// Follow the event log until the lock disappears, printing each event appended
-// after the call started as `<event> <name> <state>`, and resolve with the exit
-// code the last event records (or 0). `options.timeoutMs` resolves 1 instead.
+// Follow the event log until the lock disappears, forwarding each event appended
+// after the call started. `options.json` prints the raw JSON line, the default
+// prints the documented stage line, and `options.onEvent` receives each forwarded
+// event as an object. Resolves with the exit code the last event records (or 0);
+// `options.timeoutMs` resolves 1 instead.
 export function watch(specDir, options = {}) {
   const dir = String(specDir);
   const runFile = path.join(dir, RUN_FILE);
@@ -294,20 +328,47 @@ export function watch(specDir, options = {}) {
   const out = typeof options.out === 'function'
     ? options.out
     : (text) => process.stdout.write(text);
+  const json = options.json === true;
+  const onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
   const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs >= 0
     ? options.timeoutMs
     : null;
 
-  // Read what is already on disk without printing it; only events appended from
-  // here on belong to this watcher.
+  // The target of each stage, remembered from its `started` event, because the
+  // `finished` and `failed` events carry no target of their own.
+  const targets = new Map();
   let seen = 0;
   let lastExit;
-  for (const event of readEvents(dir)) {
-    seen += 1;
+
+  // Record what an event contributes to the resolver state, without printing it.
+  const note = (event) => {
+    if (event.event === 'stage' && event.state === 'started' && typeof event.target === 'string') {
+      targets.set(event.name, event.target);
+    }
     if (typeof event.exitCode === 'number') {
       lastExit = event.exitCode;
     }
+  };
+
+  // Read what is already on disk without printing it; only events appended from
+  // here on belong to this watcher.
+  for (const event of readEvents(dir)) {
+    note(event);
+    seen += 1;
   }
+
+  // Forward one newly observed event: onEvent first, then the chosen rendering.
+  const forward = (event) => {
+    if (onEvent !== null) {
+      onEvent(event);
+    }
+    if (json) {
+      out(`${JSON.stringify(event)}\n`);
+    } else {
+      out(watchLine(event, targets.get(event.name)));
+    }
+    note(event);
+  };
 
   return new Promise((resolve) => {
     let settled = false;
@@ -328,20 +389,31 @@ export function watch(specDir, options = {}) {
       resolve(code);
     };
 
+    // Forward every event the log gained since the last pass; returns true when it
+    // found any, so a caller can drain a log that is still growing.
+    const drain = () => {
+      const events = readEvents(dir);
+      let grew = false;
+      while (seen < events.length) {
+        forward(events[seen]);
+        seen += 1;
+        grew = true;
+      }
+      return grew;
+    };
+
     const poll = () => {
       if (settled) {
         return;
       }
-      const events = readEvents(dir);
-      while (seen < events.length) {
-        const event = events[seen];
-        seen += 1;
-        out(`${event.event} ${event.name} ${event.state}\n`);
-        if (typeof event.exitCode === 'number') {
-          lastExit = event.exitCode;
-        }
-      }
+      drain();
       if (!existsSync(runFile)) {
+        // The lock can go between the read and this check, so drain the log once
+        // more: a final event written just before the removal, and the exit code
+        // it carries, must not be missed.
+        while (drain()) {
+          // keep reading while the log keeps growing
+        }
         settle(lastExit === undefined ? 0 : lastExit);
         return;
       }

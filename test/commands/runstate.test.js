@@ -8,6 +8,7 @@ import path from 'node:path';
 
 import { CliError } from '../../src/exit.js';
 import {
+  LOG_FILE,
   RUN_FILE,
   appendEvent,
   begin,
@@ -221,7 +222,71 @@ test('watch prints events appended after it starts and resolves when the lock go
     clearTimeout(timer);
 
     assert.equal(code, 0, 'no recorded exit code resolves 0');
-    assert.deepEqual(out, ['stage mechanical started\n', 'stage mechanical finished\n']);
+    assert.equal(out.length, 2, 'one line per event appended after the watcher started');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('watch prints the documented start line with the target and the finish line', async () => {
+  const dir = tempDir();
+  try {
+    begin(dir, { command: 'check' });
+    const out = [];
+    const watched = watch(dir, { intervalMs: 10, timeoutMs: 2000, out: (line) => out.push(line) });
+    const timer = setTimeout(() => {
+      appendEvent(dir, { event: 'stage', name: 'mechanical', target: 'specs/store-admin', state: 'started', at: '2026-12-06T20:31:07.000Z' });
+      appendEvent(dir, { event: 'stage', name: 'mechanical', state: 'finished', elapsedMs: 420, findings: 4 });
+      end(dir);
+    }, 30);
+
+    const code = await watched;
+    clearTimeout(timer);
+
+    assert.equal(code, 0);
+    assert.match(out[0], /^stage mechanical specs\/store-admin start \d{2}:\d{2}:\d{2}\n$/, 'the start line carries the target');
+    assert.match(out[1], /^stage mechanical specs\/store-admin ok 4 findings 0\.42s\n$/, 'the finish line carries the count and the elapsed time');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('watch with json forwards each event as the raw line from the log', async () => {
+  const dir = tempDir();
+  try {
+    begin(dir, { command: 'check' });
+    const out = [];
+    const watched = watch(dir, { json: true, intervalMs: 10, timeoutMs: 2000, out: (line) => out.push(line) });
+    const event = { event: 'stage', name: 'mechanical', target: 'specs/x', state: 'started', at: new Date().toISOString() };
+    const timer = setTimeout(() => {
+      appendEvent(dir, event);
+      end(dir);
+    }, 30);
+
+    const code = await watched;
+    clearTimeout(timer);
+
+    assert.equal(code, 0);
+    assert.deepEqual(out, [readFileSync(path.join(dir, LOG_FILE), 'utf8')], 'stdout is the verbatim log line');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('watch settles on the last exit code when the lock goes in the same tick', async () => {
+  const dir = tempDir();
+  try {
+    begin(dir, { command: 'check' });
+    const watched = watch(dir, { intervalMs: 5, timeoutMs: 2000, out: () => {} });
+    const timer = setTimeout(() => {
+      appendEvent(dir, { event: 'stage', name: 'check', state: 'finished', elapsedMs: 3, findings: 0, exitCode: 2 });
+      end(dir);
+    }, 30);
+
+    const code = await watched;
+    clearTimeout(timer);
+
+    assert.equal(code, 2, 'the exit code of the final event survives the lock removal');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
