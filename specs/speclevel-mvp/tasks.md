@@ -453,7 +453,7 @@ yet.
   - _Requirements: 28.1, 28.2, 28.3, 28.4, 28.5, 28.6_
   - _Tests: yes_
 
-- [~] 43. `amend apply` command <!-- owner: conductor -->
+- [x] 43. `amend apply` command
   - Files: `src/commands/amend.js`, `test/commands/amend.test.js`
   - Outputs: `src/commands/amend.js`, `test/commands/amend.test.js`
   - Inputs: `src/amend.js`, `src/markers.js`, `src/frontmatter.js`
