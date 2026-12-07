@@ -585,7 +585,7 @@ Wave-order deviations taken by the conductor, recorded here because they belong 
 - **Tasks 40, 42 and 43 started before wave 6 finished** (35, 36 and 37 were still in gate rounds): 40 and 42
   consume nothing a wave-6 task outputs, and 43 consumes `src/commands/add.js` from task 39, which was already
   merged when 43 was dispatched. The file sets are disjoint and every task is still gated and merged on its own.
-- **Task 48 started before wave 8 finished** (44, 45 and 46 were open): it touches only
-  `.github/workflows/ci.yml` and `.githooks/pre-commit`, shares no file with 44, 45 or 46, and its acceptance
-  reads the CLI surface that waves 0-7 already merged. It is gated and merged on its own, after them if they
-  land first.
+- **Task 48 was claimed ahead of wave 9 and parked back to `[ ]`**: `node bin/speclevel.js plan
+  speclevel-mvp --json` reports it `blocked` with `blockedBy` naming every task of waves 0-8, so a wave is a
+  barrier and there was nothing to deviate from. It is taken together with 47 after 46 closes. From here on
+  the plan decides the frontier, and `start` refuses a blocked task with `task-blocked`.
