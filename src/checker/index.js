@@ -229,11 +229,12 @@ function runOne(name, context) {
     principlesText,
     artifactEntries,
     readEvidence,
+    specNames,
   } = context;
 
   switch (name) {
     case 'lifecycle':
-      return checkLifecycle({ text: files.intent });
+      return checkLifecycle({ text: files.intent, specNames });
     case 'intent':
       return checkIntent({ text: files.intent });
     case 'architecture':
@@ -307,7 +308,9 @@ function runAll(context) {
  * `readSpecFiles` result (read from `tree` when absent), `lifecycle` the status
  * discovery reported, `tree` the Tree port. `options.artifact` narrows the run to
  * one checker for `--file`/`--only`; `options.file` narrows a family checker to
- * one file; `options.all` disables the draft-and-archived skip.
+ * one file; `options.all` disables the draft-and-archived skip;
+ * `options.specNames` lets the lifecycle checker verify `superseded_by` against
+ * the discovered specification names.
  *
  * Returns `{ spec, status, validated, findings, tasks }`, where `tasks` is the
  * number of task lines the specification holds.
@@ -389,6 +392,7 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     readEvidence: reader,
     contractFile: artifact === 'contracts' ? file : null,
     amendmentFile: artifact === 'amendments' ? file : null,
+    specNames: Array.isArray(opts.specNames) ? opts.specNames : null,
   };
 
   const findings = artifact !== null ? runOne(CHECKER_BY_ARTIFACT[artifact], context) : runAll(context);
@@ -486,6 +490,7 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           file: opts.file,
           specPath,
           readEvidence: opts.readEvidence,
+          specNames: specs.map((spec) => spec.name),
         },
       });
       addSpecResult(report, spec.dir, result.findings, {

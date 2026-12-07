@@ -1,7 +1,7 @@
 // Lifecycle checker: the frontmatter block at the top of `intent.md`.
 //
 // Pure: text in, findings out. The module touches no filesystem, process or
-// console and never throws on any input. The six states, their order and the
+// console and never throws on any input. The seven states, their order and the
 // per-state field requirements are those of contracts/lifecycle.md.
 //
 // A field with an empty value (`branch:` with nothing after it) is unset, the
@@ -19,6 +19,7 @@ export const LIFECYCLE_STATES = Object.freeze([
   'in-progress',
   'shipped',
   'archived',
+  'superseded',
 ]);
 
 export const VERDICTS = Object.freeze(['APPROVED', 'CHANGES REQUESTED', 'BLOCKED']);
@@ -30,8 +31,8 @@ const STATES_REQUIRING_BRANCH = new Set(['in-progress', 'shipped']);
 const DATE_FIELDS = Object.freeze(['started', 'updated', 'archived']);
 
 /**
- * The ordinal of a lifecycle state, `0..5`, or `null` when the value is not one
- * of the six.
+ * The ordinal of a lifecycle state, `0..6`, or `null` when the value is not one
+ * of the seven.
  */
 export function stateOrdinal(state) {
   const index = LIFECYCLE_STATES.indexOf(state);
@@ -77,7 +78,7 @@ function fieldLines(text) {
 }
 
 export function checkLifecycle(options = {}) {
-  const { text, file = 'intent.md' } = options ?? {};
+  const { text, file = 'intent.md', specNames } = options ?? {};
   const source = typeof text === 'string' ? text : '';
   const parsed = parseFrontmatter(source);
 
@@ -111,7 +112,7 @@ export function checkLifecycle(options = {}) {
     const message =
       status === undefined
         ? 'intent.md has no "status" field'
-        : `status "${status}" is not one of the six lifecycle states`;
+        : `status "${status}" is not one of the seven lifecycle states`;
     findings.push(makeFinding('LIFECYCLE_UNKNOWN_STATUS', file, lineOf('status'), message));
   }
 
@@ -148,6 +149,31 @@ export function checkLifecycle(options = {}) {
         '"shipped" on an archived specification is not a commit sha',
       ),
     );
+  }
+
+  if (status === 'superseded') {
+    const target = valueOf('superseded_by');
+    if (target === undefined || target === '') {
+      findings.push(
+        makeFinding(
+          'LIFECYCLE_NO_SUPERSEDED_BY',
+          file,
+          lineOf('superseded_by'),
+          'status "superseded" requires a non-empty "superseded_by" field',
+        ),
+      );
+    } else if (Array.isArray(specNames) && !specNames.includes(target)) {
+      // The names come from the caller: a pure checker cannot scan the tree for
+      // itself, so without the list only presence can be checked.
+      findings.push(
+        makeFinding(
+          'LIFECYCLE_NO_SUPERSEDED_BY',
+          file,
+          lineOf('superseded_by'),
+          `"superseded_by" names no specification: "${target}"`,
+        ),
+      );
+    }
   }
 
   for (const key of DATE_FIELDS) {
