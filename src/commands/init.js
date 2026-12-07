@@ -1,0 +1,215 @@
+// The `init` command: it lays out the workspace, the template set and the agent integration.
+//
+// This module is the command that owns the disk. Every target is planned first — its content,
+// its current content and therefore its status — and only a `created` or a `replaced` action
+// writes. The plan is printed one line per file, so a run is readable before and after the write,
+// and `--dry-run` prints the same plan while writing nothing at all.
+
+import { statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { managedBlock, resolveConventions, upsertManagedBlock } from '../agents/conventions.js';
+import { CONFIG_VERSION, readConfig } from '../config.js';
+import { CliError, EXIT_OK } from '../exit.js';
+import { readText, writeAtomic } from '../fs-utils.js';
+
+// Bundled assets live beside `src/`, not beside the project `init` edits.
+const ASSET_ROOT = fileURLToPath(new URL('../../assets/', import.meta.url));
+
+// The template set, source under `assets/` and destination under the specs directory. The order is
+// the order the plan prints.
+const TEMPLATES = Object.freeze([
+  Object.freeze(['templates/intent.md', 'intent.md']),
+  Object.freeze(['templates/architecture.md', 'architecture.md']),
+  Object.freeze(['templates/tasks.md', 'tasks.md']),
+  Object.freeze(['templates/grill.md', 'grill.md']),
+  Object.freeze(['templates/contracts/example.md', 'contracts/example.md']),
+]);
+
+const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all', 'none']);
+
+function usage(message) {
+  return new CliError('E_USAGE', message);
+}
+
+// `--agent value` and `--agent=value` are both accepted, because the boundary keeps a token that
+// already carried its value verbatim. Anything that is not a flag is an unexpected positional: `init`
+// takes no argument.
+function parseArgs(argv) {
+  const options = { agent: 'auto', force: false, dryRun: false };
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === '--force') {
+      options.force = true;
+      continue;
+    }
+    if (token === '--dry-run') {
+      options.dryRun = true;
+      continue;
+    }
+    if (token === '--agent' || token.startsWith('--agent=')) {
+      const value = token === '--agent' ? argv[index + 1] : token.slice('--agent='.length);
+      if (value === undefined) {
+        throw usage("missing value for '--agent'");
+      }
+      if (token === '--agent') {
+        index += 1;
+      }
+      options.agent = value;
+      continue;
+    }
+    if (token.startsWith('-')) {
+      throw usage(`unknown flag '${token}'`);
+    }
+    throw usage(`unexpected argument '${token}'`);
+  }
+  // A value outside the six accepted ones is a usage fault, never a silent `auto`: a typo must not
+  // install a convention the caller did not name.
+  if (!AGENT_VALUES.includes(options.agent)) {
+    throw usage(`unknown --agent value '${options.agent}'; expected ${AGENT_VALUES.join(', ')}`);
+  }
+  return options;
+}
+
+// The text of a target, or null when it does not exist. A failure other than absence is E_IO and
+// stops the run before anything is written.
+function readIfPresent(filePath) {
+  try {
+    return readText(filePath);
+  } catch (error) {
+    if (error instanceof CliError && error.code === 'E_IO' && error.cause?.code === 'ENOENT') {
+      return null;
+    }
+    throw error;
+  }
+}
+
+// `auto` asks whether a convention's agent directory exists. An empty directory is still the user's
+// choice, which is why this is an existence probe and not the non-empty-dir helper.
+function directoryExists(dirPath) {
+  try {
+    return statSync(dirPath).isDirectory();
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+      return false;
+    }
+    throw new CliError('E_IO', `cannot inspect ${dirPath}: ${error.message}`);
+  }
+}
+
+// A plan entry: the path as printed (always forward slashes), the absolute target, the bytes init
+// would write and the status those bytes imply.
+function planEntry(root, segments, content, force) {
+  const relative = segments.join('/');
+  const absolute = path.join(root, ...segments);
+  const current = readIfPresent(absolute);
+  let status;
+  if (current === null) {
+    status = 'created';
+  } else if (current === content) {
+    status = 'unchanged';
+  } else {
+    // A differing file is the user's until --force says otherwise; `skipped` is a warning, not a
+    // fault, so it never changes the exit code.
+    status = force ? 'replaced' : 'skipped';
+  }
+  return { path: relative, absolute, content, status };
+}
+
+function configText(specsDir, agents) {
+  return `${JSON.stringify({ version: CONFIG_VERSION, specsDir, agents }, null, 2)}\n`;
+}
+
+/**
+ * Run `speclevel init`.
+ *
+ * Returns the exit code; a usage, configuration or I/O fault is thrown as a `CliError` and reported
+ * by the boundary. Nothing is written until every plan entry is computed.
+ */
+export async function run(name, argv, globals) {
+  const options = parseArgs(argv);
+  const root = typeof globals?.dir === 'string' && globals.dir !== '' ? globals.dir : '.';
+
+  // An existing config is validated before it is rewritten: a malformed one is E_CONFIG, never a
+  // silent replacement. A missing one falls back to the defaults.
+  const existing = readConfig(root);
+  const specsDir = existing.specsDir;
+
+  const conventions = resolveConventions({
+    requested: options.agent,
+    rootExists: (relativePath) => directoryExists(path.join(root, ...relativePath.split('/'))),
+  });
+
+  const actions = [];
+  const planned = new Set();
+
+  function add(segments, content) {
+    const relative = segments.join('/');
+    if (planned.has(relative)) {
+      return;
+    }
+    planned.add(relative);
+    actions.push(planEntry(root, segments, content, options.force));
+  }
+
+  add(['.speclevel', 'config.json'], configText(specsDir, conventions.map((row) => row.id)));
+
+  for (const [source, target] of TEMPLATES) {
+    add([specsDir, '_template', ...target.split('/')], readText(path.join(ASSET_ROOT, source)));
+  }
+
+  for (const row of conventions) {
+    // `opencode` and `codex` share `AGENTS.md`. The first convention in AGENTS order owns a shared
+    // instruction file and the later one keeps its skill tree only, so a plan never names one path
+    // twice and the block cannot flip between runs.
+    const instructions = row.instructionsFile;
+    if (!planned.has(instructions)) {
+      const current = readIfPresent(path.join(root, instructions));
+      add([instructions], upsertManagedBlock(current === null ? '' : current, managedBlock(row.id)));
+    }
+
+    const skills = row.skillsDir.split('/');
+    const agents = row.agentsDir.split('/');
+    for (const [target, source] of [
+      [['speclevel', 'SKILL.md'], ['skills', row.id, 'speclevel', 'SKILL.md']],
+      [['execute-spec', 'SKILL.md'], ['skills', 'execute-spec.md']],
+      [['speclevel-review', 'SKILL.md'], ['skills', 'review-spec.md']],
+    ]) {
+      add([...skills, ...target], readText(path.join(ASSET_ROOT, ...source)));
+    }
+    add([...agents, 'speclevel-review.md'], readText(path.join(ASSET_ROOT, 'agents', 'review.md')));
+  }
+
+  if (!options.dryRun) {
+    for (const action of actions) {
+      if (action.status === 'created' || action.status === 'replaced') {
+        writeAtomic(action.absolute, action.content);
+      }
+    }
+  }
+
+  // A skipped file is a warning on stderr in both output modes: stdout stays the result and nothing
+  // else, and the exit code stays 0 because the tree is valid, only user-owned.
+  for (const action of actions) {
+    if (action.status === 'skipped') {
+      process.stderr.write(`warn: ${action.path} differs; rerun with --force to replace it\n`);
+    }
+  }
+
+  if (globals?.json === true) {
+    const payload = {
+      event: 'result',
+      command: 'init',
+      actions: actions.map((action) => ({ path: action.path, status: action.status })),
+    };
+    process.stdout.write(`${JSON.stringify(payload)}\n`);
+  } else {
+    const prefix = options.dryRun ? 'plan: ' : '';
+    for (const action of actions) {
+      process.stdout.write(`${prefix}${action.status} ${action.path}\n`);
+    }
+  }
+
+  return EXIT_OK;
+}

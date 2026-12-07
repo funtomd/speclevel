@@ -1,0 +1,333 @@
+// `init` layouts the workspace, the five templates and the agent integration (Requirements 2.1-2.6,
+// 12.4 and 13.5). Every test spawns the real binary in a fresh project directory, so the exit code
+// and both streams are judged exactly as a user would see them.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
+const ASSET = (relativePath) => readFileSync(new URL(`../../assets/${relativePath}`, import.meta.url));
+const MANAGED_START = '<!-- speclevel:start -->';
+const MANAGED_END = '<!-- speclevel:end -->';
+
+const TEMPLATES = [
+  'specs/_template/intent.md',
+  'specs/_template/architecture.md',
+  'specs/_template/tasks.md',
+  'specs/_template/grill.md',
+  'specs/_template/contracts/example.md',
+];
+
+const OPENCODE_INTEGRATION = [
+  '.opencode/skills/speclevel/SKILL.md',
+  '.opencode/skills/execute-spec/SKILL.md',
+  '.opencode/skills/speclevel-review/SKILL.md',
+  '.opencode/agents/speclevel-review.md',
+];
+
+function project() {
+  return mkdtempSync(path.join(tmpdir(), 'speclevel-init-'));
+}
+
+function runInit(dir, args = []) {
+  return spawnSync(process.execPath, [CLI, 'init', ...args], { cwd: dir, encoding: 'utf8' });
+}
+
+function lines(result) {
+  return result.stdout.split('\n').filter((line) => line !== '');
+}
+
+// Every file under `dir`, keyed by a forward-slash relative path, with its bytes and its mtime.
+function snapshot(dir) {
+  const files = new Map();
+  const walk = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      const relative = path.relative(dir, full).split(path.sep).join('/');
+      files.set(relative, { bytes: readFileSync(full), mtimeMs: statSync(full).mtimeMs });
+    }
+  };
+  walk(dir);
+  return files;
+}
+
+// A fixed past time, so any rewrite is visible as a new mtime rather than as a lucky fast rerun.
+const PAST = new Date('2001-01-01T00:00:00Z');
+
+function age(dir) {
+  for (const relative of snapshot(dir).keys()) {
+    utimesSync(path.join(dir, ...relative.split('/')), PAST, PAST);
+  }
+  return snapshot(dir);
+}
+
+function config(dir) {
+  return JSON.parse(readFileSync(path.join(dir, '.speclevel', 'config.json'), 'utf8'));
+}
+
+test('the first run creates the config, the five templates and the opencode integration', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir);
+    assert.equal(result.status, 0);
+    assert.equal(result.stderr, '', 'a clean first run warns about nothing');
+
+    const printed = lines(result);
+    assert.deepEqual(
+      printed.map((line) => line.split(' ')[0]),
+      printed.map(() => 'created'),
+      'every planned file is created',
+    );
+    assert.deepEqual(
+      printed.map((line) => line.split(' ').slice(1).join(' ')),
+      ['.speclevel/config.json', ...TEMPLATES, 'AGENTS.md', ...OPENCODE_INTEGRATION],
+      'one line per planned file, config and templates first',
+    );
+
+    assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: ['opencode'] });
+    for (const relative of TEMPLATES) {
+      assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} exists`);
+    }
+    assert.deepEqual(
+      [...snapshot(path.join(dir, 'specs', '_template')).keys()].sort(),
+      TEMPLATES.map((relative) => relative.replace('specs/_template/', '')).sort(),
+      'the template directory holds exactly the five templates',
+    );
+    assert.deepEqual(
+      [...snapshot(path.join(dir, '.opencode')).keys()].sort(),
+      OPENCODE_INTEGRATION.map((relative) => relative.replace('.opencode/', '')).sort(),
+      'an agent directory receives agent configuration and no specification artifact',
+    );
+
+    const instructions = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.ok(instructions.startsWith(`${MANAGED_START}\n`), 'the managed block opens the new file');
+    assert.ok(instructions.endsWith(`${MANAGED_END}\n`), 'the managed block closes the file');
+    assert.ok(instructions.includes('.opencode/skills/speclevel/SKILL.md'), 'the block names the skill');
+    assert.ok(instructions.includes('speclevel check'), 'the block names the check command');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a second run reports every file unchanged and rewrites none', () => {
+  const dir = project();
+  try {
+    assert.equal(runInit(dir).status, 0);
+    const before = age(dir);
+
+    const second = runInit(dir);
+    assert.equal(second.status, 0);
+    assert.equal(second.stderr, '');
+    const printed = lines(second);
+    assert.equal(printed.length, before.size, 'one line per file');
+    for (const line of printed) {
+      assert.match(line, /^unchanged \S+$/, `a stable tree reports ${line}`);
+    }
+    assert.deepEqual(snapshot(dir), before, 'every file keeps its bytes and its modification time');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a hand-edited file is skipped without --force and replaced with it', () => {
+  const dir = project();
+  try {
+    assert.equal(runInit(dir).status, 0);
+    const target = path.join(dir, 'specs', '_template', 'intent.md');
+    appendFileSync(target, 'hand edit\n');
+    const edited = readFileSync(target);
+
+    const skipped = runInit(dir);
+    assert.equal(skipped.status, 0, 'a skipped file is a warning, not a fault');
+    assert.ok(lines(skipped).includes('skipped specs/_template/intent.md'));
+    assert.match(skipped.stderr, /^warn: specs\/_template\/intent\.md differs; /);
+    assert.deepEqual(readFileSync(target), edited, 'the hand edit survives without --force');
+
+    const forced = runInit(dir, ['--force']);
+    assert.equal(forced.status, 0);
+    assert.ok(lines(forced).includes('replaced specs/_template/intent.md'));
+    assert.equal(forced.stderr, '', 'a replacement is not a warning');
+    assert.deepEqual(readFileSync(target), ASSET('templates/intent.md'), 'the bundled template is back');
+    for (const line of lines(forced)) {
+      if (line !== 'replaced specs/_template/intent.md') {
+        assert.match(line, /^unchanged \S+$/, `${line} is untouched`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--dry-run prints the plan and leaves the project empty', () => {
+  const dir = project();
+  try {
+    const dry = runInit(dir, ['--dry-run']);
+    assert.equal(dry.status, 0);
+    assert.equal(dry.stderr, '');
+    const printed = lines(dry);
+    assert.ok(printed.length > 0);
+    for (const line of printed) {
+      assert.match(line, /^plan: created \S+$/, `the plan line is ${line}`);
+    }
+    assert.deepEqual(readdirSync(dir), [], 'a dry run writes nothing at all');
+
+    assert.equal(runInit(dir).status, 0, 'the planned run still finds every target absent');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--agent=claude installs the claude convention and writes CLAUDE.md', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir, ['--agent=claude']);
+    assert.equal(result.status, 0);
+
+    assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: ['claude'] });
+    for (const relative of [
+      '.claude/skills/speclevel/SKILL.md',
+      '.claude/skills/execute-spec/SKILL.md',
+      '.claude/skills/speclevel-review/SKILL.md',
+      '.claude/agents/speclevel-review.md',
+    ]) {
+      assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} exists`);
+    }
+    const instructions = readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8');
+    assert.ok(instructions.includes('.claude/skills/speclevel/SKILL.md'));
+    assert.equal(existsSync(path.join(dir, 'AGENTS.md')), false, 'no other convention is installed');
+    assert.equal(existsSync(path.join(dir, '.opencode')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--agent=none writes the workspace and no agent file at all', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir, ['--agent=none']);
+    assert.equal(result.status, 0);
+
+    assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: [] });
+    for (const relative of TEMPLATES) {
+      assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} exists`);
+    }
+    assert.equal(existsSync(path.join(dir, 'AGENTS.md')), false);
+    assert.equal(existsSync(path.join(dir, '.opencode')), false);
+    for (const line of lines(result)) {
+      assert.equal(line.includes('.opencode'), false, `${line} installs no agent file`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('auto follows the one agent directory that exists', () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.claude'));
+    const result = runInit(dir);
+    assert.equal(result.status, 0);
+
+    assert.deepEqual(config(dir).agents, ['claude']);
+    assert.ok(existsSync(path.join(dir, '.claude', 'skills', 'speclevel', 'SKILL.md')));
+    assert.equal(existsSync(path.join(dir, 'AGENTS.md')), false, 'opencode is not added beside claude');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--agent=all plans the shared AGENTS.md once, for the first convention', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir, ['--agent=all']);
+    assert.equal(result.status, 0);
+
+    assert.deepEqual(config(dir).agents, ['opencode', 'claude', 'codex']);
+    const paths = lines(result).map((line) => line.split(' ').slice(1).join(' '));
+    assert.equal(new Set(paths).size, paths.length, 'no path is planned twice');
+    assert.equal(paths.filter((relative) => relative === 'AGENTS.md').length, 1);
+
+    const instructions = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.equal(instructions.split(MANAGED_START).length - 1, 1, 'one managed block');
+    assert.ok(instructions.includes('.opencode/skills/speclevel/SKILL.md'), 'the first convention owns the file');
+    assert.ok(readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8').includes('.claude/skills/speclevel/SKILL.md'));
+    assert.ok(existsSync(path.join(dir, '.codex', 'skills', 'speclevel-review', 'SKILL.md')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--json prints one result object carrying the same plan', () => {
+  const dir = project();
+  try {
+    const json = runInit(dir, ['--json']);
+    assert.equal(json.status, 0);
+    const printed = lines(json);
+    assert.equal(printed.length, 1, 'the payload is the last and only line');
+
+    const payload = JSON.parse(printed[0]);
+    assert.equal(payload.event, 'result');
+    assert.equal(payload.command, 'init');
+    assert.deepEqual(
+      payload.actions.map((action) => action.path),
+      ['.speclevel/config.json', ...TEMPLATES, 'AGENTS.md', ...OPENCODE_INTEGRATION],
+    );
+    for (const action of payload.actions) {
+      assert.equal(action.status, 'created');
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an invalid existing config is E_CONFIG and nothing is written', () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.speclevel'));
+    writeFileSync(path.join(dir, '.speclevel', 'config.json'), '{ not json');
+
+    const result = runInit(dir);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^E_CONFIG: /);
+    assert.equal(existsSync(path.join(dir, 'specs')), false, 'the templates are not written');
+    assert.equal(readFileSync(path.join(dir, '.speclevel', 'config.json'), 'utf8'), '{ not json');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unknown --agent value and a stray positional are usage errors', () => {
+  const dir = project();
+  try {
+    for (const args of [['--agent=bogus'], ['extra']]) {
+      const result = runInit(dir, args);
+      assert.equal(result.status, 2, `init ${args.join(' ')} exits 2`);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /^E_USAGE: /);
+    }
+    assert.deepEqual(readdirSync(dir), [], 'a usage refusal writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
