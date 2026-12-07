@@ -342,7 +342,7 @@ yet.
   - _Requirements: 1.5, 10.1, 11.1, 11.4, 11.5, 19.1, 19.2, 25.5, 27.4, 27.5, 27.6, 27.7, 32.1, 32.2, 32.3, 32.4, 32.5, 42.1_
   - _Tests: yes_
 
-- [~] 32. Fixture corpus and catalogue completeness <!-- owner: conductor -->
+- [x] 32. Fixture corpus and catalogue completeness
   - Files: `test/fixtures/**`, `test/fixtures.test.js`
   - Outputs: `test/fixtures/**`, `test/fixtures.test.js`
   - Inputs: `src/checker/index.js`
