@@ -200,7 +200,7 @@ yet.
   - _Requirements: 33.1, 33.2, 33.3, 33.4_
   - _Tests: yes_
 
-- [ ] 19. Run state and stage events
+- [x] 19. Run state and stage events
   - Files: `src/runstate.js`, `test/commands/runstate.test.js`
   - Outputs: `src/runstate.js`, `test/commands/runstate.test.js`
   - Inputs: `src/config.js`
