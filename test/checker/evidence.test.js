@@ -34,7 +34,11 @@ function evidenceReader(records = {}) {
 }
 
 function treeOf(paths) {
-  return createMemoryTree(Object.fromEntries(paths.map((path) => [path, true])));
+  // Every path is a real file, never a directory marker: `exists` must prove a
+  // file, since that is what the drift finding is about.
+  return createMemoryTree(
+    Object.fromEntries(paths.map((path) => [path, '// fixture: existence is all that matters\n'])),
+  );
 }
 
 function lineOf(text, needle) {
@@ -48,7 +52,7 @@ function only(findings) {
   return findings[0];
 }
 
-test('a done task without a record is TASK_EVIDENCE_MISSING at its line, at warn', () => {
+test('a done task without a record is TASK_EVIDENCE_MISSING on its line, at warn', () => {
   const text = plan(block(3, 'x'), block(4, 'x'));
   const findings = checkEvidence({
     tasks: parseTasks(text),
@@ -59,12 +63,14 @@ test('a done task without a record is TASK_EVIDENCE_MISSING at its line, at warn
   const finding = only(findings);
   assert.equal(finding.code, 'TASK_EVIDENCE_MISSING');
   assert.equal(finding.severity, 'warn');
-  assert.equal(finding.file, 'evidence/3.json');
+  // The claim is the marker, so the finding is filed where the marker stands;
+  // the absent record is named in the message, not used as the location.
+  assert.equal(finding.file, 'tasks.md');
   assert.equal(finding.line, lineOf(text, '- [x] 3.'));
   assert.match(finding.message, /specs\/demo\/evidence\/3\.json/);
 });
 
-test('an open or claimed task whose every output exists is TASK_ALREADY_IMPLEMENTED', () => {
+test('an open task whose every output exists is TASK_ALREADY_IMPLEMENTED; a claim is not open', () => {
   const text = plan(
     block(1, ' ', { outputs: ['src/a.js', 'src/b.js'] }),
     block(2, '~', { outputs: ['src/c.js'] }),
@@ -76,10 +82,7 @@ test('an open or claimed task whose every output exists is TASK_ALREADY_IMPLEMEN
 
   assert.deepEqual(
     findings.map((finding) => [finding.code, finding.file, finding.line, finding.severity]),
-    [
-      ['TASK_ALREADY_IMPLEMENTED', 'tasks.md', lineOf(text, '- [ ] 1.'), 'warn'],
-      ['TASK_ALREADY_IMPLEMENTED', 'tasks.md', lineOf(text, '- [~] 2.'), 'warn'],
-    ],
+    [['TASK_ALREADY_IMPLEMENTED', 'tasks.md', lineOf(text, '- [ ] 1.'), 'warn']],
   );
 });
 
@@ -120,7 +123,7 @@ test('without an evidence reader a done task is not reported', () => {
   assert.deepEqual(findings, []);
 });
 
-test('findings are ordered by file, line and code, one per task per code', () => {
+test('findings come out in line order, one per task per code', () => {
   const text = plan(
     block(9, 'x'),
     block(10, 'x'),
@@ -135,14 +138,14 @@ test('findings are ordered by file, line and code, one per task per code', () =>
   assert.deepEqual(
     findings.map((finding) => `${finding.file}:${finding.line}:${finding.code}`),
     [
-      `evidence/10.json:${lineOf(text, '- [x] 10.')}:TASK_EVIDENCE_MISSING`,
-      `evidence/9.json:${lineOf(text, '- [x] 9.')}:TASK_EVIDENCE_MISSING`,
+      `tasks.md:${lineOf(text, '- [x] 9.')}:TASK_EVIDENCE_MISSING`,
+      `tasks.md:${lineOf(text, '- [x] 10.')}:TASK_EVIDENCE_MISSING`,
       `tasks.md:${lineOf(text, '- [ ] 11.')}:TASK_ALREADY_IMPLEMENTED`,
     ],
   );
 });
 
-test('the real plan reports open tasks whose outputs all exist', () => {
+test('the real plan reports every open task whose outputs all exist, and nothing else', () => {
   const text = readFileSync(REAL_TASKS, 'utf8');
   const tasks = parseTasks(text);
   const outputs = [];
@@ -150,14 +153,29 @@ test('the real plan reports open tasks whose outputs all exist', () => {
     outputs.push(...tasks.items.get(number).outputs);
   }
 
+  const tree = treeOf(outputs);
   const findings = checkEvidence({
     tasks,
-    tree: treeOf(outputs),
+    tree,
     readEvidence: () => ({ task: '' }),
   });
 
-  assert.ok(findings.length > 0, 'the plan has open work whose outputs already exist');
   assert.ok(findings.every((finding) => finding.code === 'TASK_ALREADY_IMPLEMENTED'));
+
+  // The expectation is per open task, not a count: a plan with no open work, or
+  // open work that writes nothing, drifts in no way, so the set may be empty.
+  const expected = [];
+  for (const number of tasks.order) {
+    const task = tasks.items.get(number);
+    if (task.marker !== ' ' || task.manual === true || task.outputs.length === 0) {
+      continue;
+    }
+    if (task.outputs.every((output) => tree.exists(output))) {
+      expected.push(task.line);
+    }
+  }
+
+  assert.deepEqual(findings.map((finding) => finding.line), expected);
   for (const finding of findings) {
     assert.ok(tasks.byLine.has(finding.line), `finding is not on a task line: ${finding.line}`);
   }

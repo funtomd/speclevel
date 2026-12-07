@@ -7,24 +7,33 @@
 // question, whether an output path exists. A caller that hands over no reader,
 // or no tree, proves nothing, so that finding does not fire.
 //
-// The evidence finding sits on the task line, because the marker is the claim
-// that disagrees with the record; its file is the record the task should have,
-// `evidence/<task>.json`, relative to the spec directory, and its message names
-// the same path under `specDir`. The drift finding names `tasks.md`, where the
-// open marker stands.
+// Both findings are about a marker, and the marker lives in `tasks.md`, so both
+// are filed there with the task's line. The record a done task should have is
+// named in the message (`evidence/<task>.json` under `specDir`), never used as
+// the finding's own location: that file is absent, so a path to it names a place
+// nobody can open. An absent artifact is filed at its own path only with
+// `line: null`, which would say nothing about which task lied.
 
 import { makeFinding } from '../findings.js';
 
 const TASKS_FILE = 'tasks.md';
+
+// The record directory is spelled out here as well as exported by
+// src/evidence.js, on purpose: that module reads the disk through node:fs, and
+// a checker may not import it, because a checker sees the filesystem only
+// through the Tree port. The name is a contract, not duplicated logic.
 const EVIDENCE_DIR = 'evidence';
 
-const OPEN_MARKERS = new Set([' ', '~']);
+// A task is open only when its marker is ` `. `~` is claimed - work in flight,
+// which the drift code must not contradict - and `x` is done. See
+// contracts/spec-format.md, "tasks.md grammar": three markers, three states.
+const OPEN_MARKERS = new Set([' ']);
 
 function isTaskSet(value) {
   return value !== null && typeof value === 'object' && value.items instanceof Map;
 }
 
-// The record's path inside the spec directory - the finding's `file` field.
+// The record's path inside the spec directory, for the message only.
 function evidenceFile(number) {
   return `${EVIDENCE_DIR}/${number}.json`;
 }
@@ -112,7 +121,7 @@ export function checkEvidence({ tasks, tree, readEvidence, specDir } = {}) {
         findings.push(
           makeFinding(
             'TASK_EVIDENCE_MISSING',
-            evidenceFile(label),
+            TASKS_FILE,
             line,
             `task ${label} is marked done and ${recordPath(specDir, label)} is missing`,
           ),
