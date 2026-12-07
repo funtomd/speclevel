@@ -200,7 +200,7 @@ yet.
   - _Requirements: 33.1, 33.2, 33.3, 33.4_
   - _Tests: yes_
 
-- [x] 19. Run state and stage events
+- [ ] 19. Run state and stage events
   - Files: `src/runstate.js`, `test/commands/runstate.test.js`
   - Outputs: `src/runstate.js`, `test/commands/runstate.test.js`
   - Inputs: `src/config.js`
@@ -219,7 +219,7 @@ yet.
   - _Requirements: 30.8, 30.9_
   - _Tests: yes_
 
-- [ ] 21. Bundled templates
+- [x] 21. Bundled templates
   - Files: `assets/templates/intent.md`, `assets/templates/architecture.md`, `assets/templates/tasks.md`, `assets/templates/grill.md`, `assets/templates/contracts/example.md`
   - Outputs: `assets/templates/intent.md`, `assets/templates/architecture.md`, `assets/templates/tasks.md`, `assets/templates/grill.md`, `assets/templates/contracts/example.md`
   - Inputs: none
