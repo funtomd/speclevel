@@ -1,0 +1,326 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { CliError } from '../src/exit.js';
+import { severityOf } from '../src/findings.js';
+import { PLACEHOLDER_MARKERS } from '../src/checker/intent.js';
+import {
+  AMENDMENT_DIR,
+  AMENDMENT_STATUSES,
+  DEVIATIONS_FILE,
+  LANES,
+  amendmentPath,
+  parseAmendment,
+  parseDeviations,
+  scaffold,
+  validateShape,
+} from '../src/amend.js';
+
+const PLACEHOLDER = PLACEHOLDER_MARKERS[0];
+
+const AMENDMENT = [
+  '---',
+  'status: approved',
+  'revision: 3',
+  'affects: 12, 14, contracts/cli.md#check-errors',
+  'evidence: src/cli.js:88 - the table cannot express the refusal',
+  '---',
+  '',
+  '# Amendment 001: the exit table needs a refusal code',
+  '',
+  '## Fragments',
+  '',
+  '### `contracts/cli.md` - check errors',
+  '',
+  '```markdown',
+  '- E_ROW: the refusal is not expressible',
+  '```',
+  '',
+  '```markdown',
+  '- E_ROW: the refusal is expressible',
+  '```',
+  '',
+  '## New tasks',
+  '',
+  '- [ ] 41. Emit the new refusal',
+  '  - Files: `src/cli.js`',
+  '  - Outputs: `src/cli.js`',
+  '  - Inputs: none',
+  '  - _Type: backend_',
+  '  - _Requirements: 37.1_',
+  '  - _Tests: yes_',
+].join('\n');
+
+const DEVIATIONS = [
+  `## D1 \u2014 2026-12-07`,
+  '',
+  '- task: 12',
+  '- status: open',
+  '- evidence: src/checker/tasks.js:41 - the upstream field is absent',
+  '- change: read the field defensively',
+  '- why: the contract already allows an absent field',
+  '',
+  `## D2 \u2014 2026-12-07`,
+  '',
+  '- task: 13',
+  '- status: accepted',
+  '- evidence: contracts/cli.md#check-errors',
+  '- change: n/a',
+  '- why: n/a',
+  '',
+  `## D3 \u2014 2026-12-07`,
+  '',
+  '- task: 14',
+  '- status: open',
+  '- evidence: src/x.js:1',
+  '- change: n/a',
+  '- why: Requirement 37 forbids a second lane',
+].join('\n');
+
+function withSpecDir(body) {
+  const specDir = mkdtempSync(path.join(tmpdir(), 'speclevel-amend-'));
+  try {
+    body(specDir);
+  } finally {
+    rmSync(specDir, { recursive: true, force: true });
+  }
+}
+
+function codesOf(parsed) {
+  return parsed.errors.map((error) => error.code);
+}
+
+function isCliError(code, exit) {
+  return (error) => {
+    assert.ok(error instanceof CliError, 'the fault is a CliError');
+    assert.equal(error.code, code);
+    assert.equal(error.exit, exit);
+    return true;
+  };
+}
+
+test('the module names its two artifacts and the three lanes', () => {
+  assert.equal(AMENDMENT_DIR, 'amendments');
+  assert.equal(DEVIATIONS_FILE, 'deviations.md');
+  assert.deepEqual([...LANES], ['raise', 'add', 'amend']);
+  assert.deepEqual([...AMENDMENT_STATUSES], ['draft', 'approved', 'applied', 'rejected']);
+  assert.ok(Object.isFrozen(LANES));
+  assert.equal(amendmentPath('specs/x', '001-slug'), path.join('specs/x', 'amendments', '001-slug.md'));
+});
+
+test('a well-formed amendment parses its id, fields, fragments and new tasks', () => {
+  const parsed = parseAmendment(AMENDMENT, 'amendments/001-exit-table.md', {
+    revision: 3,
+    tasks: ['12', '14'],
+  });
+
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.id, '001-exit-table');
+  assert.equal(parsed.slug, 'exit-table');
+  assert.equal(parsed.status, 'approved');
+  assert.equal(parsed.revision, 3);
+  assert.deepEqual(parsed.affects, ['12', '14', 'contracts/cli.md#check-errors']);
+  assert.equal(parsed.evidence, 'src/cli.js:88 - the table cannot express the refusal');
+  assert.deepEqual(parsed.fragments, [
+    { before: '- E_ROW: the refusal is not expressible', after: '- E_ROW: the refusal is expressible' },
+  ]);
+  assert.deepEqual(parsed.newTasks, ['41']);
+});
+
+test('a file whose stem is not NNN-<slug> is AMENDMENT_BAD_ID', () => {
+  const parsed = parseAmendment(AMENDMENT, 'amendments/12-x.md');
+  assert.deepEqual(codesOf(parsed), ['AMENDMENT_BAD_ID']);
+  assert.equal(parsed.errors[0].line, 1);
+  assert.equal(parsed.ok, false);
+});
+
+test('a status outside the four is AMENDMENT_BAD_STATUS at its line', () => {
+  const text = AMENDMENT.replace('status: approved', 'status: done');
+  const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
+  assert.deepEqual(codesOf(parsed), ['AMENDMENT_BAD_STATUS']);
+  assert.equal(parsed.errors[0].line, 2);
+});
+
+test('a revision other than the given current one is AMENDMENT_UNKNOWN_REVISION', () => {
+  const mismatched = parseAmendment(AMENDMENT, 'amendments/001-exit-table.md', { revision: 4 });
+  assert.deepEqual(codesOf(mismatched), ['AMENDMENT_UNKNOWN_REVISION']);
+  assert.equal(mismatched.errors[0].line, 3);
+  assert.match(mismatched.errors[0].message, /current revision 4/);
+
+  const matching = parseAmendment(AMENDMENT, 'amendments/001-exit-table.md', { revision: 3 });
+  assert.deepEqual(matching.errors, []);
+});
+
+test('an empty affects is AMENDMENT_NO_AFFECTS and an unknown task is AMENDMENT_UNKNOWN_TASK', () => {
+  const empty = AMENDMENT.replace('affects: 12, 14, contracts/cli.md#check-errors', 'affects:');
+  assert.deepEqual(codesOf(parseAmendment(empty, 'amendments/001-exit-table.md')), ['AMENDMENT_NO_AFFECTS']);
+
+  const unknown = AMENDMENT.replace(
+    'affects: 12, 14, contracts/cli.md#check-errors',
+    'affects: 12, 99',
+  );
+  const parsed = parseAmendment(unknown, 'amendments/001-exit-table.md', { tasks: ['12'] });
+  assert.deepEqual(codesOf(parsed), ['AMENDMENT_UNKNOWN_TASK']);
+  assert.equal(parsed.errors[0].line, 4);
+  assert.match(parsed.errors[0].message, /99/);
+});
+
+test('a contract id in affects is accepted as written', () => {
+  const text = AMENDMENT.replace('affects: 12, 14, contracts/cli.md#check-errors', 'affects: contracts/cli.md');
+  const parsed = parseAmendment(text, 'amendments/001-exit-table.md', { tasks: [] });
+  assert.deepEqual(parsed.errors, []);
+});
+
+test('an amendment without evidence is AMENDMENT_NO_EVIDENCE at its line', () => {
+  const text = AMENDMENT.replace(
+    'evidence: src/cli.js:88 - the table cannot express the refusal',
+    'evidence:',
+  );
+  const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
+  assert.deepEqual(codesOf(parsed), ['AMENDMENT_NO_EVIDENCE']);
+  assert.equal(parsed.errors[0].line, 5);
+});
+
+test('validateShape restates the parsed errors as catalogue findings', () => {
+  const parsed = parseAmendment(AMENDMENT, 'amendments/001-exit-table.md', { revision: 4 });
+  const findings = validateShape(parsed);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, 'AMENDMENT_UNKNOWN_REVISION');
+  assert.equal(findings[0].severity, 'critical');
+  assert.equal(findings[0].file, 'amendments/001-exit-table.md');
+  assert.equal(findings[0].line, 3);
+  assert.deepEqual(validateShape(null), []);
+});
+
+test('a deviation that names a contract path is out of its lane', () => {
+  const [first, second, third] = parseDeviations(DEVIATIONS, 'deviations.md');
+
+  assert.deepEqual(first, {
+    id: '1',
+    contract: null,
+    requirement: null,
+    reason: 'the contract already allows an absent field',
+    line: 1,
+    errors: [],
+  });
+
+  assert.equal(second.id, '2');
+  assert.equal(second.line, 9);
+  assert.equal(second.contract, 'contracts/cli.md#check-errors');
+  assert.equal(second.errors.length, 1);
+  assert.equal(second.errors[0].code, 'DEVIATION_OUT_OF_LANE');
+  assert.equal(second.errors[0].line, 13);
+  assert.equal(severityOf(second.errors[0].code), 'warn');
+
+  assert.equal(third.requirement, 'Requirement 37');
+  assert.equal(third.errors[0].code, 'DEVIATION_OUT_OF_LANE');
+  assert.equal(third.errors[0].line, 23);
+});
+
+test('a deviation that cites only a reason stays clean', () => {
+  const entries = parseDeviations(DEVIATIONS.split(`\n\n## D2`)[0], 'deviations.md');
+  assert.equal(entries.length, 1);
+  assert.deepEqual(entries[0].errors, []);
+});
+
+test('scaffold raise writes a placeholder amendment that is red until it is filled', () => {
+  withSpecDir((specDir) => {
+    const written = scaffold(specDir, { lane: 'raise', id: '001', slug: 'exit-refusal' });
+    const expected = path.join(specDir, AMENDMENT_DIR, '001-exit-refusal.md');
+
+    assert.equal(written.path, expected);
+    assert.deepEqual(written.files, [expected]);
+    assert.ok(existsSync(expected));
+
+    const text = readFileSync(expected, 'utf8');
+    assert.match(text, /^status: draft$/m);
+    assert.ok(text.includes(PLACEHOLDER), 'an undecided field carries a placeholder');
+    assert.ok(!text.includes('## New tasks'), 'the raise lane declares no work');
+
+    const parsed = parseAmendment(text, expected);
+    assert.equal(parsed.ok, false);
+    assert.deepEqual(codesOf(parsed), ['AMENDMENT_UNKNOWN_REVISION']);
+    assert.equal(parsed.status, 'draft');
+    assert.equal(parsed.revision, null);
+  });
+});
+
+test('scaffold amend writes the same amendment with a new-tasks section', () => {
+  withSpecDir((specDir) => {
+    const { path: target } = scaffold(specDir, { lane: 'amend', id: '002', slug: 'more-work' });
+    const text = readFileSync(target, 'utf8');
+    assert.match(text, /## New tasks/);
+    assert.ok(text.includes(PLACEHOLDER));
+    assert.equal(parseAmendment(text, target).ok, false);
+  });
+});
+
+test('scaffold add appends a deviation entry and keeps what was there', () => {
+  withSpecDir((specDir) => {
+    const target = path.join(specDir, DEVIATIONS_FILE);
+    const first = scaffold(specDir, { lane: 'add', id: '1' });
+    assert.equal(first.path, target);
+    const once = readFileSync(target, 'utf8');
+    assert.match(once, /^## D1 \u2014 \d{4}-\d\d-\d\d$/m);
+    assert.ok(once.includes(PLACEHOLDER));
+
+    scaffold(specDir, { lane: 'add', id: 'D2' });
+    const twice = readFileSync(target, 'utf8');
+    assert.ok(twice.startsWith(once.trimEnd()), 'the earlier entry survives the append');
+    assert.match(twice, /^## D2 \u2014 \d{4}-\d\d-\d\d$/m);
+  });
+});
+
+test('scaffold never overwrites an existing amendment', () => {
+  withSpecDir((specDir) => {
+    const { path: target } = scaffold(specDir, { lane: 'raise', id: '003', slug: 'kept' });
+    const before = readFileSync(target);
+
+    assert.throws(
+      () => scaffold(specDir, { lane: 'raise', id: '003', slug: 'kept' }),
+      isCliError('E_SPEC_EXISTS', 1),
+    );
+    assert.deepEqual(readFileSync(target), before);
+  });
+});
+
+test('scaffold refuses a lane it does not know', () => {
+  withSpecDir((specDir) => {
+    assert.throws(
+      () => scaffold(specDir, { lane: 'scope-change', id: '001', slug: 'x' }),
+      isCliError('E_USAGE', 2),
+    );
+  });
+});
+
+test('a scaffold turns green one filled field at a time', () => {
+  withSpecDir((specDir) => {
+    const { path: target } = scaffold(specDir, { lane: 'raise', id: '004', slug: 'filled' });
+    let text = readFileSync(target, 'utf8');
+
+    const step = (fragment, next) => {
+      text = text.replace(fragment, next);
+      const parsed = parseAmendment(text, target, { tasks: ['12'] });
+      return parsed;
+    };
+
+    assert.equal(parseAmendment(text, target).ok, false);
+
+    assert.equal(step(/^revision: .*$/m, 'revision: 3').ok, false);
+    assert.equal(step(/^affects: .*$/m, 'affects: 12').ok, false);
+    assert.equal(
+      step(/^evidence: .*$/m, 'evidence: src/cli.js:88 - the refusal has no code').ok,
+      false,
+    );
+    assert.equal(step(`### \`${PLACEHOLDER}\``, '### `contracts/cli.md`').ok, false);
+
+    const remaining = text.split(PLACEHOLDER).join('E_ROW: the refusal');
+    const parsed = parseAmendment(remaining, target, { tasks: ['12'] });
+    assert.deepEqual(parsed.errors, []);
+    assert.equal(parsed.ok, true);
+  });
+});
