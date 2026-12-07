@@ -1,0 +1,412 @@
+// The context bundle builder: the five sections one task needs, assembled from
+// the specification text alone (Requirement 21, contracts/cli.md).
+//
+// Pure by contract: text in, a payload and its Markdown out. This module reads no
+// filesystem, spawns nothing and prints nothing. The command owns the disk and
+// hands in the task block, the two spec texts and the contract texts it read.
+
+import { parseRequirements } from './checker/intent.js';
+import { parseSections } from './checker/architecture.js';
+
+// A flat contract path a task may name: `contracts/<name>.md`, one segment.
+const CONTRACT_REF = /^contracts\/[^/\\]+\.md$/;
+// The task's own `_Requirements:` line inside its block.
+const REQUIREMENTS_FIELD = /^\s*-\s*_Requirements:\s*(.*)$/;
+// The task's own `Files:` line, whose list the evidence may replace.
+const FILES_FIELD = /^(\s*)-\s*Files:\s*(.*)$/;
+const H2 = /^##\s/;
+const H3 = /^###\s/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+function asText(value) {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function stripCr(line) {
+  return line.endsWith('\r') ? line.slice(0, -1) : line;
+}
+
+function splitLines(text) {
+  return asText(text).split(/\r?\n/);
+}
+
+function normalizeDir(dir) {
+  const raw = asText(dir).replace(/\\/g, '/').replace(/^\.\//, '');
+  if (raw === '.' || raw === '') return '';
+  return raw.replace(/\/+$/, '');
+}
+
+function isContractRef(target) {
+  if (!CONTRACT_REF.test(target)) {
+    return false;
+  }
+  const name = target.slice('contracts/'.length, -'.md'.length);
+  return name !== '.' && name !== '..';
+}
+
+// The task's own lines `block.start..block.end`, 1-based and inclusive, as one
+// LF-normalised string.
+function taskBlockText(taskText, task) {
+  const block = task && typeof task === 'object' ? task.block : null;
+  if (block === null || typeof block !== 'object') {
+    return '';
+  }
+  const { start, end } = block;
+  if (!Number.isInteger(start) || !Number.isInteger(end) || end < start) {
+    return '';
+  }
+  const lines = splitLines(taskText);
+  return lines.slice(start - 1, end).map(stripCr).join('\n');
+}
+
+// A non-empty evidence file list, or null when the record is absent, empty or
+// unusable: the evidence is optional and the task block stays in charge.
+function normalizeEvidence(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const files = Array.isArray(value.files) ? value.files.map(String) : [];
+  if (files.length === 0) {
+    return null;
+  }
+  return { files, source: asText(value.source) || 'evidence' };
+}
+
+// Requirement 30.5: the evidence list replaces the task's `Files:` line, and one
+// short line names the source so the reader can see which list won.
+function taskBlockWithEvidence(blockText, evidence) {
+  const text = asText(blockText).replace(/\r/g, '').trim();
+  if (evidence === null) {
+    return text;
+  }
+  const list = evidence.files.map((file) => `\`${file}\``).join(', ');
+  const note = `_files from ${evidence.source}_`;
+  const out = [];
+  let replaced = false;
+  for (const line of text.split('\n')) {
+    const match = FILES_FIELD.exec(line);
+    if (!replaced && match !== null) {
+      out.push(`${match[1]}- Files: ${list}`);
+      out.push(`${match[1]}  ${note}`);
+      replaced = true;
+      continue;
+    }
+    out.push(line);
+  }
+  if (!replaced) {
+    out.push(`- Files: ${list}`);
+    out.push(`  ${note}`);
+  }
+  return out.join('\n');
+}
+
+// The requirement numbers a task names. `4.1` selects block 4 and a bare `3`
+// selects block 3, so the integer before the first dot is the identity.
+function requirementNumbers(blockText, task) {
+  const numbers = new Set();
+  for (const raw of splitLines(blockText)) {
+    const match = REQUIREMENTS_FIELD.exec(stripCr(raw));
+    if (match === null) {
+      continue;
+    }
+    const value = match[1].trim().replace(/_$/, '');
+    for (const part of value.split(',')) {
+      const number = /^\s*(\d+)/.exec(part);
+      if (number !== null) {
+        numbers.add(number[1]);
+      }
+    }
+  }
+  if (numbers.size === 0 && task && Array.isArray(task.refs)) {
+    for (const ref of task.refs) {
+      const number = /^(\d+)/.exec(String(ref));
+      if (number !== null) {
+        numbers.add(number[1]);
+      }
+    }
+  }
+  return numbers;
+}
+
+// Every selected `### Requirement N:` block, cut from its heading to the next
+// `### ` or `## ` heading, with its acceptance criteria unchanged.
+function selectRequirements(intentText, numbers) {
+  if (numbers.size === 0) {
+    return [];
+  }
+  const { requirements } = parseRequirements(intentText);
+  const lines = splitLines(intentText);
+  const selected = [];
+  for (const requirement of requirements) {
+    if (!numbers.has(String(requirement.number))) {
+      continue;
+    }
+    const start = requirement.line - 1;
+    let end = lines.length;
+    for (let index = start + 1; index < lines.length; index += 1) {
+      const line = stripCr(lines[index]);
+      if (H3.test(line) || H2.test(line)) {
+        end = index;
+        break;
+      }
+    }
+    const text = lines
+      .slice(start, end)
+      .map(stripCr)
+      .join('\n')
+      .replace(/\s+$/, '');
+    const checks = requirement.criteria.map((criterion) => criterion.checkRef).filter(Boolean);
+    selected.push({ heading: `Requirement ${requirement.number}: ${requirement.title}`, text, checks });
+  }
+  return selected;
+}
+
+// `## Overview` always, plus every level-two section whose body mentions one of
+// the task's paths, in document order, once each.
+function selectArchitecture(architectureText, files) {
+  const sections = parseSections(architectureText);
+  const selected = [];
+  for (const section of sections) {
+    const body = asText(section.body).replace(/\r/g, '');
+    const mentions = files.some((file) => file !== '' && body.includes(file));
+    if (section.title === 'Overview' || mentions) {
+      selected.push({ title: section.title, text: sectionHeading(section, body) });
+    }
+  }
+  return selected;
+}
+
+function sectionHeading(section, body) {
+  const title = `## ${section.title}`;
+  return body === '' ? title : `${title}\n${body}`.replace(/\s+$/, '');
+}
+
+// The fenced commands of one level-two section, one entry per line, with blank
+// lines and `#` comments dropped.
+function selectCommands(architectureText, title) {
+  const section = parseSections(architectureText).find((candidate) => candidate.title === title);
+  if (section === undefined) {
+    return [];
+  }
+  const lines = splitLines(section.body);
+  const commands = [];
+  let fenceChar = null;
+  let fenceLength = 0;
+  for (const raw of lines) {
+    const line = stripCr(raw);
+    const fence = FENCE.exec(line);
+    if (fenceChar === null) {
+      if (fence !== null) {
+        fenceChar = fence[1][0];
+        fenceLength = fence[1].length;
+      }
+      continue;
+    }
+    if (fence !== null && fence[1][0] === fenceChar && fence[1].length >= fenceLength) {
+      fenceChar = null;
+      fenceLength = 0;
+      continue;
+    }
+    const command = line.trim();
+    if (command === '' || command.startsWith('#')) {
+      continue;
+    }
+    commands.push(command);
+  }
+  return commands;
+}
+
+// The contracts the task names: existing ones verbatim, and the names of those
+// that are absent so the section can say so instead of refusing.
+function selectContracts(files, contractTexts) {
+  const byPath = new Map();
+  for (const entry of contractTexts) {
+    if (entry && typeof entry.path === 'string') {
+      byPath.set(entry.path, asText(entry.text));
+    }
+  }
+  const included = [];
+  const absent = [];
+  for (const target of files) {
+    if (!isContractRef(target)) {
+      continue;
+    }
+    if (byPath.has(target)) {
+      included.push({ path: target, text: byPath.get(target) });
+    } else {
+      absent.push(target);
+    }
+  }
+  return { included, absent };
+}
+
+function dedupe(values) {
+  const seen = new Set();
+  const out = [];
+  for (const value of values) {
+    if (!seen.has(value)) {
+      seen.add(value);
+      out.push(value);
+    }
+  }
+  return out;
+}
+
+function renderVerification(commands, checks) {
+  const parts = [];
+  if (commands.length > 0) {
+    parts.push(`\`\`\`bash\n${commands.join('\n')}\n\`\`\``);
+  }
+  if (checks.length > 0) {
+    parts.push(`Checks:\n\n${checks.map((check) => `- ${check}`).join('\n')}`);
+  }
+  return parts.join('\n\n');
+}
+
+// The five section descriptors, in contract order. `body` empty means the
+// section has nothing to show and `note` stands in for it.
+function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks }) {
+  const at = (name) => (specDir === '' ? name : `${specDir}/${name}`);
+  const requirementBody = requirementBlocks.map((block) => block.text).filter(Boolean).join('\n\n');
+  const architectureBody = architecture.map((section) => section.text).filter(Boolean).join('\n\n');
+
+  const contractParts = [];
+  for (const contract of contracts.included) {
+    const text = asText(contract.text).replace(/\r/g, '').trim();
+    if (text !== '') {
+      contractParts.push(text);
+    }
+  }
+  for (const absent of contracts.absent) {
+    contractParts.push(`_${at(absent)} is named by this task but is absent._`);
+  }
+
+  const contractSource = contracts.included.length > 0
+    ? contracts.included.map((contract) => at(contract.path)).join(', ')
+    : at('contracts/');
+
+  return [
+    {
+      key: 'requirements',
+      title: 'Requirements',
+      source: at('intent.md'),
+      body: requirementBody,
+      note: '_No requirement is named by this task._',
+    },
+    {
+      key: 'architecture',
+      title: 'Architecture',
+      source: at('architecture.md'),
+      body: architectureBody,
+      note: '_No architecture section matches this task._',
+    },
+    {
+      key: 'contracts',
+      title: 'Contracts',
+      source: contractSource,
+      body: contractParts.join('\n\n'),
+      note: '_No contract is named by this task._',
+    },
+    {
+      key: 'task',
+      title: 'Task',
+      source: at('tasks.md'),
+      body: blockText.replace(/\r/g, '').trim(),
+      note: '_The task block is empty._',
+    },
+    {
+      key: 'verification',
+      title: 'Verification',
+      source: at('architecture.md'),
+      body: renderVerification(commands, checks),
+      note: '_No verification command is declared for this task._',
+    },
+  ];
+}
+
+// The five headings of a payload that carries no bodies, so `renderBundle` on a
+// bare payload still prints the contract order instead of nothing.
+function defaultSections(sources) {
+  const specDir = normalizeDir(sources && sources.specDir);
+  const at = (name) => (specDir === '' ? name : `${specDir}/${name}`);
+  return [
+    { key: 'requirements', title: 'Requirements', source: at('intent.md'), body: '', note: '_No requirement is named by this task._' },
+    { key: 'architecture', title: 'Architecture', source: at('architecture.md'), body: '', note: '_No architecture section matches this task._' },
+    { key: 'contracts', title: 'Contracts', source: at('contracts/'), body: '', note: '_No contract is named by this task._' },
+    { key: 'task', title: 'Task', source: at('tasks.md'), body: '', note: '_The task block is empty._' },
+    { key: 'verification', title: 'Verification', source: at('architecture.md'), body: '', note: '_No verification command is declared for this task._' },
+  ];
+}
+
+/**
+ * Assemble the bundle payload for one task.
+ *
+ * `task` is a parsed task block (`src/markers.js`), `taskText` the whole
+ * `tasks.md` the block is cut from, and `contractTexts` the `[{ path, text }]`
+ * of the contracts the task names that exist. `evidence`, when it carries a
+ * non-empty `files` list, replaces the bundle's files and the task section's
+ * `Files:` line (Requirement 30.5); every other section keeps the task block's
+ * own list. The payload carries the five
+ * required keys plus `sections`, the rendered bodies the same payload renders
+ * from; a payload may carry extra keys by `contracts/schemas.md`.
+ */
+export function buildBundle(options = {}) {
+  const input = options === null || typeof options !== 'object' ? {} : options;
+  const specDir = normalizeDir(input.specDir);
+  const intentText = asText(input.intentText);
+  const architectureText = asText(input.architectureText);
+  const taskText = asText(input.taskText);
+  const task = input.task && typeof input.task === 'object' ? input.task : null;
+  const contractTexts = Array.isArray(input.contractTexts) ? input.contractTexts : [];
+  const evidence = normalizeEvidence(input.evidence);
+
+  const taskFiles = task && Array.isArray(task.files) ? task.files.map(String) : [];
+  const files = evidence === null ? taskFiles : evidence.files;
+  const blockText = taskBlockWithEvidence(taskBlockText(taskText, task), evidence);
+  const numbers = requirementNumbers(blockText, task);
+  const requirementBlocks = selectRequirements(intentText, numbers);
+  const architecture = selectArchitecture(architectureText, taskFiles);
+  const contracts = selectContracts(taskFiles, contractTexts);
+  const commands = selectCommands(architectureText, 'Verification');
+  const checks = dedupe(requirementBlocks.flatMap((block) => block.checks));
+
+  const payload = {
+    task: task === null ? '' : String(task.number),
+    requirements: requirementBlocks.map((block) => block.heading),
+    architecture: architecture.map((section) => section.title),
+    contracts: contracts.included.map((contract) => contract.path),
+    files,
+    verification: { commands, checks },
+  };
+
+  payload.sections = buildSections({
+    specDir,
+    requirementBlocks,
+    architecture,
+    contracts,
+    blockText,
+    commands,
+    checks,
+  });
+
+  return payload;
+}
+
+/**
+ * Render a bundle payload as Markdown: the five sections in contract order, each
+ * under a heading that names its source file, or a one-line note when it is empty.
+ */
+export function renderBundle(payload, options = {}) {
+  const sources = options !== null && typeof options === 'object' ? options.sources : undefined;
+  const value = payload === null || typeof payload !== 'object' ? {} : payload;
+  const sections = Array.isArray(value.sections) && value.sections.length > 0
+    ? value.sections
+    : defaultSections(sources);
+
+  const blocks = sections.map((section) => {
+    const body = asText(section.body).replace(/\r/g, '').trim();
+    const rendered = body === '' ? asText(section.note) : body;
+    return `## ${section.title} - ${section.source}\n\n${rendered}`;
+  });
+  return `${blocks.join('\n\n')}\n`;
+}
