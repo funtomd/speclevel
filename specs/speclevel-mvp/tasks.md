@@ -141,7 +141,7 @@ yet.
   - _Requirements: 9.1, 9.2, 9.3, 9.4_
   - _Tests: yes_
 
-- [ ] 13. Forward-consumption checker
+- [x] 13. Forward-consumption checker
   - Files: `src/checker/forward.js`, `test/checker/forward.test.js`
   - Outputs: `src/checker/forward.js`, `test/checker/forward.test.js`
   - Inputs: `src/markers.js`, `src/checker/graph.js`
