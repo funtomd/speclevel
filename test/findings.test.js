@@ -235,3 +235,17 @@ test('the report carries no timestamp, host name or absolute path', () => {
     }
   }
 });
+
+test('summary.specs counts only the validated specifications, without changing the JSON', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/live', [
+    makeFinding('TASK_NO_TESTS', 'tasks.md', 1, 'no test line'),
+  ], { status: 'grilled', tasks: 1, validated: true });
+  addSpecResult(report, 'specs/draft', [], { status: 'draft', tasks: 2, validated: false });
+
+  assert.equal(report.checked.length, 2);
+  assert.equal(report.summary.specs, 1);
+  assert.equal(report.checked[1].validated, false);
+  assert.deepEqual(Object.keys(report.checked[1]), ['spec', 'status', 'findings']);
+  assert.equal(JSON.stringify(report).includes('validated'), false);
+});
