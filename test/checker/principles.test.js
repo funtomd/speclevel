@@ -173,11 +173,16 @@ test('a clean principles.md against a clean repository produces no finding', () 
 
 test('the real principles.md and a tree of this repository produce no finding', () => {
   const text = readFileSync(REAL_PRINCIPLES, 'utf8');
-  // This checkout has no assets/agents/ yet, so the agent instruction file is
-  // added literally: a lone review.md in a non-specification directory must not
-  // fire spec-root. That is the regression this task exists for.
+  // This checkout has no assets/ yet, so the bundled template set and the agent
+  // instruction file are added literally: the product installs exactly these
+  // files, and none of them may fire spec-root.
   const files = repositoryFiles();
   files['assets/agents/review.md'] = '# Review agent\n\nRead the diff and report.\n';
+  files['assets/templates/intent.md'] = '# Intent template\n';
+  files['assets/templates/architecture.md'] = '# Architecture template\n';
+  files['assets/templates/tasks.md'] = '# Tasks template\n';
+  files['assets/templates/grill.md'] = '# Grill template\n';
+  files['assets/templates/contracts/example.md'] = '# Contract template\n';
   const tree = createMemoryTree(files);
   assert.deepEqual(checkPrinciples({ text, tree }), []);
 });
@@ -340,8 +345,13 @@ test('error-conditions: an empty condition fires principle 4', () => {
   assert.ok(violation.message.includes('BAD_CODE'));
 });
 
-test('spec-root: a lone agent instruction file outside the roots is configuration', () => {
-  const tree = treeWith({ 'assets/agents/review.md': '# Review agent\n\nRead the diff and report.\n' });
+test('spec-root: agent assets and the bundled template set are never artifacts', () => {
+  const tree = treeWith({
+    '.opencode/agents/review.md': '# Review agent\n',
+    '.claude/skills/speclevel/SKILL.md': '# Speclevel skill\n',
+    'assets/agents/review.md': '# Review agent\n',
+    'assets/templates/intent.md': '# Intent template\n',
+  });
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
 });
 
@@ -360,6 +370,14 @@ test('spec-root: two artifacts outside the roots fire principle 5', () => {
   assert.ok(violation.message.includes('docs/tasks.md'));
 });
 
+test('spec-root: a single artifact of any kind outside the roots fires principle 5', () => {
+  for (const file of ['docs/tasks.md', 'docs/review.md']) {
+    const tree = treeWith({ [file]: '# Doc\n' });
+    const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
+    assert.ok(violation.message.includes(file), violation.message);
+  }
+});
+
 test('spec-root: an artifact beside contracts/ outside the roots fires principle 5', () => {
   const tree = treeWith({
     'docs/architecture.md': '# Architecture\n',
@@ -369,10 +387,16 @@ test('spec-root: an artifact beside contracts/ outside the roots fires principle
   assert.ok(violation.message.includes('docs/architecture.md'));
 });
 
-test('spec-root: an artifact under a dot-directory outside the roots fires principle 5', () => {
-  const tree = treeWith({ '.opencode/agents/review.md': '# Review agent\n' });
+test('spec-root: a non-empty contracts directory outside the roots fires principle 5', () => {
+  const tree = treeWith({ 'docs/contracts/api.md': '# API contract\n' });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
-  assert.ok(violation.message.includes('.opencode/agents/review.md'));
+  assert.ok(violation.message.includes('docs/contracts/'));
+});
+
+test('spec-root: an artifact under a dot-directory outside the allowlist fires principle 5', () => {
+  const tree = treeWith({ '.mystery/review.md': '# Review agent\n' });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
+  assert.ok(violation.message.includes('.mystery/review.md'));
 });
 
 test('language-boundaries: Cyrillic outside the exemptions fires principle 6', () => {
