@@ -149,13 +149,25 @@ export function createReport(version = null) {
  *
  * `meta.status` defaults to null and `meta.tasks` to 0; the task count is a
  * running total because the checked entry itself carries no task counter.
+ *
+ * `meta.validated` records whether the specification was actually validated: a
+ * draft or archived specification skipped by the status rule still appears in
+ * `checked[]` with no finding, but `summary.specs` counts only the validated
+ * ones. The flag is non-enumerable, so the JSON payload keeps exactly the three
+ * contracted keys.
  */
 export function addSpecResult(report, specPath, findings, meta = {}) {
-  report.checked.push({
+  const entry = {
     spec: specPath,
     status: meta.status ?? null,
     findings: Array.from(findings),
+  };
+  Object.defineProperty(entry, 'validated', {
+    value: meta.validated === undefined ? true : meta.validated === true,
+    enumerable: false,
+    configurable: true,
   });
+  report.checked.push(entry);
   report.summary.tasks += meta.tasks ?? 0;
   summarize(report);
   return report;
@@ -192,7 +204,7 @@ export function sortReport(report) {
  */
 export function summarize(report) {
   const summary = report.summary;
-  summary.specs = report.checked.length;
+  summary.specs = report.checked.filter((entry) => entry.validated !== false).length;
 
   let critical = 0;
   let warn = 0;
