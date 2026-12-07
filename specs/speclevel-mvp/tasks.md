@@ -425,7 +425,7 @@ yet.
   - _Requirements: 43.2, 43.3, 43.4, 43.5, 43.6_
   - _Tests: yes_
 
-- [ ] 40. `plan` command
+- [~] 40. `plan` command <!-- owner: conductor -->
   - Files: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Outputs: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Inputs: `src/markers.js`, `src/checker/graph.js`
@@ -453,7 +453,7 @@ yet.
   - _Requirements: 28.1, 28.2, 28.3, 28.4, 28.5, 28.6_
   - _Tests: yes_
 
-- [ ] 43. `amend apply` command
+- [~] 43. `amend apply` command <!-- owner: conductor -->
   - Files: `src/commands/amend.js`, `test/commands/amend.test.js`
   - Outputs: `src/commands/amend.js`, `test/commands/amend.test.js`
   - Inputs: `src/amend.js`, `src/markers.js`, `src/frontmatter.js`
