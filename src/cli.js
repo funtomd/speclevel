@@ -22,12 +22,13 @@ const COMMANDS = {
   context:  './commands/context.js',
   plan:     './commands/plan.js',
   baseline: './commands/baseline.js',
+  raise:    './commands/raise.js',
   claim:    './commands/claim.js',
   done:     './commands/claim.js',
   release:  './commands/claim.js',
 };
 
-// The twelve command forms, their flags and their one-line purpose. Flags are data here because
+// The thirteen command forms, their flags and their one-line purpose. Flags are data here because
 // this boundary decides what is an unknown flag; value validation belongs to each command.
 const COMMAND_FORMS = Object.freeze([
   {
@@ -88,6 +89,12 @@ const COMMAND_FORMS = Object.freeze([
     flags: ['--dir', '--force', '--json'],
   },
   {
+    name: 'raise',
+    usage: 'speclevel raise <spec> --kind <deviation|amendment|scope-change>',
+    summary: 'Scaffold the artifact the lane requires',
+    flags: ['--kind', '--title', '--task', '--evidence', '--affects', '--as'],
+  },
+  {
     name: 'claim',
     usage: 'speclevel claim <spec> <task>',
     summary: 'Claim a task and commit the marker line plus its evidence file',
@@ -116,7 +123,8 @@ const GLOBAL_VALUE_FLAGS = new Set(['--dir']);
 // Flags that take the next token as their value. Everything else is a boolean flag.
 const VALUE_FLAGS = new Set([
   '--dir', '--specs-dir', '--agent', '--fail-on', '--file', '--only',
-  '--base', '--branch', '--commit', '--out', '--owner',
+  '--base', '--branch', '--commit', '--out', '--owner', '--kind', '--title',
+  '--task', '--evidence', '--affects', '--as',
 ]);
 
 const REQUIRED_NODE_MAJOR = 20;
@@ -131,7 +139,12 @@ function usage(message) {
   return new CliError('E_USAGE', message, EXIT_ERROR);
 }
 
+// One line of the help text: the usages are aligned at 44 characters, and a usage longer than that
+// keeps one space before its summary instead of running into it.
 function pad(left, right) {
+  if (left.length >= 44) {
+    return `${left} ${right}`;
+  }
   return `${left.padEnd(44)}${right}`;
 }
 
