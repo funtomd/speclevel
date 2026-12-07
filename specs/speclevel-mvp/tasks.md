@@ -229,7 +229,7 @@ yet.
   - _Requirements: 2.2_
   - _Tests: no_
 
-- [ ] 22. Agent conventions and the speclevel skill
+- [x] 22. Agent conventions and the speclevel skill
   - Files: `src/agents/conventions.js`, `assets/skills/opencode/speclevel/SKILL.md`, `assets/skills/claude/speclevel/SKILL.md`, `assets/skills/codex/speclevel/SKILL.md`, `assets/agents/review.md`, `test/agents.test.js`
   - Outputs: `src/agents/conventions.js`, `assets/skills/opencode/speclevel/SKILL.md`, `assets/skills/claude/speclevel/SKILL.md`, `assets/skills/codex/speclevel/SKILL.md`, `assets/agents/review.md`, `test/agents.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/cli.md`
@@ -263,7 +263,7 @@ yet.
   - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.7, 26.8, 26.11, 27.1, 31.8, 31.9_
   - _Tests: yes_
 
-- [ ] 25. The authoring skill
+- [x] 25. The authoring skill
   - Files: `assets/skills/author-spec.md`, `test/skill-author.test.js`
   - Outputs: `assets/skills/author-spec.md`, `test/skill-author.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/spec-format.md`
