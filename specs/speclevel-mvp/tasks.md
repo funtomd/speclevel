@@ -463,7 +463,7 @@ yet.
   - _Requirements: 39.1, 39.2, 39.3, 39.4, 39.5_
   - _Tests: yes_
 
-- [~] 44. Worked example specification <!-- owner: conductor -->
+- [x] 44. Worked example specification
   - Files: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Outputs: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Inputs: none
@@ -473,7 +473,7 @@ yet.
   - _Requirements: 14.1_
   - _Tests: no_
 
-- [ ] 45. Example code and deviations
+- [x] 45. Example code and deviations
   - Files: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Outputs: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Inputs: `examples/todo-cli/specs/todo-cli/contracts/cli.md`
@@ -482,7 +482,7 @@ yet.
   - _Requirements: 14.2_
   - _Tests: mvp_
 
-- [ ] 46. End-to-end CLI tests
+- [~] 46. End-to-end CLI tests <!-- owner: conductor -->
   - Files: `test/e2e.test.js`
   - Outputs: `test/e2e.test.js`
   - Inputs: `bin/speclevel.js`, `test/commands/plan.test.js`, `examples/todo-cli/DEVIATIONS.md`
@@ -577,3 +577,15 @@ Shared files and constraints:
   under `examples/todo-cli` is Russian, as principle 9 states.
 - No file in this repository names an external harness or a binding repository outside the data list
   in `contracts/principles.md`.
+
+Wave-order deviations taken by the conductor, recorded here because they belong to the criterion:
+
+- **Task 32 ran while wave 5 was otherwise closing** and wave 6 started before it merged: wave 6 declares
+  `dependsOn` wave 5, but no wave-6 task consumes `test/fixtures/**`, and the file sets are disjoint.
+- **Tasks 40, 42 and 43 started before wave 6 finished** (35, 36 and 37 were still in gate rounds): 40 and 42
+  consume nothing a wave-6 task outputs, and 43 consumes `src/commands/add.js` from task 39, which was already
+  merged when 43 was dispatched. The file sets are disjoint and every task is still gated and merged on its own.
+- **Task 48 was claimed ahead of wave 9 and parked back to `[ ]`**: `node bin/speclevel.js plan
+  speclevel-mvp --json` reports it `blocked` with `blockedBy` naming every task of waves 0-8, so a wave is a
+  barrier and there was nothing to deviate from. It is taken together with 47 after 46 closes. From here on
+  the plan decides the frontier, and `start` refuses a blocked task with `task-blocked`.
