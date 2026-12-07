@@ -31,7 +31,7 @@ speclevel/
 │   ├── profile.js                # profile records: parse, closure, verb resolution
 │   ├── verbs.js                  # one registry: every verb the dispatcher implements
 │   ├── config.js                 # + profile and defaultWorkflow keys, version 1 unchanged
-│   ├── cli.js                    # + --profile, hidden-verb refusal, --help filtered by profile
+│   ├── cli.js                    # + --profile, hidden-verb refusal, help prints the full table
 │   ├── exit.js                   # + E_VERB_HIDDEN, E_DATA_FILE, E_SCHEMA_NOT_FOUND, E_PROFILE_NOT_FOUND
 │   ├── commands/
 │   │   ├── init.js               # + write the data files and install explore-spec

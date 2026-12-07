@@ -203,7 +203,7 @@ one artifact; the incremental mode validates neither, so it stays one checker an
 | Code | Severity | Condition |
 | --- | --- | --- |
 | `PROFILE_INVALID` | critical | The file is not valid JSON, or is not an object with `version`, `name` and a `verbs` array of strings, or its `name` differs from the file's base name or fails the id pattern |
-| `PROFILE_VERSION` | critical | `version` is absent or is not `1` |
+| `PROFILE_VERSION` | critical | `version` is present and is not `1`; an absent `version` is `PROFILE_INVALID`, so one defect has exactly one code |
 | `PROFILE_UNKNOWN_VERB` | critical | A profile exposes a verb the dispatcher does not implement |
 | `PROFILE_UNREACHABLE_VERB` | critical | An implemented verb appears in no declared profile, so no profile exposes it |
 | `PROFILE_MISSING_DEFAULT` | critical | No declared profile is named `default` |

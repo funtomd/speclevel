@@ -231,7 +231,9 @@ and what it consumes, so the graph refuses a task whose input does not exist yet
 
 Spec-level dependencies: `speclevel-mvp` and `verb-surface`. The machine-readable line is
 `Spec dependsOn: ["speclevel-mvp", "verb-surface"]`. Declared here rather than inside the wave graph,
-because the frozen format reserves the graph's `dependsOn` for wave ids.
+because the frozen format reserves the graph's `dependsOn` for wave ids. Both dependencies are satisfied
+by the mainline text: each specification's text lives in the base branch before wave 0, so the plan
+carries no branch of its own for them.
 
 - `speclevel-mvp` — every `src/` and `assets/` path this plan edits is created by that specification,
   and its implementation is in flight, not in this branch. It merges first; this branch is cut after it,

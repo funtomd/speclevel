@@ -80,7 +80,10 @@ lane missing one artifact is `SCHEMA_HEAVY_INCOMPLETE`.
 hidden one is reachable through `expanded`.
 
 **Change.** The CLI gains one global flag and one refusal; the profile checker gains the reachability
-rule, and `--help` is filtered without reading a file, so the frozen entry-point rule still holds.
+rule. The help text is the one place where this answer could not be implemented as written: `--help` is
+answered before any filesystem access, so it prints the dispatcher's table and a hidden verb refuses at
+the call — recorded as a deviation at the end of this file, with the answer above left as the owner gave
+it.
 
 ### Q9. Is exploration a separate skill or a step inside the authoring skill?
 
@@ -136,3 +139,9 @@ specification, which is written in parallel and could not be read; the fourth is
   three mechanisms in one specification with one requirement block per mechanism, so the lane, the
   profile and the exploration step ship here as three units and not as three specifications; the plan
   keeps each unit separately dispatchable, the lane first and the profile after it.
+- `asked: assumed - deviation from question 8 on the help text`: the answer says `--help` lists the
+  visible verbs only, and that cannot be implemented without reading a profile file before the frozen
+  entry-point gate, which forbids any filesystem access before `--help` is answered. The help text
+  therefore prints the dispatcher's full table, and a hidden verb stays listed there and refuses at the
+  call with `E_VERB_HIDDEN`; the rule of the answer holds for the call, not for the help text. The
+  answer itself stays as the owner gave it.
