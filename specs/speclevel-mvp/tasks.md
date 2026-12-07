@@ -372,7 +372,7 @@ yet.
   - _Requirements: 3.1, 3.2, 3.3, 3.5_
   - _Tests: mvp_
 
-- [~] 35. Context bundle builder and command <!-- owner: conductor -->
+- [x] 35. Context bundle builder and command
   - Files: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Outputs: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Inputs: `src/markers.js`, `src/checker/intent.js`, `src/checker/architecture.js`, `src/checker/contracts.js`
@@ -392,7 +392,7 @@ yet.
   - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.9, 19.3, 19.4, 19.5_
   - _Tests: yes_
 
-- [~] 37. Claim, done and release with evidence <!-- owner: conductor -->
+- [x] 37. Claim, done and release with evidence
   - Files: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Outputs: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Inputs: `src/markers.js`, `src/evidence.js`, `src/git.js`
@@ -425,7 +425,7 @@ yet.
   - _Requirements: 43.2, 43.3, 43.4, 43.5, 43.6_
   - _Tests: yes_
 
-- [~] 40. `plan` command <!-- owner: conductor -->
+- [x] 40. `plan` command
   - Files: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Outputs: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Inputs: `src/markers.js`, `src/checker/graph.js`
@@ -435,7 +435,7 @@ yet.
   - _Requirements: 29.1, 29.2, 29.3, 29.7, 29.8, 29.9, 30.2_
   - _Tests: yes_
 
-- [ ] 41. Delegation interface
+- [x] 41. Delegation interface
   - Files: `src/delegation.js`, `test/delegation.test.js`
   - Outputs: `src/delegation.js`, `test/delegation.test.js`
   - Inputs: `src/context.js`
@@ -444,7 +444,7 @@ yet.
   - _Requirements: 24.1, 24.3_
   - _Tests: yes_
 
-- [ ] 42. `baseline` command
+- [x] 42. `baseline` command
   - Files: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Outputs: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Inputs: `assets/templates/architecture.md`, `src/config.js`
@@ -453,7 +453,7 @@ yet.
   - _Requirements: 28.1, 28.2, 28.3, 28.4, 28.5, 28.6_
   - _Tests: yes_
 
-- [~] 43. `amend apply` command <!-- owner: conductor -->
+- [x] 43. `amend apply` command
   - Files: `src/commands/amend.js`, `test/commands/amend.test.js`
   - Outputs: `src/commands/amend.js`, `test/commands/amend.test.js`
   - Inputs: `src/amend.js`, `src/markers.js`, `src/frontmatter.js`
@@ -463,7 +463,7 @@ yet.
   - _Requirements: 39.1, 39.2, 39.3, 39.4, 39.5_
   - _Tests: yes_
 
-- [ ] 44. Worked example specification
+- [~] 44. Worked example specification <!-- owner: conductor -->
   - Files: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Outputs: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Inputs: none

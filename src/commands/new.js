@@ -16,7 +16,8 @@ import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
 
 const BUNDLED_TEMPLATES = fileURLToPath(new URL('../../assets/templates/', import.meta.url));
 
-// The slug the CLI accepts, and the compiled form of the same pattern for an error message.
+// The slug the CLI accepts, and the compiled form of the same pattern for an error message. It is
+// exported because `raise`, `add` and `plan` resolve an existing specification by the same rule.
 export const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 // The five artifacts, in the order the scaffold writes them; every path is relative to a
@@ -92,6 +93,9 @@ function assertName(name) {
   }
 }
 
+// A directory holds a specification artifact when one of the artifact files or a non-empty
+// `contracts/` or `amendments/` exists — the discovery rule of contracts/spec-format.md. Exported
+// for the same reason as `NAME_PATTERN`: one definition of "this is a specification".
 export function holdsArtifact(target) {
   if (ARTIFACT_FILES.some((file) => existsSync(path.join(target, file)))) {
     return true;
