@@ -38,8 +38,24 @@ wave. `grill.md` records the questions that changed the scope. `review.md` logs 
 `amendments/` and `deviations.md` record a change to a specification that is already approved.
 
 A specification moves forward through seven states — `draft`, `grilled`, `approved`, `in-progress`,
-`shipped`, `archived` and `superseded` — and the `status`, `start` and `ship` commands are the only
-ones that change them.
+`shipped`, `archived` and `superseded` — and its frontmatter is written by `status`, `start` and
+`ship` for the forward transitions, and by `raise --kind scope-change` when a specification is
+superseded; `status` does not take `superseded`, because that state needs `superseded_by`, which only
+that lane supplies.
+
+```sh
+node bin/speclevel.js status <name> <state>
+node bin/speclevel.js start <name> --branch <branch>
+node bin/speclevel.js ship <name> --commit <sha>
+node bin/speclevel.js baseline <name>
+```
+
+`status <name> <state>` moves a specification to one of the six forward states and stamps the date;
+`start <name> --branch <branch>` moves it to `in-progress` and records the branch; `ship <name>
+--commit <sha>` (or `--branch <branch>`) moves it to `shipped` and records the commit. `baseline
+<name>` scaffolds `specs/<name>/` from the code that already exists, so the components inventory of
+the generated `architecture.md` is the project's real tree, followed by its exported symbols and
+schema files.
 
 Five commands carry a single task from free to done:
 

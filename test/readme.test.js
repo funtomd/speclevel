@@ -107,6 +107,40 @@ test('every documented command is a form the shipped table names', () => {
   assert.ok(documented.length >= 3, 'README documents too few commands to check');
 });
 
+// The command words the shipped help text lists, read from its usage lines: "  speclevel status
+// <name> <state>  Move ..." contributes `status`, and the two global forms start with a dash, so
+// they are skipped. The reverse check below needs the same source of truth as the forward one.
+function helpCommandWords() {
+  const words = [];
+  for (const line of helpText().split(/\r?\n/)) {
+    const match = /^ {2}speclevel (\S+)/.exec(line);
+    if (match !== null && !match[1].startsWith('-')) {
+      words.push(match[1]);
+    }
+  }
+  return words;
+}
+
+test('every command the help text lists is documented with a form in the README', () => {
+  const documented = new Set();
+  for (const block of fencedBlocks()) {
+    for (const rawLine of block.split(/\r?\n/)) {
+      const match = COMMAND_LINE.exec(rawLine.trim());
+      if (match !== null && !match[1].startsWith('-')) {
+        documented.add(match[1]);
+      }
+    }
+  }
+  const commands = helpCommandWords();
+  assert.ok(commands.length >= 15, 'helpText() lists too few commands to check');
+  for (const command of commands) {
+    assert.ok(
+      documented.has(command),
+      `helpText() lists "${command}", but README.md documents no form of it`,
+    );
+  }
+});
+
 test('the quick start shows init, new and check with no step missing', () => {
   const quick = section('Quick start');
   const init = quick.indexOf('speclevel.js init');
