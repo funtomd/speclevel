@@ -219,7 +219,7 @@ yet.
   - _Requirements: 12.1, 12.2, 12.3, 12.4, 13.1, 13.2, 13.3, 13.4_
   - _Tests: yes_
 
-- [ ] 21. The `execute-spec` skill
+- [x] 21. The `execute-spec` skill
   - Files: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Outputs: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/delegation.md`
