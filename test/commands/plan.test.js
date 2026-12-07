@@ -5,8 +5,10 @@
 // it, so the command's own path resolution and its exit codes are exercised, not a stand-in.
 //
 // The fixture is one specification of six tasks across three waves: a manual task in wave 0, one
-// `after` edge inside a wave (6 after 5), one across waves (5 after 1, the manual), and one open
-// task whose `Outputs:` all exist as real files (3, the drift).
+// `after` edge inside a wave (6 after 5), one across waves (5 after 1, the manual), and a writer
+// (3) whose `Outputs:` can be materialised as real files. Each case chooses its markers and which
+// output files exist, so the two rules this command owns — a manual task blocks every later task,
+// and drift is only an open non-manual task — are proven one at a time.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,15 +24,22 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
 const SPEC = path.join('specs', 'demo');
 
-function tasksText(marker4 = ' ') {
+// The files the fixture can create: the manual task's own output, and the two the writer declares.
+const OWNER_OUTPUT = 'docs/owner.md';
+const DRIFTED_OUTPUTS = ['src/drifted/a.js', 'src/drifted/b.js'];
+
+// The six-task fixture. Task 2 is done throughout; every other marker comes from `markers`, open
+// when the case does not name it.
+function tasksText(markers = {}) {
+  const marker = (number) => markers[number] ?? ' ';
   return [
     'Mode: stabilize',
     '',
     '# Tasks: demo',
     '',
-    '- [ ] 1. [M] Owner review',
-    '  - Files: `notes/owner.md`',
-    '  - Outputs: none',
+    `- [${marker(1)}] 1. [M] Owner review`,
+    '  - Files: `docs/owner.md`',
+    `  - Outputs: \`${OWNER_OUTPUT}\``,
     '  - Inputs: none',
     '  - _Type: docs_',
     '  - _Requirements: 1.1_',
@@ -44,7 +53,7 @@ function tasksText(marker4 = ' ') {
     '  - _Requirements: 1.2_',
     '  - _Tests: yes_',
     '',
-    '- [ ] 3. Drifted writer',
+    `- [${marker(3)}] 3. Drifted writer`,
     '  - Files: `src/drifted/a.js`, `src/drifted/b.js`',
     '  - Outputs: `src/drifted/a.js`, `src/drifted/b.js`',
     '  - Inputs: none',
@@ -52,7 +61,7 @@ function tasksText(marker4 = ' ') {
     '  - _Requirements: 1.3_',
     '  - _Tests: yes_',
     '',
-    `- [${marker4}] 4. Next step`,
+    `- [${marker(4)}] 4. Next step`,
     '  - Files: `src/next.js`',
     '  - Outputs: `src/next.js`',
     '  - Inputs: none',
@@ -60,7 +69,7 @@ function tasksText(marker4 = ' ') {
     '  - _Requirements: 1.4_',
     '  - _Tests: yes_',
     '',
-    '- [ ] 5. Waits for the owner',
+    `- [${marker(5)}] 5. Waits for the owner`,
     '  - Files: `src/waits.js`',
     '  - Outputs: `src/waits.js`',
     '  - Inputs: none',
@@ -68,7 +77,7 @@ function tasksText(marker4 = ' ') {
     '  - _Requirements: 1.5_',
     '  - _Tests: yes_',
     '',
-    '- [ ] 6. After the waiter',
+    `- [${marker(6)}] 6. After the waiter`,
     '  - Files: `src/after.js`',
     '  - Outputs: `src/after.js`',
     '  - Inputs: none',
@@ -97,14 +106,16 @@ function tasksText(marker4 = ' ') {
   ].join('\n');
 }
 
-// A project with the fixture and the two files task 3 declares as its outputs.
-function project(marker4 = ' ') {
+// A project with the fixture and exactly the output files the case names.
+function project({ markers = {}, outputs = [] } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-'));
   mkdirSync(path.join(dir, SPEC), { recursive: true });
-  writeFileSync(path.join(dir, SPEC, 'tasks.md'), tasksText(marker4));
-  mkdirSync(path.join(dir, 'src', 'drifted'), { recursive: true });
-  writeFileSync(path.join(dir, 'src', 'drifted', 'a.js'), 'export const a = 1;\n');
-  writeFileSync(path.join(dir, 'src', 'drifted', 'b.js'), 'export const b = 2;\n');
+  writeFileSync(path.join(dir, SPEC, 'tasks.md'), tasksText(markers));
+  for (const relative of outputs) {
+    const full = path.join(dir, ...relative.split('/'));
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, 'export const value = 1;\n');
+  }
   return dir;
 }
 
@@ -112,8 +123,8 @@ function cli(dir, args) {
   return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
 }
 
-function inProject(marker4, body) {
-  const dir = project(marker4);
+function inProject(options, body) {
+  const dir = project(options);
   try {
     body(dir);
   } finally {
@@ -147,8 +158,9 @@ function payloadOf(result) {
   return JSON.parse(result.stdout);
 }
 
-test('plan prints one block per wave, the blocked-by set of every task and the next task', () => {
-  inProject(' ', (dir) => {
+test('an open manual task in wave 0 blocks every later task and keeps next off them', () => {
+  // The manual task's own output exists, so this case also proves that it is not drift.
+  inProject({ outputs: [OWNER_OUTPUT] }, (dir) => {
     const result = cli(dir, ['plan', 'demo']);
 
     assert.equal(result.status, 0, result.stderr);
@@ -158,20 +170,19 @@ test('plan prints one block per wave, the blocked-by set of every task and the n
       '1 ready wave 0 blocked-by none Owner review',
       '2 ready wave 0 blocked-by none Base loader',
       'wave 1',
-      '3 already-implemented wave 1 blocked-by 2 Drifted writer',
-      '4 ready wave 1 blocked-by 2 Next step',
+      '3 blocked wave 1 blocked-by 1,2 Drifted writer',
+      '4 blocked wave 1 blocked-by 1,2 Next step',
       'wave 2',
       '5 blocked wave 2 blocked-by 1,2,3,4 Waits for the owner',
       '6 blocked wave 2 blocked-by 1,2,3,4,5 After the waiter',
-      'next: 4',
-      'drifted: 3',
+      'next: none',
       '',
     ].join('\n'));
   });
 });
 
-test('--json is one validated payload whose waves ascend and whose next skips the drifted task', () => {
-  inProject(' ', (dir) => {
+test('a manual task joins blockedBy, and only an open non-manual task is drifted', () => {
+  inProject({ outputs: [OWNER_OUTPUT, ...DRIFTED_OUTPUTS] }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
 
     assert.equal(payload.event, 'result');
@@ -183,38 +194,55 @@ test('--json is one validated payload whose waves ascend and whose next skips th
     assert.deepEqual(payload.tasks.map((task) => task.number), [1, 2, 3, 4, 5, 6]);
     assert.deepEqual(payload.tasks.map((task) => task.wave), [0, 0, 1, 1, 2, 2]);
 
-    // The manual task is in wave 0 and names nothing, so no wave set holds it: a task in a later
-    // wave carries the non-manual tasks of every lower wave, and the manual one only through the
-    // `after` edge that names it (5 after 1) or through a chain that does (6 after 5).
+    // Every task of a lower wave is a dependency, the manual one included: it may stay open for
+    // ever, and the plan is what keeps the agent away from the work that waits for it.
     const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
-    assert.deepEqual(byNumber.get(4).blockedBy, [2]);
+    assert.deepEqual(byNumber.get(3).blockedBy, [1, 2]);
+    assert.deepEqual(byNumber.get(4).blockedBy, [1, 2]);
     assert.deepEqual(byNumber.get(5).blockedBy, [1, 2, 3, 4]);
     assert.deepEqual(byNumber.get(6).blockedBy, [1, 2, 3, 4, 5]);
-    assert.ok(!byNumber.get(4).blockedBy.includes(1), 'the manual task is absent from a plain set');
 
+    // The manual task's output exists, and it is not drift; the open writer's outputs exist, and
+    // that is drift — even though its own dependencies are open, so it is never `next`.
+    assert.equal(byNumber.get(1).state, 'ready');
     assert.equal(byNumber.get(3).state, 'already-implemented');
-    assert.equal(byNumber.get(4).state, 'ready');
-    assert.equal(byNumber.get(5).state, 'blocked');
-    assert.equal(byNumber.get(6).state, 'blocked');
+    assert.equal(byNumber.get(4).state, 'blocked');
 
-    assert.equal(payload.next, '4');
+    assert.equal(payload.next, null);
     assert.deepEqual(payload.drifted, ['3']);
   });
 });
 
-test('next is null when no unchecked task is ready', () => {
-  inProject('x', (dir) => {
+test('a claimed task whose outputs exist waits on its dependencies and is never drifted', () => {
+  // Both wave-0 tasks are done, so the writer's dependencies are met: the marker alone decides.
+  inProject({ markers: { 1: 'x', 3: '~' }, outputs: DRIFTED_OUTPUTS }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+
+    assert.deepEqual(byNumber.get(3).blockedBy, [1, 2]);
+    assert.equal(byNumber.get(3).state, 'ready');
+    assert.ok(!payload.drifted.includes('3'), 'a claimed task is work in flight, not drift');
+    assert.deepEqual(payload.drifted, []);
+
+    // Claimed work is never handed out again, so the first open ready task after it is `next`.
+    assert.equal(byNumber.get(4).state, 'ready');
+    assert.equal(payload.next, '4');
+  });
+});
+
+test('next is null when every ready task is done or claimed', () => {
+  inProject({ markers: { 1: 'x', 3: 'x', 4: 'x', 5: '~' } }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
 
     assert.equal(payload.next, null);
-    assert.deepEqual(payload.drifted, ['3']);
+    assert.deepEqual(payload.drifted, []);
     assert.deepEqual(payload.waves, [0, 1, 2]);
     assert.deepEqual(validate('plan', payload), { ok: true });
   });
 });
 
 test('an unknown specification is E_SPEC_NOT_FOUND and a missing name is E_USAGE', () => {
-  inProject(' ', (dir) => {
+  inProject({}, (dir) => {
     const missing = cli(dir, ['plan', 'absent']);
     assert.equal(missing.status, 2);
     assert.match(missing.stderr, /^E_SPEC_NOT_FOUND: /);
@@ -228,7 +256,7 @@ test('an unknown specification is E_SPEC_NOT_FOUND and a missing name is E_USAGE
 });
 
 test('the command writes nothing, on a success and on a refusal alike', () => {
-  inProject(' ', (dir) => {
+  inProject({ outputs: [OWNER_OUTPUT, ...DRIFTED_OUTPUTS] }, (dir) => {
     const before = listing(dir);
 
     assert.equal(cli(dir, ['plan', 'demo']).status, 0);

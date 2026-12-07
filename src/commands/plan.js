@@ -23,8 +23,10 @@ import { parseTasks } from '../markers.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
 
-// The marker that says the work is finished; anything else is an open task.
+// The marker that says the work is finished, and the one that says the work is not started.
+// `~` is claimed — work in flight — and is neither: it waits, and it is never drift.
 const DONE = 'x';
+const OPEN = ' ';
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -143,11 +145,13 @@ function ascending(a, b) {
   return Number(a) - Number(b);
 }
 
-// The dependency set of every task. A task must wait for every non-manual task of every lower wave,
-// for each task its own `after` edges name, and, transitively, for that task's own set. A manual
-// task ([M]) may stay open indefinitely, so it never joins the wave set on its own; only an `after`
-// edge — directly or along a chain — can put it into a set. The memo doubles as the cycle guard, so
-// a broken graph yields a set rather than a hang.
+// The dependency set of every task. A task must wait for every task of every lower wave — a manual
+// step included: `contracts/cli.md` defines `blockedBy` as "every task that must finish first, from
+// both the wave order and the `after` edges", and a manual task may stay open indefinitely, so it is
+// exactly what must keep an agent away from the work that depends on it (`contracts/delegation.md`).
+// Inside one wave only an `after` edge orders tasks, so a manual task of the same wave is a
+// dependency only when an edge names it. The memo doubles as the cycle guard, so a broken graph
+// yields a set rather than a hang.
 function makeBlockedBy(waves, after, items) {
   const waveOf = new Map();
   for (const wave of waves) {
@@ -175,11 +179,9 @@ function makeBlockedBy(waves, after, items) {
           break;
         }
         for (const other of lower.tasks) {
-          const task = items.get(other);
-          if (task === undefined || task.manual) {
-            continue;
+          if (items.has(other)) {
+            set.add(other);
           }
-          set.add(other);
         }
       }
     }
@@ -221,11 +223,13 @@ function allOutputsExist(tree, outputs) {
   });
 }
 
-// The three states of the contract, in their own precedence: a task whose marker is open while
-// every output already exists is the drift; otherwise it is ready when everything it waits for is
-// done, and blocked when it is not.
+// The three states of the contract, in their own precedence. A task is drifted only when its marker
+// is ` ` and it is not manual: `~` is claimed — work in flight, which the drift code must not
+// contradict — and a manual task's work is not in the tree at all, so both are exempt exactly as the
+// evidence checker exempts them (`src/checker/evidence.js`). Otherwise the task is ready when
+// everything it waits for is done, and blocked when it is not.
 function stateOf(task, blockedBy, items, tree) {
-  if (task.marker !== DONE && allOutputsExist(tree, task.outputs)) {
+  if (task.manual !== true && task.marker === OPEN && allOutputsExist(tree, task.outputs)) {
     return 'already-implemented';
   }
   const ready = blockedBy.every((number) => items.get(number)?.marker === DONE);
@@ -246,7 +250,7 @@ function firstNext(waves, rows, items) {
         continue;
       }
       const task = items.get(number);
-      if (task === undefined || task.manual || task.marker !== ' ') {
+      if (task === undefined || task.manual || task.marker !== OPEN) {
         continue;
       }
       if (row.state !== 'ready') {
