@@ -514,7 +514,7 @@ yet.
   - _Tests: no_
 
 
-- [~] 49. Print the held-run line from `status` <!-- owner: conductor -->
+- [x] 49. Print the held-run line from `status`
   - Files: `src/commands/transition.js`, `test/commands/transition-held.test.js`
   - Outputs: `test/commands/transition-held.test.js`
   - Inputs: `src/runstate.js`, `src/commands/transition.js`
