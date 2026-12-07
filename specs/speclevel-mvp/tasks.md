@@ -392,7 +392,7 @@ yet.
   - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.9, 19.3, 19.4, 19.5_
   - _Tests: yes_
 
-- [~] 37. Claim, done and release with evidence <!-- owner: conductor -->
+- [x] 37. Claim, done and release with evidence
   - Files: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Outputs: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Inputs: `src/markers.js`, `src/evidence.js`, `src/git.js`
