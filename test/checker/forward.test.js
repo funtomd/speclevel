@@ -9,6 +9,16 @@ import { createMemoryTree } from '../../src/tree.js';
 
 const REAL_TASKS = new URL('../../specs/speclevel-mvp/tasks.md', import.meta.url);
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the real-plan test skips with the missing path instead of failing the suite.
+const LIVE_TASKS = (() => {
+  try {
+    return { text: readFileSync(REAL_TASKS, 'utf8'), missing: null };
+  } catch {
+    return { text: null, missing: 'the live specification is absent: specs/speclevel-mvp/tasks.md' };
+  }
+})();
+
 // One complete task block. The forward checker reads only the block's line,
 // `Outputs:` and `Inputs:`; the rest keeps the fixture honest.
 function block(number, outputs, inputs) {
@@ -160,8 +170,8 @@ test('a task consuming its own output is not a finding', () => {
 // wave, and task 35 consumes task 34's, both without an ordering edge. The
 // graph is not handed a tree here, so unowned inputs are expected and warned
 // separately; this test only pins the absence of forward consumption.
-test('the real specification has no forward consumption', () => {
-  const text = readFileSync(REAL_TASKS, 'utf8');
+test('the real specification has no forward consumption', { skip: LIVE_TASKS.missing || false }, () => {
+  const text = LIVE_TASKS.text;
   const tasks = parseTasks(text);
   const graph = parseGraph(text);
   const codes = checkForward({ text, tasks, graph }).map(({ code }) => code);

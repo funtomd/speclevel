@@ -10,6 +10,14 @@ import { localDelegation, resolveBinding } from '../src/delegation.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SOURCE = readFileSync(new URL('../src/delegation.js', import.meta.url), 'utf8');
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the forbidden-name test skips with the missing path instead of failing the suite.
+const SPECS = join(ROOT, 'specs');
+const CONTRACT = join(SPECS, 'speclevel-mvp', 'contracts', 'principles.md');
+const CONTRACT_MISSING = existsSync(CONTRACT)
+  ? null
+  : 'the live specification is absent: specs/speclevel-mvp/contracts/principles.md';
+
 const ENVELOPE = {
   spec: 'demo',
   task: 41,
@@ -23,8 +31,8 @@ const ENVELOPE = {
 // reads it instead of repeating it, so no name enters this file as a literal.
 function forbiddenNames() {
   const names = [];
-  for (const spec of readdirSync(join(ROOT, 'specs'))) {
-    const file = join(ROOT, 'specs', spec, 'contracts', 'principles.md');
+  for (const spec of readdirSync(SPECS)) {
+    const file = join(SPECS, spec, 'contracts', 'principles.md');
     if (existsSync(file)) {
       names.push(...readForbiddenNames(readFileSync(file, 'utf8')));
     }
@@ -127,7 +135,7 @@ test('the module reports no execution code beyond the in-place note', () => {
   assert.deepEqual([...new Set(codes)], ['D_NO_BINDING']);
 });
 
-test('the module names no forbidden name from the principles contract', () => {
+test('the module names no forbidden name from the principles contract', { skip: CONTRACT_MISSING || false }, () => {
   const names = forbiddenNames();
   assert.ok(names.length > 0, 'the principles contract carries the closed forbidden-name list');
   for (const name of names) {

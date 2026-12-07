@@ -10,6 +10,20 @@ import { parseTasks, rewriteLine } from '../../src/markers.js';
 const TASKS = new URL('../../specs/speclevel-mvp/tasks.md', import.meta.url);
 const INTENT = new URL('../../specs/speclevel-mvp/intent.md', import.meta.url);
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the two tests that read the living plan skip with the missing path instead of failing the suite.
+function liveSpec(url, label) {
+  try {
+    return { text: readFileSync(url, 'utf8'), missing: null };
+  } catch {
+    return { text: null, missing: `the live specification is absent: ${label}` };
+  }
+}
+
+const LIVE_TASKS = liveSpec(TASKS, 'specs/speclevel-mvp/tasks.md');
+const LIVE_INTENT = liveSpec(INTENT, 'specs/speclevel-mvp/intent.md');
+const LIVE_MISSING = LIVE_TASKS.missing || LIVE_INTENT.missing || false;
+
 const HEAD = ['# Plan', '', 'Mode: stabilize', '', '## Tasks', ''].join('\n');
 const GRAPH = ['', '## Task Dependency Graph', '', '```json', '{ "waves": [] }', '```', ''].join('\n');
 
@@ -76,7 +90,7 @@ function taskLines(text) {
 }
 
 function realRequirements() {
-  return parseRequirements(readFileSync(INTENT, 'utf8')).requirements.map(
+  return parseRequirements(LIVE_INTENT.text).requirements.map(
     (requirement) => requirement.number,
   );
 }
@@ -302,8 +316,8 @@ test('a pre-parsed value is used instead of parsing the text again', () => {
   assert.deepEqual(checkTasks({ text, tasks: parseTasks(text) }), checkTasks({ text }));
 });
 
-test('the repository tasks.md is structurally clean and reports its own counters', () => {
-  const text = readFileSync(TASKS, 'utf8');
+test('the repository tasks.md is structurally clean and reports its own counters', { skip: LIVE_MISSING }, () => {
+  const text = LIVE_TASKS.text;
   const findings = checkTasks({
     text,
     file: 'specs/speclevel-mvp/tasks.md',
@@ -330,8 +344,8 @@ test('the repository tasks.md is structurally clean and reports its own counters
   assert.equal(inProgress.length, claimed > 0 ? 1 : 0);
 });
 
-test('claiming a task on the repository tasks.md reports exactly the two counters', () => {
-  const source = readFileSync(TASKS, 'utf8');
+test('claiming a task on the repository tasks.md reports exactly the two counters', { skip: LIVE_MISSING }, () => {
+  const source = LIVE_TASKS.text;
   const lines = source.split('\n');
   const index = lines.findIndex((line) => /^- \[[ x]\](?:\*)? [0-9]+\. /.test(line));
   assert.notEqual(index, -1, 'the plan carries a task line');

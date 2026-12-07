@@ -13,6 +13,19 @@ const SELF = fileURLToPath(import.meta.url);
 const CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
 const manifest = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the forbidden-name scan skips with the missing path instead of failing the suite.
+const CONTRACT_LIVE = (() => {
+  try {
+    return { text: normalizeEol(readFileSync(CONTRACT, 'utf8')), missing: null };
+  } catch {
+    return {
+      text: null,
+      missing: 'the live specification is absent: specs/speclevel-mvp/contracts/principles.md',
+    };
+  }
+})();
+
 const SKIP_DIR_NAMES = new Set(['node_modules']);
 
 // The fallback walk (only when git is unavailable): it skips every dot-directory, the dependency
@@ -147,7 +160,7 @@ test('every import is a node: builtin or a relative path inside src/', () => {
 });
 
 function forbiddenNames() {
-  const contract = normalizeEol(readFileSync(CONTRACT, 'utf8'));
+  const contract = CONTRACT_LIVE.text;
   const section = contract.slice(contract.indexOf('### Forbidden names, as data'));
   const block = section.match(/```[a-z]*\r?\n([\s\S]*?)```/);
   assert.ok(block, 'the contract must carry the closed list in a fenced block');
@@ -159,7 +172,7 @@ function wholeWordPattern(name) {
   return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
 }
 
-test('no tracked file but the two data holders names a forbidden name', () => {
+test('no tracked file but the two data holders names a forbidden name', { skip: CONTRACT_LIVE.missing || false }, () => {
   const names = forbiddenNames();
   assert.ok(names.length >= 6, `the closed list read ${names.length} names`);
   const patterns = names.map((name) => ({ name, pattern: wholeWordPattern(name) }));

@@ -19,6 +19,27 @@ const REAL_TASKS = path.join(ROOT, 'specs', 'speclevel-mvp', 'tasks.md');
 const REAL_PRINCIPLES = path.join(ROOT, 'principles.md');
 const REAL_CONTRACTS = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts');
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the real-specification test skips with the missing path instead of failing the suite.
+function liveSpecText(file, label) {
+  try {
+    return { text: readFileSync(file, 'utf8'), missing: null };
+  } catch {
+    return { text: null, missing: `the live specification is absent: ${label}` };
+  }
+}
+
+function liveContracts(dir, label) {
+  try {
+    return { entries: readdirSync(dir, { withFileTypes: true }), missing: null };
+  } catch {
+    return { entries: null, missing: `the live specification is absent: ${label}` };
+  }
+}
+
+const LIVE_TASKS = liveSpecText(REAL_TASKS, 'specs/speclevel-mvp/tasks.md');
+const LIVE_CONTRACTS = liveContracts(REAL_CONTRACTS, 'specs/speclevel-mvp/contracts');
+
 const FIXTURE_TASKS = tasksText(4, 2);
 const FIXTURE_PRINCIPLES = principlesText(6);
 const FIXTURE_CATALOGUE = Array.from({ length: 10 }, (_, index) => ({
@@ -201,10 +222,10 @@ test('a README on disk is outside the specification and is never read', () => {
   }
 });
 
-test('the real specification states its own counted totals and produces nothing', () => {
-  const tasksText = readFileSync(REAL_TASKS, 'utf8');
+test('the real specification states its own counted totals and produces nothing', { skip: LIVE_TASKS.missing || LIVE_CONTRACTS.missing || false }, () => {
+  const tasksText = LIVE_TASKS.text;
   const principlesText = readFileSync(REAL_PRINCIPLES, 'utf8');
-  const contracts = readdirSync(REAL_CONTRACTS, { withFileTypes: true })
+  const contracts = LIVE_CONTRACTS.entries
     .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
     .length;
   const totals = countTotals({

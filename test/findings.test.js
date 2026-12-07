@@ -16,11 +16,24 @@ import {
 
 const CONTRACT = new URL('../specs/speclevel-mvp/contracts/findings.md', import.meta.url);
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the contract-table test skips with the missing path instead of failing the suite.
+const CONTRACT_LIVE = (() => {
+  try {
+    return { text: readFileSync(CONTRACT, 'utf8'), missing: null };
+  } catch {
+    return {
+      text: null,
+      missing: 'the live specification is absent: specs/speclevel-mvp/contracts/findings.md',
+    };
+  }
+})();
+
 // The two `| `CODE` | severity |` columns of the contract's Errors table, in
 // file order (the contract defines the catalogue order).
 function contractRows() {
   const rows = [];
-  for (const line of readFileSync(CONTRACT, 'utf8').split(/\r?\n/)) {
+  for (const line of CONTRACT_LIVE.text.split(/\r?\n/)) {
     const match = /^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|\s*(critical|warn|info)\s*\|/.exec(line);
     if (match) {
       rows.push({ code: match[1], severity: match[2] });
@@ -29,7 +42,7 @@ function contractRows() {
   return rows;
 }
 
-test('catalogue matches the contract table exactly, in order', () => {
+test('catalogue matches the contract table exactly, in order', { skip: CONTRACT_LIVE.missing || false }, () => {
   const rows = contractRows();
   assert.ok(rows.length > 0, 'the contract error table was parsed');
 
