@@ -12,10 +12,11 @@ review, and only that half.
 
 ## Quick start
 
-The package installs from npm, and every command below runs as `npx speclevel <command>`. One global
-install — `npm i -g speclevel` — makes the same commands available as `speclevel <command>`; inside
-this repository, `npm link` once (or `npx .`) gives the same binary, and calling the script by its
-path is never necessary. The setup is three commands:
+The package declares its `speclevel` bin, so once it is published every command below runs as
+`npx speclevel <command>`; until 0.1.0 reaches npm the same commands run from a checkout as
+`npx . <command>`, and `npm link` once gives the binary as `speclevel <command>`. A global install —
+`npm i -g speclevel` — does the same after publication. Calling the script by its path is never
+necessary. The setup is three commands:
 
 ```sh
 npx speclevel init
@@ -30,11 +31,11 @@ prints one block per specification and closes with the summary line
 `<n> specs, <c> critical, <w> warn, <i> info`; a fresh `demo` is `draft`, so `check` skips it until
 `status demo grilled` moves it forward, and the process exits 0 when no finding is critical.
 
-The two entry points stay distinct. `npx speclevel init` installs the agent integration — the managed
-block, and three skills per agent: `speclevel`, `execute-spec` and `speclevel-review`. After that an
-agent drives the same workflow through the `speclevel` skill, which calls `plan`, `context`, `claim`,
-`done` and `release`; a human drives it from the shell. The skill is the agent's way in, the command
-line is the human's.
+The two entry points stay distinct. `npx speclevel init` writes the agent integration — the managed
+block, three skills per agent (`speclevel`, `execute-spec` and `speclevel-review`) and the
+`speclevel-review` subagent. After that an agent drives the same workflow through the `speclevel`
+skill, which calls `plan`, `context`, `claim`, `done` and `release`; a human drives it from the
+shell. The skill is the agent's way in, the command line is the human's.
 
 ## The specification
 
@@ -159,5 +160,8 @@ Two measurements, each with the source that produced it, recorded on 2026-12-07.
 
 | Measurement | Source | Result |
 | --- | --- | --- |
-| Deterministic checker | `npx speclevel check specs` | summary line `1 specs, 0 critical, 48 warn, 1 info`, wall-clock 0.35 s |
+| Deterministic checker | `npx . check specs` | summary line `1 specs, 0 critical, 49 warn, 1 info`, wall-clock 0.8 s |
 | One semantic round | `examples/todo-cli/specs/todo-cli/review.md` | Round 1, verdict `CHANGES REQUESTED`, 1 blocker |
+
+The first row's command is the checkout form, which is what a repository reader can run today; the
+published form of the same command is `npx speclevel check specs`.
