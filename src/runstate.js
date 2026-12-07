@@ -11,18 +11,25 @@
 // where `out` is an optional line sink (the default is `process.stdout`).
 //
 // The watcher resolves with the exit code carried by the last event that has an
-// `exitCode` field; a run writes such an event itself (task 24 is the producer,
-// and `contracts/cli.md:243-249` shows no such example).
+// `exitCode` field; `end` writes that event itself (`{"event":"run", ...}`) just
+// before it removes the lock, which is the `contracts/cli.md` "Outputs" promise.
+//
+// The lock is taken with an exclusive create (`'wx'`), so the create itself is the
+// claim and two callers cannot both observe "no lock" and both win. A stale lock —
+// a dead pid or an unparsable file — is removed and the exclusive create retried.
 //
 // A reused pid can keep a dead lock alive: `pidAlive` does not check the host,
 // which is the documented limit of the staleness rule.
 
 import {
   appendFileSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 
@@ -69,21 +76,24 @@ function clockAt(at) {
 }
 
 // One text line for a watched event: the documented stage pair for a `stage`
-// event and `<event> <name> <state>` for anything else. A `finished` or `failed`
-// event carries no target of its own, so the caller passes the one its `started`
-// event announced.
+// event and `<event> <name> <state>` for anything else. A `finished` event
+// carries no target of its own, so the caller passes the one its `started` event
+// announced; failure is read from `ok: false`, never from a third state.
 function watchLine(event, target) {
   if (event.event === 'stage' && event.state === 'started') {
     return `stage ${event.name} ${event.target} start ${clockAt(event.at)}\n`;
   }
-  if (event.event === 'stage' && (event.state === 'finished' || event.state === 'failed')) {
+  if (event.event === 'stage' && event.state === 'finished') {
     const where = typeof target === 'string' ? target : '';
-    const outcome = event.state === 'finished' ? 'ok' : 'failed';
-    const findings = typeof event.findings === 'number' ? event.findings : 0;
     const elapsed = typeof event.elapsedMs === 'number' ? event.elapsedMs : 0;
-    return `stage ${event.name} ${where} ${outcome} ${findings} findings ${seconds(elapsed)}s\n`;
+    if (event.ok === false) {
+      return `stage ${event.name} ${where} failed ${seconds(elapsed)}s\n`;
+    }
+    const findings = typeof event.findings === 'number' ? event.findings : 0;
+    return `stage ${event.name} ${where} ok ${findings} findings ${seconds(elapsed)}s\n`;
   }
-  return `${event.event} ${event.name} ${event.state}\n`;
+  const name = typeof event.name === 'string' ? ` ${event.name}` : '';
+  return `${event.event}${name} ${event.state}\n`;
 }
 
 function toIso(now) {
@@ -148,8 +158,26 @@ function withSpecDir(header, specDir) {
   return header;
 }
 
-// Start a run: refuse a live lock, otherwise replace a stale one, write the header
-// and empty the event log so the new run owns its own log.
+// How many times `begin` may try the exclusive create before giving up: one
+// attempt plus two stale-lock reclaims. A lock that keeps reappearing is a live
+// run, whatever its pid says.
+const LOCK_ATTEMPTS = 3;
+
+// Create the lock file exclusively and write the header through the new handle.
+// `'wx'` fails with EEXIST when the file already exists, so the open is the claim.
+function claimLock(runFile, text) {
+  const handle = openSync(runFile, 'wx');
+  try {
+    writeFileSync(handle, text, 'utf8');
+  } finally {
+    closeSync(handle);
+  }
+}
+
+// Start a run: claim the lock with an exclusive create, and only then empty the
+// event log so the new run owns its own log. A stale lock — a dead pid or an
+// unparsable file — is removed and the claim retried; a live one throws before the
+// log is touched.
 export function begin(specDir, options = {}) {
   const {
     command,
@@ -161,31 +189,65 @@ export function begin(specDir, options = {}) {
   const runFile = path.join(dir, RUN_FILE);
   const logFile = path.join(dir, LOG_FILE);
 
-  const existing = readIfPresent(runFile);
-  if (existing !== null) {
-    const parsed = parseJson(existing);
-    if (parsed.ok && isLiveLock(parsed.value)) {
-      throw new CliError('E_RUN_ACTIVE', 'another run already holds this specification');
-    }
-  }
-
   const header = {
     command,
     startedAt: toIso(now),
     pid,
     args: Array.isArray(args) ? [...args] : [],
   };
-  // Empty the log first: if the header write then fails, the run never appears
-  // locked, so a half-started run cannot block the next one.
-  writeAtomic(logFile, '');
-  writeAtomic(runFile, `${JSON.stringify(header)}\n`);
-  return withSpecDir(header, dir);
+  const text = `${JSON.stringify(header)}\n`;
+
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch (error) {
+    throw ioError(`cannot create ${dir}: ${messageOf(error)}`, error);
+  }
+
+  for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt += 1) {
+    try {
+      claimLock(runFile, text);
+    } catch (error) {
+      if (error?.code !== 'EEXIST') {
+        throw ioError(`cannot write ${runFile}: ${messageOf(error)}`, error);
+      }
+      const existing = readIfPresent(runFile);
+      if (existing === null) {
+        // The holder removed it between the failed create and the read: try again.
+        continue;
+      }
+      const parsed = parseJson(existing);
+      if (parsed.ok && isLiveLock(parsed.value)) {
+        throw new CliError('E_RUN_ACTIVE', 'another run already holds this specification');
+      }
+      try {
+        rmSync(runFile, { force: true });
+      } catch (removeError) {
+        throw ioError(`cannot remove ${runFile}: ${messageOf(removeError)}`, removeError);
+      }
+      continue;
+    }
+
+    // The lock is ours, so the previous run's log can be emptied; a refused call
+    // never reaches this line and never truncates a held run's events.
+    writeAtomic(logFile, '');
+    return withSpecDir(header, dir);
+  }
+
+  throw new CliError('E_RUN_ACTIVE', 'another run already holds this specification');
 }
 
-// Remove the lock. Never fails when the file is already gone.
-export function end(specDir) {
+// Release the run. With a numeric `options.exitCode` the run first writes its final
+// event `{"event":"run","state":"finished","exitCode":<n>}`, so a watcher resolves
+// with the real code; without one the lock simply disappears and the log is left
+// as it is. Never fails when the lock file is already gone.
+export function end(specDir, options = {}) {
+  const dir = String(specDir);
+  const exitCode = options?.exitCode;
+  if (typeof exitCode === 'number' && Number.isFinite(exitCode)) {
+    appendEvent(dir, { event: 'run', state: 'finished', exitCode });
+  }
   try {
-    rmSync(path.join(String(specDir), RUN_FILE), { force: true });
+    rmSync(path.join(dir, RUN_FILE), { force: true });
   } catch (error) {
     if (error?.code !== 'ENOENT') {
       throw error;
@@ -280,8 +342,10 @@ function outOf(run) {
 }
 
 // Announce a step, run it, and announce its outcome. The start line and start
-// event land before fn runs; the outcome line and event land after it. A thrown
-// fn is re-thrown unchanged after a `failed` event records its message.
+// event land before fn runs; the outcome line and event land after it. Both
+// outcomes are `state: 'finished'` — the vocabulary is exactly `started` and
+// `finished` — with `ok: true` beside the result or `ok: false` and `error`
+// beside the failure. A thrown fn is re-thrown unchanged after that event.
 export async function stage(name, target, run, fn) {
   const dir = specDirOf(run);
   const out = outOf(run);
@@ -300,8 +364,9 @@ export async function stage(name, target, run, fn) {
     appendEvent(dir, {
       event: 'stage',
       name,
-      state: 'failed',
+      state: 'finished',
       elapsedMs,
+      ok: false,
       error: messageOf(error),
     });
     throw error;
@@ -310,7 +375,7 @@ export async function stage(name, target, run, fn) {
   const elapsedMs = Date.now() - startedMs;
   const findings = countFindings(result);
   out(`stage ${name} ${target} ok ${findings} findings ${seconds(elapsedMs)}s\n`);
-  appendEvent(dir, { event: 'stage', name, state: 'finished', elapsedMs, findings });
+  appendEvent(dir, { event: 'stage', name, state: 'finished', elapsedMs, ok: true, findings });
   return result;
 }
 
@@ -410,13 +475,16 @@ export function watch(specDir, options = {}) {
       if (!existsSync(runFile)) {
         // The lock can go between the read and this check, so drain the log once
         // more: a final event written just before the removal, and the exit code
-        // it carries, must not be missed.
+        // it carries, must not be missed. A partially written last line is not
+        // re-read here — acceptable, because appends are synchronous.
         while (drain()) {
           // keep reading while the log keeps growing
         }
         settle(lastExit === undefined ? 0 : lastExit);
         return;
       }
+      // A watcher that outlives its run and meets a new `begin` (which truncates
+      // the log) stops forwarding; `watch` is meant to end with the lock.
       pollTimer = setTimeout(poll, intervalMs);
     };
 
