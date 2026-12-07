@@ -7,7 +7,7 @@ Mode: stabilize
 доказывают. Заголовок с `[M]` отмечает ручную работу: её выполняет человек, и агент такую задачу не
 берёт, не закрывает и не освобождает.
 
-- [ ] 1. Хранилище задач
+- [x] 1. Хранилище задач
   - Files: `examples/todo-cli/src/store.js`
   - Outputs: `examples/todo-cli/src/store.js`
   - Inputs: `examples/todo-cli/specs/todo-cli/contracts/cli.md`
@@ -16,7 +16,7 @@ Mode: stabilize
   - _Requirements: 2.1, 3.1, 3.2, 4.1, 4.2, 4.3_
   - _Tests: yes_
 
-- [ ] 2. Тесты хранилища
+- [x] 2. Тесты хранилища
   - Files: `examples/todo-cli/test/store.test.js`
   - Outputs: `examples/todo-cli/test/store.test.js`
   - Inputs: `examples/todo-cli/src/store.js`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
@@ -25,16 +25,16 @@ Mode: stabilize
   - _Requirements: 2.1, 2.2, 3.1, 3.2, 4.1, 4.2, 4.3_
   - _Tests: mvp_
 
-- [ ] 3. Интерфейс команд и манифест пакета
+- [x] 3. Интерфейс команд и манифест пакета
   - Files: `examples/todo-cli/src/cli.js`, `examples/todo-cli/package.json`
   - Outputs: `examples/todo-cli/src/cli.js`, `examples/todo-cli/package.json`
   - Inputs: `examples/todo-cli/src/store.js`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Разбирает аргументы, вызывает хранилище и печатает результат по формам контракта; неизвестная подкоманда даёт `E_USAGE` с кодом 2, пустой текст — `E_EMPTY_TEXT` с кодом 2, нечисловой номер — `E_BAD_ID` с кодом 2. Манифест объявляет команду `todo-cli` и точку входа `src/cli.js`.
   - _Type: backend_
   - _Requirements: 1.2, 2.1, 2.2, 2.3, 2.4, 3.3, 3.4_
-  - _Tests: mvp_
+  - _Tests: no_
 
-- [ ] 4. Документация пакета
+- [x] 4. Документация пакета
   - Files: `examples/todo-cli/README.md`
   - Outputs: `examples/todo-cli/README.md`
   - Inputs: `examples/todo-cli/package.json`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
