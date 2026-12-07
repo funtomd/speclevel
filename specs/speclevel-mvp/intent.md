@@ -486,6 +486,10 @@ before I start, so that I never pick work out of order or build on a moved file.
 4. WHEN the execution skill runs IT SHALL take its task from `plan` and SHALL NOT select a task by itself (check: `test/skill-execute.test.js`).
 5. WHEN preflight runs THE SKILL SHALL report each of three conditions — a file named in a task that does not exist, a source file changed after `reviewed`, a specification older than the threshold — and SHALL stop only on a missing file (check: `test/skill-execute.test.js`).
 6. WHEN the threshold is not configured THE SKILL SHALL use 14 days (check: `test/skill-execute.test.js`).
+7. WHEN `plan` runs IT SHALL give every task a state among `ready`, `blocked` and `already-implemented` (check: `test/commands/plan.test.js`).
+8. WHEN a task is open and every path in its `Outputs:` already exists in the working tree THE PLAN SHALL report that task as `already-implemented` (check: `test/commands/plan.test.js`).
+9. WHEN a task is `already-implemented` THE PLAN SHALL list it under a separate `drifted` key, and SHALL NOT return it as `next` (check: `test/commands/plan.test.js`).
+10. WHEN the execution skill meets a task the plan marks `already-implemented` IT SHALL NOT claim it and SHALL report the drift instead (check: `test/skill-execute.test.js`).
 
 ### Requirement 30: Task evidence and manual tasks
 
@@ -501,6 +505,8 @@ that the review scope comes from evidence and not from a claim.
 5. WHEN `speclevel context <spec> <task>` runs and an evidence file exists for that task THE BUNDLE SHALL list the files recorded there instead of the task's `Files:` line (check: `test/commands/context.test.js`).
 6. WHEN the execution skill sees a manual task IT SHALL NOT claim it, complete it or mark it done (check: `test/skill-execute.test.js`).
 7. WHEN a code task depends on an open manual task THE SKILL SHALL stop the run and report it (check: `test/skill-execute.test.js`).
+8. IF a task is marked done and no evidence entry exists for it THEN THE CHECKER SHALL report `TASK_EVIDENCE_MISSING` at `warn` (check: `test/checker/evidence.test.js`).
+9. IF a task is open and every path in its `Outputs:` exists in the working tree THEN THE CHECKER SHALL report `TASK_ALREADY_IMPLEMENTED` at `warn`, so a marker that lies in either direction is visible before work starts (check: `test/checker/evidence.test.js`).
 
 ### Requirement 31: Project principles, enforceable
 

@@ -151,7 +151,17 @@ yet.
   - _Requirements: 34.4, 34.5_
   - _Tests: yes_
 
-- [ ] 14. `review.md` checker
+- [ ] 14. Evidence store
+  - Files: `src/evidence.js`, `test/evidence.test.js`
+  - Outputs: `src/evidence.js`, `test/evidence.test.js`
+  - Inputs: `src/fs-utils.js`
+  - `evidence/<task>.json` is the only record of what a task actually did: `{task, owner, claimedAt, claimCommit, doneAt, files}`; the module exposes `open`, `complete` and `read`, validates the shape on read and never invents a missing field.
+  - It writes through `writeAtomic` and is the only writer of that path; a malformed file is reported to the caller, not silently replaced.
+  - _Type: backend_
+  - _Requirements: 30.3, 30.4_
+  - _Tests: yes_
+
+- [x] 15. `review.md` checker
   - Files: `src/checker/review.js`, `test/checker/review.test.js`
   - Outputs: `src/checker/review.js`, `test/checker/review.test.js`
   - Inputs: `src/findings.js`
@@ -161,7 +171,7 @@ yet.
   - _Requirements: 26.6, 26.9, 26.10_
   - _Tests: yes_
 
-- [ ] 15. Principles checker
+- [x] 16. Principles checker
   - Files: `src/checker/principles.js`, `test/checker/principles.test.js`
   - Outputs: `src/checker/principles.js`, `test/checker/principles.test.js`
   - Inputs: `src/findings.js`, `src/tree.js`
@@ -171,7 +181,7 @@ yet.
   - _Requirements: 31.3, 31.4, 31.5, 31.6, 31.7_
   - _Tests: yes_
 
-- [ ] 16. Source reference checker
+- [x] 17. Source reference checker
   - Files: `src/checker/refs.js`, `test/checker/refs.test.js`
   - Outputs: `src/checker/refs.js`, `test/checker/refs.test.js`
   - Inputs: `src/findings.js`, `src/tree.js`
@@ -180,7 +190,7 @@ yet.
   - _Requirements: 20.1, 20.2, 20.3, 20.4, 20.5_
   - _Tests: yes_
 
-- [ ] 17. Derived-count checker
+- [x] 18. Derived-count checker
   - Files: `src/checker/derived.js`, `test/checker/derived.test.js`
   - Outputs: `src/checker/derived.js`, `test/checker/derived.test.js`
   - Inputs: `src/findings.js`, `src/markers.js`, `src/checker/contracts.js`, `src/checker/principles.js`
@@ -190,7 +200,7 @@ yet.
   - _Requirements: 33.1, 33.2, 33.3, 33.4_
   - _Tests: yes_
 
-- [ ] 18. Run state and stage events
+- [x] 19. Run state and stage events
   - Files: `src/runstate.js`, `test/commands/runstate.test.js`
   - Outputs: `src/runstate.js`, `test/commands/runstate.test.js`
   - Inputs: `src/config.js`
@@ -199,7 +209,17 @@ yet.
   - _Requirements: 25.1, 25.2, 25.3, 25.4, 25.6_
   - _Tests: yes_
 
-- [ ] 19. Bundled templates
+- [ ] 20. Evidence and drift checker
+  - Files: `src/checker/evidence.js`, `test/checker/evidence.test.js`
+  - Outputs: `src/checker/evidence.js`, `test/checker/evidence.test.js`
+  - Inputs: `src/markers.js`, `src/evidence.js`, `src/tree.js`
+  - Findings: `TASK_EVIDENCE_MISSING` at `warn` for a task marked done with no evidence entry, and `TASK_ALREADY_IMPLEMENTED` at `warn` for an open task whose `Outputs:` all exist in the working tree.
+  - A task with `Outputs: none` never counts as implemented, and a manual task is exempt from both codes because its work is not in the tree.
+  - _Type: backend_
+  - _Requirements: 30.8, 30.9_
+  - _Tests: yes_
+
+- [ ] 21. Bundled templates
   - Files: `assets/templates/intent.md`, `assets/templates/architecture.md`, `assets/templates/tasks.md`, `assets/templates/grill.md`, `assets/templates/contracts/example.md`
   - Outputs: `assets/templates/intent.md`, `assets/templates/architecture.md`, `assets/templates/tasks.md`, `assets/templates/grill.md`, `assets/templates/contracts/example.md`
   - Inputs: none
@@ -209,7 +229,7 @@ yet.
   - _Requirements: 2.2_
   - _Tests: no_
 
-- [ ] 20. Agent conventions and the speclevel skill
+- [ ] 22. Agent conventions and the speclevel skill
   - Files: `src/agents/conventions.js`, `assets/skills/opencode/speclevel/SKILL.md`, `assets/skills/claude/speclevel/SKILL.md`, `assets/skills/codex/speclevel/SKILL.md`, `assets/agents/review.md`, `test/agents.test.js`
   - Outputs: `src/agents/conventions.js`, `assets/skills/opencode/speclevel/SKILL.md`, `assets/skills/claude/speclevel/SKILL.md`, `assets/skills/codex/speclevel/SKILL.md`, `assets/agents/review.md`, `test/agents.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/cli.md`
@@ -219,19 +239,20 @@ yet.
   - _Requirements: 12.1, 12.2, 12.3, 12.4, 13.1, 13.2, 13.3, 13.4_
   - _Tests: yes_
 
-- [ ] 21. The `execute-spec` skill
+- [x] 23. The `execute-spec` skill
   - Files: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Outputs: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/delegation.md`
   - Takes the spec name and asks `plan` for the task; never chooses one itself. Preflight before the first claim: a missing file stops, a source changed after `reviewed` warns, a `reviewed` older than 14 days warns.
   - Claims before reading code, builds the bundle from `context`, delegates or works in place, runs the verification commands, then `done` or `release`.
   - Carries the rationalization table and the unclear-task rule; never touches a manual `[M]` task and stops when the next code task is blocked by one.
-  - Its test reads the text only: the commands it documents are exercised end to end by task 36.
+  - A task the plan marks `already-implemented` is never claimed: the skill reports the drift and moves on, because the work is already in the tree.
+  - Its test reads the text only: the commands it documents are exercised end to end by task 38.
   - _Type: docs_
-  - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7, 23.8, 29.4, 29.5, 29.6, 30.6, 30.7_
+  - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7, 23.8, 29.4, 29.5, 29.6, 29.10, 30.6, 30.7_
   - _Tests: yes_
 
-- [ ] 22. The `review-spec` skill
+- [x] 24. The `review-spec` skill
   - Files: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Outputs: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/review.md`
@@ -242,7 +263,7 @@ yet.
   - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.7, 26.8, 26.11, 27.1, 31.8, 31.9_
   - _Tests: yes_
 
-- [ ] 23. The authoring skill
+- [ ] 25. The authoring skill
   - Files: `assets/skills/author-spec.md`, `test/skill-author.test.js`
   - Outputs: `assets/skills/author-spec.md`, `test/skill-author.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/spec-format.md`
@@ -253,30 +274,30 @@ yet.
   - _Requirements: 35.1, 35.2_
   - _Tests: yes_
 
-- [ ] 24. Check orchestrator, incremental mode and the merge gate
+- [ ] 26. Check orchestrator, incremental mode and the merge gate
   - Files: `src/checker/index.js`, `src/checker/location.js`, `src/checker/gate.js`, `src/commands/check.js`, `test/checker/index.test.js`, `test/checker/location.test.js`, `test/commands/gate.test.js`, `test/commands/check-subset.test.js`
   - Outputs: `src/checker/index.js`, `src/checker/location.js`, `src/checker/gate.js`, `src/commands/check.js`, `test/checker/index.test.js`, `test/checker/location.test.js`, `test/commands/gate.test.js`, `test/commands/check-subset.test.js`
-  - Inputs: `src/checker/derived.js`, `src/checker/forward.js`, `src/runstate.js`, `src/tree.js`
+  - Inputs: `src/checker/derived.js`, `src/checker/forward.js`, `src/checker/evidence.js`, `src/runstate.js`, `src/tree.js`
   - `checkSpec` runs the checkers in file order; the draft-and-archive skip is applied here, once, from the status discovery reports; `--all` disables it; the location scan fills `global[]`.
   - `--file` and `--only` run one checker, print only its findings, carry `subset` in the report and finish in under a second without a model or a network.
   - `--gate` reads `git diff --name-only <base>`, resolves spec directories and reports `GATE_NOT_APPROVED` / `GATE_OPEN_BLOCKERS`.
-  - Stage lines and the run lock are wired through task 18.
+  - Stage lines and the run lock are wired through task 19.
   - _Type: backend_
   - _Requirements: 1.5, 10.1, 11.1, 11.4, 11.5, 19.1, 19.2, 25.5, 27.4, 27.5, 27.6, 27.7, 32.1, 32.2, 32.3, 32.4, 32.5_
   - _Tests: yes_
 
-- [ ] 25. Fixture corpus and catalogue completeness
+- [ ] 27. Fixture corpus and catalogue completeness
   - Files: `test/fixtures/**`, `test/fixtures.test.js`
   - Outputs: `test/fixtures/**`, `test/fixtures.test.js`
   - Inputs: `src/checker/index.js`
   - At least one fixture per catalogue code; the enumeration in this task is illustrative, not exhaustive, because the test walks `CATALOGUE` and fails on any code without a producing fixture.
   - Each fixture holds the specification files plus `expected.json` with codes and line numbers; the test compares sets, never message text.
-  - Covers at minimum: duplicate number, gap, task without files, task without IO, duplicate output, unknown requirement, uncovered requirement, claimed without owner, stale owner, manual task, two waves, wave cycle, `after` cycle, `after` against the waves, block order, forward consumption, unowned input, broken JSON, unclosed braces, contract without a condition, unknown state, unknown verdict, bad blockers, `in-progress` without branch, `shipped` without commit, archived, unknown reference, archived reference, principle without a check, principle violated, derived mismatch, review round out of order.
+  - Covers at minimum: duplicate number, gap, task without files, task without IO, duplicate output, unknown requirement, uncovered requirement, claimed without owner, stale owner, manual task, done without evidence, open but already implemented, two waves, wave cycle, `after` cycle, `after` against the waves, block order, forward consumption, unowned input, broken JSON, unclosed braces, contract without a condition, unknown state, unknown verdict, bad blockers, `in-progress` without branch, `shipped` without commit, archived, unknown reference, archived reference, principle without a check, principle violated, derived mismatch, review round out of order.
   - _Type: backend_
   - _Requirements: 11.6_
   - _Tests: yes_
 
-- [ ] 26. `init` command
+- [ ] 28. `init` command
   - Files: `src/commands/init.js`, `test/commands/init.test.js`
   - Outputs: `src/commands/init.js`, `test/commands/init.test.js`
   - Inputs: `assets/templates/tasks.md`, `src/agents/conventions.js`, `assets/skills/execute-spec.md`, `assets/skills/review-spec.md`
@@ -286,7 +307,7 @@ yet.
   - _Requirements: 2.3, 2.4, 2.5, 2.6, 13.5_
   - _Tests: mvp_
 
-- [ ] 27. `new` command
+- [ ] 29. `new` command
   - Files: `src/commands/new.js`, `test/commands/new.test.js`
   - Outputs: `src/commands/new.js`, `test/commands/new.test.js`
   - Inputs: `assets/templates/intent.md`, `src/config.js`
@@ -295,7 +316,7 @@ yet.
   - _Requirements: 3.1, 3.2, 3.3, 3.5_
   - _Tests: mvp_
 
-- [ ] 28. Context bundle builder and command
+- [ ] 30. Context bundle builder and command
   - Files: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Outputs: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Inputs: `src/markers.js`, `src/checker/intent.js`, `src/checker/architecture.js`, `src/checker/contracts.js`
@@ -305,7 +326,7 @@ yet.
   - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5, 21.6, 21.7, 30.5_
   - _Tests: yes_
 
-- [ ] 29. Transition commands and the lifecycle guard
+- [ ] 31. Transition commands and the lifecycle guard
   - Files: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Outputs: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Inputs: `src/frontmatter.js`, `src/checker/index.js`
@@ -315,26 +336,27 @@ yet.
   - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 19.3, 19.4_
   - _Tests: yes_
 
-- [ ] 30. Claim, done and release with evidence
-  - Files: `src/evidence.js`, `src/commands/claim.js`, `test/commands/claim.test.js`
-  - Outputs: `src/evidence.js`, `src/commands/claim.js`, `test/commands/claim.test.js`
-  - Inputs: `src/markers.js`, `src/git.js`
+- [ ] 32. Claim, done and release with evidence
+  - Files: `src/commands/claim.js`, `test/commands/claim.test.js`
+  - Outputs: `src/commands/claim.js`, `test/commands/claim.test.js`
+  - Inputs: `src/markers.js`, `src/evidence.js`, `src/git.js`
   - `evidence/<task>.json` holds owner, claim time, claim commit, done time and the files touched; `done` fills them from `git diff --name-only <claimCommit>`.
   - Refusals: `E_TASK_CLAIMED`, `E_TASK_FOREIGN`, `E_TASK_STATE`, `E_TASK_MANUAL`, `E_NO_OWNER`, `E_DIRTY`, `E_GIT`, each leaving the files untouched; the change is committed through `commitOnly`.
   - _Type: backend_
   - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 22.7, 30.3, 30.4_
   - _Tests: yes_
 
-- [ ] 31. `plan` command
+- [ ] 33. `plan` command
   - Files: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Outputs: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Inputs: `src/markers.js`, `src/checker/graph.js`
-  - Returns `waves`, one row per task with `number`, `title`, `wave`, `state` and `blockedBy`, and `next`; `blockedBy` unions earlier waves with the `after` edges transitively; a task blocked by an open manual task is never `next`.
+  - Returns `waves`, one row per task with `number`, `title`, `wave`, `state` and `blockedBy`, plus `next` and `drifted`; `blockedBy` unions earlier waves with the `after` edges transitively; a task blocked by an open manual task is never `next`.
+  - `state` is `ready`, `blocked` or `already-implemented`: the last means the marker is open while every path in the task's `Outputs:` already exists in the working tree, so the marker is lying and a worker would redo merged work. Such a task is listed under `drifted` and never returned as `next`.
   - _Type: backend_
-  - _Requirements: 29.1, 29.2, 29.3, 30.2_
+  - _Requirements: 29.1, 29.2, 29.3, 29.7, 29.8, 29.9, 30.2_
   - _Tests: yes_
 
-- [ ] 32. Delegation interface
+- [ ] 34. Delegation interface
   - Files: `src/delegation.js`, `test/delegation.test.js`
   - Outputs: `src/delegation.js`, `test/delegation.test.js`
   - Inputs: `src/context.js`
@@ -343,7 +365,7 @@ yet.
   - _Requirements: 24.1, 24.3_
   - _Tests: yes_
 
-- [ ] 33. `baseline` command
+- [ ] 35. `baseline` command
   - Files: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Outputs: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Inputs: `assets/templates/architecture.md`, `src/config.js`
@@ -352,7 +374,7 @@ yet.
   - _Requirements: 28.1, 28.2, 28.3, 28.4, 28.5, 28.6_
   - _Tests: yes_
 
-- [ ] 34. Worked example specification
+- [ ] 36. Worked example specification
   - Files: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Outputs: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Inputs: none
@@ -362,7 +384,7 @@ yet.
   - _Requirements: 14.1_
   - _Tests: no_
 
-- [ ] 35. Example code and deviations
+- [ ] 37. Example code and deviations
   - Files: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Outputs: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Inputs: `examples/todo-cli/specs/todo-cli/contracts/cli.md`
@@ -371,7 +393,7 @@ yet.
   - _Requirements: 14.2_
   - _Tests: mvp_
 
-- [ ] 36. End-to-end CLI tests
+- [ ] 38. End-to-end CLI tests
   - Files: `test/e2e.test.js`
   - Outputs: `test/e2e.test.js`
   - Inputs: `bin/speclevel.js`, `test/commands/plan.test.js`, `examples/todo-cli/DEVIATIONS.md`
@@ -382,7 +404,7 @@ yet.
   - _Requirements: 1.5, 2.5, 3.1, 35.3_
   - _Tests: yes_
 
-- [ ] 37. README: positioning, quick start and the measured comparison
+- [ ] 39. README: positioning, quick start and the measured comparison
   - Files: `README.md`, `test/readme.test.js`
   - Outputs: `README.md`, `test/readme.test.js`
   - Inputs: `examples/todo-cli/README.md`
@@ -392,7 +414,7 @@ yet.
   - _Requirements: 15.1, 15.2, 15.3_
   - _Tests: mvp_
 
-- [ ] 38. CI and the pre-commit hook
+- [ ] 40. CI and the pre-commit hook
   - Files: `.github/workflows/ci.yml`, `.githooks/pre-commit`
   - Outputs: `.github/workflows/ci.yml`, `.githooks/pre-commit`
   - Inputs: `bin/speclevel.js`, `.gitignore`
@@ -402,6 +424,7 @@ yet.
   - _Requirements: 14.3, 35.4, 35.5_
   - _Tests: no_
 
+
 ## Task Dependency Graph
 
 ```json
@@ -409,20 +432,22 @@ yet.
   "waves": [
     { "id": 0, "tasks": ["1", "2", "3", "4", "5"] },
     { "id": 1, "tasks": ["6", "7", "8"], "dependsOn": [0] },
-    { "id": 2, "tasks": ["9", "10", "11", "12", "13"], "dependsOn": [1] },
-    { "id": 3, "tasks": ["14", "15", "16", "17", "18"], "dependsOn": [2] },
-    { "id": 4, "tasks": ["19", "20", "21", "22", "23"], "dependsOn": [3] },
-    { "id": 5, "tasks": ["24", "25", "26", "27"], "dependsOn": [4] },
-    { "id": 6, "tasks": ["28", "29", "30", "31"], "dependsOn": [5] },
-    { "id": 7, "tasks": ["32", "33", "34", "35"], "dependsOn": [6] },
-    { "id": 8, "tasks": ["36", "37", "38"], "dependsOn": [7] }
+    { "id": 2, "tasks": ["9", "10", "11", "12", "13", "14"], "dependsOn": [1] },
+    { "id": 3, "tasks": ["15", "16", "17", "18", "19", "20"], "dependsOn": [2] },
+    { "id": 4, "tasks": ["21", "22", "23", "24", "25"], "dependsOn": [3] },
+    { "id": 5, "tasks": ["26", "27", "28", "29"], "dependsOn": [4] },
+    { "id": 6, "tasks": ["30", "31", "32", "33"], "dependsOn": [5] },
+    { "id": 7, "tasks": ["34", "35", "36", "37"], "dependsOn": [6] },
+    { "id": 8, "tasks": ["38", "39", "40"], "dependsOn": [7] }
   ],
   "after": {
     "3": ["2"],
     "11": ["10"],
     "13": ["10", "11"],
-    "17": ["15"],
-    "23": ["19"]
+    "18": ["16"],
+    "25": ["21"],
+    "27": ["26"],
+    "37": ["36"]
   }
 }
 ```
@@ -437,21 +462,21 @@ independent; the only real sequence is the `after` edges above.
 
 Shared files and constraints:
 
-- `package.json` is edited by task 1 only. Tasks 19, 20, 21, 22 and 23 add files under `assets/`,
+- `package.json` is edited by task 1 only. Tasks 21, 22, 23, 24 and 25 add files under `assets/`,
   already covered by the `files` field, so the manifest is not touched again.
-- `README.md` is edited by task 37 only, and its test lives beside it.
-- `principles.md` is written once by task 5 and read by the checker from task 15; no later task edits
+- `README.md` is edited by task 39 only, and its test lives beside it.
+- `principles.md` is written once by task 5 and read by the checker from task 16; no later task edits
   it.
-- `src/markers.js` is created by task 10 and imported by the graph checker, the forward checker,
+- `src/markers.js` is created by task 10 and imported by the graph checker, the forward checker, the evidence checker,
   `plan`, `context` and the claim commands. Any later task that parses a task line imports it;
   duplicating the parser is a defect the review rejects.
-- `specs/speclevel-mvp/` is the architect's artifact; workers do not edit it. Tasks 21, 22, 23 and 38
+- `specs/speclevel-mvp/` is the architect's artifact; workers do not edit it. Tasks 23, 24, 25 and 40
   read it, and no task writes it.
-- The two skill assets are written before `init` because `init` installs them: tasks 21 and 22 sit in
-  the wave before 26, and their tests read text only.
-- Tasks 34 and 35 are one example in two tasks: the file sets are disjoint, and 35 is verified after
-  34 is merged.
-- A worker claims its task with the command built in task 30 before reading code. Until 30 is merged,
+- The two skill assets are written before `init` because `init` installs them: tasks 23 and 24 sit in
+  the wave before 28, and their tests read text only.
+- Tasks 36 and 37 are one example in two tasks: the file sets are disjoint, and 37 is verified after
+  36 is merged.
+- A worker claims its task with the command built in task 32 before reading code. Until 32 is merged,
   the conductor claims in the file by hand and records the owner in the same format.
 - Every backend task uses only built-in `node:` modules: `fs`, `path`, `url`, `process`,
   `child_process`, `test`, `assert`.

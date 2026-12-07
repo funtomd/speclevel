@@ -98,7 +98,7 @@ test('the real specification graph produces no finding at all', () => {
   assert.equal(graph.found, true);
   assert.equal(graph.error, null);
   assert.equal(graph.waves.length, 9);
-  assert.deepEqual(Object.keys(graph.after).sort(), ['11', '13', '17', '23', '3']);
+  assert.deepEqual(Object.keys(graph.after).sort(), ['11', '13', '17', '23', '25', '3', '35']);
 });
 
 test('a missing heading is one warning and nothing else', () => {
