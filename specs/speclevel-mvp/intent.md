@@ -3,10 +3,11 @@ status: grilled
 branch:
 started:
 shipped:
-updated: 2026-12-06
+updated: 2026-12-07
 verdict: CHANGES REQUESTED
 reviewed: 2026-12-06
 blockers: 14
+revision: 1
 ---
 
 # Intent: speclevel MVP
@@ -52,7 +53,7 @@ One npm package on Node >= 20 with zero runtime dependencies, providing:
   and a documented exit code;
 - `speclevel status`, `speclevel start`, `speclevel ship` — move a specification forward through its
   lifecycle and record the branch and the commit that closed it;
-- a specification format of six artifacts: `intent.md`, `architecture.md`, `contracts/<domain>.md`,
+- a specification format with these artifact kinds: `intent.md`, `architecture.md`, `contracts/<domain>.md`,
   `tasks.md`, `grill.md` and `review.md`;
 - a shipped, read-only reviewing agent instruction;
 - agent skills for opencode, Claude Code and Codex.
@@ -62,7 +63,7 @@ One npm package on Node >= 20 with zero runtime dependencies, providing:
 - **Model calls inside the CLI.** `check` never contacts a network service. The semantic layer is a
   reviewing agent the user runs, not a command this tool pays for.
 - **Code generation.** `speclevel` writes and checks specifications; it never writes product code.
-- **Orchestration, queues, worker runners, gate servers.** The tool stops at a validated
+- **Orchestration, queues, runner processes, gate servers.** The tool stops at a validated
   specification and a dispatchable task list.
 - **Adapters for foreign spec formats.** The format is defined by this repository; a converter is a
   separate product with its own fixture corpus.
@@ -103,7 +104,7 @@ skills of my agent, so that I never copy specification files by hand.
 #### Acceptance Criteria
 
 1. WHEN `init` runs in an empty directory THE CLI SHALL create `.speclevel/config.json` with `version`, `specsDir` and `agents` (check: `test/commands/init.test.js`).
-2. WHEN `init` finishes THE DIRECTORY `specs/_template/` SHALL contain `intent.md`, `architecture.md`, `tasks.md`, `grill.md` and `contracts/example.md` (check: `test/commands/init.test.js`).
+2. WHEN `init` finishes THE DIRECTORY `specs/_template/` SHALL contain `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, `deviations.md`, `amendment.md` and `contracts/example.md` (check: `test/commands/init.test.js`).
 3. IF `--agent=auto` is given and the project contains none of `.opencode/`, `.claude/` or `.codex/` THEN THE CLI SHALL install the opencode convention (check: `test/commands/init.test.js`).
 4. WHEN `--dry-run` is given THE CLI SHALL list every planned write and change no file (check: `test/commands/init.test.js`).
 5. WHEN `init` runs twice on an unchanged tree THE CLI SHALL leave every file byte-identical and report `unchanged` (check: `test/commands/init.test.js`).
@@ -124,8 +125,8 @@ skills of my agent, so that I never copy specification files by hand.
 
 ### Requirement 4: `check` validates `intent.md`
 
-**User Story:** As an architect, I want to be told which requirement cannot fail a check and which
-question is still open, so that a wish never reaches a worker disguised as a requirement.
+**User Story:** As whoever owns the specification, I want to be told which requirement cannot fail a check and which
+question is still open, so that a wish never reaches an executor disguised as a requirement.
 
 #### Acceptance Criteria
 
@@ -152,7 +153,7 @@ no interface exists in isolation and no architecture claims an interface that is
 
 ### Requirement 6: `check` validates every contract file
 
-**User Story:** As a worker, I want a contract to state its interface, its inputs, its outputs and
+**User Story:** As whoever executes the task, I want a contract to state its interface, its inputs, its outputs and
 every error with a condition, so that I never invent a response shape or an error code.
 
 #### Acceptance Criteria
@@ -219,7 +220,7 @@ so that no agent directory becomes a second, invisible source of truth.
 
 1. IF a specification artifact is found under a dot-directory of the project root other than `.git` THEN THE CHECKER SHALL report `SPEC_OUTSIDE_ROOT` at `critical` (check: `test/checker/location.test.js`).
 2. WHEN a directory name starts with `_` or `.` THE CHECKER SHALL NOT treat it as a specification (check: `test/checker/discover.test.js`).
-3. IF the checked directory holds none of the six artifact kinds THEN THE CHECKER SHALL report `SPEC_EMPTY` at `warn` (check: `test/checker/discover.test.js`).
+3. IF the checked directory holds none of the artifact kinds THEN THE CHECKER SHALL report `SPEC_EMPTY` at `warn` (check: `test/checker/discover.test.js`).
 4. IF a spec-shaped directory is skipped because its name starts with `_` or `.` THEN THE CHECKER SHALL report `SPEC_NAME_IGNORED` at `info` (check: `test/checker/discover.test.js`).
 
 ### Requirement 11: Machine-readable report
@@ -302,12 +303,14 @@ I never open a second file or ask a person for the state.
 
 #### Acceptance Criteria
 
-1. WHEN a specification is read ITS STATE SHALL come from a frontmatter block at the top of `intent.md` with the fields `status`, `branch`, `started`, `shipped` and `updated` (check: `test/checker/lifecycle.test.js`).
+1. WHEN a specification is read ITS STATE SHALL come from a frontmatter block at the top of `intent.md` with the fields `status`, `branch`, `started`, `shipped`, `updated`, `revision` and, when superseded, `superseded_by` (check: `test/checker/lifecycle.test.js`).
 2. IF `intent.md` has no frontmatter block or the block never closes THEN THE CHECKER SHALL report `LIFECYCLE_NO_FRONTMATTER` at `critical` (check: `test/checker/lifecycle.test.js`).
-3. IF `status` is absent or is not one of `draft`, `grilled`, `approved`, `in-progress`, `shipped`, `archived` THEN THE CHECKER SHALL report `LIFECYCLE_UNKNOWN_STATUS` at `critical` (check: `test/checker/lifecycle.test.js`).
+3. IF `status` is absent or is not one of `draft`, `grilled`, `approved`, `in-progress`, `shipped`, `archived`, `superseded` THEN THE CHECKER SHALL report `LIFECYCLE_UNKNOWN_STATUS` at `critical` (check: `test/checker/lifecycle.test.js`).
 4. IF the status is `in-progress` or `shipped` and `branch` is empty THEN THE CHECKER SHALL report `LIFECYCLE_NO_BRANCH` at `critical` (check: `test/checker/lifecycle.test.js`).
 5. IF the status is `shipped` and `shipped` is absent or does not match `^[0-9a-f]{7,40}$` THEN THE CHECKER SHALL report `LIFECYCLE_NO_COMMIT` at `critical` (check: `test/checker/lifecycle.test.js`).
 6. IF `started`, `updated` or `archived` does not match `YYYY-MM-DD`, or `updated` is absent, THEN THE CHECKER SHALL report `LIFECYCLE_BAD_DATE` at `warn` (check: `test/checker/lifecycle.test.js`).
+7. WHEN a specification is `superseded` IT SHALL name the specification that replaced it in `superseded_by` (check: `test/checker/lifecycle.test.js`).
+8. IF the status is `superseded` and `superseded_by` names no existing specification THEN THE CHECKER SHALL report `LIFECYCLE_NO_SUPERSEDED_BY` at `critical` (check: `test/checker/lifecycle.test.js`).
 
 ### Requirement 18: Lifecycle transitions
 
@@ -352,7 +355,7 @@ stale reference is caught by the same command that checks the specs.
 
 ### Requirement 21: Context bundle for one task
 
-**User Story:** As a worker, I want one command to hand me exactly the material my task needs, so
+**User Story:** As whoever executes the task, I want one command to hand me exactly the material my task needs, so
 that I read five hundred lines instead of five thousand and still miss nothing.
 
 #### Acceptance Criteria
@@ -368,7 +371,7 @@ that I read five hundred lines instead of five thousand and still miss nothing.
 ### Requirement 22: Task claiming
 
 **User Story:** As a coordinator, I want a task to be claimed in writing before work starts and
-released when it stops, so that two workers never build the same thing.
+released when it stops, so that two claimants never build the same task.
 
 #### Acceptance Criteria
 
@@ -475,7 +478,7 @@ page.
 
 ### Requirement 29: Plan and preflight
 
-**User Story:** As a worker, I want the next task chosen for me by a command and the ground checked
+**User Story:** As whoever executes the task, I want the next task chosen for me by a command and the ground checked
 before I start, so that I never pick work out of order or build on a moved file.
 
 #### Acceptance Criteria
@@ -554,7 +557,7 @@ two drifts we already paid for — a code count and a rule count — cannot happ
 ### Requirement 34: Forward consumption is a graph error
 
 **User Story:** As a coordinator, I want a task that needs something a later wave creates to fail the
-graph check, so that a worker never opens a task whose input does not exist yet.
+graph check, so that no one opens a task whose input does not exist yet.
 
 #### Acceptance Criteria
 
@@ -576,3 +579,66 @@ whole-spec gate only ever judges meaning and never structure.
 3. WHEN the whole-spec gate runs on a specification written by the loop IT SHALL find no mechanical finding (check: `test/e2e.test.js`).
 4. WHEN a commit is made in this repository THE PRE-COMMIT HOOK SHALL run `speclevel check specs` and refuse the commit on a non-zero exit (check: `.githooks/pre-commit`).
 5. WHEN the CLI is not built yet THE HOOK SHALL print a note and allow the commit instead of failing on a missing binary (check: `.githooks/pre-commit`).
+
+### Requirement 36: Three lanes, chosen by what changed
+
+**User Story:** As whoever owns a specification, I want a change to take the route its content
+demands, so that a local choice costs nothing while a rule change is gated and a wrong unit is
+replaced instead of patched.
+
+#### Acceptance Criteria
+
+1. WHEN a change alters no acceptance criterion, no contract field, no error code, no boundary and no non-goal THE TOOL SHALL record it as a deviation in `deviations.md` and gate nothing (check: `test/commands/raise.test.js`).
+2. WHEN a change alters an acceptance criterion, a contract field, an error code, a boundary or a non-goal THE TOOL SHALL require an amendment under `amendments/`, gated by its delta alone (check: `test/commands/raise.test.js`).
+3. WHEN a task or a unit must be added or removed THE TOOL SHALL require a new specification and mark the previous one `superseded` with `superseded_by` (check: `test/commands/raise.test.js`).
+4. WHEN shipped guidance or a command message names an actor IT SHALL name a responsibility — "whoever raises the change", "whoever owns the specification" — and never a role name, a count of actors, or the assumption that an actor is a model (check: `test/agents.test.js`).
+
+### Requirement 37: The amendment artifact
+
+**User Story:** As a reviewer, I want the need and the evidence inside the amendment, so that judging
+it is one read and never an investigation.
+
+#### Acceptance Criteria
+
+1. WHEN `raise <spec> --kind amendment` runs THE TOOL SHALL create `amendments/NNN-<slug>.md` whose frontmatter carries `status`, `revision`, `affects` and `evidence`, and whose body names the fragments it changes (check: `test/commands/raise.test.js`).
+2. IF an amendment carries no `evidence` or an empty one THEN THE CHECKER SHALL report `AMENDMENT_NO_EVIDENCE` at `critical`, because an amendment without evidence is invalid (check: `test/checker/amendment.test.js`).
+3. IF an amendment's `status` is outside `draft`, `approved`, `applied` and `rejected` THEN THE CHECKER SHALL report `AMENDMENT_BAD_STATUS` at `critical` (check: `test/checker/amendment.test.js`).
+4. IF an amendment's file name does not match `NNN-<slug>.md` THEN THE CHECKER SHALL report `AMENDMENT_BAD_ID` at `critical` (check: `test/checker/amendment.test.js`).
+5. WHEN a delta review runs on an amendment IT SHALL read the evidence from the artifact and SHALL NOT rediscover the facts (check: `test/skill-review.test.js`).
+
+### Requirement 38: Amendment check
+
+**User Story:** As whoever owns a specification, I want an amendment that cites a stale revision, an
+unknown task or no evidence to fail before it is reviewed, so that a delta gate judges a sound
+artifact.
+
+#### Acceptance Criteria
+
+1. IF an amendment's `revision` differs from the specification's current `revision` THEN THE CHECKER SHALL report `AMENDMENT_UNKNOWN_REVISION` at `critical` (check: `test/checker/amendment.test.js`).
+2. IF `affects` names no task and no contract id THEN THE CHECKER SHALL report `AMENDMENT_NO_AFFECTS` at `critical` (check: `test/checker/amendment.test.js`).
+3. IF `affects` names a task number that `tasks.md` does not define THEN THE CHECKER SHALL report `AMENDMENT_UNKNOWN_TASK` at `critical` (check: `test/checker/amendment.test.js`).
+4. WHEN a deviation names a contract path or a requirement identifier THE CHECKER SHALL report `DEVIATION_OUT_OF_LANE` at `warn`, because that change belonged to the amendment lane (check: `test/checker/deviations.test.js`).
+
+### Requirement 39: Applying an amendment
+
+**User Story:** As whoever owns a specification, I want an approved amendment to move the specification
+forward in one step, so that no finished work survives a rule it no longer satisfies.
+
+#### Acceptance Criteria
+
+1. WHEN `amend apply <spec> <n>` runs on an `approved` amendment THE TOOL SHALL bump `revision`, move `updated` to today and set the amendment's status to `applied` (check: `test/commands/amend.test.js`).
+2. WHEN an affected task is already done THE TOOL SHALL reopen it — the marker returns to `[ ]` and the line gains a note naming the amendment — so the work is redone against the new text (check: `test/commands/amend.test.js`).
+3. WHEN the amendment declares new tasks THE TOOL SHALL append them with the next numbers in a new final wave and rewrite the graph so the wave order still holds (check: `test/commands/amend.test.js`).
+4. IF the amendment is not `approved` THEN THE TOOL SHALL print `E_AMEND_NOT_APPROVED` and exit 1 without changing a file (check: `test/commands/amend.test.js`).
+5. IF the amendment is already `applied` THEN THE TOOL SHALL print `E_AMEND_APPLIED` and exit 1 (check: `test/commands/amend.test.js`).
+
+### Requirement 40: The amendment review
+
+**User Story:** As whoever pays for review, I want an amendment judged on its delta alone, so that a
+one-line rule change costs one line and not a whole specification.
+
+#### Acceptance Criteria
+
+1. WHEN an amendment is reviewed THE REVIEW SHALL read only the amendment, the fragments it names and its evidence (check: `test/skill-review.test.js`).
+2. WHEN an amendment is reviewed THE REVIEW SHALL NOT re-run the whole-specification review (check: `test/skill-review.test.js`).
+3. WHEN an amendment review runs IT SHALL have two rounds per revision of the specification, appending each verdict to the amendment file, and SHALL refuse a third round for the same revision (check: `test/skill-review.test.js`).

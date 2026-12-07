@@ -35,6 +35,7 @@ speclevel/
 │   ├── markers.js                # task marker and owner comment: parse, rewrite, commit one line
 │   ├── context.js                # bundle builder for one task
 │   ├── evidence.js               # per-task evidence file: claim, files touched, done
+│   ├── amend.js                  # amendment and deviation model: parse, scaffold, apply
 │   ├── runstate.js               # .run.json lock, .run.jsonl events, --watch tail
 │   ├── scan.js                   # baseline inventory: modules, exports, schemas
 │   ├── tree.js                   # Tree port: list, read, exists, gitDiff
@@ -46,6 +47,8 @@ speclevel/
 │   │   ├── check.js              # read, assemble, render, gate
 │   │   ├── plan.js               # waves, blockedBy, next
 │   │   ├── transition.js         # status, start, ship
+│   │   ├── raise.js              # the three lanes as scaffolds
+│   │   ├── amend.js              # apply: revision, reopen, append tasks
 │   │   ├── context.js            # context bundle, --out and --json
 │   │   └── claim.js              # claim, done, release
 │   ├── checker/
@@ -64,6 +67,8 @@ speclevel/
 │   │   ├── derived.js            # stated counts recomputed
 │   │   ├── forward.js            # Inputs/Outputs forward-consumption check
 │   │   ├── evidence.js           # done-without-evidence and open-but-implemented drift
+│   │   ├── amendment.js          # amendment shape, revision, affects, evidence
+│   │   ├── deviations.js          # deviation shape and out-of-lane detection
 │   │   ├── refs.js               # `spec: <name>` marker scan
 │   │   └── gate.js               # specs touched by a diff, verdict and blocker gate
 │   ├── render/
@@ -103,6 +108,7 @@ Module boundaries, enforced by review:
   the leading block: every byte outside it is rewritten unchanged.
 - `src/git.js` is the only module that spawns a process, and it never mutates the repository: it
   runs `rev-parse` and reads stdout.
+- `src/amend.js` is the only module that writes an amendment or a deviation and the only one that reopens a task on apply; it composes `markers`, `frontmatter` and the graph writer rather than reimplementing them.
 - `src/markers.js` is the only module that rewrites a task line, and it changes exactly one line;
   the three claim commands and `check` share its parser, so the grammar cannot drift.
 - `src/delegation.js` declares the three operations and returns no binding by default; nothing in
@@ -169,10 +175,10 @@ Module boundaries, enforced by review:
 
 // Delegation — the interface the core defines and never implements
 //   spawn(TaskEnvelope) -> Promise<Handle>
-//   wait(Handle)        -> Promise<WorkerResult>
-//   collect(WorkerResult) -> Promise<TaskOutcome>
+//   wait(Handle)        -> Promise<ExecutorResult>
+//   collect(ExecutorResult) -> Promise<TaskOutcome>
 { spec, task, bundle, files, owner, cwd }   // TaskEnvelope
-{ exitCode, log, changedFiles }             // WorkerResult
+{ exitCode, log, changedFiles }             // ExecutorResult
 { task, status: "done" | "failed" | "skipped", exitCode, log }  // TaskOutcome
 
 // AgentConvention
@@ -290,7 +296,7 @@ share one marker writer, so a rule added to a guard cannot be forgotten in one c
 in another.
 
 The execution skill `execute-spec` is not a command: it is an agent asset that composes `context`,
-`claim`, `done` and `release`, and it reaches workers only through the delegation interface.
+`claim`, `done` and `release`, and it reaches executors only through the delegation interface.
 
 ## Contracts
 
@@ -299,7 +305,7 @@ checker can prove the architecture and the contract directory agree:
 
 - `contracts/cli.md` — the whole command surface: every command form, its inputs, its outputs
   and a per-command error table with exit codes.
-- `contracts/lifecycle.md` — the six states, the forward-only guard, the frontmatter fields and the
+- `contracts/lifecycle.md` — the seven states, the forward-only guard, the frontmatter fields and the
   invariants `check` enforces.
 - `contracts/spec-format.md` — the five artifacts, the task grammar and its three markers, the
   wave-graph JSON, the discovery rules, the source-reference marker and the specification-root rule.
@@ -329,6 +335,7 @@ library, matching the zero-dependency rule.
 | Principles | `test/checker/principles.test.js` | Rule grammar, the closed check registry, one violation per failed mechanical check |
 | Gate and plan | `test/commands/gate.test.js`, `test/commands/plan.test.js` | Diff-scoped gating, `blockedBy` and `next`, the three task states, manual-task blocking |
 | Evidence drift | `test/checker/evidence.test.js` | A done task without evidence, an open task whose outputs already exist |
+| Lanes | `test/commands/raise.test.js`, `test/commands/amend.test.js`, `test/checker/amendment.test.js`, `test/checker/deviations.test.js` | A deviation appends and gates nothing, an amendment is scaffolded and validated, apply bumps the revision and reopens affected tasks |
 | Fixtures | `test/fixtures.test.js` | Catalogue completeness and one fixture per class, with `expected.json` per case |
 | Commands | `test/commands/*.test.js`, `test/agents.test.js`, `test/config.test.js` | File writes, idempotence, managed block, templates, config |
 | End-to-end | `test/e2e.test.js` | `init` then `new` then `status` then `check`; a broken copy exits 1 with a line address; misuse exits 2 |
@@ -342,7 +349,7 @@ random generation and no golden report files.
 
 ## Verification
 
-Before handing back any task, a worker runs exactly these commands from the repository root and gets
+Before handing back a task, the executor runs exactly these commands from the repository root and gets
 the stated result.
 
 ```bash

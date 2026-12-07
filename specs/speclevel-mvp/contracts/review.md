@@ -42,13 +42,24 @@ agent makes just before it guesses, and the action that replaces the excuse:
 | --- | --- |
 | "The requirement is clear enough in context" | Quote the criterion; if it cannot be quoted, report a blocker |
 | "The contract will be obvious from the code" | Name the file and line that states it, or report a blocker |
-| "The gap is small, the worker will fill it" | The worker is not the author; report a blocker |
+| "The gap is small, the executor will fill it" | The executor is not the author; report a blocker |
 | "The test does not exist yet, so I cannot be wrong" | A criterion names its check; a missing check is a blocker |
 | "Two readings are both defensible" | That is the blocker: state both readings and ask for one |
 
 **An unclear task is not a task.** A task that only names files, or says "make it work", is
 unfinished: the skill reports it and stops, and the specification is fixed before work starts. The
 same rule binds the execution skill.
+
+### An amendment review is a delta
+
+An amendment is reviewed on its own. The pass reads three things and nothing else: the amendment, the
+fragments it names in `## Fragments`, and its `evidence`. The whole-spec review is never re-run for an
+amendment — a re-run would re-judge text nobody changed and would hide the one thing worth judging.
+
+The budget is two rounds per revision of the specification, not per session. Round three for the same
+revision is refused rather than paid for, and the residual findings become debt recorded in the
+amendment, the same way a specification's second round closes. A round appends its verdict to the
+amendment file under `## Review`, so the history stays with the artifact.
 
 ## Review rubric
 

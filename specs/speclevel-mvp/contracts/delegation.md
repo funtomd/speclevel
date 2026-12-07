@@ -40,15 +40,15 @@ The core defines three operations and ships no implementation of them:
 // src/delegation.js
 /**
  * @typedef {Object} Delegation
- * @property {(task: TaskEnvelope) => Promise<Handle>} spawn    start a worker for one task
- * @property {(handle: Handle) => Promise<WorkerResult>} wait   block until the worker ends
- * @property {(result: WorkerResult) => Promise<TaskOutcome>} collect  normalise the result
+ * @property {(task: TaskEnvelope) => Promise<Handle>} spawn    start an executor for one task
+ * @property {(handle: Handle) => Promise<ExecutorResult>} wait   block until the executor ends
+ * @property {(result: ExecutorResult) => Promise<TaskOutcome>} collect  normalise the result
  */
 
-// TaskEnvelope — what a worker receives
+// TaskEnvelope — what an executor receives
 { spec, task, bundle, files: string[], owner: string, cwd: string }
 
-// WorkerResult — what a worker returns
+// ExecutorResult — what an executor returns
 { exitCode: number, log: string, changedFiles: string[] }
 
 // TaskOutcome — what the skill records
@@ -92,7 +92,7 @@ A task line after `claim`, before `done`:
 | --- | --- |
 | `D_NO_BINDING` | No delegation binding is configured; the skill performs the work itself and notes it |
 | `D_SPAWN_FAILED` | A binding was configured but `spawn` rejected; the task is released and the run continues |
-| `D_WAIT_TIMEOUT` | The worker did not finish within the stated timeout; the task is released, never marked done |
+| `D_WAIT_TIMEOUT` | The executor did not finish within the stated timeout; the task is released, never marked done |
 | `D_VERIFY_FAILED` | A verification command exited non-zero; the task is released and the output is reported |
 | `D_NOT_READY` | A task was requested whose wave predecessors are not all done |
 | `D_UNKNOWN_TASK` | The requested task number does not exist in `tasks.md` |

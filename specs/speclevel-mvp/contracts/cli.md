@@ -18,6 +18,8 @@ diagnostics to stderr, never both to the same stream.
 | `speclevel context <spec> <task>` | Print the execution bundle for one task |
 | `speclevel plan <spec>` | Print the waves, each task's blocked-by set, and the next task |
 | `speclevel baseline <name>` | Scaffold a specification from the code that already exists |
+| `speclevel raise <spec> --kind <deviation\|amendment\|scope-change>` | Scaffold the artifact the lane requires |
+| `speclevel amend apply <spec> <n>` | Apply an approved amendment |
 | `speclevel claim <spec> <task>` | Claim a task and commit the marker line plus its evidence file |
 | `speclevel done <spec> <task>` | Mark a claimed task done and commit the marker line plus its evidence file |
 | `speclevel release <spec> <task>` | Return a claimed task to unchecked and commit the marker line plus its evidence file |
@@ -71,7 +73,7 @@ specification file.
 | `--fail-on` | `critical\|warn\|none` | no | `critical` | Severity threshold for exit 1 |
 | `--all` | flag | no | off | Validate drafts and archived specifications too |
 | `--file` | path | no | — | Validate only this file, whatever artifact it belongs to |
-| `--only` | `intent\|architecture\|contracts\|tasks\|graph\|grill\|principles` | no | — | Run only that artifact's checker |
+| `--only` | `intent\|architecture\|contracts\|tasks\|graph\|grill\|principles\|amendments\|deviations` | no | — | Run only that artifact's checker |
 | `--refs` | flag | no | off | Also resolve `spec: <name>` markers found in the source |
 | `--gate` | flag | no | off | Gate the specifications touched by a diff instead of validating the tree |
 | `--base` | ref | no | `HEAD` | Commit or ref the gate diffs against |
@@ -164,7 +166,7 @@ The plan is derived from `tasks.md` and the wave graph alone. Each task reports 
 `wave`, `state` and `blockedBy` — every task that must finish first, from both the wave order and the
 `after` edges. `state` is one of `ready`, `blocked` or `already-implemented`: the last means the
 marker is still open while every path in the task's `Outputs:` already exists in the working tree, so
-the marker is lying and a worker would redo merged work. `next` is the first task in wave order that
+the marker is lying and the work would be redone. `next` is the first task in wave order that
 is `ready` and whose `blockedBy` set is entirely done; an `already-implemented` task is never `next`
 and is reported under the separate `drifted` key. A task blocked by an open manual task is reported
 with that dependency and is never `next`.
@@ -185,6 +187,46 @@ source files), exported symbols (an `export` declaration, per language family th
 matches `schema`, `migration` or `*.sql`). The result is written into the generated
 `architecture.md` under `## Components`, and the other three artifacts carry the usual sections with
 placeholder markers where an author must decide.
+
+### `speclevel raise`
+
+| Input | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `<spec>` | string | yes | Slug of an existing specification |
+| `--kind` | `deviation\|amendment\|scope-change` | yes | The lane the change belongs to |
+| `--title` | string | no | Entry or amendment title |
+| `--task` | number | no | The task a deviation belongs to |
+| `--evidence` | string | no | The `file:line` or command output that proves the need |
+| `--affects` | list | no | Task numbers and contract ids the amendment touches |
+| `--as` | string | scope-change only | Slug of the new specification |
+
+The lane is chosen by what changed, never by who raised it. A deviation appends a `## D<N> — <date>`
+block to `deviations.md`; an amendment creates `amendments/NNN-<slug>.md` with the next number; a
+scope change creates `specs/<as>/` from the templates and marks the first specification
+`superseded` with `superseded_by: <as>`.
+
+The command scaffolds the artifact and validates its shape. A field it was not given is written as a
+placeholder marker, so the artifact is deliberately red under `check` until an author fills it —
+`raise` never guesses a decision.
+
+### `speclevel amend apply`
+
+| Input | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `<spec>` | string | yes | Slug of an existing specification |
+| `<n>` | string | yes | The amendment number, as in `001` |
+
+Applies an approved amendment in one commit:
+
+1. bumps `revision` in `intent.md` and moves `updated` to today;
+2. reopens every task named in `affects` that is already done — the marker returns to `[ ]` and the
+   line gains `<!-- reopened-by: NNN -->`, because the work must be redone against the new text;
+3. appends every block from the amendment's `## New tasks` with the next task numbers, in a new final
+   wave, and rewrites the graph so the wave order still holds;
+4. sets the amendment's own `status` to `applied`.
+
+A task that is not done is left untouched; a code task that was reopened keeps its evidence file and
+gains the note.
 
 ### `speclevel claim`, `done`, `release`
 
@@ -266,6 +308,8 @@ code recorded in the last event promised above.
 `context` returns `{ "event": "result", "command": "context", "spec": "...", "task": "7", "requirements": [], "architecture": [], "contracts": [], "files": [], "verification": { "commands": [], "checks": [] } }`;
 `plan` returns `{ "event": "result", "command": "plan", "spec": "...", "waves": [0, 1], "tasks": [ { "number": "7", "title": "...", "wave": 2, "state": "ready", "blockedBy": ["1", "2"] } ], "next": "7", "drifted": ["9"] }`;
 `baseline` returns `{ "event": "result", "command": "baseline", "spec": "...", "modules": [], "exports": [], "schemas": [] }`;
+`raise` returns `{ "event": "result", "command": "raise", "kind": "amendment", "path": "specs/x/amendments/001-...md" }`;
+`amend apply` returns `{ "event": "result", "command": "amend", "spec": "...", "revision": { "from": 3, "to": 4 }, "reopened": [12], "added": [41] }`;
 `check` returns `{ "event": "report", "report": Report }` as its last line.
 
 **The reviewing skill.** `review` is not a command: it is an agent session driven by a skill
@@ -466,3 +510,28 @@ These two forms run on any Node version: they are the only ones that never pass 
 | --- | --- | --- |
 | `E_GIT` | `--base` does not resolve, or git is unavailable, so the diff cannot be read | 2 |
 | `E_USAGE` | `--gate` is combined with `--all` | 2 |
+
+### `speclevel raise`
+
+| Code | Condition | Exit |
+| --- | --- | --- |
+| `E_SPEC_NOT_FOUND` | No specification directory matches the spec name | 2 |
+| `E_USAGE` | `--kind` is missing or unknown, `--as` is absent for a scope change, or an unknown flag appears | 2 |
+| `E_SPEC_EXISTS` | A scope change targets a specification directory that already holds an artifact | 1 |
+| `E_BAD_NAME` | `--as` does not match the slug pattern | 2 |
+| `E_IO` | An artifact could not be written | 2 |
+| `E_NODE_VERSION` | The Node major version is below 20 | 2 |
+| `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |
+
+### `speclevel amend apply`
+
+| Code | Condition | Exit |
+| --- | --- | --- |
+| `E_SPEC_NOT_FOUND` | No specification directory matches the spec name | 2 |
+| `E_AMEND_NOT_FOUND` | `amendments/` holds no file with that number | 2 |
+| `E_AMEND_NOT_APPROVED` | The amendment's status is not `approved` | 1 |
+| `E_AMEND_APPLIED` | The amendment is already `applied` | 1 |
+| `E_AMEND_BAD_TASKS` | A task under `## New tasks` lacks `Files:`, `Outputs:` or `Inputs:`, or repeats an existing output path | 2 |
+| `E_IO` | The frontmatter, `tasks.md` or the graph could not be written | 2 |
+| `E_NODE_VERSION` | The Node major version is below 20 | 2 |
+| `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |

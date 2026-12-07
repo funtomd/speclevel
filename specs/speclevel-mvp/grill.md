@@ -10,7 +10,7 @@ which file answers "what", "how" and "which exact interface".
 
 **Change.** Contracts became a directory, not a section: `contracts/` is a first-class part of the
 suite, and `check` validates it as its own artifact. The set grew twice after this answer — `grill.md`
-(Q3) and `review.md` (Q15) — so the spec now defines six artifact kinds: `intent.md`,
+(Q3), `review.md` (Q15) and the two lane artifacts (Q21) — so the spec defines the artifact kinds: `intent.md`,
 `architecture.md`, `contracts/`, `tasks.md`, `grill.md`, `review.md`.
 
 ### Q2. Where do contracts live?
@@ -126,7 +126,7 @@ marker writer and the execution skill asset.
 
 ### Q13. Does the core bind to a harness?
 
-**Answer.** Harness neutrality: the core defines a delegation interface (spawn a worker, wait,
+**Answer.** Harness neutrality: the core defines a delegation interface (spawn an executor, wait,
 collect the result) but ships no harness binding; it must work with a plain coding agent. A binding
 for a specific harness lives in a separate repository and is never referenced from this one.
 
@@ -244,3 +244,25 @@ commit.
 **Change.** Requirements 32 to 35; two checkers (`derived`, `forward`) and the `Tree` port that lets
 them scan without breaking the checker boundary; `Outputs:`/`Inputs:` in the task grammar; four new
 codes; the incremental flags; the authoring skill; and the pre-commit hook.
+
+### Q21. How does a change discovered mid-flight get into the specification?
+
+**Answer.** Three lanes, chosen by what changed and never by who changed it. A **deviation** is an
+implementation choice inside an existing contract that changes no observable behaviour: it is appended
+to `deviations.md` in the spec folder and gated by nothing. An **amendment** changes an acceptance
+criterion, a contract field, an error code, a boundary or a non-goal: it lives in
+`amendments/NNN-<slug>.md` and is gated by its delta only. A **scope change** means a task or a unit
+should not exist, or is missing: it becomes a new specification, and the old one gets
+`status: superseded` with `superseded_by`. Role-agnostic by explicit correction: the tool names
+responsibilities, never roles, and assumes no particular set of actors, no number of them, and not
+that an actor is an agent. The amendment carries `status`, `revision`, `affects` and `evidence` in its
+frontmatter; evidence is part of the artifact so a delta review never rediscovers the facts, and an
+amendment without it is invalid. `raise` scaffolds the lane's artifact, `amend apply` bumps the
+revision, reopens every affected task that is already done and appends declared new tasks with the
+graph updated. An amendment review reads only the amendment, its fragments and its evidence, with two
+rounds per revision; the whole-spec review is never re-run for an amendment. The fact that no existing
+toolkit does this is why it is designed here rather than borrowed.
+
+**Change.** Requirements 36 to 40; the `deviations.md` and `amendments/` artifacts and their grammars;
+two commands; seven findings; the `superseded` state with `superseded_by` and the `revision` field; the
+amendment review clause; and four tasks in the plan.

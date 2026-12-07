@@ -2,8 +2,8 @@
 
 ## Interface
 
-A specification is a directory `specs/<name>/` at the repository root. It contains six artifact
-kinds:
+A specification is a directory `specs/<name>/` at the repository root. It contains the artifact
+kinds below:
 
 | Path | Holds |
 | --- | --- |
@@ -13,6 +13,8 @@ kinds:
 | `tasks.md` | Numbered tasks with file lists and metadata, plus the wave graph |
 | `grill.md` | Every question asked before the spec, the owner's answer, what it changed |
 | `review.md` | One section per review round: number, date, agent, model, blockers as `file:line`, verdict |
+| `deviations.md` | One entry per deviation: a local implementation choice that changed no observable behaviour |
+| `amendments/NNN-<slug>.md` | One amendment per change that touches a criterion, a contract field, an error code, a boundary or a non-goal |
 
 `specs/` is the only directory where these artifacts may live. A specification artifact found under
 any dot-directory of the project root, other than `.git`, is a defect reported as
@@ -169,6 +171,71 @@ Round numbers increase strictly, an earlier round is never edited, the heading c
 the agent, and the block carries one verdict line of the form `**Verdict: <V>**` where `<V>` is
 `APPROVED`, `CHANGES REQUESTED` or `BLOCKED`. Everything after the verdict line is free prose.
 
+### The three lanes
+
+A change found mid-flight takes one of three routes, and the route is decided by **what** changed,
+never by who raised it:
+
+| Lane | What changed | Artifact | Gate |
+| --- | --- | --- | --- |
+| Deviation | An implementation choice inside an existing contract; no observable behaviour changes | `deviations.md`, appended | None |
+| Amendment | An acceptance criterion, a contract field, an error code, a boundary or a non-goal | `amendments/NNN-<slug>.md` | The amendment's delta only |
+| Scope change | A task or a unit should not exist, or is missing | A new specification; the old one becomes `superseded` with `superseded_by` | The new specification's own gates |
+
+The tool names responsibilities, never roles: whoever finds a change raises it, whoever owns the
+specification decides the lane and writes the amendment. Nothing in the format assumes how many
+actors exist, or that an actor is an agent.
+
+### `deviations.md` grammar
+
+```markdown
+## D1 — 2026-12-07
+
+- task: 12
+- evidence: `src/checker/tasks.js:41` — the upstream field is absent
+- change: read the field defensively
+- why: the contract already allows an absent field
+```
+
+Each entry is a level-two heading `## D<N> — <date>` followed by four lines: `task`, `evidence`,
+`change`, `why`. An entry records a choice, never a rule: if it changes what a caller observes, it
+belongs in an amendment instead and is reported as `DEVIATION_OUT_OF_LANE` at `warn`.
+
+### `amendments/NNN-<slug>.md` grammar
+
+```markdown
+---
+status: draft
+revision: 3
+affects: 12, 14, contracts/cli.md#check-errors
+evidence: src/cli.js:88 — the table cannot express the refusal
+---
+
+# Amendment 001: the exit table needs a refusal code
+
+## Fragments
+
+### `contracts/cli.md` — `speclevel check` errors
+
+- add row: `E_RUN_ACTIVE` …
+
+## New tasks
+
+- [ ] 41. Emit the new refusal
+  - Files: …
+```
+
+- `NNN` is a zero-padded sequence starting at `001`; the slug is lowercase and hyphenated.
+- `status` is one of `draft`, `approved`, `applied`, `rejected`.
+- `revision` names the specification revision the amendment applies to.
+- `affects` lists task numbers and contract ids (`contracts/<file>.md#<anchor>`); at least one entry
+  is required, and every task number must exist.
+- `evidence` states a `file:line` or a command output that proves the need. It is part of the
+  artifact, not a note beside it: a delta review reads the evidence instead of rediscovering the
+  facts, and an amendment without it is invalid.
+- `## Fragments` names the exact text it changes; `## New tasks`, when present, uses the task
+  grammar so `amend apply` can append the tasks and rewrite the graph.
+
 ### Template tokens
 
 A template may contain `{{name}}` and `{{date}}`. Substitution is a single pass: `{{name}}` becomes
@@ -186,7 +253,7 @@ the spec slug, `{{date}}` becomes an ISO date. Any other `{{...}}` token is left
 Discovery rules:
 
 - a directory is a specification when its name does not start with `_` or `.` and it holds one of
-  `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, `review.md` or a non-empty `contracts/`;
+  `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, `review.md`, `deviations.md`, an `amendments/` file or a non-empty `contracts/`;
 - a directory whose name starts with `_` or `.` is never a specification: `specs/_template/` exists
   to be copied, not checked, and is reported only as `SPEC_NAME_IGNORED` at `info`;
 - a specification whose status is `draft` or `archived` is skipped unless `--all` is given; a
@@ -235,7 +302,7 @@ Findings produced from this model follow `contracts/findings.md`.
 
 | Code | Severity | Condition |
 | --- | --- | --- |
-| `SPEC_EMPTY` | warn | The checked directory holds none of the six artifact kinds |
+| `SPEC_EMPTY` | warn | The checked directory holds none of the artifact kinds |
 | `SPEC_OUTSIDE_ROOT` | critical | A specification artifact exists under a dot-directory of the project root other than `.git` |
 | `SPEC_NAME_IGNORED` | info | A spec-shaped directory was skipped because its name starts with `_` or `.` |
 | `REF_UNKNOWN_SPEC` | critical | A `spec: <name>` marker names no specification under `specs/` |

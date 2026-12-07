@@ -85,14 +85,15 @@ fixed in the catalogue and in `contracts/spec-format.md`; a checker may not exte
 
 | Code | Severity | Condition |
 | --- | --- | --- |
-| `SPEC_EMPTY` | warn | The checked directory holds none of the six artifact kinds |
+| `SPEC_EMPTY` | warn | The checked directory holds none of the artifact kinds |
 | `SPEC_OUTSIDE_ROOT` | critical | A specification artifact exists under a dot-directory of the project root other than `.git` |
 | `SPEC_NAME_IGNORED` | info | A spec-shaped directory was skipped because its name starts with `_` or `.` |
 | `REF_UNKNOWN_SPEC` | critical | A `spec: <name>` marker names no specification under `specs/` |
 | `REF_ARCHIVED_SPEC` | warn | A `spec: <name>` marker names an archived specification |
 | `REF_NONE_FOUND` | info | The reference scan with `--refs` found no marker |
 | `LIFECYCLE_NO_FRONTMATTER` | critical | `intent.md` does not start with a frontmatter block, or the block never closes |
-| `LIFECYCLE_UNKNOWN_STATUS` | critical | The `status` value is absent or is not one of the six lifecycle states |
+| `LIFECYCLE_UNKNOWN_STATUS` | critical | The `status` value is absent or is not one of the seven lifecycle states |
+| `LIFECYCLE_NO_SUPERSEDED_BY` | critical | The status is `superseded` and `superseded_by` names no specification |
 | `LIFECYCLE_NO_BRANCH` | critical | The status is `in-progress` or `shipped` and `branch` is empty |
 | `LIFECYCLE_NO_COMMIT` | critical | The status is `shipped` and `shipped` is absent or does not match `^[0-9a-f]{7,40}$` |
 | `LIFECYCLE_BAD_DATE` | warn | `updated` is absent, or `started`, `updated` or `archived` does not match `YYYY-MM-DD` |
@@ -167,6 +168,13 @@ fixed in the catalogue and in `contracts/spec-format.md`; a checker may not exte
 | `TASK_DUPLICATE_OUTPUT` | critical | Two tasks declare the same output path |
 | `GRAPH_FORWARD_CONSUMPTION` | critical | A task consumes a path another task outputs in a later wave, or in the same wave without an `after` edge |
 | `GRAPH_UNOWNED_INPUT` | warn | A task consumes a path that no task outputs and no repository file provides |
+| `AMENDMENT_NO_EVIDENCE` | critical | An amendment carries no `evidence`, or an empty one |
+| `AMENDMENT_BAD_STATUS` | critical | An amendment's `status` is outside `draft`, `approved`, `applied`, `rejected` |
+| `AMENDMENT_BAD_ID` | critical | An amendment's file name does not match `NNN-<slug>.md` |
+| `AMENDMENT_UNKNOWN_REVISION` | critical | An amendment's `revision` is not the specification's current revision |
+| `AMENDMENT_NO_AFFECTS` | critical | An amendment names no task and no contract id in `affects` |
+| `AMENDMENT_UNKNOWN_TASK` | critical | `affects` names a task number that `tasks.md` does not define |
+| `DEVIATION_OUT_OF_LANE` | warn | A deviation names a contract path or a requirement identifier, so the change belonged to the amendment lane |
 
 The `GRAPH_*` family above is defined by this table and by nothing else; a count of it belongs to the
 checker, not to a sentence.

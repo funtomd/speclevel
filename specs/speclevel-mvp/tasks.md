@@ -105,9 +105,9 @@ yet.
   - Outputs: `src/checker/lifecycle.js`, `test/checker/lifecycle.test.js`
   - Inputs: `src/findings.js`, `src/frontmatter.js`
   - Findings: `LIFECYCLE_NO_FRONTMATTER`, `LIFECYCLE_UNKNOWN_STATUS`, `LIFECYCLE_NO_BRANCH`, `LIFECYCLE_NO_COMMIT`, `LIFECYCLE_BAD_DATE`, `LIFECYCLE_UNKNOWN_VERDICT`, `LIFECYCLE_BAD_BLOCKERS`.
-  - Invariants as `contracts/lifecycle.md`: six states with ordinals, branch for `in-progress` and `shipped`, a sha for `shipped`, `archived` exempt, dates in `YYYY-MM-DD` including `archived`, verdict in the closed vocabulary, blockers a non-negative integer.
+  - Invariants as `contracts/lifecycle.md`: seven states with ordinals, branch for `in-progress` and `shipped`, a sha for `shipped`, `archived` exempt, dates in `YYYY-MM-DD` including `archived`, verdict in the closed vocabulary, blockers a non-negative integer.
   - _Type: backend_
-  - _Requirements: 17.2, 17.3, 17.4, 17.5, 17.6, 27.2, 27.3_
+  - _Requirements: 17.2, 17.3, 17.4, 17.5, 17.6, 17.7, 17.8, 27.2, 27.3_
   - _Tests: yes_
 
 - [x] 10. Task marker parser and `tasks.md` checker
@@ -219,27 +219,39 @@ yet.
   - _Requirements: 30.8, 30.9_
   - _Tests: yes_
 
-- [x] 21. Bundled templates
-  - Files: `assets/templates/intent.md`, `assets/templates/architecture.md`, `assets/templates/tasks.md`, `assets/templates/grill.md`, `assets/templates/contracts/example.md`
-  - Outputs: `assets/templates/intent.md`, `assets/templates/architecture.md`, `assets/templates/tasks.md`, `assets/templates/grill.md`, `assets/templates/contracts/example.md`
+- [ ] 21. Amendment and deviation model
+  - Files: `src/amend.js`, `test/amend.test.js`
+  - Outputs: `src/amend.js`, `test/amend.test.js`
+  - Inputs: `src/frontmatter.js`, `src/markers.js`, `src/checker/graph.js`
+  - Parses `amendments/NNN-<slug>.md` and `deviations.md`: frontmatter `status`, `revision`, `affects`, `evidence`, and the `## Fragments` / `## New tasks` bodies.
+  - Scaffolds each of the three lanes and validates the shape it wrote, writing an absent field as a placeholder marker so the artifact is red until an author fills it.
+  - Composes `frontmatter`, `markers` and the graph writer instead of reimplementing them; the module owns no policy about when an amendment may be applied, which the command decides.
+  - _Type: backend_
+  - _Requirements: 37.1, 37.5_
+  - _Tests: yes_
+
+- [x] 22. Bundled templates
+  - Files: `assets/templates/intent.md`, `assets/templates/architecture.md`, `assets/templates/tasks.md`, `assets/templates/grill.md`, `assets/templates/deviations.md`, `assets/templates/amendment.md`, `assets/templates/contracts/example.md`
+  - Outputs: `assets/templates/intent.md`, `assets/templates/architecture.md`, `assets/templates/tasks.md`, `assets/templates/grill.md`, `assets/templates/deviations.md`, `assets/templates/amendment.md`, `assets/templates/contracts/example.md`
   - Inputs: none
-  - English, self-explanatory: comments say what to fill, one example line per required element, a frontmatter block with the six states and the review fields, `## Data Impact`, a contract with an error table, a task with `Outputs:` and `Inputs:`, an `[M]` example and a wave graph with `waves` and `after`.
+  - English, self-explanatory: comments say what to fill, one example line per required element, a frontmatter block with the seven states, `revision` and the review fields, `## Data Impact`, a contract with an error table, a task with `Outputs:` and `Inputs:`, an `[M]` example and a wave graph with `waves` and `after`.
+  - `deviations.md` carries the `## D1` skeleton; `amendment.md` carries the amendment frontmatter with `status`, `revision`, `affects`, `evidence` and the `## Fragments` body.
   - Every field the author must replace carries a placeholder marker, so a fresh skeleton is deliberately red.
   - _Type: docs_
   - _Requirements: 2.2_
   - _Tests: no_
 
-- [x] 22. Agent conventions and the speclevel skill
+- [x] 23. Agent conventions and the speclevel skill
   - Files: `src/agents/conventions.js`, `assets/skills/opencode/speclevel/SKILL.md`, `assets/skills/claude/speclevel/SKILL.md`, `assets/skills/codex/speclevel/SKILL.md`, `assets/agents/review.md`, `test/agents.test.js`
   - Outputs: `src/agents/conventions.js`, `assets/skills/opencode/speclevel/SKILL.md`, `assets/skills/claude/speclevel/SKILL.md`, `assets/skills/codex/speclevel/SKILL.md`, `assets/agents/review.md`, `test/agents.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/cli.md`
   - `AGENTS` holds the three conventions with instruction file, skills dir and agents dir; `resolveConventions` implements `auto`, an explicit id, `all` and `none`; `upsertManagedBlock` touches only the marked block.
   - The three `speclevel/SKILL.md` files carry the artifact set, the task markers and `[M]`, the wave graph, the verification section and the command forms.
   - _Type: backend_
-  - _Requirements: 12.1, 12.2, 12.3, 12.4, 13.1, 13.2, 13.3, 13.4_
+  - _Requirements: 12.1, 12.2, 12.3, 12.4, 13.1, 13.2, 13.3, 13.4, 36.4_
   - _Tests: yes_
 
-- [x] 23. The `execute-spec` skill
+- [x] 24. The `execute-spec` skill
   - Files: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Outputs: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/delegation.md`
@@ -247,23 +259,24 @@ yet.
   - Claims before reading code, builds the bundle from `context`, delegates or works in place, runs the verification commands, then `done` or `release`.
   - Carries the rationalization table and the unclear-task rule; never touches a manual `[M]` task and stops when the next code task is blocked by one.
   - A task the plan marks `already-implemented` is never claimed: the skill reports the drift and moves on, because the work is already in the tree.
-  - Its test reads the text only: the commands it documents are exercised end to end by task 38.
+  - Its test reads the text only: the commands it documents are exercised end to end by task 42.
   - _Type: docs_
   - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7, 23.8, 29.4, 29.5, 29.6, 29.10, 30.6, 30.7_
   - _Tests: yes_
 
-- [x] 24. The `review-spec` skill
+- [x] 25. The `review-spec` skill
   - Files: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Outputs: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/review.md`
   - The five steps of the contract: mechanical check first with its printed line, one read-only pass per artifact concurrently, the merge pass over links, the round appended to `review.md`, the one-line return.
   - The round is written as `## Round <n> — <date> — <agent> on <model>` followed by `**Verdict: <V>** · <b> blockers`, so the artifact and the checker agree on one shape.
+  - An amendment is reviewed as a delta: only the amendment, the fragments it names and its evidence, two rounds per revision, the verdict appended to the amendment file, and the whole-spec pass is never re-run.
   - Writes `verdict`, `reviewed` and `blockers` into the frontmatter; approved on `APPROVED`, restore on `CHANGES REQUESTED`; cites `violates principle <n>`; carries the rationalization table and the unclear-task rule.
   - _Type: docs_
-  - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.7, 26.8, 26.11, 27.1, 31.8, 31.9_
+  - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.7, 26.8, 26.11, 27.1, 31.8, 31.9, 37.5, 40.1, 40.2, 40.3_
   - _Tests: yes_
 
-- [x] 25. The authoring skill
+- [x] 26. The authoring skill
   - Files: `assets/skills/author-spec.md`, `test/skill-author.test.js`
   - Outputs: `assets/skills/author-spec.md`, `test/skill-author.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/spec-format.md`
@@ -274,7 +287,17 @@ yet.
   - _Requirements: 35.1, 35.2_
   - _Tests: yes_
 
-- [ ] 26. Check orchestrator, incremental mode and the merge gate
+- [ ] 27. Amendment and deviation checkers
+  - Files: `src/checker/amendment.js`, `src/checker/deviations.js`, `test/checker/amendment.test.js`, `test/checker/deviations.test.js`
+  - Outputs: `src/checker/amendment.js`, `src/checker/deviations.js`, `test/checker/amendment.test.js`, `test/checker/deviations.test.js`
+  - Inputs: `src/amend.js`, `src/markers.js`
+  - Findings: `AMENDMENT_NO_EVIDENCE`, `AMENDMENT_BAD_STATUS`, `AMENDMENT_BAD_ID`, `AMENDMENT_UNKNOWN_REVISION`, `AMENDMENT_NO_AFFECTS`, `AMENDMENT_UNKNOWN_TASK`, and `DEVIATION_OUT_OF_LANE` at `warn`.
+  - The revision is compared with the specification's own `revision`; every task named in `affects` must exist; a contract id is accepted as written and resolved by the architecture checker, not here.
+  - _Type: backend_
+  - _Requirements: 37.2, 37.3, 37.4, 38.1, 38.2, 38.3, 38.4_
+  - _Tests: yes_
+
+- [ ] 28. Check orchestrator, incremental mode and the merge gate
   - Files: `src/checker/index.js`, `src/checker/location.js`, `src/checker/gate.js`, `src/commands/check.js`, `test/checker/index.test.js`, `test/checker/location.test.js`, `test/commands/gate.test.js`, `test/commands/check-subset.test.js`
   - Outputs: `src/checker/index.js`, `src/checker/location.js`, `src/checker/gate.js`, `src/commands/check.js`, `test/checker/index.test.js`, `test/checker/location.test.js`, `test/commands/gate.test.js`, `test/commands/check-subset.test.js`
   - Inputs: `src/checker/derived.js`, `src/checker/forward.js`, `src/checker/evidence.js`, `src/runstate.js`, `src/tree.js`
@@ -286,18 +309,18 @@ yet.
   - _Requirements: 1.5, 10.1, 11.1, 11.4, 11.5, 19.1, 19.2, 25.5, 27.4, 27.5, 27.6, 27.7, 32.1, 32.2, 32.3, 32.4, 32.5_
   - _Tests: yes_
 
-- [ ] 27. Fixture corpus and catalogue completeness
+- [ ] 29. Fixture corpus and catalogue completeness
   - Files: `test/fixtures/**`, `test/fixtures.test.js`
   - Outputs: `test/fixtures/**`, `test/fixtures.test.js`
   - Inputs: `src/checker/index.js`
   - At least one fixture per catalogue code; the enumeration in this task is illustrative, not exhaustive, because the test walks `CATALOGUE` and fails on any code without a producing fixture.
   - Each fixture holds the specification files plus `expected.json` with codes and line numbers; the test compares sets, never message text.
-  - Covers at minimum: duplicate number, gap, task without files, task without IO, duplicate output, unknown requirement, uncovered requirement, claimed without owner, stale owner, manual task, done without evidence, open but already implemented, two waves, wave cycle, `after` cycle, `after` against the waves, block order, forward consumption, unowned input, broken JSON, unclosed braces, contract without a condition, unknown state, unknown verdict, bad blockers, `in-progress` without branch, `shipped` without commit, archived, unknown reference, archived reference, principle without a check, principle violated, derived mismatch, review round out of order.
+  - Covers at minimum: duplicate number, gap, task without files, task without IO, duplicate output, unknown requirement, uncovered requirement, claimed without owner, stale owner, manual task, done without evidence, open but already implemented, amendment without evidence, amendment with a stale revision, amendment naming an unknown task, amendment with no affects, deviation out of lane, two waves, wave cycle, `after` cycle, `after` against the waves, block order, forward consumption, unowned input, broken JSON, unclosed braces, contract without a condition, unknown state, unknown verdict, bad blockers, `in-progress` without branch, `shipped` without commit, archived, unknown reference, archived reference, principle without a check, principle violated, derived mismatch, review round out of order.
   - _Type: backend_
   - _Requirements: 11.6_
   - _Tests: yes_
 
-- [ ] 28. `init` command
+- [ ] 30. `init` command
   - Files: `src/commands/init.js`, `test/commands/init.test.js`
   - Outputs: `src/commands/init.js`, `test/commands/init.test.js`
   - Inputs: `assets/templates/tasks.md`, `src/agents/conventions.js`, `assets/skills/execute-spec.md`, `assets/skills/review-spec.md`
@@ -307,7 +330,7 @@ yet.
   - _Requirements: 2.3, 2.4, 2.5, 2.6, 13.5_
   - _Tests: mvp_
 
-- [ ] 29. `new` command
+- [ ] 31. `new` command
   - Files: `src/commands/new.js`, `test/commands/new.test.js`
   - Outputs: `src/commands/new.js`, `test/commands/new.test.js`
   - Inputs: `assets/templates/intent.md`, `src/config.js`
@@ -316,7 +339,7 @@ yet.
   - _Requirements: 3.1, 3.2, 3.3, 3.5_
   - _Tests: mvp_
 
-- [ ] 30. Context bundle builder and command
+- [ ] 32. Context bundle builder and command
   - Files: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Outputs: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Inputs: `src/markers.js`, `src/checker/intent.js`, `src/checker/architecture.js`, `src/checker/contracts.js`
@@ -326,7 +349,7 @@ yet.
   - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5, 21.6, 21.7, 30.5_
   - _Tests: yes_
 
-- [ ] 31. Transition commands and the lifecycle guard
+- [ ] 33. Transition commands and the lifecycle guard
   - Files: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Outputs: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Inputs: `src/frontmatter.js`, `src/checker/index.js`
@@ -336,7 +359,7 @@ yet.
   - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 19.3, 19.4_
   - _Tests: yes_
 
-- [ ] 32. Claim, done and release with evidence
+- [ ] 34. Claim, done and release with evidence
   - Files: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Outputs: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Inputs: `src/markers.js`, `src/evidence.js`, `src/git.js`
@@ -346,17 +369,29 @@ yet.
   - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 22.7, 30.3, 30.4_
   - _Tests: yes_
 
-- [ ] 33. `plan` command
+- [ ] 35. `raise` command
+  - Files: `src/commands/raise.js`, `test/commands/raise.test.js`
+  - Outputs: `src/commands/raise.js`, `test/commands/raise.test.js`
+  - Inputs: `src/amend.js`
+  - `--kind deviation` appends a numbered entry to `deviations.md` and gates nothing.
+  - `--kind amendment` creates `amendments/NNN-<slug>.md` with the next number and the given fields.
+  - `--kind scope-change --as <name>` creates `specs/<name>/` from the templates and marks the source specification `superseded` with `superseded_by: <name>`.
+  - The lane is decided by the flag, never inferred from who ran the command; the messages name responsibilities and no role.
+  - _Type: backend_
+  - _Requirements: 36.1, 36.2, 36.3, 37.1_
+  - _Tests: yes_
+
+- [ ] 36. `plan` command
   - Files: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Outputs: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Inputs: `src/markers.js`, `src/checker/graph.js`
   - Returns `waves`, one row per task with `number`, `title`, `wave`, `state` and `blockedBy`, plus `next` and `drifted`; `blockedBy` unions earlier waves with the `after` edges transitively; a task blocked by an open manual task is never `next`.
-  - `state` is `ready`, `blocked` or `already-implemented`: the last means the marker is open while every path in the task's `Outputs:` already exists in the working tree, so the marker is lying and a worker would redo merged work. Such a task is listed under `drifted` and never returned as `next`.
+  - `state` is `ready`, `blocked` or `already-implemented`: the last means the marker is open while every path in the task's `Outputs:` already exists in the working tree, so the marker is lying and the work would be redone. Such a task is listed under `drifted` and never returned as `next`.
   - _Type: backend_
   - _Requirements: 29.1, 29.2, 29.3, 29.7, 29.8, 29.9, 30.2_
   - _Tests: yes_
 
-- [ ] 34. Delegation interface
+- [ ] 37. Delegation interface
   - Files: `src/delegation.js`, `test/delegation.test.js`
   - Outputs: `src/delegation.js`, `test/delegation.test.js`
   - Inputs: `src/context.js`
@@ -365,7 +400,7 @@ yet.
   - _Requirements: 24.1, 24.3_
   - _Tests: yes_
 
-- [ ] 35. `baseline` command
+- [ ] 38. `baseline` command
   - Files: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Outputs: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Inputs: `assets/templates/architecture.md`, `src/config.js`
@@ -374,7 +409,17 @@ yet.
   - _Requirements: 28.1, 28.2, 28.3, 28.4, 28.5, 28.6_
   - _Tests: yes_
 
-- [ ] 36. Worked example specification
+- [ ] 39. `amend apply` command
+  - Files: `src/commands/amend.js`, `test/commands/amend.test.js`
+  - Outputs: `src/commands/amend.js`, `test/commands/amend.test.js`
+  - Inputs: `src/amend.js`, `src/markers.js`, `src/frontmatter.js`
+  - Applies an approved amendment in one commit: bumps `revision`, moves `updated`, reopens every done task named in `affects` with a note, appends `## New tasks` blocks in a new final wave, rewrites the graph, sets the amendment to `applied`.
+  - Refusals: `E_AMEND_NOT_FOUND`, `E_AMEND_NOT_APPROVED`, `E_AMEND_APPLIED`, `E_AMEND_BAD_TASKS`, each leaving the tree untouched.
+  - _Type: backend_
+  - _Requirements: 39.1, 39.2, 39.3, 39.4, 39.5_
+  - _Tests: yes_
+
+- [ ] 40. Worked example specification
   - Files: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Outputs: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Inputs: none
@@ -384,7 +429,7 @@ yet.
   - _Requirements: 14.1_
   - _Tests: no_
 
-- [ ] 37. Example code and deviations
+- [ ] 41. Example code and deviations
   - Files: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Outputs: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Inputs: `examples/todo-cli/specs/todo-cli/contracts/cli.md`
@@ -393,7 +438,7 @@ yet.
   - _Requirements: 14.2_
   - _Tests: mvp_
 
-- [ ] 38. End-to-end CLI tests
+- [ ] 42. End-to-end CLI tests
   - Files: `test/e2e.test.js`
   - Outputs: `test/e2e.test.js`
   - Inputs: `bin/speclevel.js`, `test/commands/plan.test.js`, `examples/todo-cli/DEVIATIONS.md`
@@ -404,7 +449,7 @@ yet.
   - _Requirements: 1.5, 2.5, 3.1, 35.3_
   - _Tests: yes_
 
-- [ ] 39. README: positioning, quick start and the measured comparison
+- [ ] 43. README: positioning, quick start and the measured comparison
   - Files: `README.md`, `test/readme.test.js`
   - Outputs: `README.md`, `test/readme.test.js`
   - Inputs: `examples/todo-cli/README.md`
@@ -414,7 +459,7 @@ yet.
   - _Requirements: 15.1, 15.2, 15.3_
   - _Tests: mvp_
 
-- [ ] 40. CI and the pre-commit hook
+- [ ] 44. CI and the pre-commit hook
   - Files: `.github/workflows/ci.yml`, `.githooks/pre-commit`
   - Outputs: `.github/workflows/ci.yml`, `.githooks/pre-commit`
   - Inputs: `bin/speclevel.js`, `.gitignore`
@@ -433,21 +478,23 @@ yet.
     { "id": 0, "tasks": ["1", "2", "3", "4", "5"] },
     { "id": 1, "tasks": ["6", "7", "8"], "dependsOn": [0] },
     { "id": 2, "tasks": ["9", "10", "11", "12", "13", "14"], "dependsOn": [1] },
-    { "id": 3, "tasks": ["15", "16", "17", "18", "19", "20"], "dependsOn": [2] },
-    { "id": 4, "tasks": ["21", "22", "23", "24", "25"], "dependsOn": [3] },
-    { "id": 5, "tasks": ["26", "27", "28", "29"], "dependsOn": [4] },
-    { "id": 6, "tasks": ["30", "31", "32", "33"], "dependsOn": [5] },
-    { "id": 7, "tasks": ["34", "35", "36", "37"], "dependsOn": [6] },
-    { "id": 8, "tasks": ["38", "39", "40"], "dependsOn": [7] }
+    { "id": 3, "tasks": ["15", "16", "17", "18", "19", "20", "21"], "dependsOn": [2] },
+    { "id": 4, "tasks": ["22", "23", "24", "25", "26", "27"], "dependsOn": [3] },
+    { "id": 5, "tasks": ["28", "29", "30", "31"], "dependsOn": [4] },
+    { "id": 6, "tasks": ["32", "33", "34", "35"], "dependsOn": [5] },
+    { "id": 7, "tasks": ["36", "37", "38", "39"], "dependsOn": [6] },
+    { "id": 8, "tasks": ["40", "41", "42"], "dependsOn": [7] },
+    { "id": 9, "tasks": ["43", "44"], "dependsOn": [8] }
   ],
   "after": {
     "3": ["2"],
     "11": ["10"],
     "13": ["10", "11"],
     "18": ["16"],
-    "25": ["21"],
-    "27": ["26"],
-    "37": ["36"]
+    "26": ["22"],
+    "29": ["28"],
+    "41": ["40"],
+    "42": ["41"]
   }
 }
 ```
@@ -462,21 +509,21 @@ independent; the only real sequence is the `after` edges above.
 
 Shared files and constraints:
 
-- `package.json` is edited by task 1 only. Tasks 21, 22, 23, 24 and 25 add files under `assets/`,
+- `package.json` is edited by task 1 only. Tasks 22, 23, 24, 25 and 26 add files under `assets/`,
   already covered by the `files` field, so the manifest is not touched again.
-- `README.md` is edited by task 39 only, and its test lives beside it.
+- `README.md` is edited by task 43 only, and its test lives beside it.
 - `principles.md` is written once by task 5 and read by the checker from task 16; no later task edits
   it.
 - `src/markers.js` is created by task 10 and imported by the graph checker, the forward checker, the evidence checker,
   `plan`, `context` and the claim commands. Any later task that parses a task line imports it;
   duplicating the parser is a defect the review rejects.
-- `specs/speclevel-mvp/` is the architect's artifact; workers do not edit it. Tasks 23, 24, 25 and 40
+- `specs/speclevel-mvp/` belongs to whoever owns this specification; task work does not edit it. Tasks 24, 25, 26 and 44
   read it, and no task writes it.
-- The two skill assets are written before `init` because `init` installs them: tasks 23 and 24 sit in
-  the wave before 28, and their tests read text only.
-- Tasks 36 and 37 are one example in two tasks: the file sets are disjoint, and 37 is verified after
-  36 is merged.
-- A worker claims its task with the command built in task 32 before reading code. Until 32 is merged,
+- The two skill assets are written before `init` because `init` installs them: tasks 24 and 25 sit in
+  the wave before 30, and their tests read text only.
+- Tasks 40 and 41 are one example in two tasks: the file sets are disjoint, and 41 is verified after
+  40 is merged.
+- Whoever takes a task claims it with the command built in task 34 before reading code. Until 34 is merged,
   the conductor claims in the file by hand and records the owner in the same format.
 - Every backend task uses only built-in `node:` modules: `fs`, `path`, `url`, `process`,
   `child_process`, `test`, `assert`.
