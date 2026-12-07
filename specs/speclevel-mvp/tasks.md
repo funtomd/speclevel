@@ -493,7 +493,7 @@ yet.
   - _Requirements: 1.5, 2.5, 3.1, 35.3_
   - _Tests: yes_
 
-- [~] 47. README: positioning, quick start and the measured comparison <!-- owner: conductor -->
+- [x] 47. README: positioning, quick start and the measured comparison
   - Files: `README.md`, `test/readme.test.js`
   - Outputs: `README.md`, `test/readme.test.js`
   - Inputs: `examples/todo-cli/README.md`
