@@ -11,10 +11,15 @@ import { readFileSync } from 'node:fs';
 
 import { helpText } from '../src/cli.js';
 
-const README = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-const REVIEW = readFileSync(
-  new URL('../examples/todo-cli/specs/todo-cli/review.md', import.meta.url),
-  'utf8',
+// core.autocrlf=true on Windows: the index keeps LF and the checkout keeps CRLF, so a document
+// read here must be normalised before any `$`-anchored pattern or exact heading match runs.
+function normalizeEol(text) {
+  return text.replace(/\r\n/g, '\n');
+}
+
+const README = normalizeEol(readFileSync(new URL('../README.md', import.meta.url), 'utf8'));
+const REVIEW = normalizeEol(
+  readFileSync(new URL('../examples/todo-cli/specs/todo-cli/review.md', import.meta.url), 'utf8'),
 );
 
 // The eight sections, in the order the task fixes.

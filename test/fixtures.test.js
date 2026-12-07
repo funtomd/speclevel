@@ -40,6 +40,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CORPUS = path.join(HERE, 'fixtures');
 const SPEC_DIR = 'specs/demo';
 
+// core.autocrlf=true on Windows: a checked-out fixture carries CRLF while its index carries LF,
+// so the corpus is normalised at the read site and no finding may depend on the checkout's bytes.
+function normalizeEol(text) {
+  return text.replace(/\r\n/g, '\n');
+}
+
 function filesUnder(dir, prefix = '') {
   const files = {};
   for (const name of readdirSync(dir)) {
@@ -48,7 +54,7 @@ function filesUnder(dir, prefix = '') {
     if (statSync(absolute).isDirectory()) {
       Object.assign(files, filesUnder(absolute, relative));
     } else {
-      files[relative] = readFileSync(absolute, 'utf8');
+      files[relative] = normalizeEol(readFileSync(absolute, 'utf8'));
     }
   }
   return files;
