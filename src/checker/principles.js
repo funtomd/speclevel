@@ -65,6 +65,11 @@ const AGENT_ASSET_PREFIXES = Object.freeze([
   'assets/skills',
   'assets/templates',
 ]);
+// The test fixture tree: its Markdown files are inputs to a command test rather
+// than specifications of the project, and a deliberately malformed contract in
+// it is the data such a test waits for. `location.js` records the same intent in
+// its `ALLOWED_PREFIXES`; rules 6 and 7 honour it here, and no other check does.
+const FIXTURE_PREFIXES = Object.freeze(['test/fixtures']);
 // `.git` is version control metadata, and the other three are generated trees;
 // none of them holds a tracked source file.
 const SKIPPED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build']);
@@ -399,7 +404,7 @@ function checkGrilledLog(tree) {
 function contractFiles(tree) {
   const files = [];
   for (const dir of walkDirs(tree)) {
-    if (dir === '' || tailName(dir) !== 'contracts') {
+    if (dir === '' || tailName(dir) !== 'contracts' || isFixtureRoot(dir)) {
       continue;
     }
     for (const name of tree.list(dir)) {
@@ -445,6 +450,12 @@ function isAgentAssetRoot(dir) {
   return underPrefixes(dir, AGENT_ASSET_PREFIXES);
 }
 
+// A directory under the test fixture tree: its files are data for a command
+// test, never a specification of this project.
+function isFixtureRoot(dir) {
+  return underPrefixes(dir, FIXTURE_PREFIXES);
+}
+
 // The artifact files directly inside `dir`, in ARTIFACTS order.
 function artifactFiles(tree, dir) {
   return ARTIFACTS.filter((artifact) => fileExists(tree, join(dir, artifact)));
@@ -455,10 +466,10 @@ function artifactFiles(tree, dir) {
 // five artifact names — a single one included, and one under any dot-directory
 // — and any non-empty `contracts/` directory is a finding.
 // `discover.isSpecDir` is the one definition of "this directory holds a
-// specification"; only the two exempt prefix lists may pass a directory by.
+// specification"; only the exempt prefix lists above may pass a directory by.
 function checkSpecRoot(tree) {
   for (const dir of walkDirs(tree)) {
-    if (allowedRoot(dir) || isAgentAssetRoot(dir)) {
+    if (allowedRoot(dir) || isAgentAssetRoot(dir) || isFixtureRoot(dir)) {
       continue;
     }
     if (!isSpecDir(tree, dir)) {

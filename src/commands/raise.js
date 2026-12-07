@@ -1,0 +1,339 @@
+// `raise` scaffolds the artifact of one change lane: a deviation entry, an amendment, or a whole
+// specification that supersedes its source (Requirement 36).
+//
+// The lane is decided by `--kind` and by nothing else; who ran the command never decides where a
+// change belongs. The two single-file lanes hand their artifact to `src/amend.js`, which owns the
+// deviation entry, the amendment frontmatter and the next number, so this module only resolves the
+// specification, decides the fields the caller gave and names the file. The scope-change lane is the
+// one artifact `src/amend.js` refuses by design, because it is a whole specification rather than a
+// scaffold of one file, so it is written here from `assets/templates/`.
+//
+// Every field the caller did not give stays a placeholder marker: the artifact is deliberately red
+// under `check` until an author fills it, and `raise` never guesses a decision.
+
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  AMENDMENT_DIR,
+  DEVIATIONS_FILE,
+  LANES,
+  parseDeviations,
+  scaffold,
+} from '../amend.js';
+import { readConfig, resolveSpecsDir } from '../config.js';
+import { CliError, EXIT_OK } from '../exit.js';
+import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
+import { parseFrontmatter, setFields } from '../frontmatter.js';
+import { assertValid } from '../schema.js';
+
+const BUNDLED_TEMPLATES = fileURLToPath(new URL('../../assets/templates/', import.meta.url));
+
+// The slug rule of `new`: the same pattern, so the two lanes cannot disagree on what a spec may be
+// called. A spec name that cannot match it names no specification, which is `E_SPEC_NOT_FOUND`.
+const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+// The artifacts that make a directory a specification, and the subdirectories that count as one when
+// they hold a file — the discovery rule of contracts/spec-format.md, as `new` applies it.
+const ARTIFACT_FILES = Object.freeze([
+  'intent.md',
+  'architecture.md',
+  'tasks.md',
+  'grill.md',
+  'review.md',
+  'deviations.md',
+]);
+const ARTIFACT_DIRS = Object.freeze(['contracts', 'amendments']);
+
+// The six files a scope change writes, in the order they are written. `contracts/example.md` is the
+// one contract skeleton the templates carry; a real domain replaces it.
+const SCOPE_TEMPLATES = Object.freeze([
+  'intent.md',
+  'architecture.md',
+  'tasks.md',
+  'grill.md',
+  'deviations.md',
+  'contracts/example.md',
+]);
+
+// One substitution pass over the original text: only `{{name}}` and `{{date}}` are known tokens, and
+// a token the replacer writes back is never rescanned.
+const TOKEN = /\{\{(name|date)\}\}/g;
+
+function usage(description) {
+  return new CliError('E_USAGE', description);
+}
+
+// This command's own flags. `--json` and `--dir` are lifted by the command boundary.
+const VALUE_FLAGS = new Set(['--kind', '--title', '--task', '--evidence', '--affects', '--as']);
+
+function parseArgs(argv) {
+  const positionals = [];
+  const flags = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (!token.startsWith('--')) {
+      positionals.push(token);
+      continue;
+    }
+    const equals = token.indexOf('=');
+    const name = equals === -1 ? token : token.slice(0, equals);
+    const inline = equals === -1 ? undefined : token.slice(equals + 1);
+    if (!VALUE_FLAGS.has(name)) {
+      throw usage(`unknown flag '${name}'`);
+    }
+    const value = inline === undefined ? argv[index + 1] : inline;
+    if (value === undefined) {
+      throw usage(`missing value for '${name}'`);
+    }
+    flags[name.slice(2)] = value;
+    if (inline === undefined) {
+      index += 1;
+    }
+  }
+  return { positionals, flags };
+}
+
+function pickSpec(positionals) {
+  if (positionals.length === 0) {
+    throw usage('missing <spec>');
+  }
+  if (positionals.length > 1) {
+    throw usage(`unexpected argument '${positionals[1]}'`);
+  }
+  return positionals[0];
+}
+
+function holdsArtifact(target) {
+  if (ARTIFACT_FILES.some((file) => existsSync(path.join(target, file)))) {
+    return true;
+  }
+  return ARTIFACT_DIRS.some((directory) => isNonEmptyDir(path.join(target, directory)));
+}
+
+// An existing specification, or E_SPEC_NOT_FOUND. The slug is checked before a path is built, so a
+// traversal attempt never reaches the filesystem.
+function resolveSpec(projectRoot, specsDir, spec) {
+  if (!NAME_PATTERN.test(spec)) {
+    throw new CliError('E_SPEC_NOT_FOUND', `no specification matches '${spec}'`);
+  }
+  const specDir = path.resolve(projectRoot, specsDir, spec);
+  if (!holdsArtifact(specDir)) {
+    throw new CliError('E_SPEC_NOT_FOUND', `no specification matches '${spec}' under ${specsDir}`);
+  }
+  return specDir;
+}
+
+// The path a reader types: relative to the project root, always with `/` separators.
+function display(file, projectRoot) {
+  return path.relative(projectRoot, file).split(path.sep).join('/');
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function substitute(text, name, date) {
+  return text.replace(TOKEN, (token, slot) => (slot === 'name' ? name : date));
+}
+
+// The revision an amendment applies to: the specification's own, or null when intent.md carries
+// none. A missing revision stays a placeholder in the amendment rather than being invented.
+function revisionOf(specDir) {
+  const file = path.join(specDir, 'intent.md');
+  if (!existsSync(file)) {
+    return null;
+  }
+  const parsed = parseFrontmatter(readText(file));
+  if (!parsed.ok) {
+    return null;
+  }
+  const raw = parsed.fields.revision;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
+    return null;
+  }
+  return Number(raw);
+}
+
+// The next amendment number, three digits: one past the highest stem already in `amendments/`.
+function nextAmendmentNumber(specDir) {
+  const directory = path.join(specDir, AMENDMENT_DIR);
+  let highest = 0;
+  if (existsSync(directory)) {
+    for (const name of readdirSync(directory)) {
+      const match = /^(\d{3})-/.exec(name);
+      if (match !== null) {
+        highest = Math.max(highest, Number(match[1]));
+      }
+    }
+  }
+  return String(highest + 1).padStart(3, '0');
+}
+
+// The next deviation number: one past the highest `## D<N>` entry, and 1 when the file is absent.
+function nextDeviationNumber(specDir) {
+  const file = path.join(specDir, DEVIATIONS_FILE);
+  if (!existsSync(file)) {
+    return '1';
+  }
+  let highest = 0;
+  for (const entry of parseDeviations(readText(file), DEVIATIONS_FILE)) {
+    const number = Number(entry.id);
+    if (Number.isFinite(number)) {
+      highest = Math.max(highest, number);
+    }
+  }
+  return String(highest + 1);
+}
+
+// The schema of the amendment payload declares all four keys, while the command may leave one at its
+// placeholder. The filled keys are validated against that schema with a valid stand-in for each
+// unfilled one; the stand-in is never written, and a placeholder path keeps the artifact red.
+function assertAmendmentFields(fields) {
+  assertValid('amendment', {
+    status: 'draft',
+    revision: 1,
+    affects: ['1'],
+    evidence: 'placeholder',
+    ...fields,
+  });
+}
+
+// The file-name slug of an amendment: lowercased, every run of non-alphanumerics folded to one `-`,
+// and `amendment` when the title names nothing usable.
+function slugFrom(title) {
+  if (title === undefined) {
+    return 'amendment';
+  }
+  const slug = String(title)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug === '' ? 'amendment' : slug;
+}
+
+function splitAffects(raw) {
+  if (raw === undefined) {
+    return [];
+  }
+  return String(raw)
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
+}
+
+// `--kind deviation`: one numbered entry appended to `deviations.md`. The entry has five fields and
+// no title slot in the format contract, so `--title` is accepted and written nowhere.
+function raiseDeviation(specDir, flags) {
+  const fields = {};
+  if (flags.task !== undefined) {
+    fields.task = flags.task;
+  }
+  if (flags.evidence !== undefined) {
+    fields.evidence = flags.evidence;
+  }
+  const id = nextDeviationNumber(specDir);
+  const written = scaffold(specDir, { lane: 'deviation', id, fields });
+  return written.path;
+}
+
+// `--kind amendment`: one numbered amendment file. A field the caller did not give stays a
+// placeholder; an empty `affects` becomes the placeholder marker rather than an empty list, because
+// an amendment without an affected id is not a decision the command may make.
+function raiseAmendment(specDir, flags) {
+  const fields = { status: 'draft' };
+  const revision = revisionOf(specDir);
+  if (revision !== null) {
+    fields.revision = revision;
+  }
+  const affects = splitAffects(flags.affects);
+  if (affects.length > 0) {
+    fields.affects = affects;
+  }
+  if (flags.evidence !== undefined) {
+    fields.evidence = flags.evidence;
+  }
+  assertAmendmentFields(fields);
+
+  const id = nextAmendmentNumber(specDir);
+  const written = scaffold(specDir, { lane: 'amendment', id, slug: slugFrom(flags.title), fields });
+  return written.path;
+}
+
+// `--kind scope-change --as <name>`: a whole specification from the templates, then the source moves
+// to `superseded` and names its replacement. This is the one lane `src/amend.js` refuses.
+function raiseScopeChange(projectRoot, specsDir, specDir, flags) {
+  if (flags.as === undefined) {
+    throw usage('missing --as <name> for a scope change');
+  }
+  const target = flags.as;
+  if (!NAME_PATTERN.test(target)) {
+    throw new CliError('E_BAD_NAME', `'${target}' must match ${NAME_PATTERN.source}`);
+  }
+  const destination = path.resolve(projectRoot, specsDir, target);
+  if (holdsArtifact(destination)) {
+    throw new CliError(
+      'E_SPEC_EXISTS',
+      `${display(destination, projectRoot)} already holds a specification artifact`,
+    );
+  }
+
+  const intentFile = path.join(specDir, 'intent.md');
+  if (!existsSync(intentFile)) {
+    throw new CliError('E_SPEC_NOT_FOUND', `${display(specDir, projectRoot)} holds no intent.md to supersede`);
+  }
+
+  const date = today();
+  for (const relative of SCOPE_TEMPLATES) {
+    const template = readText(path.join(BUNDLED_TEMPLATES, relative));
+    writeAtomic(path.join(destination, relative), substitute(template, target, date));
+  }
+
+  writeAtomic(
+    intentFile,
+    setFields(readText(intentFile), {
+      status: 'superseded',
+      superseded_by: target,
+      updated: date,
+    }),
+  );
+  return destination;
+}
+
+function emit(kind, file, projectRoot, json) {
+  const shown = display(file, projectRoot);
+  if (json) {
+    process.stdout.write(`${JSON.stringify({ event: 'result', command: 'raise', kind, path: shown })}\n`);
+    return;
+  }
+  process.stdout.write(`${shown}\n`);
+}
+
+export async function run(name, argv, globals) {
+  const { positionals, flags } = parseArgs(argv);
+  const spec = pickSpec(positionals);
+  const kind = flags.kind;
+  if (kind === undefined) {
+    throw usage(`missing --kind; expected one of ${LANES.join(', ')}`);
+  }
+  if (!LANES.includes(kind)) {
+    throw usage(`unknown --kind '${kind}'; expected one of ${LANES.join(', ')}`);
+  }
+
+  const projectRoot = path.resolve(globals.dir);
+  const specsDir = resolveSpecsDir({ config: readConfig(globals.dir) });
+  const specDir = resolveSpec(projectRoot, specsDir, spec);
+
+  let written;
+  if (kind === 'scope-change') {
+    written = raiseScopeChange(projectRoot, specsDir, specDir, flags);
+  } else if (kind === 'amendment') {
+    written = raiseAmendment(specDir, flags);
+  } else {
+    written = raiseDeviation(specDir, flags);
+  }
+
+  emit(kind, written, projectRoot, globals.json);
+  return EXIT_OK;
+}
