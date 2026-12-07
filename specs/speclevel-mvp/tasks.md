@@ -514,6 +514,15 @@ yet.
   - _Tests: no_
 
 
+- [ ] 49. Print the held-run line from `status`
+  - Files: `src/commands/transition.js`, `test/commands/transition-held.test.js`
+  - Outputs: `test/commands/transition-held.test.js`
+  - Inputs: `src/runstate.js`, `src/commands/transition.js`
+  - `speclevel status <name>` reads `specs/<name>/.run.json` through `src/runstate.js` (its `isLocked`/header read) before the state line and, when a live lock is present, prints `reviewing since HH:MM` derived from the lock's `startedAt` (local clock) on its own line, ahead of the state; an absent, stale or dead-pid lock prints nothing extra and leaves the current output byte-identical. Acceptance: a test in `test/commands/transition-held.test.js` holds a live `begin()` lock on a spec directory and asserts the `status` output's first line matches `^reviewing since \d{2}:\d{2}$` and that the state line follows it; with no lock the output carries no `reviewing` line at all.
+  - _Requirements: 25.4_
+  - _Type: backend_
+  - _Tests: yes_
+
 ## Task Dependency Graph
 
 ```json
@@ -528,7 +537,8 @@ yet.
     { "id": 6, "tasks": ["35", "36", "37", "38", "39"], "dependsOn": [5] },
     { "id": 7, "tasks": ["40", "41", "42", "43"], "dependsOn": [6] },
     { "id": 8, "tasks": ["44", "45", "46"], "dependsOn": [7] },
-    { "id": 9, "tasks": ["47", "48"], "dependsOn": [8] }
+    { "id": 9, "tasks": ["47", "48"], "dependsOn": [8] },
+    { "id": 10, "tasks": ["49"], "dependsOn": [9] }
   ],
   "after": {
     "3": ["2"],
@@ -539,7 +549,8 @@ yet.
     "29": ["24"],
     "32": ["31"],
     "45": ["44"],
-    "46": ["45"]
+    "46": ["45"],
+    "49": ["36"]
   }
 }
 ```
