@@ -1,0 +1,418 @@
+// The transition commands on a temporary project (Requirements 18.1-18.8, 19.3-19.5).
+//
+// The command is driven directly, with an `out` sink, so the result line and the
+// `CliError` it raises are observed without a child process; one case also runs
+// the installed binary to prove the boundary prints and exits as the error table
+// says. `ship --branch` runs in a fresh git repository, because that form
+// resolves a ref.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { run } from '../../src/commands/transition.js';
+import { CliError } from '../../src/exit.js';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const CLI = path.join(ROOT, 'bin', 'speclevel.js');
+
+const PRINCIPLES = `# Principles
+
+1. **Visible behaviour** - a criterion states what a caller observes.
+   Check: review Does the criterion name an observable effect?
+
+2. **Announced steps** - a blocking step announces itself.
+   Check: review Does the step print its start?
+
+3. **Stated conditions** - every code names its condition.
+   Check: review Does the code carry a condition?
+
+4. **One root** - a specification lives in the specification root.
+   Check: review Does the artifact live outside the root?
+
+5. **One language** - the repository is written in English.
+   Check: review Is the artifact in English?
+`;
+
+const INTENT_BODY = `# Intent: demo
+
+## Scope
+
+One visible behaviour behind one command.
+
+## Non-Goals
+
+Nothing beyond that behaviour.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
+2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).
+`;
+
+const ARCHITECTURE = `# Architecture: demo
+
+## Components
+
+One command module.
+
+## Data Model
+
+No stored data.
+
+## Error Model
+
+One error code.
+
+## CLI Surface
+
+One command.
+
+## Testing
+
+The demo test.
+
+The command is specified in \`contracts/core.md\`.
+`;
+
+const CONTRACT = `# Contract: core
+
+## Interface
+
+One command that prints an answer.
+
+## Inputs
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| \`input\` | string | The text to answer |
+
+## Outputs
+
+The answer as one line.
+
+## Errors
+
+| Code | Condition |
+| --- | --- |
+| \`E_EMPTY\` | The input is empty |
+`;
+
+const GRILL = `# Grill: demo
+
+### Q1. What is printed?
+
+**Answer.** The answer line.
+**Change.** The command prints one line.
+
+### Q2. What happens on empty input?
+
+**Answer.** The empty-input code is printed.
+**Change.** The error table gained the code.
+
+### Q3. Where does the contract live?
+
+**Answer.** Under the contracts directory.
+**Change.** The architecture names the path.
+`;
+
+const GRAPH = `## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":1,"tasks":[1]}]}
+\`\`\`
+`;
+
+function tasks(marker) {
+  return `# Tasks: demo
+
+- [${marker}] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - The command prints the answer or the empty-input error.
+  - _Type: backend_
+  - _Requirements: 1.1, 1.2_
+  - _Tests: yes_
+
+${GRAPH}`;
+}
+
+function intent(status, overrides = {}) {
+  const fields = {
+    status,
+    branch: '',
+    started: '',
+    shipped: '',
+    archived: '',
+    updated: '2026-12-06',
+    revision: 1,
+    ...overrides,
+  };
+  const lines = ['---'];
+  for (const [key, value] of Object.entries(fields)) {
+    lines.push(value === '' ? `${key}:` : `${key}: ${value}`);
+  }
+  lines.push('---', '');
+  return `${lines.join('\n')}${INTENT_BODY}`;
+}
+
+function write(dir, file, text) {
+  const full = path.join(dir, file);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+// A project with one specification whose `intent.md` and `tasks.md` are written;
+// the other artifacts are present only where a case needs a clean check.
+function project(status, overrides = {}, options = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-transition-'));
+  write(dir, 'specs/demo/intent.md', intent(status, overrides));
+  write(dir, 'specs/demo/tasks.md', tasks(options.marker ?? ' '));
+  if (options.clean === true) {
+    write(dir, 'principles.md', PRINCIPLES);
+    write(dir, 'specs/demo/architecture.md', ARCHITECTURE);
+    write(dir, 'specs/demo/contracts/core.md', CONTRACT);
+    write(dir, 'specs/demo/grill.md', GRILL);
+  }
+  return dir;
+}
+
+function read(dir, file) {
+  return readFileSync(path.join(dir, file), 'utf8');
+}
+
+function capture() {
+  const lines = [];
+  return { lines, out: (text) => lines.push(text) };
+}
+
+async function command(dir, name, argv, json = false) {
+  const sink = capture();
+  const code = await run(name, argv, { dir, json, out: sink.out });
+  return { code, lines: sink.lines, stdout: sink.lines.join('') };
+}
+
+function git(cwd, args) {
+  const result = spawnSync(
+    'git',
+    ['-c', 'user.name=Transition Test', '-c', 'user.email=transition@example.test',
+      '-c', 'commit.gpgsign=false', ...args],
+    { cwd, encoding: 'utf8' },
+  );
+  assert.equal(result.status, 0, `git ${args.join(' ')} failed: ${result.stderr}`);
+  return result.stdout;
+}
+
+test('status moves one state forward and prints the arrow line', async () => {
+  const dir = project('grilled');
+  try {
+    const { code, stdout } = await command(dir, 'status', ['demo', 'approved']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: grilled -> approved\n');
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: approved$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('start records the branch and the started date', async () => {
+  const dir = project('approved');
+  try {
+    const { code, stdout } = await command(dir, 'start', ['demo', '--branch', 'feature/store']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: approved -> in-progress\n');
+    const text = read(dir, 'specs/demo/intent.md');
+    assert.match(text, /^status: in-progress$/m);
+    assert.match(text, /^branch: feature\/store$/m);
+    assert.match(text, /^started: \d{4}-\d{2}-\d{2}$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ship --commit records the sha', async () => {
+  const dir = project('in-progress', { branch: 'feature/store' });
+  try {
+    const { code, stdout } = await command(dir, 'ship', ['demo', '--commit', 'abcdef1']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: in-progress -> shipped\n');
+    assert.match(read(dir, 'specs/demo/intent.md'), /^shipped: abcdef1$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ship --branch resolves the ref to a sha in a git repository', async () => {
+  const dir = project('in-progress', { branch: 'feature/store' });
+  try {
+    git(dir, ['init', '-q']);
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-qm', 'base']);
+    const head = git(dir, ['rev-parse', 'HEAD']).trim();
+
+    const { code, stdout } = await command(dir, 'ship', ['demo', '--branch', 'HEAD']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: in-progress -> shipped\n');
+    assert.match(read(dir, 'specs/demo/intent.md'), new RegExp(`^shipped: ${head}$`, 'm'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--json prints the one result payload', async () => {
+  const dir = project('grilled');
+  try {
+    const { lines } = await command(dir, 'status', ['demo', 'approved'], true);
+    assert.deepEqual(JSON.parse(lines[lines.length - 1]), {
+      event: 'result',
+      command: 'status',
+      name: 'demo',
+      from: 'grilled',
+      to: 'approved',
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unknown specification is E_SPEC_NOT_FOUND and exits 2', async () => {
+  const dir = project('grilled');
+  try {
+    await assert.rejects(command(dir, 'status', ['missing', 'approved']), (error) => {
+      assert.ok(error instanceof CliError);
+      assert.equal(error.code, 'E_SPEC_NOT_FOUND');
+      assert.equal(error.exit, 2);
+      return true;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('start without --branch is E_NO_BRANCH and exits 2', async () => {
+  const dir = project('approved');
+  try {
+    await assert.rejects(command(dir, 'start', ['demo']), (error) => {
+      assert.equal(error.code, 'E_NO_BRANCH');
+      assert.equal(error.exit, 2);
+      return true;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a backward status is E_TRANSITION and exits 1 without touching the file', async () => {
+  const dir = project('approved');
+  try {
+    const before = read(dir, 'specs/demo/intent.md');
+    await assert.rejects(command(dir, 'status', ['demo', 'grilled']), (error) => {
+      assert.equal(error.code, 'E_TRANSITION');
+      assert.equal(error.exit, 1);
+      return true;
+    });
+    assert.equal(read(dir, 'specs/demo/intent.md'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ship without a commit and without a branch is E_USAGE', async () => {
+  const dir = project('in-progress', { branch: 'feature/store' });
+  try {
+    await assert.rejects(command(dir, 'ship', ['demo']), (error) => {
+      assert.equal(error.code, 'E_USAGE');
+      assert.equal(error.exit, 2);
+      return true;
+    });
+    await assert.rejects(
+      command(dir, 'ship', ['demo', '--commit', 'abcdef1', '--branch', 'HEAD']),
+      (error) => {
+        assert.equal(error.code, 'E_USAGE');
+        assert.equal(error.exit, 2);
+        return true;
+      },
+    );
+    await assert.rejects(command(dir, 'ship', ['demo', '--commit', 'not-a-sha']), (error) => {
+      assert.equal(error.code, 'E_BAD_COMMIT');
+      assert.equal(error.exit, 2);
+      return true;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ship refuses while an amendment is open', async () => {
+  const dir = project('in-progress', { branch: 'feature/store' });
+  try {
+    write(dir, 'specs/demo/amendments/001-open.md', `---
+status: draft
+revision: 1
+affects: 1.1
+evidence: \`test/demo.test.js\`
+---
+
+# Amendment: open
+`);
+    await assert.rejects(command(dir, 'ship', ['demo', '--commit', 'abcdef1']), (error) => {
+      assert.equal(error.code, 'E_AMEND_OPEN');
+      assert.equal(error.exit, 1);
+      return true;
+    });
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('status archived is E_ARCHIVE_BLOCKED while a task is open', async () => {
+  const dir = project('shipped', { branch: 'feature/store', shipped: 'abcdef1' }, { marker: ' ' });
+  try {
+    const before = read(dir, 'specs/demo/intent.md');
+    await assert.rejects(command(dir, 'status', ['demo', 'archived']), (error) => {
+      assert.equal(error.code, 'E_ARCHIVE_BLOCKED');
+      assert.equal(error.exit, 1);
+      return true;
+    });
+    assert.equal(read(dir, 'specs/demo/intent.md'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('status archived writes the date when the specification is clean', async () => {
+  const dir = project('shipped', { branch: 'feature/store', shipped: 'abcdef1' }, { marker: 'x', clean: true });
+  try {
+    const { code, stdout } = await command(dir, 'status', ['demo', 'archived']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: shipped -> archived\n');
+    const text = read(dir, 'specs/demo/intent.md');
+    assert.match(text, /^status: archived$/m);
+    assert.match(text, /^archived: \d{4}-\d{2}-\d{2}$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the installed binary prints the refusal and exits with its code', () => {
+  const dir = project('grilled');
+  try {
+    const missing = spawnSync(process.execPath, [CLI, 'status', 'missing', 'approved', '--dir', dir], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    assert.equal(missing.status, 2);
+    assert.equal(missing.stdout, '');
+    assert.match(missing.stderr, /^E_SPEC_NOT_FOUND: /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
