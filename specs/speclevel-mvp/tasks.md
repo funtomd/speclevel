@@ -503,7 +503,7 @@ yet.
   - _Requirements: 15.1, 15.2, 15.3_
   - _Tests: mvp_
 
-- [ ] 48. CI and the pre-commit hook
+- [x] 48. CI and the pre-commit hook
   - Files: `.github/workflows/ci.yml`, `.githooks/pre-commit`
   - Outputs: `.github/workflows/ci.yml`, `.githooks/pre-commit`
   - Inputs: `bin/speclevel.js`, `.gitignore`
