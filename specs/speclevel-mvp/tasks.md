@@ -473,7 +473,7 @@ yet.
   - _Requirements: 14.1_
   - _Tests: no_
 
-- [ ] 45. Example code and deviations
+- [~] 45. Example code and deviations <!-- owner: conductor -->
   - Files: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Outputs: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Inputs: `examples/todo-cli/specs/todo-cli/contracts/cli.md`
