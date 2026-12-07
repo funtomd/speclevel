@@ -40,15 +40,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CORPUS = path.join(HERE, 'fixtures');
 const SPEC_DIR = 'specs/demo';
 
-// The one catalogue code no shipped checker can produce yet: the lifecycle
-// checker knows six states, while `contracts/lifecycle.md` also defines
-// `superseded` with a required `superseded_by`. The transition guard that raises
-// it belongs to task 36. The map is asserted from both sides below, so the entry
-// disappears the moment the producer lands.
-const KNOWN_UNPRODUCED = new Map([
-  ['LIFECYCLE_NO_SUPERSEDED_BY', 'task 36 (transition guard)'],
-]);
-
 function filesUnder(dir, prefix = '') {
   const files = {};
   for (const name of readdirSync(dir)) {
@@ -157,20 +148,6 @@ test('every catalogue code is produced by at least one fixture', () => {
     }
   }
 
-  const missing = CATALOGUE.map((entry) => entry.code).filter(
-    (code) => !produced.has(code) && !KNOWN_UNPRODUCED.has(code),
-  );
+  const missing = CATALOGUE.map((entry) => entry.code).filter((code) => !produced.has(code));
   assert.deepEqual(missing, [], `catalogue codes with no producing fixture: ${missing.join(', ')}`);
-
-  for (const [code, owner] of KNOWN_UNPRODUCED) {
-    assert.ok(
-      CATALOGUE.some((entry) => entry.code === code),
-      `${code} is listed as unproduced but is not in the catalogue`,
-    );
-    assert.equal(
-      produced.has(code),
-      false,
-      `${code} is produced now; remove it from KNOWN_UNPRODUCED (it was blocked on ${owner})`,
-    );
-  }
 });

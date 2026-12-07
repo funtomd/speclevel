@@ -1,5 +1,5 @@
 ---
-status: superseded
+status: done
 updated: 2026-12-07
 revision: 1
 ---
