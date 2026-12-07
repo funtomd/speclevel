@@ -1,0 +1,11 @@
+{
+  "only": "graph",
+  "codes": [
+    "GRAPH_AFTER_NOT_OBJECT"
+  ],
+  "lines": {
+    "GRAPH_AFTER_NOT_OBJECT": [
+      15
+    ]
+  }
+}

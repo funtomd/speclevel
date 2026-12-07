@@ -1,0 +1,11 @@
+{
+  "only": "amendments",
+  "codes": [
+    "AMENDMENT_BAD_STATUS"
+  ],
+  "lines": {
+    "AMENDMENT_BAD_STATUS": [
+      2
+    ]
+  }
+}

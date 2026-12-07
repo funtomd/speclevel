@@ -1,0 +1,11 @@
+{
+  "only": "architecture",
+  "codes": [
+    "ARCH_MISSING_SECTION"
+  ],
+  "lines": {
+    "ARCH_MISSING_SECTION": [
+      null
+    ]
+  }
+}

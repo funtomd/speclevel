@@ -1,0 +1,11 @@
+{
+  "only": "deviations",
+  "codes": [
+    "DEVIATION_OUT_OF_LANE"
+  ],
+  "lines": {
+    "DEVIATION_OUT_OF_LANE": [
+      8
+    ]
+  }
+}

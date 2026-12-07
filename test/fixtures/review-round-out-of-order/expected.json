@@ -1,0 +1,11 @@
+{
+  "only": "review",
+  "codes": [
+    "REVIEW_ROUND_OUT_OF_ORDER"
+  ],
+  "lines": {
+    "REVIEW_ROUND_OUT_OF_ORDER": [
+      7
+    ]
+  }
+}

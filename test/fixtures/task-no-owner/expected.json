@@ -1,0 +1,19 @@
+{
+  "only": "tasks",
+  "codes": [
+    "TASK_IN_PROGRESS",
+    "TASK_NO_OWNER",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "TASK_IN_PROGRESS": [
+      null
+    ],
+    "TASK_NO_OWNER": [
+      3
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "only": "graph",
+  "codes": [
+    "GRAPH_WAVE_UNKNOWN_DEPENDS_ON"
+  ],
+  "lines": {
+    "GRAPH_WAVE_UNKNOWN_DEPENDS_ON": [
+      15
+    ]
+  }
+}

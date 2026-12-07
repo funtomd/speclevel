@@ -1,0 +1,11 @@
+{
+  "only": "graph",
+  "codes": [
+    "GRAPH_UNCLOSED_JSON"
+  ],
+  "lines": {
+    "GRAPH_UNCLOSED_JSON": [
+      15
+    ]
+  }
+}

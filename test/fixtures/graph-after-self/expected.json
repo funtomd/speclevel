@@ -1,0 +1,11 @@
+{
+  "only": "graph",
+  "codes": [
+    "GRAPH_AFTER_SELF"
+  ],
+  "lines": {
+    "GRAPH_AFTER_SELF": [
+      3
+    ]
+  }
+}

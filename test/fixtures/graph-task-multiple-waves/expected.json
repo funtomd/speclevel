@@ -1,0 +1,11 @@
+{
+  "only": "graph",
+  "codes": [
+    "GRAPH_TASK_IN_MULTIPLE_WAVES"
+  ],
+  "lines": {
+    "GRAPH_TASK_IN_MULTIPLE_WAVES": [
+      3
+    ]
+  }
+}

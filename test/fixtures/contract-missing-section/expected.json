@@ -1,0 +1,11 @@
+{
+  "only": "contracts",
+  "codes": [
+    "CONTRACT_MISSING_SECTION"
+  ],
+  "lines": {
+    "CONTRACT_MISSING_SECTION": [
+      null
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "runner": "location",
+  "codes": [
+    "SPEC_OUTSIDE_ROOT"
+  ],
+  "lines": {
+    "SPEC_OUTSIDE_ROOT": [
+      null
+    ]
+  }
+}

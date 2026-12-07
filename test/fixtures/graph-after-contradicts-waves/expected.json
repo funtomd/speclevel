@@ -1,0 +1,11 @@
+{
+  "only": "graph",
+  "codes": [
+    "GRAPH_AFTER_CONTRADICTS_WAVES"
+  ],
+  "lines": {
+    "GRAPH_AFTER_CONTRADICTS_WAVES": [
+      3
+    ]
+  }
+}

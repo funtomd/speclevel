@@ -1,0 +1,11 @@
+{
+  "only": "graph",
+  "codes": [
+    "GRAPH_AFTER_REDUNDANT"
+  ],
+  "lines": {
+    "GRAPH_AFTER_REDUNDANT": [
+      12
+    ]
+  }
+}

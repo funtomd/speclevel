@@ -1,0 +1,11 @@
+{
+  "only": "graph",
+  "codes": [
+    "GRAPH_NO_HEADING"
+  ],
+  "lines": {
+    "GRAPH_NO_HEADING": [
+      null
+    ]
+  }
+}

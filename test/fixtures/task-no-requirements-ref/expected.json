@@ -1,0 +1,19 @@
+{
+  "only": "tasks",
+  "codes": [
+    "COVERAGE_UNCOVERED_REQUIREMENT",
+    "TASK_NO_REQUIREMENTS_REF",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "COVERAGE_UNCOVERED_REQUIREMENT": [
+      null
+    ],
+    "TASK_NO_REQUIREMENTS_REF": [
+      3
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

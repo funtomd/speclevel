@@ -1,0 +1,14 @@
+{
+  "codes": [
+    "STRUCTURE_UNDECLARED",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "STRUCTURE_UNDECLARED": [
+      null
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

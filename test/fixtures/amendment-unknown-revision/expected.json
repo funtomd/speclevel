@@ -1,0 +1,11 @@
+{
+  "only": "amendments",
+  "codes": [
+    "AMENDMENT_UNKNOWN_REVISION"
+  ],
+  "lines": {
+    "AMENDMENT_UNKNOWN_REVISION": [
+      3
+    ]
+  }
+}
