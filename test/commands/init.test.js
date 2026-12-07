@@ -1,6 +1,7 @@
-// `init` layouts the workspace, the five templates and the agent integration (Requirements 2.1-2.6,
-// 12.4 and 13.5). Every test spawns the real binary in a fresh project directory, so the exit code
-// and both streams are judged exactly as a user would see them.
+// `init` lays out the workspace config, the seven `specs/_template/` artifacts and the agent
+// integration — skills, reviewing instruction and managed block (Requirements 2.1-2.6, 12.4, 13.5).
+// Every test spawns the real binary in a fresh project directory, so the exit code and both streams
+// are judged exactly as a user would see them.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,12 +27,16 @@ const ASSET = (relativePath) => readFileSync(new URL(`../../assets/${relativePat
 const MANAGED_START = '<!-- speclevel:start -->';
 const MANAGED_END = '<!-- speclevel:end -->';
 
+// Requirement 2.2's list in full. `init` reads the bundled template directory at run time and plans
+// its files sorted, so this is the order the plan prints and the exact set the directory must hold.
 const TEMPLATES = [
-  'specs/_template/intent.md',
+  'specs/_template/amendment.md',
   'specs/_template/architecture.md',
-  'specs/_template/tasks.md',
-  'specs/_template/grill.md',
   'specs/_template/contracts/example.md',
+  'specs/_template/deviations.md',
+  'specs/_template/grill.md',
+  'specs/_template/intent.md',
+  'specs/_template/tasks.md',
 ];
 
 const OPENCODE_INTEGRATION = [
@@ -85,7 +90,7 @@ function config(dir) {
   return JSON.parse(readFileSync(path.join(dir, '.speclevel', 'config.json'), 'utf8'));
 }
 
-test('the first run creates the config, the five templates and the opencode integration', () => {
+test('the first run creates the config, the seven templates and the opencode integration', () => {
   const dir = project();
   try {
     const result = runInit(dir);
@@ -106,12 +111,18 @@ test('the first run creates the config, the five templates and the opencode inte
 
     assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: ['opencode'] });
     for (const relative of TEMPLATES) {
-      assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} exists`);
+      const file = path.join(dir, ...relative.split('/'));
+      assert.ok(existsSync(file), `${relative} exists`);
+      assert.deepEqual(
+        readFileSync(file),
+        ASSET(relative.replace('specs/_template/', 'templates/')),
+        `${relative} is the bundled template`,
+      );
     }
     assert.deepEqual(
       [...snapshot(path.join(dir, 'specs', '_template')).keys()].sort(),
       TEMPLATES.map((relative) => relative.replace('specs/_template/', '')).sort(),
-      'the template directory holds exactly the five templates',
+      'the template directory holds exactly the seven artifacts requirement 2.2 names',
     );
     assert.deepEqual(
       [...snapshot(path.join(dir, '.opencode')).keys()].sort(),

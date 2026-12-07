@@ -5,7 +5,7 @@
 // writes. The plan is printed one line per file, so a run is readable before and after the write,
 // and `--dry-run` prints the same plan while writing nothing at all.
 
-import { statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,16 +16,7 @@ import { readText, writeAtomic } from '../fs-utils.js';
 
 // Bundled assets live beside `src/`, not beside the project `init` edits.
 const ASSET_ROOT = fileURLToPath(new URL('../../assets/', import.meta.url));
-
-// The template set, source under `assets/` and destination under the specs directory. The order is
-// the order the plan prints.
-const TEMPLATES = Object.freeze([
-  Object.freeze(['templates/intent.md', 'intent.md']),
-  Object.freeze(['templates/architecture.md', 'architecture.md']),
-  Object.freeze(['templates/tasks.md', 'tasks.md']),
-  Object.freeze(['templates/grill.md', 'grill.md']),
-  Object.freeze(['templates/contracts/example.md', 'contracts/example.md']),
-]);
+const TEMPLATE_ROOT = path.join(ASSET_ROOT, 'templates');
 
 const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all', 'none']);
 
@@ -83,6 +74,31 @@ function readIfPresent(filePath) {
     }
     throw error;
   }
+}
+
+// Every file under `assets/templates/`, as a forward-slash path relative to that directory. The set
+// is discovered rather than listed: requirement 2.2 names the artifacts the directory must hold, and
+// adding an eighth template must not need a code edit. Sorted so a plan prints in a stable order.
+function templateFiles() {
+  const files = [];
+  const walk = (current) => {
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true });
+    } catch (error) {
+      throw new CliError('E_IO', `cannot read ${current}: ${error.message}`);
+    }
+    for (const entry of entries) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile()) {
+        files.push(path.relative(TEMPLATE_ROOT, full).split(path.sep).join('/'));
+      }
+    }
+  };
+  walk(TEMPLATE_ROOT);
+  return files.sort();
 }
 
 // `auto` asks whether a convention's agent directory exists. An empty directory is still the user's
@@ -155,8 +171,11 @@ export async function run(name, argv, globals) {
 
   add(['.speclevel', 'config.json'], configText(specsDir, conventions.map((row) => row.id)));
 
-  for (const [source, target] of TEMPLATES) {
-    add([specsDir, '_template', ...target.split('/')], readText(path.join(ASSET_ROOT, source)));
+  for (const relative of templateFiles()) {
+    add(
+      [specsDir, '_template', ...relative.split('/')],
+      readText(path.join(TEMPLATE_ROOT, relative)),
+    );
   }
 
   for (const row of conventions) {
