@@ -1,0 +1,14 @@
+{
+  "runner": "gate",
+  "changed": [
+    "specs/demo/tasks.md"
+  ],
+  "codes": [
+    "GATE_NOT_APPROVED"
+  ],
+  "lines": {
+    "GATE_NOT_APPROVED": [
+      null
+    ]
+  }
+}

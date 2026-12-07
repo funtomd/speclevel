@@ -1,0 +1,15 @@
+{
+  "only": "tasks",
+  "codes": [
+    "TASK_NO_FILES",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "TASK_NO_FILES": [
+      3
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

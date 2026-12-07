@@ -1,0 +1,11 @@
+{
+  "only": "principles",
+  "codes": [
+    "PRINCIPLES_MISSING"
+  ],
+  "lines": {
+    "PRINCIPLES_MISSING": [
+      null
+    ]
+  }
+}

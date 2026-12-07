@@ -1,0 +1,11 @@
+{
+  "only": "review",
+  "codes": [
+    "REVIEW_ROUND_INCOMPLETE"
+  ],
+  "lines": {
+    "REVIEW_ROUND_INCOMPLETE": [
+      3
+    ]
+  }
+}

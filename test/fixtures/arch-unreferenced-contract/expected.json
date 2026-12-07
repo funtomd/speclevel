@@ -1,0 +1,11 @@
+{
+  "only": "architecture",
+  "codes": [
+    "ARCH_UNREFERENCED_CONTRACT"
+  ],
+  "lines": {
+    "ARCH_UNREFERENCED_CONTRACT": [
+      null
+    ]
+  }
+}

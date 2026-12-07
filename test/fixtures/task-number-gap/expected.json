@@ -1,0 +1,15 @@
+{
+  "only": "tasks",
+  "codes": [
+    "TASK_NUMBER_GAP",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "TASK_NUMBER_GAP": [
+      null
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "only": "graph",
+  "codes": [
+    "GRAPH_WAVE_CYCLE"
+  ],
+  "lines": {
+    "GRAPH_WAVE_CYCLE": [
+      24
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "only": "tasks",
+  "codes": [
+    "TASK_DUPLICATE_OUTPUT",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "TASK_DUPLICATE_OUTPUT": [
+      12
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

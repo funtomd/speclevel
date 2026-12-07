@@ -1,0 +1,14 @@
+{
+  "codes": [
+    "LIFECYCLE_UNKNOWN_VERDICT",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "LIFECYCLE_UNKNOWN_VERDICT": [
+      5
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

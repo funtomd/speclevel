@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "INTENT_VAGUE_TERM"
+  ],
+  "lines": {
+    "INTENT_VAGUE_TERM": [
+      13
+    ]
+  }
+}

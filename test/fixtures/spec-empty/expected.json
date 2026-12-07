@@ -1,0 +1,11 @@
+{
+  "runner": "discover",
+  "codes": [
+    "SPEC_EMPTY"
+  ],
+  "lines": {
+    "SPEC_EMPTY": [
+      null
+    ]
+  }
+}

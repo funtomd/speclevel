@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "INTENT_AC_UNTESTABLE"
+  ],
+  "lines": {
+    "INTENT_AC_UNTESTABLE": [
+      22
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "only": "contracts",
+  "codes": [
+    "CONTRACT_NO_ERROR_TABLE"
+  ],
+  "lines": {
+    "CONTRACT_NO_ERROR_TABLE": [
+      null
+    ]
+  }
+}
