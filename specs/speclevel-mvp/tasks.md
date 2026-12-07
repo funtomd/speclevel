@@ -577,3 +577,15 @@ Shared files and constraints:
   under `examples/todo-cli` is Russian, as principle 9 states.
 - No file in this repository names an external harness or a binding repository outside the data list
   in `contracts/principles.md`.
+
+Wave-order deviations taken by the conductor, recorded here because they belong to the criterion:
+
+- **Task 32 ran while wave 5 was otherwise closing** and wave 6 started before it merged: wave 6 declares
+  `dependsOn` wave 5, but no wave-6 task consumes `test/fixtures/**`, and the file sets are disjoint.
+- **Tasks 40, 42 and 43 started before wave 6 finished** (35, 36 and 37 were still in gate rounds): 40 and 42
+  consume nothing a wave-6 task outputs, and 43 consumes `src/commands/add.js` from task 39, which was already
+  merged when 43 was dispatched. The file sets are disjoint and every task is still gated and merged on its own.
+- **Task 48 started before wave 8 finished** (44, 45 and 46 were open): it touches only
+  `.github/workflows/ci.yml` and `.githooks/pre-commit`, shares no file with 44, 45 or 46, and its acceptance
+  reads the CLI surface that waves 0-7 already merged. It is gated and merged on its own, after them if they
+  land first.
