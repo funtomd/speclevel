@@ -37,9 +37,11 @@ const HEADINGS = [
 // The adjectives the README must not use: each one promises an effect without a number behind it.
 const BANNED_ADJECTIVES = ['blazing', 'super', 'production-ready', 'powerful', 'world-class', 'seamless'];
 
-// A command line as the README documents it: the bare binary or the checkout invocation, then the
-// command word this test resolves against `helpText()`.
-const COMMAND_LINE = /^(?:node\s+bin\/speclevel\.js|speclevel)\s+(\S+)/;
+// A command line as the README documents it. Three forms are accepted: the published one,
+// `npx speclevel`; the globally installed one, `speclevel` (which the global-install line uses);
+// and the checkout invocation, `node bin/speclevel.js`. The capture is the command word this
+// test resolves against `helpText()`.
+const COMMAND_LINE = /^(?:node\s+bin\/speclevel\.js|npx\s+speclevel|speclevel)\s+(\S+)/;
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -148,9 +150,9 @@ test('every command the help text lists is documented with a form in the README'
 
 test('the quick start shows init, new and check with no step missing', () => {
   const quick = section('Quick start');
-  const init = quick.indexOf('speclevel.js init');
-  const created = quick.indexOf('speclevel.js new');
-  const check = quick.indexOf('speclevel.js check');
+  const init = quick.indexOf('speclevel init');
+  const created = quick.indexOf('speclevel new');
+  const check = quick.indexOf('speclevel check');
   assert.ok(init !== -1, 'the quick start omits init');
   assert.ok(created !== -1, 'the quick start omits new');
   assert.ok(check !== -1, 'the quick start omits check');
