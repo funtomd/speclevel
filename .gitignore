@@ -4,3 +4,6 @@ build/
 *.log
 .env
 .DS_Store
+
+# Specification text is a planning artefact, not source: carried to worktrees by specs-sync, never committed.
+/specs/
