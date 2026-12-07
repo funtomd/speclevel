@@ -16,9 +16,14 @@ const PRINCIPLES = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'princ
 const HEADING_SHAPE = '## Round <n> — <date> — <agent> on <model>';
 const RETURN_SHAPE = '<VERDICT> · <n> blockers · specs/<name>/review.md';
 
+/** Read an asset as text with one normalised line ending, so a CRLF checkout reads the same as an LF one. */
+function read(file) {
+  return readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+}
+
 const skill = (() => {
   assert.ok(existsSync(SKILL), 'assets/skills/review-spec.md must exist');
-  return readFileSync(SKILL, 'utf8');
+  return read(SKILL);
 })();
 
 /** The body lines of one level-two section, heading excluded. */
@@ -42,7 +47,7 @@ function tableRows(text, heading) {
 }
 
 function forbiddenNames() {
-  const contract = readFileSync(PRINCIPLES, 'utf8');
+  const contract = read(PRINCIPLES);
   const block = contract
     .slice(contract.indexOf('### Forbidden names, as data'))
     .match(/```[a-z]*\r?\n([\s\S]*?)```/);
@@ -104,11 +109,12 @@ test('step 5 documents the single-line return and says it is the whole answer', 
 });
 test('the documented round heading parses against the two real rounds', () => {
   assert.ok(skill.includes('on <model>'), 'the shape carries the model clause');
-  const headings = readFileSync(REAL_REVIEW, 'utf8')
+  const headings = read(REAL_REVIEW)
     .split('\n')
     .map((line) => line.replace(/\r$/, ''))
     .filter((line) => line.startsWith('## Round '));
-  assert.equal(headings.length, 2, 'this specification holds two rounds');
+  // The reviewing skill appends one round per review, so the count only grows: two are the baseline.
+  assert.ok(headings.length >= 2, `this specification holds ${headings.length} rounds, at least the two it shipped`);
   const shape = /^## Round \d+ — \d{4}-\d{2}-\d{2}(?: ~\d{2}:\d{2})? — \S.*$/;
   for (const heading of headings) {
     assert.match(heading, shape);
