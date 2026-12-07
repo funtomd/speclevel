@@ -263,7 +263,18 @@ yet.
   - _Requirements: 2.2_
   - _Tests: no_
 
-- [x] 25. Agent conventions and the speclevel skill
+- [ ] 25. Block skeletons
+  - Files: `assets/blocks/requirement.md`, `assets/blocks/task.md`, `assets/blocks/contract.md`, `assets/blocks/error-code.md`, `assets/blocks/question.md`, `assets/blocks/round.md`, `assets/blocks/deviation.md`, `assets/blocks/fragment.md`, `test/blocks.test.js`
+  - Outputs: `assets/blocks/requirement.md`, `assets/blocks/task.md`, `assets/blocks/contract.md`, `assets/blocks/error-code.md`, `assets/blocks/question.md`, `assets/blocks/round.md`, `assets/blocks/deviation.md`, `assets/blocks/fragment.md`, `test/blocks.test.js`
+  - Inputs: `contracts/spec-format.md`
+  - One file per addable block kind, each carrying every required element of the structure table, with a placeholder marker where an author must write; `task.md` carries `Files:`, `Outputs:`, `Inputs:`, `_Type:`, `_Requirements:` and `_Tests:` so the shape cannot be half-remembered.
+  - `error-code.md` carries `Code`, `Condition` and `Exit` with the condition as a marker; `contract.md` carries the four sections and an empty error table; `fragment.md` carries the before/after pair.
+  - `test/blocks.test.js` runs one case per kind: the fresh skeleton is red under `check`, and the same block filled is green.
+  - _Type: docs_
+  - _Requirements: 43.1, 43.7, 43.8_
+  - _Tests: yes_
+
+- [x] 26. Agent conventions and the speclevel skill
   - Files: `src/agents/conventions.js`, `assets/skills/opencode/speclevel/SKILL.md`, `assets/skills/claude/speclevel/SKILL.md`, `assets/skills/codex/speclevel/SKILL.md`, `assets/agents/review.md`, `test/agents.test.js`
   - Outputs: `src/agents/conventions.js`, `assets/skills/opencode/speclevel/SKILL.md`, `assets/skills/claude/speclevel/SKILL.md`, `assets/skills/codex/speclevel/SKILL.md`, `assets/agents/review.md`, `test/agents.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/cli.md`
@@ -273,7 +284,7 @@ yet.
   - _Requirements: 12.1, 12.2, 12.3, 12.4, 13.1, 13.2, 13.3, 13.4, 36.4_
   - _Tests: yes_
 
-- [x] 26. The `execute-spec` skill
+- [x] 27. The `execute-spec` skill
   - Files: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Outputs: `assets/skills/execute-spec.md`, `test/skill-execute.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/delegation.md`
@@ -281,12 +292,12 @@ yet.
   - Claims before reading code, builds the bundle from `context`, delegates or works in place, runs the verification commands, then `done` or `release`.
   - Carries the rationalization table and the unclear-task rule; never touches a manual `[M]` task and stops when the next code task is blocked by one.
   - A task the plan marks `already-implemented` is never claimed: the skill reports the drift and moves on, because the work is already in the tree.
-  - Its test reads the text only: the commands it documents are exercised end to end by task 44.
+  - Its test reads the text only: the commands it documents are exercised end to end by task 46.
   - _Type: docs_
   - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7, 23.8, 29.4, 29.5, 29.6, 29.10, 30.6, 30.7_
   - _Tests: yes_
 
-- [x] 27. The `review-spec` skill
+- [x] 28. The `review-spec` skill
   - Files: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Outputs: `assets/skills/review-spec.md`, `test/skill-review.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/review.md`
@@ -298,7 +309,7 @@ yet.
   - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.7, 26.8, 26.11, 27.1, 31.8, 31.9, 37.5, 40.1, 40.2, 40.3_
   - _Tests: yes_
 
-- [x] 28. The authoring skill
+- [x] 29. The authoring skill
   - Files: `assets/skills/author-spec.md`, `test/skill-author.test.js`
   - Outputs: `assets/skills/author-spec.md`, `test/skill-author.test.js`
   - Inputs: `specs/speclevel-mvp/contracts/spec-format.md`
@@ -309,7 +320,7 @@ yet.
   - _Requirements: 35.1, 35.2_
   - _Tests: yes_
 
-- [ ] 29. Amendment and deviation checkers
+- [ ] 30. Amendment and deviation checkers
   - Files: `src/checker/amendment.js`, `src/checker/deviations.js`, `test/checker/amendment.test.js`, `test/checker/deviations.test.js`
   - Outputs: `src/checker/amendment.js`, `src/checker/deviations.js`, `test/checker/amendment.test.js`, `test/checker/deviations.test.js`
   - Inputs: `src/amend.js`, `src/markers.js`
@@ -319,7 +330,7 @@ yet.
   - _Requirements: 37.2, 37.3, 37.4, 38.1, 38.2, 38.3, 38.4_
   - _Tests: yes_
 
-- [ ] 30. Check orchestrator, incremental mode and the merge gate
+- [ ] 31. Check orchestrator, incremental mode and the merge gate
   - Files: `src/checker/index.js`, `src/checker/location.js`, `src/checker/gate.js`, `src/commands/check.js`, `test/checker/index.test.js`, `test/checker/location.test.js`, `test/commands/gate.test.js`, `test/commands/check-subset.test.js`
   - Outputs: `src/checker/index.js`, `src/checker/location.js`, `src/checker/gate.js`, `src/commands/check.js`, `test/checker/index.test.js`, `test/checker/location.test.js`, `test/commands/gate.test.js`, `test/commands/check-subset.test.js`
   - Inputs: `src/checker/derived.js`, `src/checker/forward.js`, `src/checker/evidence.js`, `src/runstate.js`, `src/tree.js`
@@ -331,7 +342,7 @@ yet.
   - _Requirements: 1.5, 10.1, 11.1, 11.4, 11.5, 19.1, 19.2, 25.5, 27.4, 27.5, 27.6, 27.7, 32.1, 32.2, 32.3, 32.4, 32.5, 42.1_
   - _Tests: yes_
 
-- [ ] 31. Fixture corpus and catalogue completeness
+- [ ] 32. Fixture corpus and catalogue completeness
   - Files: `test/fixtures/**`, `test/fixtures.test.js`
   - Outputs: `test/fixtures/**`, `test/fixtures.test.js`
   - Inputs: `src/checker/index.js`
@@ -342,7 +353,7 @@ yet.
   - _Requirements: 11.6, 42.4_
   - _Tests: yes_
 
-- [ ] 32. `init` command
+- [ ] 33. `init` command
   - Files: `src/commands/init.js`, `test/commands/init.test.js`
   - Outputs: `src/commands/init.js`, `test/commands/init.test.js`
   - Inputs: `assets/templates/tasks.md`, `src/agents/conventions.js`, `assets/skills/execute-spec.md`, `assets/skills/review-spec.md`
@@ -352,7 +363,7 @@ yet.
   - _Requirements: 2.3, 2.4, 2.5, 2.6, 13.5_
   - _Tests: mvp_
 
-- [ ] 33. `new` command
+- [ ] 34. `new` command
   - Files: `src/commands/new.js`, `test/commands/new.test.js`
   - Outputs: `src/commands/new.js`, `test/commands/new.test.js`
   - Inputs: `assets/templates/intent.md`, `src/config.js`
@@ -361,7 +372,7 @@ yet.
   - _Requirements: 3.1, 3.2, 3.3, 3.5_
   - _Tests: mvp_
 
-- [ ] 34. Context bundle builder and command
+- [ ] 35. Context bundle builder and command
   - Files: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Outputs: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Inputs: `src/markers.js`, `src/checker/intent.js`, `src/checker/architecture.js`, `src/checker/contracts.js`
@@ -371,7 +382,7 @@ yet.
   - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5, 21.6, 21.7, 30.5_
   - _Tests: yes_
 
-- [ ] 35. Transition commands and the lifecycle guard
+- [ ] 36. Transition commands and the lifecycle guard
   - Files: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Outputs: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Inputs: `src/frontmatter.js`, `src/checker/index.js`
@@ -381,7 +392,7 @@ yet.
   - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.9, 19.3, 19.4, 19.5_
   - _Tests: yes_
 
-- [ ] 36. Claim, done and release with evidence
+- [ ] 37. Claim, done and release with evidence
   - Files: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Outputs: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Inputs: `src/markers.js`, `src/evidence.js`, `src/git.js`
@@ -391,7 +402,7 @@ yet.
   - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 22.7, 30.3, 30.4, 30.10, 30.11_
   - _Tests: yes_
 
-- [ ] 37. `raise` command
+- [ ] 38. `raise` command
   - Files: `src/commands/raise.js`, `test/commands/raise.test.js`
   - Outputs: `src/commands/raise.js`, `test/commands/raise.test.js`
   - Inputs: `src/amend.js`
@@ -403,7 +414,18 @@ yet.
   - _Requirements: 36.1, 36.2, 36.3, 37.1_
   - _Tests: yes_
 
-- [ ] 38. `plan` command
+- [ ] 39. `add` command
+  - Files: `src/commands/add.js`, `test/commands/add.test.js`
+  - Outputs: `src/commands/add.js`, `test/commands/add.test.js`
+  - Inputs: `src/markers.js`, `src/frontmatter.js`, `src/checker/graph.js`, `assets/blocks/task.md`
+  - Copies the skeleton for the kind and writes it where that kind lives; every author decision stays a placeholder marker.
+  - Owns the number: `task --wave <n>` takes the next free number, appends to the end of that wave and adds the entry to the graph in one write; `requirement`, `question`, `round` and `deviation` take the next number of their sequence.
+  - Creates a contract with an empty error table, appends one error row with a placeholder condition, and refuses a wave the graph does not define (`E_WAVE_UNKNOWN`) or a kind outside the eight (`E_BLOCK_KIND`).
+  - _Type: backend_
+  - _Requirements: 43.2, 43.3, 43.4, 43.5, 43.6_
+  - _Tests: yes_
+
+- [ ] 40. `plan` command
   - Files: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Outputs: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Inputs: `src/markers.js`, `src/checker/graph.js`
@@ -413,7 +435,7 @@ yet.
   - _Requirements: 29.1, 29.2, 29.3, 29.7, 29.8, 29.9, 30.2_
   - _Tests: yes_
 
-- [ ] 39. Delegation interface
+- [ ] 41. Delegation interface
   - Files: `src/delegation.js`, `test/delegation.test.js`
   - Outputs: `src/delegation.js`, `test/delegation.test.js`
   - Inputs: `src/context.js`
@@ -422,7 +444,7 @@ yet.
   - _Requirements: 24.1, 24.3_
   - _Tests: yes_
 
-- [ ] 40. `baseline` command
+- [ ] 42. `baseline` command
   - Files: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Outputs: `src/scan.js`, `src/commands/baseline.js`, `test/commands/baseline.test.js`
   - Inputs: `assets/templates/architecture.md`, `src/config.js`
@@ -431,7 +453,7 @@ yet.
   - _Requirements: 28.1, 28.2, 28.3, 28.4, 28.5, 28.6_
   - _Tests: yes_
 
-- [ ] 41. `amend apply` command
+- [ ] 43. `amend apply` command
   - Files: `src/commands/amend.js`, `test/commands/amend.test.js`
   - Outputs: `src/commands/amend.js`, `test/commands/amend.test.js`
   - Inputs: `src/amend.js`, `src/markers.js`, `src/frontmatter.js`
@@ -441,7 +463,7 @@ yet.
   - _Requirements: 39.1, 39.2, 39.3, 39.4, 39.5_
   - _Tests: yes_
 
-- [ ] 42. Worked example specification
+- [ ] 44. Worked example specification
   - Files: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Outputs: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Inputs: none
@@ -451,7 +473,7 @@ yet.
   - _Requirements: 14.1_
   - _Tests: no_
 
-- [ ] 43. Example code and deviations
+- [ ] 45. Example code and deviations
   - Files: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Outputs: `examples/todo-cli/package.json`, `examples/todo-cli/src/cli.js`, `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`, `examples/todo-cli/DEVIATIONS.md`, `examples/todo-cli/README.md`
   - Inputs: `examples/todo-cli/specs/todo-cli/contracts/cli.md`
@@ -460,7 +482,7 @@ yet.
   - _Requirements: 14.2_
   - _Tests: mvp_
 
-- [ ] 44. End-to-end CLI tests
+- [ ] 46. End-to-end CLI tests
   - Files: `test/e2e.test.js`
   - Outputs: `test/e2e.test.js`
   - Inputs: `bin/speclevel.js`, `test/commands/plan.test.js`, `examples/todo-cli/DEVIATIONS.md`
@@ -471,7 +493,7 @@ yet.
   - _Requirements: 1.5, 2.5, 3.1, 35.3_
   - _Tests: yes_
 
-- [ ] 45. README: positioning, quick start and the measured comparison
+- [ ] 47. README: positioning, quick start and the measured comparison
   - Files: `README.md`, `test/readme.test.js`
   - Outputs: `README.md`, `test/readme.test.js`
   - Inputs: `examples/todo-cli/README.md`
@@ -481,7 +503,7 @@ yet.
   - _Requirements: 15.1, 15.2, 15.3_
   - _Tests: mvp_
 
-- [ ] 46. CI and the pre-commit hook
+- [ ] 48. CI and the pre-commit hook
   - Files: `.github/workflows/ci.yml`, `.githooks/pre-commit`
   - Outputs: `.github/workflows/ci.yml`, `.githooks/pre-commit`
   - Inputs: `bin/speclevel.js`, `.gitignore`
@@ -501,22 +523,23 @@ yet.
     { "id": 1, "tasks": ["6", "7", "8"], "dependsOn": [0] },
     { "id": 2, "tasks": ["9", "10", "11", "12", "13", "14", "15"], "dependsOn": [1] },
     { "id": 3, "tasks": ["16", "17", "18", "19", "20", "21", "22"], "dependsOn": [2] },
-    { "id": 4, "tasks": ["23", "24", "25", "26", "27", "28", "29"], "dependsOn": [3] },
-    { "id": 5, "tasks": ["30", "31", "32", "33"], "dependsOn": [4] },
-    { "id": 6, "tasks": ["34", "35", "36", "37"], "dependsOn": [5] },
-    { "id": 7, "tasks": ["38", "39", "40", "41"], "dependsOn": [6] },
-    { "id": 8, "tasks": ["42", "43", "44"], "dependsOn": [7] },
-    { "id": 9, "tasks": ["45", "46"], "dependsOn": [8] }
+    { "id": 4, "tasks": ["23", "24", "25", "26", "27", "28", "29", "30"], "dependsOn": [3] },
+    { "id": 5, "tasks": ["31", "32", "33", "34"], "dependsOn": [4] },
+    { "id": 6, "tasks": ["35", "36", "37", "38", "39"], "dependsOn": [5] },
+    { "id": 7, "tasks": ["40", "41", "42", "43"], "dependsOn": [6] },
+    { "id": 8, "tasks": ["44", "45", "46"], "dependsOn": [7] },
+    { "id": 9, "tasks": ["47", "48"], "dependsOn": [8] }
   ],
   "after": {
     "3": ["2"],
     "11": ["10"],
     "13": ["10", "11"],
     "19": ["17"],
-    "28": ["24"],
-    "31": ["30"],
-    "43": ["42"],
-    "44": ["43"]
+    "25": ["24"],
+    "29": ["24"],
+    "32": ["31"],
+    "45": ["44"],
+    "46": ["45"]
   }
 }
 ```
@@ -531,21 +554,21 @@ independent; the only real sequence is the `after` edges above.
 
 Shared files and constraints:
 
-- `package.json` is edited by task 1 only. Tasks 24, 25, 26, 27 and 28 add files under `assets/`,
+- `package.json` is edited by task 1 only. Tasks 25, 26, 27, 28 and 29 add files under `assets/`,
   already covered by the `files` field, so the manifest is not touched again.
-- `README.md` is edited by task 45 only, and its test lives beside it.
+- `README.md` is edited by task 47 only, and its test lives beside it.
 - `principles.md` is written once by task 5 and read by the checker from task 17; no later task edits
   it.
 - `src/markers.js` is created by task 10 and imported by the graph checker, the forward checker, the evidence checker,
   `plan`, `context` and the claim commands. Any later task that parses a task line imports it;
   duplicating the parser is a defect the review rejects.
-- `specs/speclevel-mvp/` belongs to whoever owns this specification; task work does not edit it. Tasks 26, 27, 28 and 46
+- `specs/speclevel-mvp/` belongs to whoever owns this specification; task work does not edit it. Tasks 27, 28, 29 and 48
   read it, and no task writes it.
-- The two skill assets are written before `init` because `init` installs them: tasks 26 and 27 sit in
-  the wave before 32, and their tests read text only.
-- Tasks 42 and 43 are one example in two tasks: the file sets are disjoint, and 43 is verified after
-  42 is merged.
-- Whoever takes a task claims it with the command built in task 36 before reading code. Until 36 is merged,
+- The two skill assets are written before `init` because `init` installs them: tasks 27 and 28 sit in
+  the wave before 33, and their tests read text only.
+- Tasks 44 and 45 are one example in two tasks: the file sets are disjoint, and 45 is verified after
+  44 is merged.
+- Whoever takes a task claims it with the command built in task 38 before reading code. Until 38 is merged,
   the conductor claims in the file by hand and records the owner in the same format.
 - Every backend task uses only built-in `node:` modules: `fs`, `path`, `url`, `process`,
   `child_process`, `test`, `assert`.

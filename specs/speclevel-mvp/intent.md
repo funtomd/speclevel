@@ -673,3 +673,20 @@ consumer never has to defend itself against our own output.
 3. WHEN a schema is read IT SHALL declare the required keys, their types and their allowed values (check: `test/schema.test.js`).
 4. WHEN the suite runs EACH BLOCK KIND AND EACH PAYLOAD SCHEMA SHALL have a fixture, so a drift fails a test instead of reaching a caller (check: `test/schema.test.js`).
 5. WHEN a payload is validated THE SEVEN PAYLOADS SHALL be covered: the report, the plan payload, the context bundle, the evidence file, the run state, the lifecycle frontmatter and the amendment frontmatter (check: `test/schema.test.js`).
+
+### Requirement 43: Block skeletons and tool-owned numbering
+
+**User Story:** As whoever writes a block, I want the tool to hand me its shape and its number, so that a
+missing `Outputs:` line or a task that drifts out of the graph is impossible rather than merely
+discouraged.
+
+#### Acceptance Criteria
+
+1. WHEN a block is added THE TOOL SHALL append the skeleton for that kind from `assets/blocks/`, carrying the same placeholder markers as the file templates, so the block is red until an author fills it (check: `test/commands/add.test.js`).
+2. WHEN `add task --wave <n>` runs THE TOOL SHALL assign the next free task number, insert the block at the end of that wave, and add the number to the graph (check: `test/commands/add.test.js`).
+3. WHEN `add requirement` runs THE TOOL SHALL assign the next requirement number and write the block where requirement blocks live (check: `test/commands/add.test.js`).
+4. WHEN `add contract <domain>` runs THE TOOL SHALL create an interface block with the four required sections and an error table that holds no row yet (check: `test/commands/add.test.js`).
+5. WHEN `add error-code <domain> --code <X>` runs THE TOOL SHALL append one row whose Condition is a placeholder marker (check: `test/commands/add.test.js`).
+6. WHEN a numbered block is added THE AUTHOR SHALL NOT type its number: the command assigns it, and the graph and the numbering stay consistent without a manual edit (check: `test/commands/add.test.js`).
+7. WHEN the suite runs IT SHALL hold one test per block kind, and that test SHALL prove a fresh skeleton is red and the same block filled is green (check: `test/blocks.test.js`).
+8. WHEN a skeleton is read IT SHALL carry every required element of its block kind, so the shape cannot be half-remembered (check: `test/blocks.test.js`).

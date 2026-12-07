@@ -263,6 +263,30 @@ block that lacks a required element, or carries an element the table does not al
 `BLOCK_MALFORMED` at `critical`. The table is the contract: adding a block kind means adding a row and
 a fixture, and a checker may not invent one.
 
+### Block skeletons
+
+Every block kind in the structure table has a skeleton under `assets/blocks/<kind>.md`, holding every
+required element with a placeholder marker where an author must write. The skeletons are the shape the
+tool hands out; the file templates carry the same shapes for a whole file, and a block is added from
+its skeleton rather than typed from memory.
+
+`speclevel add <spec> <kind>` appends the skeleton at the place that kind belongs and owns the number
+where the kind is numbered. The author never types a number:
+
+| Kind | Placement | Number |
+| --- | --- | --- |
+| `requirement` | end of the requirements in `intent.md` | next requirement number |
+| `task` | end of the named wave's task section; `--wave` is required | next free task number |
+| `contract` | new `contracts/<domain>.md` from the interface skeleton | — |
+| `error-code` | last row of the `## Errors` table of `contracts/<domain>.md` | the `--code` given |
+| `question` | end of `grill.md` | next question number |
+| `round` | end of `review.md` | next round number |
+| `deviation` | end of `deviations.md` | next deviation number |
+| `fragment` | under `## Fragments` of the named amendment | — |
+
+A numbered kind updates the numbering and, for a task, the wave graph in the same write, so the number
+exists in both places or in neither.
+
 ### Template tokens
 
 A template may contain `{{name}}` and `{{date}}`. Substitution is a single pass: `{{name}}` becomes

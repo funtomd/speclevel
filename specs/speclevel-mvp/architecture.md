@@ -48,6 +48,7 @@ speclevel/
 │   │   ├── check.js              # read, assemble, render, gate
 │   │   ├── plan.js               # waves, blockedBy, next
 │   │   ├── transition.js         # status, start, ship
+│   │   ├── add.js                # append a block skeleton; owns the number and the graph
 │   │   ├── raise.js              # the three lanes as scaffolds
 │   │   ├── amend.js              # apply: revision, reopen, append tasks
 │   │   ├── context.js            # context bundle, --out and --json
@@ -86,6 +87,7 @@ speclevel/
 │   │   ├── grill.md
 │   │   └── contracts/example.md
 │   ├── skills/{opencode,claude,codex}/speclevel/SKILL.md
+│   ├── blocks/{requirement,task,contract,error-code,question,round,deviation,fragment}.md
 │   ├── skills/execute-spec.md    # execution skill, installed per convention
 │   ├── skills/review-spec.md     # reviewing skill, installed per convention
 │   └── agents/review.md          # read-only reviewing instruction
@@ -344,6 +346,7 @@ library, matching the zero-dependency rule.
 | Lanes | `test/commands/raise.test.js`, `test/commands/amend.test.js`, `test/checker/amendment.test.js`, `test/checker/deviations.test.js` | A deviation appends and gates nothing, an amendment is scaffolded and validated, apply bumps the revision and reopens affected tasks |
 | Structure | `test/checker/structure.test.js` | Every artifact kind has a declared structure, every block is validated on its own, every finding names its block |
 | Schemas | `test/schema.test.js` | Each of the seven payloads validates against its schema, a drift fails the test, and an emitter refuses to print a mismatch |
+| Blocks | `test/blocks.test.js`, `test/commands/add.test.js` | One test per block kind: a fresh skeleton is red and the filled block is green; `add task --wave` assigns the number and the graph entry together |
 | Fixtures | `test/fixtures.test.js` | Catalogue completeness and one fixture per class, with `expected.json` per case |
 | Commands | `test/commands/*.test.js`, `test/agents.test.js`, `test/config.test.js` | File writes, idempotence, managed block, templates, config |
 | End-to-end | `test/e2e.test.js` | `init` then `new` then `status` then `check`; a broken copy exits 1 with a line address; misuse exits 2 |

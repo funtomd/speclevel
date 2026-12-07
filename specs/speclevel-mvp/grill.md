@@ -286,3 +286,22 @@ instead of reaching a user.
 `contracts/spec-format.md`; `contracts/schemas.md`; `STRUCTURE_UNDECLARED`, `BLOCK_MALFORMED` and the
 `block` field on every finding; `E_AMEND_OPEN` and `E_DEVIATION_OPEN`; and two tasks — the payload
 schemas and the structure checker.
+
+### Q23. Where does a block's shape and its number come from?
+
+**Answer.** From the tool, not from memory. The specification has file templates but no block
+templates, so whoever adds a requirement, a task, a contract interface, an error row, a grill
+question, a review round, a deviation entry or an amendment fragment writes the shape by hand — and
+that is where the missing `Outputs:` line, the error row without a condition and the task that drifts
+out of the graph come from. Every block kind gets a skeleton under `assets/blocks/<kind>.md` carrying
+the same placeholder markers as the file templates, so a fresh block is red until it is filled.
+`speclevel add <spec> <kind>` appends the skeleton at the place that kind belongs and owns the number:
+`add task --wave <n>` takes the next free number, inserts the block at the end of that wave and adds
+it to the graph in the same write; `add requirement` takes the next requirement number;
+`add contract <domain>` writes an interface block with an empty error table;
+`add error-code <domain> --code X` adds a row whose condition is a placeholder. The author never types
+a number, so numbering cannot drift. One test per block kind proves a fresh skeleton is red and the
+filled block is green.
+
+**Change.** Requirement 43; the skeletons under `assets/blocks/`; the `add` command with its own error
+table; the placement table in `contracts/spec-format.md`; and two tasks — the skeletons and the command.

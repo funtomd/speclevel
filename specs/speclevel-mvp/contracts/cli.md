@@ -20,6 +20,7 @@ diagnostics to stderr, never both to the same stream.
 | `speclevel baseline <name>` | Scaffold a specification from the code that already exists |
 | `speclevel raise <spec> --kind <deviation\|amendment\|scope-change>` | Scaffold the artifact the lane requires |
 | `speclevel amend apply <spec> <n>` | Apply an approved amendment |
+| `speclevel add <spec> <kind>` | Append a block skeleton of that kind and assign its number |
 | `speclevel claim <spec> <task>` | Claim a task and commit the marker line plus its evidence file |
 | `speclevel done <spec> <task>` | Mark a claimed task done and commit the marker line plus its evidence file |
 | `speclevel release <spec> <task>` | Return a claimed task to unchecked and commit the marker line plus its evidence file |
@@ -228,6 +229,28 @@ Applies an approved amendment in one commit:
 A task that is not done is left untouched; a code task that was reopened keeps its evidence file and
 gains the note.
 
+### `speclevel add`
+
+| Input | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `<spec>` | string | yes | Slug of an existing specification |
+| `<kind>` | `requirement\|task\|contract\|error-code\|question\|round\|deviation\|fragment` | yes | The block kind to append |
+| `--wave` | integer | for `task` | The wave that receives the task |
+| `--domain` | string | for `contract` and `error-code` | The contract file name without `.md` |
+| `--code` | string | for `error-code` | The error code the new row documents |
+| `--task` | number | for `deviation` | The task the deviation belongs to |
+| `--amendment` | string | for `fragment` | The amendment number the fragment belongs to |
+
+The command copies `assets/blocks/<kind>.md`, fills only the placement and the number, and writes the
+result where that kind lives. Every field an author must decide stays a placeholder marker, so the
+block is red under `check` until it is filled.
+
+For a numbered kind the command owns the number and its side effect: `task` takes the next free number,
+lands at the end of the named wave and is added to `## Task Dependency Graph` in the same write;
+`requirement`, `question`, `round` and `deviation` take the next number of their sequence. `contract`
+creates the four sections with an empty error table; `error-code` appends one row whose Condition is a
+placeholder.
+
 ### `speclevel claim`, `done`, `release`
 
 | Input | Type | Required | Meaning |
@@ -313,7 +336,8 @@ code recorded in the last event promised above.
 `baseline` returns `{ "event": "result", "command": "baseline", "spec": "...", "modules": [], "exports": [], "schemas": [] }`;
 `raise` returns `{ "event": "result", "command": "raise", "kind": "amendment", "path": "specs/x/amendments/001-...md" }`;
 `amend apply` returns `{ "event": "result", "command": "amend", "spec": "...", "revision": { "from": 3, "to": 4 }, "reopened": [12], "added": [41] }`;
-`check` returns `{ "event": "report", "report": Report }` as its last line.
+`check` returns `{ "event": "report", "report": Report }` as its last line;
+`add` returns `{ "event": "result", "command": "add", "kind": "task", "path": "specs/x/tasks.md", "number": "47", "wave": 4 }`.
 
 **The reviewing skill.** `review` is not a command: it is an agent session driven by a skill
 (`contracts/review.md`). When that session ends, its answer is exactly one line:
@@ -540,5 +564,19 @@ These two forms run on any Node version: they are the only ones that never pass 
 | `E_AMEND_APPLIED` | The amendment is already `applied` | 1 |
 | `E_AMEND_BAD_TASKS` | A task under `## New tasks` lacks `Files:`, `Outputs:` or `Inputs:`, or repeats an existing output path | 2 |
 | `E_IO` | The frontmatter, `tasks.md` or the graph could not be written | 2 |
+| `E_NODE_VERSION` | The Node major version is below 20 | 2 |
+| `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |
+
+### `speclevel add`
+
+| Code | Condition | Exit |
+| --- | --- | --- |
+| `E_SPEC_NOT_FOUND` | No specification directory matches the spec name | 2 |
+| `E_BLOCK_KIND` | The kind is not one of the eight addable kinds | 2 |
+| `E_WAVE_UNKNOWN` | `--wave` names a wave the graph does not define | 2 |
+| `E_DOMAIN_NOT_FOUND` | `--domain` names no file in `contracts/` | 2 |
+| `E_DOMAIN_EXISTS` | `contract` targets a contract file that already exists | 1 |
+| `E_USAGE` | A required flag for that kind is missing, or an unknown flag appears | 2 |
+| `E_IO` | A skeleton or target file could not be read or written | 2 |
 | `E_NODE_VERSION` | The Node major version is below 20 | 2 |
 | `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |
