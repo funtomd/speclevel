@@ -63,6 +63,7 @@ speclevel/
 │   │   ├── principles.js         # principles.md rules and their mechanical checks
 │   │   ├── derived.js            # stated counts recomputed
 │   │   ├── forward.js            # Inputs/Outputs forward-consumption check
+│   │   ├── evidence.js           # done-without-evidence and open-but-implemented drift
 │   │   ├── refs.js               # `spec: <name>` marker scan
 │   │   └── gate.js               # specs touched by a diff, verdict and blocker gate
 │   ├── render/
@@ -326,7 +327,8 @@ library, matching the zero-dependency rule.
 | Lifecycle | `test/lifecycle.test.js`, `test/commands/transition.test.js` | Forward-only guard, missing branch, missing commit, git resolution failure |
 | Execution | `test/commands/context.test.js`, `test/commands/claim.test.js`, `test/delegation.test.js` | Bundle sections, marker rewrite with one-line commit, ownership refusals, a null binding that falls back to work in place |
 | Principles | `test/checker/principles.test.js` | Rule grammar, the closed check registry, one violation per failed mechanical check |
-| Gate and plan | `test/commands/gate.test.js`, `test/commands/plan.test.js` | Diff-scoped gating, `blockedBy` and `next`, manual-task blocking |
+| Gate and plan | `test/commands/gate.test.js`, `test/commands/plan.test.js` | Diff-scoped gating, `blockedBy` and `next`, the three task states, manual-task blocking |
+| Evidence drift | `test/checker/evidence.test.js` | A done task without evidence, an open task whose outputs already exist |
 | Fixtures | `test/fixtures.test.js` | Catalogue completeness and one fixture per class, with `expected.json` per case |
 | Commands | `test/commands/*.test.js`, `test/agents.test.js`, `test/config.test.js` | File writes, idempotence, managed block, templates, config |
 | End-to-end | `test/e2e.test.js` | `init` then `new` then `status` then `check`; a broken copy exits 1 with a line address; misuse exits 2 |
