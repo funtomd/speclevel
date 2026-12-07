@@ -37,9 +37,16 @@ const HEADINGS = [
 // The adjectives the README must not use: each one promises an effect without a number behind it.
 const BANNED_ADJECTIVES = ['blazing', 'super', 'production-ready', 'powerful', 'world-class', 'seamless'];
 
-// A command line as the README documents it: the bare binary or the checkout invocation, then the
-// command word this test resolves against `helpText()`.
-const COMMAND_LINE = /^(?:node\s+bin\/speclevel\.js|speclevel)\s+(\S+)/;
+// A command line as the README documents it: the published form, `npx speclevel`, and nothing
+// else. The capture is the command word this test resolves against `helpText()`. The prose may
+// still name `npm link` or bare `speclevel` as ways to get the same binary, but a fenced command
+// line is always the published invocation, so the guard below can reject the checkout script path
+// instead of ignoring it.
+const COMMAND_LINE = /^npx\s+speclevel\s+(\S+)/;
+
+// The checkout script path, which no fenced command line may use: the README documents the
+// published invocation, and the script path is an internal detail.
+const SCRIPT_PATH_LINE = /^node\s+bin\/speclevel\.js\b/;
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -146,15 +153,44 @@ test('every command the help text lists is documented with a form in the README'
   }
 });
 
+test('no fenced command line calls the script by its path', () => {
+  for (const block of fencedBlocks()) {
+    for (const rawLine of block.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      assert.ok(
+        !SCRIPT_PATH_LINE.test(line),
+        `README.md documents "${line}" as a command line, but the documented form is "npx speclevel"`,
+      );
+    }
+  }
+});
+
 test('the quick start shows init, new and check with no step missing', () => {
   const quick = section('Quick start');
-  const init = quick.indexOf('speclevel.js init');
-  const created = quick.indexOf('speclevel.js new');
-  const check = quick.indexOf('speclevel.js check');
+  const init = quick.indexOf('speclevel init');
+  const created = quick.indexOf('speclevel new');
+  const check = quick.indexOf('speclevel check');
   assert.ok(init !== -1, 'the quick start omits init');
   assert.ok(created !== -1, 'the quick start omits new');
   assert.ok(check !== -1, 'the quick start omits check');
   assert.ok(init < created && created < check, 'the quick start steps are out of order');
+});
+
+// The ordering check above matches "speclevel init" inside any invocation, so it cannot tell the
+// published form from a bare binary or the script path. This test pins the first command itself.
+test('the quick start opens with the published invocation', () => {
+  const quick = section('Quick start');
+  const block = /```sh\r?\n([\s\S]*?)```/.exec(quick);
+  assert.notEqual(block, null, 'the quick start has no fenced sh block');
+  const firstCommand = block[1]
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line !== '');
+  assert.equal(
+    firstCommand,
+    'npx speclevel init',
+    'the quick start does not open with "npx speclevel init"',
+  );
 });
 
 test('the worked example is linked', () => {
@@ -181,7 +217,7 @@ test('the hook is enabled with the documented command', () => {
 test('the measured comparison quotes the numbers it recorded', () => {
   const measured = section('Measured');
   // The deterministic row: the summary the command prints and the wall-clock of the run.
-  assert.match(measured, /1 specs, 0 critical, 48 warn, 1 info/, 'the deterministic summary line is missing');
+  assert.match(measured, /1 specs, 0 critical, 49 warn, 1 info/, 'the deterministic summary line is missing');
   assert.match(measured, /\b0\.\d+\s*s\b/, 'the deterministic wall-clock is missing');
   // The two headline numbers: 0 critical for the checker, 1 blocker for the semantic round.
   assert.match(measured, /0 critical/, 'the checker\'s critical count is missing');
