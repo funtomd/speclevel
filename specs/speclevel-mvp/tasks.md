@@ -342,7 +342,7 @@ yet.
   - _Requirements: 1.5, 10.1, 11.1, 11.4, 11.5, 19.1, 19.2, 25.5, 27.4, 27.5, 27.6, 27.7, 32.1, 32.2, 32.3, 32.4, 32.5, 42.1_
   - _Tests: yes_
 
-- [~] 32. Fixture corpus and catalogue completeness
+- [~] 32. Fixture corpus and catalogue completeness <!-- owner: conductor -->
   - Files: `test/fixtures/**`, `test/fixtures.test.js`
   - Outputs: `test/fixtures/**`, `test/fixtures.test.js`
   - Inputs: `src/checker/index.js`
@@ -372,7 +372,7 @@ yet.
   - _Requirements: 3.1, 3.2, 3.3, 3.5_
   - _Tests: mvp_
 
-- [~] 35. Context bundle builder and command
+- [~] 35. Context bundle builder and command <!-- owner: conductor -->
   - Files: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Outputs: `src/context.js`, `src/commands/context.js`, `test/commands/context.test.js`
   - Inputs: `src/markers.js`, `src/checker/intent.js`, `src/checker/architecture.js`, `src/checker/contracts.js`
@@ -382,7 +382,7 @@ yet.
   - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5, 21.6, 21.7, 30.5_
   - _Tests: yes_
 
-- [~] 36. Transition commands and the lifecycle guard
+- [~] 36. Transition commands and the lifecycle guard <!-- owner: conductor -->
   - Files: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Outputs: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Inputs: `src/frontmatter.js`, `src/checker/index.js`
@@ -392,7 +392,7 @@ yet.
   - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.9, 19.3, 19.4, 19.5_
   - _Tests: yes_
 
-- [~] 37. Claim, done and release with evidence
+- [~] 37. Claim, done and release with evidence <!-- owner: conductor -->
   - Files: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Outputs: `src/commands/claim.js`, `test/commands/claim.test.js`
   - Inputs: `src/markers.js`, `src/evidence.js`, `src/git.js`
