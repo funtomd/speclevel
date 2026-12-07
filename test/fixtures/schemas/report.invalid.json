@@ -1,0 +1,14 @@
+{
+  "tool": "speclevel",
+  "version": "0.1.0",
+  "ok": false,
+  "checked": [
+    {
+      "spec": "specs/store-admin",
+      "status": "grilled",
+      "findings": []
+    }
+  ],
+  "global": [],
+  "summary": { "specs": 1, "tasks": 38, "critical": "1", "warn": 0, "info": 0 }
+}
