@@ -18,10 +18,12 @@ import { writeAtomic } from '../fs-utils.js';
 import { scanProject } from '../scan.js';
 import { NAME_PATTERN, TEMPLATE_FILES, holdsArtifact, substitute, templateText } from './new.js';
 
-// The four author-facing artifacts, in the order the command writes them. A nested template
-// (`contracts/example.md`) belongs to the contract lane and `new`/`raise`, not to a baseline: the
-// scanner measures modules and schemas, and it does not invent an interface.
-const ARTIFACTS = Object.freeze(TEMPLATE_FILES.filter((relative) => !relative.includes('/')));
+// The artifacts a baseline writes, in the order the command writes them: the four author-facing
+// files and one contract file (Requirement 28.1, Q17). The scanner measures modules and schemas and
+// does not invent an interface, so the contract is the template's example operation — but it must
+// exist, because the generated `architecture.md` names it and a missing file is `ARCH_UNKNOWN_CONTRACT`
+// plus `CONTRACTS_EMPTY` against the baseline's own output.
+const ARTIFACTS = TEMPLATE_FILES;
 
 const COMPONENTS_HEADING = /^##[ \t]+Components[ \t]*$/;
 const SECTION_HEADING = /^##[ \t]/;
@@ -166,7 +168,7 @@ function replaceInventory(text, modules) {
   return lines.join(eol);
 }
 
-// Write the four artifacts, substituting the slug and the date in one pass and measuring the
+// Write the artifacts, substituting the slug and the date in one pass and measuring the
 // architecture file. A file that already exists is `replaced`, a new one is `created`.
 function writeArtifacts(target, projectRoot, slug, modules) {
   const date = new Date().toISOString().slice(0, 10);

@@ -1,4 +1,4 @@
-// Proofs for `baseline` (Requirements 28.1-28.6): the four artifacts, the measured components
+// Proofs for `baseline` (Requirements 28.1-28.6): the artifacts, the measured components
 // inventory, the refusals and the JSON payload.
 //
 // Every case spawns the real binary against a throwaway project in an OS temp directory, so the
@@ -19,7 +19,16 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
 
 const SPEC = path.join('specs', 'app');
-const ARTIFACTS = Object.freeze(['intent.md', 'architecture.md', 'tasks.md', 'grill.md']);
+// The four author-facing files and one contract file (Requirement 28.1, Q17). The contract is
+// asserted because the generated `architecture.md` names it: a missing file would make the
+// specification report its own reference as unknown.
+const ARTIFACTS = Object.freeze([
+  'intent.md',
+  'architecture.md',
+  'tasks.md',
+  'grill.md',
+  'contracts/example.md',
+]);
 
 // The three inventories the fixture must measure. Anything from a skipped tree is absent.
 const MODULES = Object.freeze([
@@ -83,18 +92,27 @@ function read(dir, relative) {
   return readFileSync(path.join(dir, relative), 'utf8');
 }
 
-// The structure layer reports only what a declared table can judge. A generated specification
-// carries no `contracts/spec-format.md`, so no structure table applies; the assertion pins that the
-// four artifacts never introduce an undeclared block or a malformed one, while every placeholder
-// marker the templates carry is expected to stay red until an author fills it.
-function structureFindings(dir) {
+// The findings a generated specification is expected to carry: the templates keep their placeholder
+// markers and `tasks.md` stays unstarted, because a baseline is the first draft an author fills. Every
+// other finding is a defect in the generator's own output. The pair that mattered here is
+// `CONTRACTS_EMPTY` (critical) and `ARCH_UNKNOWN_CONTRACT` (warn), produced by a missing contract file
+// that `architecture.md` references; `STRUCTURE_UNDECLARED` and `BLOCK_MALFORMED` guard the tables.
+const EXPECTED_FINDINGS = new Set([
+  'INTENT_PLACEHOLDER',
+  'GRILL_TOO_FEW',
+  'GRILL_UNANSWERED',
+  'TASK_STATUS',
+]);
+
+function unexpectedFindings(dir) {
   const { checked } = checkTree({ rootDir: dir, specsDir: 'specs', options: { all: true } });
   return checked
     .flatMap((entry) => entry.findings)
-    .filter((finding) => finding.code === 'STRUCTURE_UNDECLARED' || finding.code === 'BLOCK_MALFORMED');
+    .filter((finding) => !EXPECTED_FINDINGS.has(finding.code))
+    .map((finding) => `${finding.code} ${finding.file}:${finding.line ?? '-'}`);
 }
 
-test('baseline writes the four artifacts and measures the tree into the components section', () => {
+test('baseline writes the artifacts and measures the tree into the components section', () => {
   withProject((dir) => {
     const result = cli(dir, ['app']);
     assert.equal(result.status, 0, result.stderr);
@@ -131,7 +149,7 @@ test('baseline writes the four artifacts and measures the tree into the componen
     assert.match(architecture, /^ {4}├── core \(2 source files\)$/m);
     assert.match(architecture, /^ {4}└── util \(2 source files\)$/m);
 
-    assert.deepEqual(structureFindings(dir), []);
+    assert.deepEqual(unexpectedFindings(dir), []);
   });
 });
 
@@ -155,7 +173,7 @@ test('a second run without --force is E_SPEC_EXISTS and --force replaces every a
   });
 });
 
-test('an empty project still writes four artifacts and exits 0', () => {
+test('an empty project still writes every artifact and exits 0', () => {
   withProject(
     (dir) => {
       const result = cli(dir, ['blank']);
