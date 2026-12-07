@@ -25,19 +25,24 @@ A specification is a directory `specs/<name>/` holding six artifact kinds:
 
 Specification artifacts live in `specs/` and nowhere else. `specs/_template/` holds the template set;
 it is copied by `speclevel new` and never validated. `evidence/<task>.json` records what a task
-actually did — owner, claim commit, done time and touched files — and is written only by `claim` and
-`done`.
+actually did — owner, claim commit, done time and touched files — and is written only by `claim`,
+`done` and `release`.
 
 ## Task markers
 
-A task line starts in column 0 and matches `- [ ] N. Imperative title`. The marker is the task state:
+A task line starts in column 0 and matches `- [ ] N. Imperative title`. The marker column holds only
+`[ ]`, `[~]` and `[x]`; any other character between the brackets is a malformed checkbox. The marker
+is the task state:
 
 | Marker | State |
 | --- | --- |
 | `[ ]` | unchecked and available |
 | `[~]` | claimed; the line ends with `<!-- owner: <id> -->` |
 | `[x]` | done |
-| `[M]` | manual — an external account, a human signature or a production switch; no agent may claim, complete or release it, and every task blocked by it waits |
+
+A manual task is written `- [ ] 7. [M] Title`: `[M]` starts the title, never the checkbox. Its
+marker stays `[ ]`, and it marks an external account, a human signature or a production switch — no
+agent may claim, complete or release it, and every task blocked by it waits.
 
 `claim`, `done` and `release` are the only writers of the marker line. A task block also carries
 `Files:`, `Outputs:`, `Inputs:`, `_Type:` (`backend`, `ui` or `docs`), `_Tests:` (`yes`, `no` or `mvp`)

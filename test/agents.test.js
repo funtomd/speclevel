@@ -200,12 +200,29 @@ test('each SKILL.md carries the artifact set, the markers, the wave graph and th
     ]) {
       assert.ok(text.includes(artifact), `${path} names ${artifact}`);
     }
-    for (const marker of ['`[ ]`', '`[~]`', '`[x]`', '`[M]`']) {
+    for (const marker of ['`[ ]`', '`[~]`', '`[x]`']) {
       assert.ok(text.includes(marker), `${path} names the ${marker} marker`);
     }
+    assert.match(
+      text,
+      /written only by `claim`,\s+`done` and `release`/,
+      `${path} names every writer of the evidence file`,
+    );
     assert.ok(text.includes('## Task Dependency Graph'), `${path} names the wave graph heading`);
     assert.ok(text.includes('dependsOn') && text.includes('after'), `${path} explains the graph edges`);
     assert.ok(text.includes('## Verification'), `${path} carries the verification section`);
+  }
+});
+
+test('each SKILL.md keeps the manual marker a title prefix, never a checkbox', () => {
+  for (const path of SKILLS) {
+    const text = readAsset(path);
+    assert.equal(/\|\s*`\[M\]`\s*\|/.test(text), false, `${path} lists no [M] marker row`);
+    assert.ok(text.includes('- [ ] 7. [M] Title'), `${path} shows the manual task line literally`);
+    assert.ok(
+      text.includes('`[M]` starts the title, never the checkbox'),
+      `${path} says [M] starts the title`,
+    );
   }
 });
 
