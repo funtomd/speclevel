@@ -425,7 +425,7 @@ yet.
   - _Requirements: 43.2, 43.3, 43.4, 43.5, 43.6_
   - _Tests: yes_
 
-- [~] 40. `plan` command <!-- owner: conductor -->
+- [x] 40. `plan` command
   - Files: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Outputs: `src/commands/plan.js`, `test/commands/plan.test.js`
   - Inputs: `src/markers.js`, `src/checker/graph.js`
