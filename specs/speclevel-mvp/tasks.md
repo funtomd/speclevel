@@ -320,7 +320,7 @@ yet.
   - _Requirements: 35.1, 35.2_
   - _Tests: yes_
 
-- [ ] 30. Amendment and deviation checkers
+- [x] 30. Amendment and deviation checkers
   - Files: `src/checker/amendment.js`, `src/checker/deviations.js`, `test/checker/amendment.test.js`, `test/checker/deviations.test.js`
   - Outputs: `src/checker/amendment.js`, `src/checker/deviations.js`, `test/checker/amendment.test.js`, `test/checker/deviations.test.js`
   - Inputs: `src/amend.js`, `src/markers.js`
