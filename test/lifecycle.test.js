@@ -104,9 +104,22 @@ test('a same-state ship with a different commit is E_TRANSITION', () => {
 
 test('an unknown target and an unknown current state are E_BAD_STATE', () => {
   refusal(() => transition(frontmatter('grilled'), { target: 'published' }), 'E_BAD_STATE', 2);
-  refusal(() => transition(frontmatter('grilled'), { target: 'draft' }), 'E_BAD_STATE', 2);
+  // `superseded` needs `superseded_by`, which `status` cannot supply, so the
+  // generic command refuses it at the target gate.
   refusal(() => transition(frontmatter('grilled'), { target: 'superseded' }), 'E_BAD_STATE', 2);
   refusal(() => transition(frontmatter('mystery'), { target: 'approved' }), 'E_BAD_STATE', 2);
+});
+
+test('draft is a legal target: current draft is unchanged, a higher state is E_TRANSITION', () => {
+  const source = frontmatter('draft');
+  const result = transition(source, { target: 'draft' });
+
+  assert.equal(result.changed, false);
+  assert.equal(result.from, 'draft');
+  assert.equal(result.to, 'draft');
+  assert.equal(result.text, source);
+
+  refusal(() => transition(frontmatter('grilled'), { target: 'draft' }), 'E_TRANSITION', 1);
 });
 
 test('start writes the branch and the started date', () => {

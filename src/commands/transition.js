@@ -223,17 +223,25 @@ export async function run(name, argv, globals = {}) {
     commit = wanted.commitFlag;
   }
 
-  const tasks = readTasks(spec.absolute);
-  const amendments = readAmendments(spec.absolute);
-
+  // The guard reads the task list and the mechanical check only for the archive,
+  // and the amendments only for `ship` and the archive. A plain `status` reads
+  // `intent.md` alone: it must not pay for a whole-tree pass, and a broken
+  // `tasks.md` or amendments file must not turn its own answer into a foreign
+  // `E_IO`.
+  let tasks;
+  let amendments;
   let mechanical;
   if (wanted.target === 'archived') {
+    tasks = readTasks(spec.absolute);
+    amendments = readAmendments(spec.absolute);
     const { report } = checkTree({
       rootDir,
       specsDir,
       options: { target: spec.relative },
     });
     mechanical = { critical: report.summary.critical };
+  } else if (wanted.target === 'shipped') {
+    amendments = readAmendments(spec.absolute);
   }
 
   const result = transition(intentText, {

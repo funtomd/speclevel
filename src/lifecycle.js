@@ -12,10 +12,18 @@ import { CliError, EXIT_FINDINGS } from './exit.js';
 import { parseFrontmatter, setFields } from './frontmatter.js';
 import { assertValid } from './schema.js';
 
-// The states a transition command may enter. `draft` is where a specification is
-// born and `superseded` needs `superseded_by`, so both are refused: neither is a
-// state the generic command can supply the required field for.
-const TARGET_STATES = Object.freeze(['grilled', 'approved', 'in-progress', 'shipped', 'archived']);
+// The states a transition command may enter. `draft` is legal because the target
+// is "one of the lifecycle states" and landing on the current state is a no-op;
+// `superseded` is refused, because it requires `superseded_by`, a field only the
+// scope-change lane of `raise` writes - `status` cannot supply it.
+const TARGET_STATES = Object.freeze([
+  'draft',
+  'grilled',
+  'approved',
+  'in-progress',
+  'shipped',
+  'archived',
+]);
 
 // An amendment in one of these states carries no known divergence.
 const SETTLED_AMENDMENTS = new Set(['applied', 'rejected']);
