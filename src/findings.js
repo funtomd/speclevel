@@ -17,6 +17,7 @@ const ERROR_TABLE = [
   ['REF_NONE_FOUND', 'info'],
   ['LIFECYCLE_NO_FRONTMATTER', 'critical'],
   ['LIFECYCLE_UNKNOWN_STATUS', 'critical'],
+  ['LIFECYCLE_NO_SUPERSEDED_BY', 'critical'],
   ['LIFECYCLE_NO_BRANCH', 'critical'],
   ['LIFECYCLE_NO_COMMIT', 'critical'],
   ['LIFECYCLE_BAD_DATE', 'warn'],
@@ -91,6 +92,17 @@ const ERROR_TABLE = [
   ['TASK_DUPLICATE_OUTPUT', 'critical'],
   ['GRAPH_FORWARD_CONSUMPTION', 'critical'],
   ['GRAPH_UNOWNED_INPUT', 'warn'],
+  // Carried ahead of their checkers (tasks 15, 22, 23, 30) so the completeness
+  // test can compare the catalogue against the contract table as sets.
+  ['AMENDMENT_NO_EVIDENCE', 'critical'],
+  ['AMENDMENT_BAD_STATUS', 'critical'],
+  ['AMENDMENT_BAD_ID', 'critical'],
+  ['AMENDMENT_UNKNOWN_REVISION', 'critical'],
+  ['AMENDMENT_NO_AFFECTS', 'critical'],
+  ['AMENDMENT_UNKNOWN_TASK', 'critical'],
+  ['DEVIATION_OUT_OF_LANE', 'warn'],
+  ['STRUCTURE_UNDECLARED', 'critical'],
+  ['BLOCK_MALFORMED', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(

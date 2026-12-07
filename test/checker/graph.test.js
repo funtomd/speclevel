@@ -98,7 +98,11 @@ test('the real specification graph produces no finding at all', () => {
   const graph = parseGraph(text);
   assert.equal(graph.found, true);
   assert.equal(graph.error, null);
-  assert.equal(graph.waves.length, 9);
+
+  const waveIds = graph.waves.map((w) => w.id);
+  assert.ok(graph.waves.length > 0, 'the real plan declares at least one wave');
+  assert.equal(new Set(waveIds).size, waveIds.length, 'wave ids are unique');
+  assert.deepEqual([...waveIds].sort((a, b) => a - b), waveIds, 'waves are listed in ascending id order');
 
   // The point of this line is the property the plan must hold, not a snapshot
   // of its numbers: the real plan parses into the edges it declares, and every
