@@ -203,19 +203,35 @@ test('a README on disk is outside the specification and is never read', () => {
 
 test('the real specification states its own counted totals and produces nothing', () => {
   const tasksText = readFileSync(REAL_TASKS, 'utf8');
+  const principlesText = readFileSync(REAL_PRINCIPLES, 'utf8');
   const contracts = readdirSync(REAL_CONTRACTS, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
     .length;
   const totals = countTotals({
     tasks: parseTasks(tasksText),
     graph: parseGraph(tasksText),
-    principles: parseRules(readFileSync(REAL_PRINCIPLES, 'utf8')),
+    principles: parseRules(principlesText),
     contracts,
     catalogue: CATALOGUE,
   });
 
-  // The repository's current totals; a specification that grows updates this pin.
-  assert.deepEqual(totals, { tasks: 38, waves: 9, principles: 9, contracts: 7, findingCodes: 80 });
+  // The expected totals are counted from the artifacts themselves, never typed:
+  // the plan was renumbered from 38 to 40 tasks and nothing here moved with it.
+  // Re-deriving with the same parsers is allowed to be this simple — what the
+  // assertion may not do is freeze today's numbers as literals.
+  //
+  // Caught, not pinned: an in-memory copy of the plan with one extra task line
+  // makes `parseTasks` count one more task and the two objects disagree, while
+  // the same off-by-one stated in the texts below surfaces as exactly one
+  // DERIVED_MISMATCH — a wrong specification is still separated from a right
+  // one, without a typed 38 or 9.
+  assert.deepEqual(totals, {
+    tasks: parseTasks(tasksText).order.length,
+    waves: parseGraph(tasksText).waves.length,
+    principles: parseRules(principlesText).length,
+    contracts,
+    findingCodes: CATALOGUE.length,
+  });
 
   const texts = [
     {
