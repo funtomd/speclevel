@@ -382,7 +382,7 @@ yet.
   - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5, 21.6, 21.7, 30.5_
   - _Tests: yes_
 
-- [~] 36. Transition commands and the lifecycle guard <!-- owner: conductor -->
+- [x] 36. Transition commands and the lifecycle guard
   - Files: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Outputs: `src/lifecycle.js`, `src/commands/transition.js`, `test/lifecycle.test.js`, `test/commands/transition.test.js`
   - Inputs: `src/frontmatter.js`, `src/checker/index.js`
