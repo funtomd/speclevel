@@ -24,12 +24,13 @@ const COMMANDS = {
   baseline: './commands/baseline.js',
   raise:    './commands/raise.js',
   add:      './commands/add.js',
+  amend:    './commands/amend.js',
   claim:    './commands/claim.js',
   done:     './commands/claim.js',
   release:  './commands/claim.js',
 };
 
-// The fourteen command forms, their flags and their one-line purpose. Flags are data here because
+// The fifteen command forms, their flags and their one-line purpose. Flags are data here because
 // this boundary decides what is an unknown flag; value validation belongs to each command.
 const COMMAND_FORMS = Object.freeze([
   {
@@ -100,6 +101,12 @@ const COMMAND_FORMS = Object.freeze([
     usage: 'speclevel add <spec> <kind>',
     summary: 'Append a block skeleton of that kind and assign its number',
     flags: ['--wave', '--domain', '--code', '--task', '--amendment'],
+  },
+  {
+    name: 'amend',
+    usage: 'speclevel amend apply <spec> <n>',
+    summary: 'Apply an approved amendment',
+    flags: ['--specs-dir'],
   },
   {
     name: 'claim',

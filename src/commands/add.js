@@ -441,6 +441,132 @@ export function appendTask(tasksText, { wave, block } = {}) {
   return lines.join('\n');
 }
 
+// Rewrite a block's header line with an assigned number and an open marker, so an amendment block
+// authored with a placeholder number becomes a real task. Every other line is kept verbatim.
+function renumberBlock(block, number) {
+  const lines = String(block ?? '').replace(/\r\n/g, '\n').split('\n');
+  const match = /^- \[[ ~x]\](\*?) ([^\s]+)\. (.*)$/.exec(lines[0] ?? '');
+  if (match === null) {
+    return null;
+  }
+  lines[0] = `- [ ]${match[1]} ${number}. ${match[3]}`;
+  return lines.join('\n');
+}
+
+/**
+ * Append the tasks of an amendment in one new final wave.
+ *
+ * The blocks land at the end of the task list (after the last task, before `## Task Dependency
+ * Graph`), each takes the next number through `nextTaskNumber`, and the graph gains one wave whose
+ * `id` is one past the highest and whose `dependsOn` names that highest wave. Both edits come back in
+ * one text, so the tasks and the graph can never disagree; the numbering is this command's, never a
+ * second counter.
+ *
+ * Returns `{ text, numbers, wave }`: `numbers` is the assignment in block order (`[]` when no block
+ * was given) and `wave` the new wave id (`null` when no block was given), so `amend apply` prints what
+ * it wrote.
+ */
+export function appendWave(tasksText, { blocks } = {}) {
+  const text = String(tasksText ?? '');
+  const blockList = Array.isArray(blocks) ? blocks.map((block) => String(block ?? '')) : [];
+  if (blockList.length === 0) {
+    return { text, numbers: [], wave: null };
+  }
+
+  const graph = parseGraph(text);
+  if (!graph.found || graph.error !== null || typeof graph.json !== 'string') {
+    throw new CliError('E_AMEND_BAD_TASKS', 'the dependency graph is absent or unreadable, so a new wave cannot be added');
+  }
+
+  const numbers = [];
+  const renumbered = [];
+  let next = Number(nextTaskNumber(text));
+  for (const block of blockList) {
+    const number = String(next);
+    const rewritten = renumberBlock(block, number);
+    if (rewritten === null) {
+      throw new CliError('E_AMEND_BAD_TASKS', 'a "## New tasks" block carries no task line');
+    }
+    numbers.push(number);
+    renumbered.push(rewritten);
+    next += 1;
+  }
+
+  const ids = graph.waves.map((wave) => Number(wave?.id)).filter((id) => Number.isInteger(id));
+  const highest = ids.length === 0 ? -1 : Math.max(...ids);
+  const wave = highest + 1;
+  const dependsOn = highest === -1 ? [] : [highest];
+
+  const lines = splitLines(text);
+  const eol = eolOf(text);
+
+  // The new wave follows the last task of the file, whichever wave it belongs to.
+  const parsed = parseTasks(text);
+  let at = 0;
+  for (const number of parsed.order) {
+    at = Math.max(at, parsed.items.get(number).block.end);
+  }
+
+  const flattened = [];
+  renumbered.forEach((block, index) => {
+    if (index > 0) {
+      flattened.push('');
+    }
+    flattened.push(...blockLinesOf(block));
+  });
+  insertBlock(lines, at, flattened, eol);
+
+  // The wave is spliced into the graph JSON the way `appendTask` splices a number: token spans over
+  // the graph's own text, then one insertion into the line array.
+  const json = graph.json;
+  const tokens = jsonTokens(json);
+  const wavesAt = tokens.findIndex((token) => token.type === 'string' && token.value === 'waves');
+  if (wavesAt === -1 || tokens[wavesAt + 1]?.type !== ':' || tokens[wavesAt + 2]?.type !== '[') {
+    throw new CliError('E_AMEND_BAD_TASKS', 'the dependency graph carries no waves array');
+  }
+
+  let close = wavesAt + 2;
+  let depth = 0;
+  for (; close < tokens.length; close += 1) {
+    if (tokens[close].type === '[') {
+      depth += 1;
+    } else if (tokens[close].type === ']') {
+      depth -= 1;
+      if (depth === 0) {
+        break;
+      }
+    }
+  }
+  if (close >= tokens.length) {
+    throw new CliError('E_AMEND_BAD_TASKS', 'the dependency graph does not close its waves array');
+  }
+
+  const openAt = tokens[wavesAt + 2].start;
+  const closeAt = tokens[close].start;
+  const inner = json.slice(openAt + 1, closeAt);
+  const entry = `{ "id": ${wave}, "tasks": [${numbers.map((number) => `"${number}"`).join(', ')}], "dependsOn": [${dependsOn.join(', ')}] }`;
+
+  let insertion;
+  if (inner.includes('\n')) {
+    const lastLineStart = json.lastIndexOf('\n', closeAt - 1) + 1;
+    const indent = `${/^[ \t]*/.exec(json.slice(lastLineStart))[0]}  `;
+    insertion = `${inner.trim() === '' ? '' : ','}\n${indent}${entry}`;
+  } else {
+    insertion = inner.trim() === '' ? entry : `, ${entry}`;
+  }
+
+  const insertAt = json.slice(0, closeAt).replace(/\s+$/, '').length;
+  const stripped = lines.map(stripCr).join('\n');
+  const base = stripped.indexOf(json);
+  if (base === -1) {
+    throw new CliError('E_AMEND_BAD_TASKS', 'the dependency graph is unreadable');
+  }
+  const position = positionOf(stripped, base + insertAt);
+  spliceText(lines, position.line, position.column, insertion, eol);
+
+  return { text: lines.join('\n'), numbers, wave };
+}
+
 // Whether an HTML comment is still open at the end of `line`, given the state it started in. Every
 // marker is read in order, so `<!-- ... -->` on one line closes where it opened and a marker inside a
 // comment never opens a nested one.
