@@ -241,7 +241,7 @@ yet.
   - _Requirements: 37.1, 37.5_
   - _Tests: yes_
 
-- [ ] 23. Structure checker
+- [x] 23. Structure checker
   - Files: `src/checker/structure.js`, `test/checker/structure.test.js`
   - Outputs: `src/checker/structure.js`, `test/checker/structure.test.js`
   - Inputs: `src/markers.js`, `src/tree.js`, `src/findings.js`
