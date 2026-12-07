@@ -263,7 +263,7 @@ yet.
   - _Requirements: 2.2_
   - _Tests: no_
 
-- [ ] 25. Block skeletons
+- [x] 25. Block skeletons
   - Files: `assets/blocks/requirement.md`, `assets/blocks/task.md`, `assets/blocks/contract.md`, `assets/blocks/error-code.md`, `assets/blocks/question.md`, `assets/blocks/round.md`, `assets/blocks/deviation.md`, `assets/blocks/fragment.md`, `test/blocks.test.js`
   - Outputs: `assets/blocks/requirement.md`, `assets/blocks/task.md`, `assets/blocks/contract.md`, `assets/blocks/error-code.md`, `assets/blocks/question.md`, `assets/blocks/round.md`, `assets/blocks/deviation.md`, `assets/blocks/fragment.md`, `test/blocks.test.js`
   - Inputs: `contracts/spec-format.md`
