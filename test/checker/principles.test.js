@@ -444,6 +444,22 @@ test('language-boundaries: the two localised files and the worked example are ex
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
 });
 
+test('language-boundaries: every Russian wish original under docs/ is exempt', () => {
+  const char = String.fromCodePoint(0x0410);
+  const tree = treeWith({ 'docs/idea-task-lanes.ru.md': `${char}\n` });
+  assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
+});
+
+test('language-boundaries: a Cyrillic file outside docs/*.ru.md is still reported', () => {
+  const char = String.fromCodePoint(0x0410);
+  const inDocs = treeWith({ 'docs/notes.md': `${char}\n` });
+  const outsideDocs = treeWith({ 'src/bad.ru.js': `${char}\n` });
+  const inDocsViolation = onlyViolation(checkPrinciples({ text: CLEAN, tree: inDocs }), 6, 'language-boundaries');
+  const outsideDocsViolation = onlyViolation(checkPrinciples({ text: CLEAN, tree: outsideDocs }), 6, 'language-boundaries');
+  assert.ok(inDocsViolation.message.includes('docs/notes.md:1'), inDocsViolation.message);
+  assert.ok(outsideDocsViolation.message.includes('src/bad.ru.js:1'), outsideDocsViolation.message);
+});
+
 test('language-boundaries: the fixture tree is not exempt from the language scan', () => {
   const char = String.fromCodePoint(0x0410);
   const tree = treeWith({ 'test/fixtures/x.md': `${char}\n` });

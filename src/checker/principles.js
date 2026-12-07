@@ -43,7 +43,11 @@ const REVIEW_CHECK = /^review(?:\s+(\S.*))?$/;
 const FENCED_BLOCK = /```[a-zA-Z]*\r?\n([\s\S]*?)\r?\n```/;
 
 const CYRILLIC = /[\u0400-\u04FF]/;
-const LANGUAGE_EXEMPT = Object.freeze(['README.ru.md', 'docs/idea.ru.md']);
+// A localised artefact: the Russian README beside the English one, and the
+// Russian original of every wish beside its English version in `docs/`
+// (`docs/*.ru.md`). Every other file is English.
+const LANGUAGE_EXEMPT_NAME = 'README.ru.md';
+const DOCS_RU_ORIGINAL = /^docs\/[^/]+\.ru\.md$/;
 // Where a specification may legitimately live: the specification root, the
 // worked example whose specification travels with its code, and the bundled
 // template set `speclevel init` copies into `specs/_template/` (rule 7).
@@ -486,7 +490,11 @@ function checkSpecRoot(tree) {
 }
 
 function languageExempt(file) {
-  return file.startsWith('examples/') || LANGUAGE_EXEMPT.includes(file);
+  return (
+    file.startsWith('examples/') ||
+    file === LANGUAGE_EXEMPT_NAME ||
+    DOCS_RU_ORIGINAL.test(file)
+  );
 }
 
 function checkLanguageBoundaries(tree) {
