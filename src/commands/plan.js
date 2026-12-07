@@ -1,0 +1,370 @@
+// `plan` derives the execution order of one specification (Requirements 29.1-29.9, 30.2).
+//
+// The plan comes from `tasks.md` and the wave graph alone: the markers, each task's `Outputs:`, the
+// waves and the `after` edges. The only question asked of the working tree is the one `drifted`
+// answers — whether every output a task declares already exists — so the command reads and writes
+// nothing else.
+//
+// Wire shape: `src/schema.js` declares the task `number`, the `wave` and every `blockedBy` entry of
+// the `plan` payload as integers, and `next` and `drifted` as decimal strings. The text form is
+// decimal throughout, and the conversion happens once, in `toWire`/`renderText`. A task the graph
+// assigns nowhere keeps `wave: null` — the contract's "do not invent a wave" — which the payload
+// schema does not declare, so `--json` refuses such a specification (one already `critical` under
+// `check`) while the text form lists it under `wave none`.
+
+import { statSync } from 'node:fs';
+import path from 'node:path';
+
+import { parseGraph } from '../checker/graph.js';
+import { readConfig, resolveSpecsDir } from '../config.js';
+import { CliError, EXIT_OK } from '../exit.js';
+import { readText } from '../fs-utils.js';
+import { parseTasks } from '../markers.js';
+import { assertValid } from '../schema.js';
+import { createTree } from '../tree.js';
+
+// The marker that says the work is finished; anything else is an open task.
+const DONE = 'x';
+
+function usage(description) {
+  return new CliError('E_USAGE', description);
+}
+
+// `--json` and `--dir` are lifted by the command boundary; what remains here is the positional
+// spec name plus this command's own `--specs-dir`.
+function parseArgs(argv) {
+  const positionals = [];
+  let specsDir;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === '--json') {
+      continue;
+    }
+    if (token === '--specs-dir') {
+      const value = argv[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--specs-dir'");
+      }
+      specsDir = value;
+      index += 1;
+    } else if (token.startsWith('--specs-dir=')) {
+      specsDir = token.slice('--specs-dir='.length);
+    } else if (token.startsWith('-') && token !== '-') {
+      throw usage(`unknown flag '${token}'`);
+    } else {
+      positionals.push(token);
+    }
+  }
+  return { positionals, specsDir };
+}
+
+// Exactly one positional, and it is the spec name. Missing or extra is a usage error, never a guess.
+function pickName(positionals) {
+  if (positionals.length === 0) {
+    throw usage('missing <spec>');
+  }
+  if (positionals.length > 1) {
+    throw usage(`unexpected argument '${positionals[1]}'`);
+  }
+  return positionals[0];
+}
+
+// A spec name is one directory name under the specs root, never a path: a traversal attempt is
+// refused before any path is built, exactly as `new` refuses a bad slug.
+function assertPlainName(name) {
+  if (name === '' || name === '.' || name === '..' || /[\\/]/.test(name) || path.isAbsolute(name)) {
+    throw new CliError('E_SPEC_NOT_FOUND', `no specification directory matches '${name}'`);
+  }
+}
+
+function isDirectory(target) {
+  try {
+    return statSync(target).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+// The path a reader types: relative to the project root, always with `/` separators.
+function relativePath(projectRoot, target) {
+  return path.relative(projectRoot, target).split(path.sep).join('/');
+}
+
+// A wave id is a non-negative integer, written as a number or as its decimal string. Anything else
+// is the graph checker's business, not this command's, so the entry is skipped rather than guessed.
+function waveId(value) {
+  if (typeof value === 'number' && Number.isInteger(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    return Number(value.trim());
+  }
+  return null;
+}
+
+// The graph's waves in ascending id order, the first entry of a repeated id winning, each holding
+// its task numbers as strings. A malformed wave entry is skipped, never repaired.
+function readWaves(graph) {
+  const waves = [];
+  const seen = new Set();
+  for (const entry of Array.isArray(graph.waves) ? graph.waves : []) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      continue;
+    }
+    const id = waveId(entry.id);
+    if (id === null || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    const tasks = Array.isArray(entry.tasks) ? entry.tasks.map((task) => String(task)) : [];
+    waves.push({ id, tasks });
+  }
+  waves.sort((a, b) => a.id - b.id);
+  return waves;
+}
+
+// The `after` edges as a map from a task number to the tasks it must follow.
+function readAfter(graph) {
+  const after = new Map();
+  const raw = graph.after;
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return after;
+  }
+  for (const [key, list] of Object.entries(raw)) {
+    if (!Array.isArray(list)) {
+      continue;
+    }
+    after.set(String(key), list.map((task) => String(task)));
+  }
+  return after;
+}
+
+function ascending(a, b) {
+  return Number(a) - Number(b);
+}
+
+// The dependency set of every task. A task must wait for every non-manual task of every lower wave,
+// for each task its own `after` edges name, and, transitively, for that task's own set. A manual
+// task ([M]) may stay open indefinitely, so it never joins the wave set on its own; only an `after`
+// edge — directly or along a chain — can put it into a set. The memo doubles as the cycle guard, so
+// a broken graph yields a set rather than a hang.
+function makeBlockedBy(waves, after, items) {
+  const waveOf = new Map();
+  for (const wave of waves) {
+    for (const number of wave.tasks) {
+      if (!waveOf.has(number)) {
+        waveOf.set(number, wave.id);
+      }
+    }
+  }
+
+  const memo = new Map();
+
+  function setOf(number) {
+    const known = memo.get(number);
+    if (known !== undefined) {
+      return known;
+    }
+    const set = new Set();
+    memo.set(number, set);
+
+    const wave = waveOf.get(number);
+    if (wave !== undefined) {
+      for (const lower of waves) {
+        if (lower.id >= wave) {
+          break;
+        }
+        for (const other of lower.tasks) {
+          const task = items.get(other);
+          if (task === undefined || task.manual) {
+            continue;
+          }
+          set.add(other);
+        }
+      }
+    }
+
+    for (const before of after.get(number) ?? []) {
+      if (!items.has(before)) {
+        continue;
+      }
+      set.add(before);
+      for (const nested of setOf(before)) {
+        set.add(nested);
+      }
+    }
+
+    // A cyclic edge must never report the task as its own blocker.
+    set.delete(number);
+    return set;
+  }
+
+  return { waveOf, setOf };
+}
+
+// An empty `Outputs:` list proves nothing: `Outputs: none` says the task writes nothing, so it can
+// never be already implemented.
+function allOutputsExist(tree, outputs) {
+  if (outputs.length === 0) {
+    return false;
+  }
+  return outputs.every((output) => {
+    const target = String(output ?? '').trim();
+    if (target === '') {
+      return false;
+    }
+    try {
+      return tree.exists(target) === true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+// The three states of the contract, in their own precedence: a task whose marker is open while
+// every output already exists is the drift; otherwise it is ready when everything it waits for is
+// done, and blocked when it is not.
+function stateOf(task, blockedBy, items, tree) {
+  if (task.marker !== DONE && allOutputsExist(tree, task.outputs)) {
+    return 'already-implemented';
+  }
+  const ready = blockedBy.every((number) => items.get(number)?.marker === DONE);
+  return ready ? 'ready' : 'blocked';
+}
+
+// The first task a worker may take: unchecked (Requirement 29.2 says `unchecked`, so a done or a
+// claimed task is never handed out again), not manual, ready, in wave order — the waves ascending
+// and, inside a wave, the graph's own order. A drifted task is `already-implemented`, never ready,
+// so it is skipped on the way. A task the graph assigns nowhere is outside the wave order and is
+// never `next`.
+function firstNext(waves, rows, items) {
+  const byNumber = new Map(rows.map((row) => [row.number, row]));
+  for (const wave of waves) {
+    for (const number of wave.tasks) {
+      const row = byNumber.get(number);
+      if (row === undefined) {
+        continue;
+      }
+      const task = items.get(number);
+      if (task === undefined || task.manual || task.marker !== ' ') {
+        continue;
+      }
+      if (row.state !== 'ready') {
+        continue;
+      }
+      return number;
+    }
+  }
+  return null;
+}
+
+// The payload shape `src/schema.js` declares: integers inside `tasks`, decimal strings beside them.
+function toWire(row) {
+  return {
+    number: Number(row.number),
+    title: row.title,
+    wave: row.wave,
+    state: row.state,
+    blockedBy: row.blockedBy.map((number) => Number(number)),
+  };
+}
+
+function taskLine(row) {
+  const blocked = row.blockedBy.length === 0 ? 'none' : row.blockedBy.join(',');
+  const wave = row.wave === null ? 'none' : row.wave;
+  return `${row.number} ${row.state} wave ${wave} blocked-by ${blocked} ${row.title}`;
+}
+
+// One block per wave in ascending order, one line per task, then `next` and — when it is not empty
+// — `drifted`. A task the graph assigns nowhere has no wave block of its own, so it is listed under
+// `wave none` after the waves; a spec in that state is already `critical` under `check`.
+function renderText(waves, rows, next, drifted) {
+  const byNumber = new Map(rows.map((row) => [row.number, row]));
+  const printed = new Set();
+  const lines = [];
+
+  for (const wave of waves) {
+    lines.push(`wave ${wave.id}`);
+    for (const number of wave.tasks) {
+      const row = byNumber.get(number);
+      if (row === undefined || printed.has(number)) {
+        continue;
+      }
+      printed.add(number);
+      lines.push(taskLine(row));
+    }
+  }
+
+  const unassigned = rows.filter((row) => !printed.has(row.number));
+  if (unassigned.length > 0) {
+    lines.push('wave none');
+    for (const row of unassigned) {
+      lines.push(taskLine(row));
+    }
+  }
+
+  lines.push(`next: ${next === null ? 'none' : next}`);
+  if (drifted.length > 0) {
+    lines.push(`drifted: ${drifted.join(',')}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+export async function run(name, argv, globals = {}) {
+  const { positionals, specsDir } = parseArgs(Array.isArray(argv) ? argv : []);
+  const specName = pickName(positionals);
+  assertPlainName(specName);
+
+  const dir = typeof globals.dir === 'string' && globals.dir !== '' ? globals.dir : '.';
+  const json = globals.json === true;
+
+  const config = readConfig(dir);
+  const projectRoot = path.resolve(dir);
+  const specsRoot = path.resolve(projectRoot, resolveSpecsDir({ flag: specsDir, config }));
+  const specDir = path.resolve(specsRoot, specName);
+
+  if (!isDirectory(specDir)) {
+    throw new CliError('E_SPEC_NOT_FOUND', `no specification directory matches '${specName}'`);
+  }
+
+  const text = readText(path.join(specDir, 'tasks.md'));
+  const tasks = parseTasks(text);
+  const graph = parseGraph(text);
+  const waves = readWaves(graph);
+  const after = readAfter(graph);
+  const tree = createTree(projectRoot);
+  const { waveOf, setOf } = makeBlockedBy(waves, after, tasks.items);
+
+  const rows = tasks.order.map((number) => {
+    const task = tasks.items.get(number);
+    const blockedBy = [...setOf(number)].sort(ascending);
+    return {
+      number,
+      title: task.title,
+      wave: waveOf.has(number) ? waveOf.get(number) : null,
+      state: stateOf(task, blockedBy, tasks.items, tree),
+      blockedBy,
+    };
+  });
+
+  const drifted = rows.filter((row) => row.state === 'already-implemented').map((row) => row.number);
+  const next = firstNext(waves, rows, tasks.items);
+
+  const payload = {
+    event: 'result',
+    command: 'plan',
+    spec: relativePath(projectRoot, specDir),
+    waves: waves.map((wave) => wave.id),
+    tasks: rows.map(toWire),
+    next,
+    drifted,
+  };
+
+  if (json) {
+    assertValid('plan', payload);
+    process.stdout.write(`${JSON.stringify(payload)}\n`);
+  } else {
+    process.stdout.write(renderText(waves, rows, next, drifted));
+  }
+  return EXIT_OK;
+}
