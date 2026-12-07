@@ -255,6 +255,36 @@ test('an unknown specification is E_SPEC_NOT_FOUND and a missing name is E_USAGE
   });
 });
 
+test('a scaffold directory is not a specification, even when it holds a tasks.md', () => {
+  inProject({}, (dir) => {
+    // The bundled scaffold is copied, never planned: its placeholder task would reach the execution
+    // skill as work. The underscore and the dot are the discovery rule, not a missing directory.
+    for (const name of ['_template', '_anything', '.draft']) {
+      const scaffold = path.join(dir, 'specs', name);
+      mkdirSync(scaffold, { recursive: true });
+      writeFileSync(path.join(scaffold, 'tasks.md'), tasksText());
+
+      const result = cli(dir, ['plan', name, '--json']);
+      assert.equal(result.status, 2, `${name} is not a specification`);
+      assert.match(result.stderr, /^E_SPEC_NOT_FOUND: /);
+      assert.equal(result.stdout, '');
+    }
+  });
+});
+
+test('a directory that holds no artifact is not a specification', () => {
+  inProject({}, (dir) => {
+    const empty = path.join(dir, 'specs', 'empty');
+    mkdirSync(empty, { recursive: true });
+    writeFileSync(path.join(empty, 'README.md'), 'not a specification artifact\n');
+
+    const result = cli(dir, ['plan', 'empty']);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /^E_SPEC_NOT_FOUND: /);
+    assert.equal(result.stdout, '');
+  });
+});
+
 test('the command writes nothing, on a success and on a refusal alike', () => {
   inProject({ outputs: [OWNER_OUTPUT, ...DRIFTED_OUTPUTS] }, (dir) => {
     const before = listing(dir);

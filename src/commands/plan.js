@@ -12,7 +12,6 @@
 // schema does not declare, so `--json` refuses such a specification (one already `critical` under
 // `check`) while the text form lists it under `wave none`.
 
-import { statSync } from 'node:fs';
 import path from 'node:path';
 
 import { parseGraph } from '../checker/graph.js';
@@ -22,6 +21,7 @@ import { readText } from '../fs-utils.js';
 import { parseTasks } from '../markers.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
+import { NAME_PATTERN, holdsArtifact } from './new.js';
 
 // The marker that says the work is finished, and the one that says the work is not started.
 // `~` is claimed — work in flight — and is neither: it waits, and it is never drift.
@@ -71,20 +71,20 @@ function pickName(positionals) {
   return positionals[0];
 }
 
-// A spec name is one directory name under the specs root, never a path: a traversal attempt is
-// refused before any path is built, exactly as `new` refuses a bad slug.
-function assertPlainName(name) {
-  if (name === '' || name === '.' || name === '..' || /[\\/]/.test(name) || path.isAbsolute(name)) {
-    throw new CliError('E_SPEC_NOT_FOUND', `no specification directory matches '${name}'`);
+// The specification directory, resolved exactly as `raise` and `add` resolve one: the slug must be
+// one the CLI accepts, and the directory must hold an artifact. Both halves matter — a scaffold such
+// as `_template` holds a `tasks.md` full of placeholders, and a plan derived from it would hand
+// scaffold text to the execution skill as work — so a name that is not a slug or a directory without
+// an artifact is E_SPEC_NOT_FOUND. The name is checked before a path is built, so a traversal
+// attempt never reaches the filesystem.
+function resolveSpec(specsRoot, specName) {
+  if (NAME_PATTERN.test(specName)) {
+    const specDir = path.resolve(specsRoot, specName);
+    if (holdsArtifact(specDir)) {
+      return specDir;
+    }
   }
-}
-
-function isDirectory(target) {
-  try {
-    return statSync(target).isDirectory();
-  } catch {
-    return false;
-  }
+  throw new CliError('E_SPEC_NOT_FOUND', `no specification directory matches '${specName}'`);
 }
 
 // The path a reader types: relative to the project root, always with `/` separators.
@@ -317,7 +317,6 @@ function renderText(waves, rows, next, drifted) {
 export async function run(name, argv, globals = {}) {
   const { positionals, specsDir } = parseArgs(Array.isArray(argv) ? argv : []);
   const specName = pickName(positionals);
-  assertPlainName(specName);
 
   const dir = typeof globals.dir === 'string' && globals.dir !== '' ? globals.dir : '.';
   const json = globals.json === true;
@@ -325,11 +324,7 @@ export async function run(name, argv, globals = {}) {
   const config = readConfig(dir);
   const projectRoot = path.resolve(dir);
   const specsRoot = path.resolve(projectRoot, resolveSpecsDir({ flag: specsDir, config }));
-  const specDir = path.resolve(specsRoot, specName);
-
-  if (!isDirectory(specDir)) {
-    throw new CliError('E_SPEC_NOT_FOUND', `no specification directory matches '${specName}'`);
-  }
+  const specDir = resolveSpec(specsRoot, specName);
 
   const text = readText(path.join(specDir, 'tasks.md'));
   const tasks = parseTasks(text);
