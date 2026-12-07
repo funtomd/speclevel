@@ -399,6 +399,34 @@ test('spec-root: an artifact under a dot-directory outside the allowlist fires p
   assert.ok(violation.message.includes('.mystery/review.md'));
 });
 
+test('spec-root: a specification under the test fixture tree is data, not a finding', () => {
+  const intent = `---\nstatus: draft\n---\n\n# Intent\n\n## Scope\n\nA fixture input, never a specification of this project.\n`;
+  const tree = treeWith({ 'test/fixtures/one/specs/demo/intent.md': intent });
+  assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
+});
+
+test('spec-root: the fixture exemption does not cover a directory outside the roots', () => {
+  const tree = treeWith({
+    'test/fixtures/one/specs/demo/intent.md': '# Intent\n',
+    'docs/tasks.md': '# Tasks\n',
+  });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
+  assert.ok(violation.message.includes('docs/tasks.md'), violation.message);
+});
+
+test('error-conditions: an empty condition in a fixture contract is data', () => {
+  const bad = `# Bad fixture contract
+
+## Errors
+
+| Code | Severity | Condition |
+| --- | --- | --- |
+| \`FIXTURE_BAD\` | critical |  |
+`;
+  const tree = treeWith({ 'test/fixtures/one/specs/demo/contracts/bad.md': bad });
+  assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
+});
+
 test('language-boundaries: Cyrillic outside the exemptions fires principle 6', () => {
   const char = String.fromCodePoint(0x0410);
   const tree = treeWith({ 'src/ru.js': `const greeting = "${char}";\n` });
@@ -414,6 +442,13 @@ test('language-boundaries: the two localised files and the worked example are ex
     'examples/todo-cli/README.md': `${char}\n`,
   });
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
+});
+
+test('language-boundaries: the fixture tree is not exempt from the language scan', () => {
+  const char = String.fromCodePoint(0x0410);
+  const tree = treeWith({ 'test/fixtures/x.md': `${char}\n` });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 6, 'language-boundaries');
+  assert.ok(violation.message.includes('test/fixtures/x.md:1'), violation.message);
 });
 
 test('findings come sorted by line (null first), then code', () => {
