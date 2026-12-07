@@ -463,7 +463,7 @@ yet.
   - _Requirements: 39.1, 39.2, 39.3, 39.4, 39.5_
   - _Tests: yes_
 
-- [ ] 44. Worked example specification
+- [~] 44. Worked example specification <!-- owner: conductor -->
   - Files: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Outputs: `examples/todo-cli/specs/todo-cli/intent.md`, `examples/todo-cli/specs/todo-cli/architecture.md`, `examples/todo-cli/specs/todo-cli/tasks.md`, `examples/todo-cli/specs/todo-cli/grill.md`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
   - Inputs: none
