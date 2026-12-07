@@ -23,12 +23,13 @@ const COMMANDS = {
   plan:     './commands/plan.js',
   baseline: './commands/baseline.js',
   raise:    './commands/raise.js',
+  add:      './commands/add.js',
   claim:    './commands/claim.js',
   done:     './commands/claim.js',
   release:  './commands/claim.js',
 };
 
-// The thirteen command forms, their flags and their one-line purpose. Flags are data here because
+// The fourteen command forms, their flags and their one-line purpose. Flags are data here because
 // this boundary decides what is an unknown flag; value validation belongs to each command.
 const COMMAND_FORMS = Object.freeze([
   {
@@ -95,6 +96,12 @@ const COMMAND_FORMS = Object.freeze([
     flags: ['--kind', '--title', '--task', '--evidence', '--affects', '--as'],
   },
   {
+    name: 'add',
+    usage: 'speclevel add <spec> <kind>',
+    summary: 'Append a block skeleton of that kind and assign its number',
+    flags: ['--wave', '--domain', '--code', '--task', '--amendment'],
+  },
+  {
     name: 'claim',
     usage: 'speclevel claim <spec> <task>',
     summary: 'Claim a task and commit the marker line plus its evidence file',
@@ -124,7 +131,8 @@ const GLOBAL_VALUE_FLAGS = new Set(['--dir']);
 const VALUE_FLAGS = new Set([
   '--dir', '--specs-dir', '--agent', '--fail-on', '--file', '--only',
   '--base', '--branch', '--commit', '--out', '--owner', '--kind', '--title',
-  '--task', '--evidence', '--affects', '--as',
+  '--task', '--evidence', '--affects', '--as', '--wave', '--domain', '--code',
+  '--amendment',
 ]);
 
 const REQUIRED_NODE_MAJOR = 20;
