@@ -353,7 +353,7 @@ yet.
   - _Requirements: 11.6, 42.4_
   - _Tests: yes_
 
-- [ ] 33. `init` command
+- [x] 33. `init` command
   - Files: `src/commands/init.js`, `test/commands/init.test.js`
   - Outputs: `src/commands/init.js`, `test/commands/init.test.js`
   - Inputs: `assets/templates/tasks.md`, `src/agents/conventions.js`, `assets/skills/execute-spec.md`, `assets/skills/review-spec.md`
