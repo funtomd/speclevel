@@ -161,7 +161,7 @@ yet.
   - _Requirements: 30.3, 30.4_
   - _Tests: yes_
 
-- [ ] 15. Payload schemas
+- [x] 15. Payload schemas
   - Files: `src/schema.js`, `test/schema.test.js`, `test/fixtures/schemas/**`
   - Outputs: `src/schema.js`, `test/schema.test.js`, `test/fixtures/schemas/**`
   - Inputs: `src/findings.js`
