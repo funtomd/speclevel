@@ -81,3 +81,51 @@ export function changedSince(ref, cwd) {
 export function changedInCommit(sha, cwd) {
   return toLines(run(['show', '--name-only', '--format=', sha], cwd));
 }
+
+// The stored text of one repository-relative file at one revision
+// (`git show <rev>:<path>`), or null when git cannot produce it — the path is
+// absent at that revision, or the revision does not resolve. It reads history
+// only; the reader exists so a command can compare a working file with its
+// committed form instead of parsing diff hunks.
+export function showFileAt(relPath, rev, cwd) {
+  if (typeof relPath !== 'string' || relPath === '') {
+    return null;
+  }
+  try {
+    return execFileSync('git', ['show', `${rev}:${relPath}`], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  } catch {
+    return null;
+  }
+}
+
+// The path a `--porcelain` line names: two status columns, one space, then the
+// path. A rename prints `old -> new`, and the destination is the path that
+// carries the change.
+function porcelainPath(line) {
+  const entry = line.slice(3);
+  const arrow = entry.lastIndexOf(' -> ');
+  return arrow === -1 ? entry : entry.slice(arrow + 4);
+}
+
+// Repository-relative paths with an uncommitted change, optionally narrowed to
+// `paths`; an empty tree (or an empty `paths` list, which asks about nothing)
+// answers `[]`. Untracked files are included, because a status line is a status
+// line whatever the index says.
+export function dirtyPaths(cwd, paths = null) {
+  if (Array.isArray(paths) && paths.length === 0) {
+    return [];
+  }
+  const args = ['status', '--porcelain'];
+  if (Array.isArray(paths)) {
+    args.push('--', ...paths);
+  }
+  return run(args, cwd)
+    .split(/\r?\n/)
+    .filter((line) => line.length > 3)
+    .map(porcelainPath);
+}
