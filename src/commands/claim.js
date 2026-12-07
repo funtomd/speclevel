@@ -6,8 +6,8 @@
 // read and parsed, the task is found, the owner and the state are judged, and only
 // then is the line rewritten. The change is committed through `commitOnly`, scoped
 // to `tasks.md` and the evidence file, so unrelated work in the tree never reaches
-// that commit; a `tasks.md` that differs from `HEAD` by more than task markers is
-// refused outright.
+// that commit; a `tasks.md` that differs from `HEAD` by more than the subject
+// task's own marker line is refused outright.
 //
 // The evidence record is opened at claim time with the commit that was HEAD then
 // and completed at done time with the done instant and the paths changed between
@@ -137,22 +137,31 @@ function normalizeEol(text) {
   return text.replace(/\r\n/g, '\n');
 }
 
-// True when the working copy differs from the committed text only in task markers
-// and owner comments. The committed line is rebuilt with the marker and the owner
-// the working line already carries — the state this command has judged — so an
-// equality here proves the title, the block fields and every other byte are
-// untouched. The tolerance is per task line, not per file: a batch of pending
-// `--no-commit` runs leaves several claimed lines, and `done` after a
-// `--no-commit` claim finds this task's line already claimed in the working copy.
-function markerOnlyDiff(committed, working) {
+// True when the working copy differs from the committed text only on the subject
+// task's own line, and only in that line's marker and owner comment. Every other
+// line must equal `HEAD` byte for byte, so a pending marker left on a *different*
+// task by another `--no-commit` run is "any other uncommitted change" and the
+// caller refuses it, exactly as contracts/cli.md requires.
+//
+// The committed subject line is rebuilt with the marker and the owner the working
+// line already carries — the state this command has judged — so an equality here
+// proves the title, the block fields and every other byte of that line are
+// untouched. The rebuild is what lets `done`/`release` complete or undo a task an
+// earlier `claim --no-commit` left as `[~]` in the working copy: that pending line
+// is the subject line, the one line this command may find already changed.
+function markerOnlyDiff(committed, working, subjectLine) {
   const before = normalizeEol(committed).split('\n');
   const now = normalizeEol(working).split('\n');
   if (before.length !== now.length) {
     return false;
   }
+  const subjectIndex = subjectLine - 1;
   for (let index = 0; index < before.length; index += 1) {
     if (before[index] === now[index]) {
       continue;
+    }
+    if (index !== subjectIndex) {
+      return false;
     }
     const base = parseTaskLine(before[index]);
     const line = parseTaskLine(now[index]);
@@ -166,13 +175,15 @@ function markerOnlyDiff(committed, working) {
   return true;
 }
 
-// Refuse a `tasks.md` whose uncommitted difference is more than task markers: the
-// marker commit must never sweep unrelated edits into itself. The evidence record
-// is this command's own output — written and committed here, or left uncommitted by
-// an earlier `--no-commit` — so it never refuses on its own. The query is scoped to
-// the two paths that commit can carry, so untracked work elsewhere is irrelevant,
-// and it goes through `git.js`, the only module that spawns a process.
-function assertClean({ projectRoot, taskFile, recordFile }) {
+// Refuse a `tasks.md` whose uncommitted difference is more than the subject task's
+// own marker line: the marker commit must never sweep another task's pending marker
+// or an unrelated edit into itself. The evidence record is this command's own
+// output — written and committed here, or left uncommitted by an earlier
+// `--no-commit` — so it never refuses on its own; the query is scoped to the two
+// paths that commit can carry (this task's file and this task's record), so
+// untracked work elsewhere is irrelevant, and it goes through `git.js`, the only
+// module that spawns a process.
+function assertClean({ projectRoot, taskFile, recordFile, subjectLine }) {
   const relative = repositoryPath(projectRoot, taskFile);
   const record = repositoryPath(projectRoot, recordFile);
   const dirty = dirtyPaths(projectRoot, [relative, record]);
@@ -180,7 +191,7 @@ function assertClean({ projectRoot, taskFile, recordFile }) {
     return;
   }
   const committed = showFileAt(relative, 'HEAD', projectRoot);
-  if (committed !== null && markerOnlyDiff(committed, readText(taskFile))) {
+  if (committed !== null && markerOnlyDiff(committed, readText(taskFile), subjectLine)) {
     return;
   }
   throw new CliError('E_DIRTY', `${relative} has an uncommitted change; commit or revert it first`, EXIT_FINDINGS);
@@ -349,7 +360,7 @@ export async function run(name, argv, globals = {}) {
       throw new CliError('E_TASK_CLAIMED', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
     }
 
-    assertClean({ projectRoot, taskFile, recordFile });
+    assertClean({ projectRoot, taskFile, recordFile, subjectLine: found.line });
     const claimCommit = resolveRef('HEAD', projectRoot);
     if (claimCommit === null) {
       throw new CliError('E_GIT', 'git could not resolve HEAD to a commit', 2);
@@ -395,7 +406,7 @@ export async function run(name, argv, globals = {}) {
       throw new CliError('E_DEVIATION_OPEN', `a deviation naming task ${taskNumber} is still open`, EXIT_FINDINGS);
     }
 
-    assertClean({ projectRoot, taskFile, recordFile });
+    assertClean({ projectRoot, taskFile, recordFile, subjectLine: found.line });
     const record = readEvidence(specDir, taskNumber);
     if (record === null) {
       throw new CliError('E_IO', `${repositoryPath(projectRoot, recordFile)}: there is no evidence record to complete`, 2);
@@ -436,7 +447,7 @@ export async function run(name, argv, globals = {}) {
     throw new CliError('E_TASK_FOREIGN', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
   }
 
-  assertClean({ projectRoot, taskFile, recordFile });
+  assertClean({ projectRoot, taskFile, recordFile, subjectLine: found.line });
   writeAtomic(taskFile, patchLine(text, found.line, { marker: ' ', owner: null }));
   const commit = commitChange({
     projectRoot,

@@ -273,16 +273,35 @@ test('claim --no-commit then done succeeds and files hold only committed paths',
   });
 });
 
-test('a second claim --no-commit is not refused by the first one\'s pending line', () => {
+test('a second claim --no-commit on a different task is refused by the first one\'s pending line', () => {
   withRepo((dir) => {
     assert.equal(cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1', '--no-commit']).status, 0);
+    const before = state(dir, '4');
 
-    const second = cli(dir, ['claim', 'demo', '4', '--owner', 'agent-2', '--no-commit']);
+    // A pending marker line on task 1 is "any other uncommitted change" for a
+    // command acting on task 4 (contracts/cli.md): sweeping it into task 4's
+    // commit is forbidden, so the second claim is E_DIRTY and writes nothing.
+    assertRefused(dir, cli(dir, ['claim', 'demo', '4', '--owner', 'agent-2', '--no-commit']), 'E_DIRTY', 1, before, '4');
+    assert.equal(evidenceExists(dir, '4'), false);
 
-    assert.equal(second.status, 0, second.stderr);
-    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
-    assert.match(tasksText(dir), /^- \[~\] 4\. Second open task <!-- owner: agent-2 -->$/m);
-    assert.equal(head(dir), evidence(dir, '1').claimCommit, 'neither claim committed');
+    // The exception exists for the same task: `done` on task 1 finds its own
+    // pending claimed line and completes it, leaving task 4 untouched.
+    const result = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(tasksText(dir), /^- \[x\] 1\. First task$/m);
+    assert.match(tasksText(dir), /^- \[ \] 4\. Second open task$/m);
+  });
+});
+
+test('a pending marker on another task cannot be swept into this task\'s commit', () => {
+  withRepo((dir) => {
+    assert.equal(cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1', '--no-commit']).status, 0);
+    const before = state(dir, '4');
+
+    // The gate's regression: a *committing* claim of task 4 must not pick up
+    // task 1's pending marker line, so it refuses before any write or commit.
+    assertRefused(dir, cli(dir, ['claim', 'demo', '4', '--owner', 'agent-2']), 'E_DIRTY', 1, before, '4');
+    assert.equal(head(dir), evidence(dir, '1').claimCommit, 'no commit was created');
   });
 });
 
