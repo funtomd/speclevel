@@ -22,7 +22,7 @@ export const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 // The five artifacts, in the order the scaffold writes them; every path is relative to a
 // specification directory, so the project copy and the bundled copy resolve the same way.
-const TEMPLATE_FILES = Object.freeze([
+export const TEMPLATE_FILES = Object.freeze([
   'intent.md',
   'architecture.md',
   'tasks.md',
@@ -104,13 +104,13 @@ export function holdsArtifact(target) {
 }
 
 // The project copy wins file by file; the bundled set is the fallback, never a merge.
-function templateText(projectRoot, relative) {
+export function templateText(projectRoot, relative) {
   const projectFile = path.join(projectRoot, 'specs', '_template', relative);
   const source = existsSync(projectFile) ? projectFile : path.join(BUNDLED_TEMPLATES, relative);
   return readText(source);
 }
 
-function substitute(text, slug, date) {
+export function substitute(text, slug, date) {
   return text.replace(TOKEN, (token, name) => (name === 'name' ? slug : date));
 }
 
