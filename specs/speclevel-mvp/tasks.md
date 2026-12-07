@@ -151,7 +151,7 @@ yet.
   - _Requirements: 34.4, 34.5_
   - _Tests: yes_
 
-- [ ] 14. Evidence store
+- [x] 14. Evidence store
   - Files: `src/evidence.js`, `test/evidence.test.js`
   - Outputs: `src/evidence.js`, `test/evidence.test.js`
   - Inputs: `src/fs-utils.js`
