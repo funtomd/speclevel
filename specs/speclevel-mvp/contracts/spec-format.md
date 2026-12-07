@@ -197,8 +197,9 @@ actors exist, or that an actor is an agent.
 - why: the contract already allows an absent field
 ```
 
-Each entry is a level-two heading `## D<N> — <date>` followed by four lines: `task`, `evidence`,
-`change`, `why`. An entry records a choice, never a rule: if it changes what a caller observes, it
+Each entry is a level-two heading `## D<N> — <date>` followed by five lines: `task`, `status`
+(`open` or `accepted`), `evidence`, `change`, `why`. An `open` entry blocks the task it names from
+closing; `accepted` is the acknowledgement that unblocks it. An entry records a choice, never a rule: if it changes what a caller observes, it
 belongs in an amendment instead and is reported as `DEVIATION_OUT_OF_LANE` at `warn`.
 
 ### `amendments/NNN-<slug>.md` grammar
@@ -235,6 +236,32 @@ evidence: src/cli.js:88 — the table cannot express the refusal
   facts, and an amendment without it is invalid.
 - `## Fragments` names the exact text it changes; `## New tasks`, when present, uses the task
   grammar so `amend apply` can append the tasks and rewrite the graph.
+
+### Block structure per artifact
+
+`check` validates every file as a whole and every block inside it on its own, so a malformed block is
+reported where it sits instead of hiding behind its neighbours. A finding that comes from a block
+names the block kind and its identifier as well as the file and the line.
+
+| Artifact | Block kind | Required elements | Identifier |
+| --- | --- | --- | --- |
+| `intent.md` | frontmatter | `status`, `updated`, `revision` | — |
+| `intent.md` | requirement | heading `### Requirement <N>:`, a `#### Acceptance Criteria` subsection, at least one numbered item, every item carrying `(check: …)` | `requirement:<N>` |
+| `architecture.md` | section | a `## ` heading whose name is one of the declared sections | `section:<name>` |
+| `contracts/*.md` | interface | the four level-two sections Interface, Inputs, Outputs, Errors | `interface` |
+| `contracts/*.md` | error row | `Code` and `Condition`, both non-empty | `error:<code>` |
+| `tasks.md` | task | marker, number, title, `Files:`, `Outputs:`, `Inputs:`, `_Type:`, `_Requirements:`, `_Tests:` | `task:<n>` |
+| `tasks.md` | graph | one JSON object with `waves`, each wave holding `id` and `tasks` | `graph` |
+| `grill.md` | question | heading `### Q<N>.`, an `**Answer.**` paragraph, a `**Change.**` paragraph | `grill:Q<N>` |
+| `review.md` | round | heading `## Round <N> — <date> — <agent>`, one `**Verdict: <V>**` line | `review:<N>` |
+| `deviations.md` | entry | heading `## D<N> — <date>`, `task`, `status`, `evidence`, `change`, `why` | `deviation:<N>` |
+| `amendments/*.md` | frontmatter | `status`, `revision`, `affects`, `evidence` | — |
+| `amendments/*.md` | fragment | a `### \`<file>\`` subsection under `## Fragments` naming the text it changes | `fragment:<file>` |
+
+An artifact kind that appears with no row in this table is `STRUCTURE_UNDECLARED` at `critical`; a
+block that lacks a required element, or carries an element the table does not allow, is
+`BLOCK_MALFORMED` at `critical`. The table is the contract: adding a block kind means adding a row and
+a fixture, and a checker may not invent one.
 
 ### Template tokens
 

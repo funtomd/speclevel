@@ -285,6 +285,9 @@ stage mechanical specs/store-admin ok 4 findings 0.42s
   `<file>:<line> <CODE> <message>`, then one summary line
   `<n> specs, <c> critical, <w> warn, <i> info`.
 
+Every payload is validated against its schema in `contracts/schemas.md` before it is printed; a
+mismatch is `E_INTERNAL` with exit 2, because the defect is the tool's.
+
 **JSON.** Newline-delimited objects, one per line: a stage event when a stage starts and when it
 ends, then the payload as the final line.
 
@@ -379,6 +382,7 @@ The line is the whole return value, so the calling agent needs no file hunt.
 | `E_NO_BRANCH` | The target state is `in-progress` and the specification records no branch | 2 |
 | `E_NO_COMMIT` | The target state is `shipped` and the specification records no commit | 2 |
 | `E_ARCHIVE_BLOCKED` | The target state is `archived` and an open task, a `critical` finding or a non-zero `blockers` stands in the way | 1 |
+| `E_AMEND_OPEN` | The target state is `archived` and an amendment is neither `applied` nor `rejected` | 1 |
 | `E_USAGE` | The name or the state is missing, or an unknown flag is given | 2 |
 | `E_IO` | The frontmatter could not be read or written, or `intent.md` has no frontmatter block | 2 |
 | `E_NODE_VERSION` | The Node major version is below 20 | 2 |
@@ -402,6 +406,7 @@ The line is the whole return value, so the calling agent needs no file hunt.
 | --- | --- | --- |
 | `E_SPEC_NOT_FOUND` | No specification directory matches the name under `--specs-dir` | 2 |
 | `E_TRANSITION` | The specification is `approved` or earlier, so it was never started, or it is `archived`; an already `shipped` specification is a no-op instead | 1 |
+| `E_AMEND_OPEN` | An amendment is neither `applied` nor `rejected`, so the specification carries a known divergence | 1 |
 | `E_BAD_COMMIT` | `--commit` does not match `^[0-9a-f]{7,40}$` | 2 |
 | `E_GIT` | `--branch` was given and git could not resolve it to a commit sha | 2 |
 | `E_USAGE` | Both `--commit` and `--branch` are given, neither is given, or an unknown flag appears | 2 |
@@ -455,7 +460,9 @@ These two forms run on any Node version: they are the only ones that never pass 
 | `E_TASK_NOT_FOUND` | `tasks.md` defines no task with that number | 2 |
 | `E_TASK_FOREIGN` | The task is `[~]` and owned by a different owner | 1 |
 | `E_TASK_STATE` | The task is `[ ]`, so it is not claimed and cannot be finished | 1 |
-| `E_TASK_MANUAL` | The task title begins with `[M]`, so an agent may not complete it | 1 |
+| `E_TASK_MANUAL` | A manual task is not completed by the tool | 1 |
+| `E_AMEND_OPEN` | An amendment naming this task is neither `applied` nor `rejected` | 1 |
+| `E_DEVIATION_OPEN` | A deviation naming this task is still `open` | 1 |
 | `E_NO_OWNER` | Neither `--owner` nor `SPECLEVEL_OWNER` is present | 2 |
 | `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line and its evidence file | 1 |
 | `E_GIT` | git is unavailable, the directory is not a repository, or the commit failed | 2 |

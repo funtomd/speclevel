@@ -27,12 +27,14 @@ a checker cannot escalate its own advice.
 | `file` | string | Path relative to the spec directory, or to the project root for a global finding |
 | `line` | integer or null | 1-based line number; `null` only for a finding about a whole artifact |
 | `message` | string | One sentence, no line breaks, no trailing period required |
+| `block` | string or null | The block identifier the finding came from, as declared in `contracts/spec-format.md` |
 
 ## Outputs
 
 ```js
 // Finding
-{ code: "TASK_DUP_NUMBER", severity: "critical", file: "tasks.md", line: 23, message: "..." }
+{ code: "TASK_DUP_NUMBER", severity: "critical", file: "tasks.md", line: 23,
+  block: "task:7", message: "..." }   // block is the identifier of the block the finding came from, or null
 
 // Report — the only object `--json` may emit as its final line
 {
@@ -175,6 +177,8 @@ fixed in the catalogue and in `contracts/spec-format.md`; a checker may not exte
 | `AMENDMENT_NO_AFFECTS` | critical | An amendment names no task and no contract id in `affects` |
 | `AMENDMENT_UNKNOWN_TASK` | critical | `affects` names a task number that `tasks.md` does not define |
 | `DEVIATION_OUT_OF_LANE` | warn | A deviation names a contract path or a requirement identifier, so the change belonged to the amendment lane |
+| `STRUCTURE_UNDECLARED` | critical | An artifact kind is present with no structural row in `contracts/spec-format.md` |
+| `BLOCK_MALFORMED` | critical | A block lacks a required element or carries one its declared structure does not allow |
 
 The `GRAPH_*` family above is defined by this table and by nothing else; a count of it belongs to the
 checker, not to a sentence.

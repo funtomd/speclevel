@@ -36,6 +36,7 @@ speclevel/
 │   ├── context.js                # bundle builder for one task
 │   ├── evidence.js               # per-task evidence file: claim, files touched, done
 │   ├── amend.js                  # amendment and deviation model: parse, scaffold, apply
+│   ├── schema.js                 # payload schemas and the validate() every emitter calls
 │   ├── runstate.js               # .run.json lock, .run.jsonl events, --watch tail
 │   ├── scan.js                   # baseline inventory: modules, exports, schemas
 │   ├── tree.js                   # Tree port: list, read, exists, gitDiff
@@ -69,6 +70,7 @@ speclevel/
 │   │   ├── evidence.js           # done-without-evidence and open-but-implemented drift
 │   │   ├── amendment.js          # amendment shape, revision, affects, evidence
 │   │   ├── deviations.js          # deviation shape and out-of-lane detection
+│   │   ├── structure.js           # block-level validation per artifact, per the structure table
 │   │   ├── refs.js               # `spec: <name>` marker scan
 │   │   └── gate.js               # specs touched by a diff, verdict and blocker gate
 │   ├── render/
@@ -236,6 +238,8 @@ not a fault.
 | `E_DIRTY` | `tasks.md` carries an uncommitted change other than the marker line | 1 |
 | `E_RUN_ACTIVE` | Another run holds the specification through `.run.json` | 1 |
 | `E_ARCHIVE_BLOCKED` | The archive transition found an open task, a `critical` finding or a non-zero blocker count | 1 |
+| `E_AMEND_OPEN` | An amendment is neither applied nor rejected, so a task, a ship or an archive is blocked | 1 |
+| `E_DEVIATION_OPEN` | A deviation naming the task is still open | 1 |
 | `E_CONFIG` | `.speclevel/config.json` is not valid JSON or has the wrong shape | 2 |
 | `E_IO` | A read or write failed: `EACCES`, `ENOSPC`, `EISDIR` | 2 |
 | `E_INTERNAL` | An uncaught exception reached the command boundary | 2 |
@@ -312,6 +316,8 @@ checker can prove the architecture and the contract directory agree:
 - `contracts/findings.md` — the `Finding` and `Report` shapes and the complete code catalogue.
 - `contracts/review.md` — the reviewing skill, its fan-out, the round it appends and the one-line
   return.
+- `contracts/schemas.md` — the seven payload schemas, their required keys and the rule that an
+  emitter validates its own output before printing.
 - `contracts/principles.md` — `principles.md` at the repository root: the rule grammar, the closed
   registry of mechanical check ids, and what a violation means.
 - `contracts/delegation.md` — the execution skill, the spawn/wait/collect interface and the
@@ -336,6 +342,8 @@ library, matching the zero-dependency rule.
 | Gate and plan | `test/commands/gate.test.js`, `test/commands/plan.test.js` | Diff-scoped gating, `blockedBy` and `next`, the three task states, manual-task blocking |
 | Evidence drift | `test/checker/evidence.test.js` | A done task without evidence, an open task whose outputs already exist |
 | Lanes | `test/commands/raise.test.js`, `test/commands/amend.test.js`, `test/checker/amendment.test.js`, `test/checker/deviations.test.js` | A deviation appends and gates nothing, an amendment is scaffolded and validated, apply bumps the revision and reopens affected tasks |
+| Structure | `test/checker/structure.test.js` | Every artifact kind has a declared structure, every block is validated on its own, every finding names its block |
+| Schemas | `test/schema.test.js` | Each of the seven payloads validates against its schema, a drift fails the test, and an emitter refuses to print a mismatch |
 | Fixtures | `test/fixtures.test.js` | Catalogue completeness and one fixture per class, with `expected.json` per case |
 | Commands | `test/commands/*.test.js`, `test/agents.test.js`, `test/config.test.js` | File writes, idempotence, managed block, templates, config |
 | End-to-end | `test/e2e.test.js` | `init` then `new` then `status` then `check`; a broken copy exits 1 with a line address; misuse exits 2 |

@@ -266,3 +266,23 @@ toolkit does this is why it is designed here rather than borrowed.
 **Change.** Requirements 36 to 40; the `deviations.md` and `amendments/` artifacts and their grammars;
 two commands; seven findings; the `superseded` state with `superseded_by` and the `revision` field; the
 amendment review clause; and four tasks in the plan.
+
+### Q22. What keeps a task or a ship from closing under a known divergence, and what keeps a payload honest?
+
+**Answer.** Two locks and two contracts. A task must not close with a known deviation and a
+specification must not ship with a known divergence: `done` refuses while an amendment or an open
+deviation names the task, and `ship` and `archive` refuse while any amendment is unapplied. Every
+artifact kind declares its structure in `contracts/spec-format.md` — the block kinds it contains and
+the required element of each — and `check` validates each file and each block on its own, naming the
+block in the finding rather than only the file, so a hallucinated section or a stray row is reported
+where it sits. Every machine payload the CLI emits or reads — the report, the plan payload, the
+context bundle, the evidence file, the run state, the lifecycle frontmatter, the amendment frontmatter
+— has a declared schema with required keys, types and allowed values, and the command validates its own
+output before printing; a mismatch is `E_INTERNAL`, because a malformed payload is our defect and never
+the caller's. Each block kind and each payload schema carries a fixture, so a drift fails a test
+instead of reaching a user.
+
+**Change.** Requirement 41 (structure) and 42 (schemas); the structure table in
+`contracts/spec-format.md`; `contracts/schemas.md`; `STRUCTURE_UNDECLARED`, `BLOCK_MALFORMED` and the
+`block` field on every finding; `E_AMEND_OPEN` and `E_DEVIATION_OPEN`; and two tasks — the payload
+schemas and the structure checker.

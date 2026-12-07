@@ -327,6 +327,7 @@ commit recorded when they exist, so that no specification can be silently un-shi
 6. IF git cannot resolve the ref or is unavailable THEN THE CLI SHALL print `E_GIT`, exit 2 and write nothing (check: `test/commands/transition.test.js`).
 7. IF the target state is `in-progress` without a branch, or `shipped` without a commit, THEN THE CLI SHALL refuse with `E_NO_BRANCH` or `E_NO_COMMIT` and exit 2 (check: `test/commands/transition.test.js`).
 8. IF no specification directory matches the name THEN THE CLI SHALL print `E_SPEC_NOT_FOUND` and exit 2 (check: `test/commands/transition.test.js`).
+9. IF `ship` runs while any amendment is neither `applied` nor `rejected` THEN THE CLI SHALL print `E_AMEND_OPEN` and exit 1, because a specification must not ship with a known divergence (check: `test/commands/transition.test.js`).
 
 ### Requirement 19: Archived specifications are frozen
 
@@ -339,6 +340,7 @@ leaving the repository, so that history stays readable and the working set stays
 2. WHEN `check --all` runs THE CLI SHALL validate every status, drafts and archives included (check: `test/checker/index.test.js`).
 3. IF `status <name> archived` is requested and any task is neither done nor manual, or the mechanical check reports a `critical` finding, or `blockers` is above zero THEN THE CLI SHALL print `E_ARCHIVE_BLOCKED` and exit 1 (check: `test/commands/transition.test.js`).
 4. WHEN a specification becomes `archived` THE CLI SHALL write `archived: YYYY-MM-DD` into the frontmatter (check: `test/commands/transition.test.js`).
+5. IF the archive transition runs while any amendment is neither `applied` nor `rejected` THEN THE CLI SHALL print `E_AMEND_OPEN` and exit 1 (check: `test/commands/transition.test.js`).
 
 ### Requirement 20: Source references a specification by id
 
@@ -510,6 +512,8 @@ that the review scope comes from evidence and not from a claim.
 7. WHEN a code task depends on an open manual task THE SKILL SHALL stop the run and report it (check: `test/skill-execute.test.js`).
 8. IF a task is marked done and no evidence entry exists for it THEN THE CHECKER SHALL report `TASK_EVIDENCE_MISSING` at `warn` (check: `test/checker/evidence.test.js`).
 9. IF a task is open and every path in its `Outputs:` exists in the working tree THEN THE CHECKER SHALL report `TASK_ALREADY_IMPLEMENTED` at `warn`, so a marker that lies in either direction is visible before work starts (check: `test/checker/evidence.test.js`).
+10. IF an amendment names the task in `affects` and is neither `applied` nor `rejected` THEN `done` SHALL print `E_AMEND_OPEN` and exit 1, because a task must not close under a rule that is about to change (check: `test/commands/claim.test.js`).
+11. IF a deviation names the task and is still `open` THEN `done` SHALL print `E_DEVIATION_OPEN` and exit 1, because a task must not close with a known deviation (check: `test/commands/claim.test.js`).
 
 ### Requirement 31: Project principles, enforceable
 
@@ -642,3 +646,30 @@ one-line rule change costs one line and not a whole specification.
 1. WHEN an amendment is reviewed THE REVIEW SHALL read only the amendment, the fragments it names and its evidence (check: `test/skill-review.test.js`).
 2. WHEN an amendment is reviewed THE REVIEW SHALL NOT re-run the whole-specification review (check: `test/skill-review.test.js`).
 3. WHEN an amendment review runs IT SHALL have two rounds per revision of the specification, appending each verdict to the amendment file, and SHALL refuse a third round for the same revision (check: `test/skill-review.test.js`).
+
+### Requirement 41: Every artifact declares its structure
+
+**User Story:** As whoever reads a specification, I want each file and each block inside it checked
+against a declared shape, so that a hallucinated section or a stray table row is reported where it is
+instead of passing as prose.
+
+#### Acceptance Criteria
+
+1. WHEN `contracts/spec-format.md` is read IT SHALL declare, for every artifact kind, the block kinds it contains and the required element of each (check: `test/checker/structure.test.js`).
+2. WHEN a specification is checked EVERY FILE SHALL be validated as a whole and EVERY BLOCK SHALL be validated on its own, so one malformed block does not hide its neighbours (check: `test/checker/structure.test.js`).
+3. WHEN a finding comes from a block THE FINDING SHALL name the block — its kind and its identifier — and not only the file (check: `test/checker/structure.test.js`).
+4. IF an artifact kind is present with no declared structure THEN THE CHECKER SHALL report `STRUCTURE_UNDECLARED` at `critical` (check: `test/checker/structure.test.js`).
+5. IF a block lacks a required element or carries one the structure does not allow THEN THE CHECKER SHALL report `BLOCK_MALFORMED` at `critical` with the block identifier (check: `test/checker/structure.test.js`).
+
+### Requirement 42: Every payload has a schema
+
+**User Story:** As whoever integrates the tool, I want a payload that cannot arrive malformed, so that a
+consumer never has to defend itself against our own output.
+
+#### Acceptance Criteria
+
+1. WHEN the CLI is about to print a payload IT SHALL validate that payload against its declared schema first (check: `test/schema.test.js`).
+2. IF a payload does not match its schema THEN THE CLI SHALL print `E_INTERNAL` and exit 2, because a malformed payload is the tool's defect and never the caller's (check: `test/schema.test.js`).
+3. WHEN a schema is read IT SHALL declare the required keys, their types and their allowed values (check: `test/schema.test.js`).
+4. WHEN the suite runs EACH BLOCK KIND AND EACH PAYLOAD SCHEMA SHALL have a fixture, so a drift fails a test instead of reaching a caller (check: `test/schema.test.js`).
+5. WHEN a payload is validated THE SEVEN PAYLOADS SHALL be covered: the report, the plan payload, the context bundle, the evidence file, the run state, the lifecycle frontmatter and the amendment frontmatter (check: `test/schema.test.js`).
