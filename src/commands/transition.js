@@ -19,6 +19,7 @@ import { readText, writeAtomic } from '../fs-utils.js';
 import { resolveRef } from '../git.js';
 import { transition } from '../lifecycle.js';
 import { parseTasks } from '../markers.js';
+import { RUN_FILE, isLocked } from '../runstate.js';
 
 const VALUE_FLAGS = new Set(['--specs-dir', '--branch', '--commit']);
 
@@ -190,6 +191,34 @@ function readAmendments(specAbsolute) {
 }
 
 /**
+ * The held-run line for `status` (Requirement 25.4). A live lock is proven by
+ * `isLocked`, so a stale, dead-pid or broken one adds nothing; the header is read
+ * only after that proof, and its `startedAt` becomes the local wall clock. An
+ * unparseable header or timestamp yields no line at all, leaving the state output
+ * byte-identical.
+ */
+function heldLine(specAbsolute) {
+  if (!isLocked(specAbsolute)) {
+    return null;
+  }
+  let startedAt;
+  try {
+    const header = JSON.parse(readText(path.join(specAbsolute, RUN_FILE)));
+    startedAt = header?.startedAt;
+  } catch {
+    return null;
+  }
+  const ms = typeof startedAt === 'string' ? Date.parse(startedAt) : NaN;
+  if (!Number.isFinite(ms)) {
+    return null;
+  }
+  const date = new Date(ms);
+  const hhmm = `${String(date.getHours()).padStart(2, '0')}`
+    + `:${String(date.getMinutes()).padStart(2, '0')}`;
+  return `reviewing since ${hhmm}\n`;
+}
+
+/**
  * The command body. `name` is the typed form (`status`, `start` or `ship`) and
  * `globals` carries `{ dir, json }` from the boundary; `out` is an optional sink
  * a test can capture, defaulting to stdout for the installed binary.
@@ -267,6 +296,12 @@ export async function run(name, argv, globals = {}) {
       to: result.to,
     })}\n`);
   } else {
+    if (name === 'status') {
+      const held = heldLine(spec.absolute);
+      if (held !== null) {
+        out(held);
+      }
+    }
     out(`${wanted.specName}: ${result.from} -> ${result.to}\n`);
   }
 
