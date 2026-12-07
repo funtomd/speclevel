@@ -363,7 +363,7 @@ yet.
   - _Requirements: 2.3, 2.4, 2.5, 2.6, 13.5_
   - _Tests: mvp_
 
-- [ ] 34. `new` command
+- [x] 34. `new` command
   - Files: `src/commands/new.js`, `test/commands/new.test.js`
   - Outputs: `src/commands/new.js`, `test/commands/new.test.js`
   - Inputs: `assets/templates/intent.md`, `src/config.js`
