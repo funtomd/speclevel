@@ -12,6 +12,16 @@ import {
 
 const REAL_REVIEW = new URL('../../specs/speclevel-mvp/review.md', import.meta.url);
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the two real-review tests skip with the missing path instead of failing the suite.
+const LIVE_REVIEW = (() => {
+  try {
+    return { text: readFileSync(REAL_REVIEW, 'utf8'), missing: null };
+  } catch {
+    return { text: null, missing: 'the live specification is absent: specs/speclevel-mvp/review.md' };
+  }
+})();
+
 const CLEAN = `# Review: demo
 
 ## Round 1 — 2026-12-01 ~10:00 — \`spec-check\` on \`model-a\`
@@ -78,8 +88,8 @@ test('ROUND_HEADING matches a numbered round but not a near-miss or a deeper hea
   assert.equal(ROUND_HEADING.test('## Round 3x'), false);
 });
 
-test('the two real rounds parse with their dates and agents', () => {
-  const rounds = parseRounds(readFileSync(REAL_REVIEW, 'utf8'));
+test('the two real rounds parse with their dates and agents', { skip: LIVE_REVIEW.missing || false }, () => {
+  const rounds = parseRounds(LIVE_REVIEW.text);
   assert.equal(rounds.length, 2);
   assert.deepEqual(
     rounds.map((round) => [round.number, round.date, round.agent, round.verdict]),
@@ -90,8 +100,8 @@ test('the two real rounds parse with their dates and agents', () => {
   );
 });
 
-test('the real review.md of this specification produces no finding', () => {
-  const text = readFileSync(REAL_REVIEW, 'utf8');
+test('the real review.md of this specification produces no finding', { skip: LIVE_REVIEW.missing || false }, () => {
+  const text = LIVE_REVIEW.text;
   assert.ok(text.length > 1000, 'the fixture is the specification this task implements');
   assert.deepEqual(checkReview({ text, file: 'specs/speclevel-mvp/review.md' }), []);
 });

@@ -13,6 +13,22 @@ const BLOCKS = path.join(ROOT, 'assets', 'blocks');
 const FORMAT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'spec-format.md');
 const PRINCIPLES = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so a test that reads a living contract skips with the missing path instead of failing the suite.
+function liveSpec(file) {
+  try {
+    return { text: read(file), missing: null };
+  } catch {
+    return {
+      text: null,
+      missing: `the live specification is absent: ${path.relative(ROOT, file).split(path.sep).join('/')}`,
+    };
+  }
+}
+
+const LIVE_FORMAT = liveSpec(FORMAT);
+const LIVE_PRINCIPLES = liveSpec(PRINCIPLES);
+
 // The five markers every template and every block skeleton shares.
 const MARKERS = Object.freeze(['NEEDS CLARIFICATION', 'TBD', 'TODO', 'FIXME', '???']);
 
@@ -192,7 +208,7 @@ const KINDS = [
 ];
 
 function forbiddenNames() {
-  const contract = read(PRINCIPLES);
+  const contract = LIVE_PRINCIPLES.text;
   const block = contract
     .slice(contract.indexOf('### Forbidden names, as data'))
     .match(/```[a-z]*\n([\s\S]*?)```/);
@@ -210,7 +226,7 @@ function wholeWord(name) {
 
 // The rows of the first table under `heading`, cells trimmed and the separator row dropped.
 function tableRows(heading) {
-  const lines = read(FORMAT).split('\n');
+  const lines = LIVE_FORMAT.text.split('\n');
   const start = lines.findIndex((line) => line.trim() === heading);
   assert.notEqual(start, -1, `the format contract carries the section "${heading}"`);
   const rows = [];
@@ -232,7 +248,7 @@ function tableRows(heading) {
 }
 
 for (const kind of KINDS) {
-  test(`${kind.file} carries its required elements and is red until filled`, () => {
+  test(`${kind.file} carries its required elements and is red until filled`, { skip: LIVE_PRINCIPLES.missing || false }, () => {
     const text = read(path.join(BLOCKS, kind.file));
     for (const pattern of kind.raw) {
       assert.match(text, pattern, `${kind.file} carries /${pattern.source}/`);
@@ -262,7 +278,7 @@ test('assets/blocks holds exactly the eight addable block kinds', () => {
   }
 });
 
-test('every skeleton is a block kind the structure table and the add lane both declare', () => {
+test('every skeleton is a block kind the structure table and the add lane both declare', { skip: LIVE_FORMAT.missing || false }, () => {
   const declared = new Set(tableRows('### Block structure per artifact').map((cells) => cells[1]));
   const addable = new Set(
     tableRows('### Block skeletons').map((cells) => cells[0].replaceAll('`', '').trim()),

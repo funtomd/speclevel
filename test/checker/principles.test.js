@@ -4,7 +4,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,6 +22,23 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const REAL_PRINCIPLES = path.join(ROOT, 'principles.md');
 const REAL_CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
 const SELF_SOURCE = path.join(ROOT, 'src', 'checker', 'principles.js');
+
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so a test that reads the living specification skips with the missing path instead of failing.
+const LIVE_CONTRACT = (() => {
+  try {
+    return { text: readFileSync(REAL_CONTRACT, 'utf8'), missing: null };
+  } catch {
+    return {
+      text: null,
+      missing: 'the live specification is absent: specs/speclevel-mvp/contracts/principles.md',
+    };
+  }
+})();
+
+const SPEC_MISSING = existsSync(path.join(ROOT, 'specs', 'speclevel-mvp'))
+  ? null
+  : 'the live specification is absent: specs/speclevel-mvp';
 
 // The fixture list holds one name that is not on the repository list, so the
 // scan can be proved to follow the contract it is given.
@@ -171,7 +188,7 @@ test('a clean principles.md against a clean repository produces no finding', () 
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree: treeWith() }), []);
 });
 
-test('the real principles.md and a tree of this repository produce no finding', () => {
+test('the real principles.md and a tree of this repository produce no finding', { skip: SPEC_MISSING || false }, () => {
   const text = readFileSync(REAL_PRINCIPLES, 'utf8');
   // This checkout has no assets/ yet, so the bundled template set and the agent
   // instruction file are added literally: the product installs exactly these
@@ -256,12 +273,12 @@ test('parseRules reads the real rules: numbers, titles, statements and checks', 
   assert.equal(rules.filter((rule) => rule.check?.kind === 'review').length, 3);
 });
 
-test('the forbidden-name list is data in the contract, read at call time', () => {
+test('the forbidden-name list is data in the contract, read at call time', { skip: LIVE_CONTRACT.missing || false }, () => {
   assert.equal(Array.isArray(FORBIDDEN_NAMES), false);
   assert.equal(Object.isFrozen(FORBIDDEN_NAMES), true);
   assert.equal(FORBIDDEN_NAMES.file, 'contracts/principles.md');
 
-  const names = readForbiddenNames(readFileSync(REAL_CONTRACT, 'utf8'));
+  const names = readForbiddenNames(LIVE_CONTRACT.text);
   assert.equal(names.length, 6);
   assert.equal(new Set(names).size, 6);
   for (const name of names) {

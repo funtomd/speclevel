@@ -13,6 +13,19 @@ import {
   checkLifecycle,
 } from '../../src/checker/lifecycle.js';
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the real-intent lifecycle test skips with the missing path instead of failing the suite.
+const LIVE_INTENT = (() => {
+  try {
+    return {
+      text: readFileSync(new URL('../../specs/speclevel-mvp/intent.md', import.meta.url), 'utf8'),
+      missing: null,
+    };
+  } catch {
+    return { text: null, missing: 'the live specification is absent: specs/speclevel-mvp/intent.md' };
+  }
+})();
+
 // `---` on line 1, one field per line from line 2, the closing `---` at the end
 // of the block, then a body. A field's line is its position in `block` + 2.
 function doc(...block) {
@@ -280,10 +293,7 @@ test('every finding takes its severity from the catalogue', () => {
   }
 });
 
-test('the repository intent.md has no lifecycle finding', () => {
-  const source = readFileSync(
-    new URL('../../specs/speclevel-mvp/intent.md', import.meta.url),
-    'utf8',
-  );
+test('the repository intent.md has no lifecycle finding', { skip: LIVE_INTENT.missing || false }, () => {
+  const source = LIVE_INTENT.text;
   assert.deepEqual(checkLifecycle({ text: source, file: 'specs/speclevel-mvp/intent.md' }), []);
 });

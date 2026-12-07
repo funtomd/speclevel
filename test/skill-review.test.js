@@ -21,6 +21,19 @@ function read(file) {
   return readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 }
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so a test that reads the living review or contract skips with the missing path instead of failing.
+function liveSpec(file, label) {
+  try {
+    return { text: read(file), missing: null };
+  } catch {
+    return { text: null, missing: `the live specification is absent: ${label}` };
+  }
+}
+
+const REAL_REVIEW_LIVE = liveSpec(REAL_REVIEW, 'specs/speclevel-mvp/review.md');
+const PRINCIPLES_LIVE = liveSpec(PRINCIPLES, 'specs/speclevel-mvp/contracts/principles.md');
+
 const skill = (() => {
   assert.ok(existsSync(SKILL), 'assets/skills/review-spec.md must exist');
   return read(SKILL);
@@ -47,7 +60,7 @@ function tableRows(text, heading) {
 }
 
 function forbiddenNames() {
-  const contract = read(PRINCIPLES);
+  const contract = PRINCIPLES_LIVE.text;
   const block = contract
     .slice(contract.indexOf('### Forbidden names, as data'))
     .match(/```[a-z]*\r?\n([\s\S]*?)```/);
@@ -107,9 +120,9 @@ test('step 5 documents the single-line return and says it is the whole answer', 
   const step = section(skill, '## Step 5 — Return one line').join('\n');
   assert.match(step, /exactly one line and nothing else/i);
 });
-test('the documented round heading parses against the two real rounds', () => {
+test('the documented round heading parses against the two real rounds', { skip: REAL_REVIEW_LIVE.missing || false }, () => {
   assert.ok(skill.includes('on <model>'), 'the shape carries the model clause');
-  const headings = read(REAL_REVIEW)
+  const headings = REAL_REVIEW_LIVE.text
     .split('\n')
     .map((line) => line.replace(/\r$/, ''))
     .filter((line) => line.startsWith('## Round '));
@@ -145,7 +158,7 @@ test('the rationalization table has four or five rows and the unclear-task rule 
   assert.ok(skill.includes('TASK_UNCLEAR'));
   assert.match(skill, /make it work/);
 });
-test('the skill stays inside the repository boundaries: no Cyrillic, no forbidden name', () => {
+test('the skill stays inside the repository boundaries: no Cyrillic, no forbidden name', { skip: PRINCIPLES_LIVE.missing || false }, () => {
   assert.doesNotMatch(skill, /[\u0400-\u04FF]/u);
   const names = forbiddenNames();
   assert.ok(names.length >= 6, `the closed list read ${names.length} names`);

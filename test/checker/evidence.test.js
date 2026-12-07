@@ -8,6 +8,16 @@ import { checkEvidence } from '../../src/checker/evidence.js';
 
 const REAL_TASKS = new URL('../../specs/speclevel-mvp/tasks.md', import.meta.url);
 
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the real-plan test skips with the missing path instead of failing the suite.
+const LIVE_TASKS = (() => {
+  try {
+    return { text: readFileSync(REAL_TASKS, 'utf8'), missing: null };
+  } catch {
+    return { text: null, missing: 'the live specification is absent: specs/speclevel-mvp/tasks.md' };
+  }
+})();
+
 // One complete task block; the checker reads the marker, the line, `Outputs:`
 // and the manual flag, and the rest keeps the fixture honest.
 function block(number, marker, options = {}) {
@@ -145,8 +155,8 @@ test('findings come out in line order, one per task per code', () => {
   );
 });
 
-test('the real plan reports every open task whose outputs all exist, and nothing else', () => {
-  const text = readFileSync(REAL_TASKS, 'utf8');
+test('the real plan reports every open task whose outputs all exist, and nothing else', { skip: LIVE_TASKS.missing || false }, () => {
+  const text = LIVE_TASKS.text;
   const tasks = parseTasks(text);
   const outputs = [];
   for (const number of tasks.order) {
