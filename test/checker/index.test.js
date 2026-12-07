@@ -285,3 +285,69 @@ test('a specification named as the target is the only one checked', () => {
 
   assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/demo']);
 });
+
+const SUPERSEDED = INTENT.replace('status: grilled', 'status: superseded\nsuperseded_by: b');
+const SUPERSEDED_MISSING = INTENT.replace('status: grilled', 'status: superseded\nsuperseded_by: missing');
+
+test('a superseded specification resolves superseded_by against the discovered names', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files);
+  const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), false);
+});
+
+test('a single-specification run resolves superseded_by against the whole root', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files, { target: 'specs/a' });
+  const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), false);
+  assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/a']);
+  assert.equal(report.summary.specs, 1);
+});
+
+test('a single-specification run still reports a superseded_by that resolves to nothing', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED_MISSING }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files, { target: 'specs/a' });
+  const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), true);
+});
+
+test('superseded_by naming no specification is reported once, in its own specification', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED_MISSING }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files);
+  const found = entryOf(report, 'specs/a').findings
+    .filter((finding) => finding.code === 'LIFECYCLE_NO_SUPERSEDED_BY');
+
+  assert.equal(found.length, 1);
+  assert.equal(found[0].file, 'intent.md');
+  assert.equal(found[0].severity, 'critical');
+  assert.match(found[0].message, /missing/);
+  assert.deepEqual(
+    entryOf(report, 'specs/b').findings
+      .filter((finding) => finding.code === 'LIFECYCLE_NO_SUPERSEDED_BY'),
+    [],
+  );
+});
