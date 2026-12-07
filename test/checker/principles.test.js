@@ -1,0 +1,384 @@
+// The principles checker: the rule grammar, the closed check registry, and one
+// violation per failed mechanical check. The forbidden names are read from the
+// contract at test time and are never typed here.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { severityOf } from '../../src/findings.js';
+import { createMemoryTree } from '../../src/tree.js';
+import {
+  FORBIDDEN_NAMES,
+  MECHANICAL_CHECKS,
+  checkPrinciples,
+  parseRules,
+  readForbiddenNames,
+} from '../../src/checker/principles.js';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const REAL_PRINCIPLES = path.join(ROOT, 'principles.md');
+const REAL_CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
+const SELF_SOURCE = path.join(ROOT, 'src', 'checker', 'principles.js');
+
+// The fixture list holds one name that is not on the repository list, so the
+// scan can be proved to follow the contract it is given.
+const FIXTURE_NAME = 'acme-toolkit';
+
+const CLEAN = `# Principles
+
+1. **No runtime dependencies** — the package declares none.
+   Check: mechanical no-dependencies
+
+2. **No external toolkit is named** — behaviour is described, never the tool it came from.
+   Check: mechanical no-provenance
+
+3. **Every specification carries a grilled log** — questions and answers come before the spec.
+   Check: mechanical grilled-log
+
+4. **Every error code has a condition** — a code without a condition is a wish with a number.
+   Check: mechanical error-conditions
+
+5. **Specifications live in specs** — nothing outside the two allowed roots holds one.
+   Check: mechanical spec-root
+
+6. **The repository is written in English** — only the listed files are localised.
+   Check: mechanical language-boundaries
+`;
+
+const CONTRACT = `# Contract: principles fixture
+
+## Interface
+
+### Forbidden names, as data
+
+\`\`\`
+${FIXTURE_NAME}
+\`\`\`
+
+## Errors
+
+| Code | Severity | Condition |
+| --- | --- | --- |
+| \`DEMO_BAD\` | critical | The demo row states its condition |
+`;
+
+const GRILL = `# Grill: demo
+
+### Q1. How is the tool split?
+
+**Answer.** Into a checker and a report.
+
+**Change.** The report became an object.
+
+### Q2. Where do contracts live?
+
+**Answer.** Under the specification directory.
+
+**Change.** Discovery reads that directory.
+
+### Q3. How is the log recorded?
+
+**Answer.** One numbered block per question.
+
+**Change.** The log is checked mechanically.
+`;
+
+const MANIFEST = '{\n  "name": "demo",\n  "version": "0.0.0"\n}\n';
+
+function cleanFiles(overrides = {}) {
+  return {
+    'package.json': MANIFEST,
+    'principles.md': CLEAN,
+    'specs/demo/grill.md': GRILL,
+    'specs/demo/contracts/principles.md': CONTRACT,
+    ...overrides,
+  };
+}
+
+function treeWith(overrides = {}) {
+  return createMemoryTree(cleanFiles(overrides));
+}
+
+function without(key) {
+  const files = cleanFiles();
+  delete files[key];
+  return files;
+}
+
+const pairs = (findings) => findings.map((finding) => [finding.code, finding.line]);
+
+function replaced(fixture, from, to) {
+  const text = fixture.replace(from, to);
+  assert.notEqual(text, fixture, `fixture replacement "${from}" did not apply`);
+  return text;
+}
+
+function lineOf(text, needle) {
+  const index = text.split('\n').findIndex((line) => line.includes(needle));
+  assert.notEqual(index, -1, `fixture is missing "${needle}"`);
+  return index + 1;
+}
+
+function onlyViolation(findings, number, id) {
+  const found = findings.filter((finding) => finding.code === 'PRINCIPLE_VIOLATED');
+  assert.equal(found.length, 1, JSON.stringify(findings, null, 2));
+  assert.match(found[0].message, new RegExp(`^principle ${number} \\(`));
+  assert.ok(
+    found[0].message.includes(`— ${id} —`),
+    `message does not name ${id}: ${found[0].message}`,
+  );
+  return found[0];
+}
+
+function rulesText(count) {
+  const lines = ['# Principles'];
+  for (let number = 1; number <= count; number += 1) {
+    lines.push('');
+    lines.push(`${number}. **Rule ${number}** — states rule ${number}.`);
+    lines.push('   Check: mechanical no-dependencies');
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+// Every file of this repository, read through the tree port in the test only.
+const SKIPPED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build']);
+
+function repositoryFiles() {
+  const files = {};
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) {
+        continue;
+      }
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIPPED_DIRS.has(entry.name)) {
+          walk(full);
+        }
+      } else if (entry.isFile()) {
+        files[path.relative(ROOT, full).split(path.sep).join('/')] = readFileSync(full, 'utf8');
+      }
+    }
+  };
+  walk(ROOT);
+  return files;
+}
+
+test('a clean principles.md against a clean repository produces no finding', () => {
+  assert.deepEqual(checkPrinciples({ text: CLEAN, tree: treeWith() }), []);
+});
+
+test('the real principles.md and a tree of this repository produce no finding', () => {
+  const text = readFileSync(REAL_PRINCIPLES, 'utf8');
+  const tree = createMemoryTree(repositoryFiles());
+  assert.deepEqual(checkPrinciples({ text, tree }), []);
+});
+
+test('PRINCIPLES_MISSING: absent or empty text, at no line', () => {
+  for (const text of [undefined, null, '', '  \n\n']) {
+    assert.deepEqual(pairs(checkPrinciples({ text })), [['PRINCIPLES_MISSING', null]]);
+  }
+});
+
+test('PRINCIPLE_COUNT: fewer than five or more than nine rules', () => {
+  assert.deepEqual(pairs(checkPrinciples({ text: rulesText(4) })), [['PRINCIPLE_COUNT', null]]);
+  assert.deepEqual(pairs(checkPrinciples({ text: rulesText(10) })), [['PRINCIPLE_COUNT', null]]);
+  assert.deepEqual(checkPrinciples({ text: rulesText(5) }), []);
+  assert.deepEqual(checkPrinciples({ text: rulesText(9) }), []);
+});
+
+test('PRINCIPLE_NO_CHECK: a rule block without a Check line, at the rule line', () => {
+  const text = replaced(CLEAN, '   Check: mechanical no-dependencies\n', '');
+  assert.deepEqual(pairs(checkPrinciples({ text })), [
+    ['PRINCIPLE_NO_CHECK', lineOf(CLEAN, '1. **No runtime dependencies**')],
+  ]);
+});
+
+test('PRINCIPLE_UNKNOWN_CHECK: a mechanical id outside the registry', () => {
+  const text = replaced(CLEAN, 'mechanical no-dependencies', 'mechanical made-up-check');
+  assert.deepEqual(pairs(checkPrinciples({ text })), [
+    ['PRINCIPLE_UNKNOWN_CHECK', lineOf(CLEAN, 'Check: mechanical no-dependencies')],
+  ]);
+});
+
+test('PRINCIPLE_UNKNOWN_CHECK: a review rule with no question', () => {
+  const text = replaced(CLEAN, 'Check: mechanical language-boundaries', 'Check: review');
+  assert.deepEqual(pairs(checkPrinciples({ text })), [
+    ['PRINCIPLE_UNKNOWN_CHECK', lineOf(CLEAN, 'Check: mechanical language-boundaries')],
+  ]);
+});
+
+test('the grammar is validated without a tree and the mechanical checks are skipped', () => {
+  // The clean text names a missing package.json, a missing log and everything
+  // else, yet without a tree only the grammar is judged.
+  assert.deepEqual(checkPrinciples({ text: CLEAN }), []);
+  const broken = replaced(CLEAN, 'mechanical no-dependencies', 'mechanical made-up-check');
+  assert.deepEqual(pairs(checkPrinciples({ text: broken })), [
+    ['PRINCIPLE_UNKNOWN_CHECK', lineOf(CLEAN, 'Check: mechanical no-dependencies')],
+  ]);
+});
+
+test('parseRules reads the real rules: numbers, titles, statements and checks', () => {
+  const rules = parseRules(readFileSync(REAL_PRINCIPLES, 'utf8'));
+  assert.equal(rules.length, 9);
+  assert.deepEqual(
+    rules.map((rule) => rule.number),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  );
+  assert.deepEqual(
+    rules.map((rule) => rule.line),
+    [7, 10, 13, 17, 21, 25, 29, 34, 39],
+  );
+  assert.equal(rules[0].title, 'Zero runtime dependencies');
+  assert.deepEqual(rules[0].check, { kind: 'mechanical', value: 'no-dependencies' });
+  assert.equal(rules[3].title, 'Requirements describe observable behaviour');
+  assert.equal(
+    rules[3].statement,
+    'a criterion states what a user or a caller can observe, never a function, a module or a data structure.',
+  );
+  assert.deepEqual(
+    rules.filter((rule) => rule.check?.kind === 'mechanical').map((rule) => rule.check.value),
+    ['no-dependencies', 'no-provenance', 'grilled-log', 'error-conditions', 'spec-root', 'language-boundaries'],
+  );
+  assert.equal(rules.filter((rule) => rule.check?.kind === 'review').length, 3);
+});
+
+test('the forbidden-name list is data in the contract, read at call time', () => {
+  assert.equal(Array.isArray(FORBIDDEN_NAMES), false);
+  assert.equal(Object.isFrozen(FORBIDDEN_NAMES), true);
+  assert.equal(FORBIDDEN_NAMES.file, 'contracts/principles.md');
+
+  const names = readForbiddenNames(readFileSync(REAL_CONTRACT, 'utf8'));
+  assert.equal(names.length, 6);
+  assert.equal(new Set(names).size, 6);
+  for (const name of names) {
+    assert.ok(name.length > 0 && name === name.trim());
+  }
+
+  // Not one name is typed in the checker's own source.
+  const source = readFileSync(SELF_SOURCE, 'utf8');
+  for (const name of names) {
+    assert.equal(source.includes(name), false, `the source types the forbidden name "${name}"`);
+  }
+
+  assert.equal(names.includes(FIXTURE_NAME), false);
+  assert.deepEqual(readForbiddenNames('# no list here\n'), []);
+  assert.deepEqual(readForbiddenNames(undefined), []);
+});
+
+test('the six mechanical checks are exactly the closed registry', () => {
+  assert.deepEqual([...MECHANICAL_CHECKS], [
+    'no-dependencies',
+    'no-provenance',
+    'grilled-log',
+    'error-conditions',
+    'spec-root',
+    'language-boundaries',
+  ]);
+  assert.equal(new Set(MECHANICAL_CHECKS).size, 6);
+  assert.equal(Object.isFrozen(MECHANICAL_CHECKS), true);
+});
+
+test('no-dependencies: a declared dependency fires principle 1', () => {
+  const tree = treeWith({
+    'package.json': '{\n  "name": "demo",\n  "dependencies": { "left-pad": "1.0.0" }\n}\n',
+  });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 1, 'no-dependencies');
+  assert.equal(violation.line, lineOf(CLEAN, '1. **No runtime dependencies**'));
+  assert.match(violation.message, /package\.json declares dependencies/);
+});
+
+test('no-provenance: the scan follows the list the contract carries', () => {
+  const tree = treeWith({ 'src/tool.js': `// built on ${FIXTURE_NAME}\n` });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 2, 'no-provenance');
+  assert.equal(violation.line, lineOf(CLEAN, '2. **No external toolkit is named**'));
+  assert.ok(violation.message.includes('src/tool.js:1'));
+});
+
+test('no-provenance: the contract and the packaging test hold the names as data', () => {
+  const tree = treeWith({
+    // The contract file already carries the name; the packaging test asserts the
+    // list. Neither may trip the scan.
+    'test/packaging.test.js': `const name = "${FIXTURE_NAME}";\n`,
+  });
+  assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
+});
+
+test('grilled-log: a missing log fires principle 3', () => {
+  const tree = createMemoryTree(without('specs/demo/grill.md'));
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 3, 'grilled-log');
+  assert.ok(violation.message.includes('specs/demo/grill.md does not exist'));
+});
+
+test('grilled-log: fewer than three answered questions fires principle 3', () => {
+  const short = GRILL.slice(0, GRILL.indexOf('### Q3.'));
+  const tree = treeWith({ 'specs/demo/grill.md': short });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 3, 'grilled-log');
+  assert.ok(violation.message.includes('fewer than three'));
+});
+
+test('error-conditions: an empty condition fires principle 4', () => {
+  const bad = `# Bad contract
+
+## Errors
+
+| Code | Severity | Condition |
+| --- | --- | --- |
+| \`BAD_CODE\` | critical |  |
+`;
+  const tree = treeWith({ 'specs/demo/contracts/bad.md': bad });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 4, 'error-conditions');
+  assert.ok(violation.message.includes('specs/demo/contracts/bad.md:7'));
+  assert.ok(violation.message.includes('BAD_CODE'));
+});
+
+test('spec-root: an artifact outside specs/ and examples/ fires principle 5', () => {
+  const tree = treeWith({ 'intent.md': '# Intent\n' });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
+  assert.ok(violation.message.includes('intent.md'));
+});
+
+test('spec-root: a non-empty contracts directory outside the roots fires principle 5', () => {
+  const tree = treeWith({ 'docs/contracts/demo.md': '# Demo contract\n' });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
+  assert.ok(violation.message.includes('docs/contracts/'));
+});
+
+test('language-boundaries: Cyrillic outside the exemptions fires principle 6', () => {
+  const char = String.fromCodePoint(0x0410);
+  const tree = treeWith({ 'src/ru.js': `const greeting = "${char}";\n` });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 6, 'language-boundaries');
+  assert.ok(violation.message.includes('src/ru.js:1'));
+});
+
+test('language-boundaries: the two localised files and the worked example are exempt', () => {
+  const char = String.fromCodePoint(0x0410);
+  const tree = treeWith({
+    'README.ru.md': `${char}\n`,
+    'docs/idea.ru.md': `${char}\n`,
+    'examples/todo-cli/README.md': `${char}\n`,
+  });
+  assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
+});
+
+test('findings come sorted by line (null first), then code', () => {
+  const text = replaced(rulesText(4), '   Check: mechanical no-dependencies\n', '');
+  assert.deepEqual(pairs(checkPrinciples({ text })), [
+    ['PRINCIPLE_COUNT', null],
+    ['PRINCIPLE_NO_CHECK', lineOf(text, '1. **Rule 1**')],
+  ]);
+});
+
+test('severity comes from the catalogue and the file argument is reported', () => {
+  const [missing] = checkPrinciples({ text: '', file: 'docs/principles.md' });
+  assert.equal(missing.file, 'docs/principles.md');
+  assert.equal(missing.severity, severityOf('PRINCIPLES_MISSING'));
+  assert.equal(severityOf('PRINCIPLES_MISSING'), 'warn');
+  assert.equal(severityOf('PRINCIPLE_COUNT'), 'warn');
+  assert.equal(severityOf('PRINCIPLE_NO_CHECK'), 'critical');
+  assert.equal(severityOf('PRINCIPLE_UNKNOWN_CHECK'), 'critical');
+  assert.equal(severityOf('PRINCIPLE_VIOLATED'), 'critical');
+});
