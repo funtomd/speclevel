@@ -161,7 +161,7 @@ yet.
   - _Requirements: 26.6, 26.9, 26.10_
   - _Tests: yes_
 
-- [ ] 15. Principles checker
+- [x] 15. Principles checker
   - Files: `src/checker/principles.js`, `test/checker/principles.test.js`
   - Outputs: `src/checker/principles.js`, `test/checker/principles.test.js`
   - Inputs: `src/findings.js`, `src/tree.js`
@@ -180,7 +180,7 @@ yet.
   - _Requirements: 20.1, 20.2, 20.3, 20.4, 20.5_
   - _Tests: yes_
 
-- [ ] 17. Derived-count checker
+- [x] 17. Derived-count checker
   - Files: `src/checker/derived.js`, `test/checker/derived.test.js`
   - Outputs: `src/checker/derived.js`, `test/checker/derived.test.js`
   - Inputs: `src/findings.js`, `src/markers.js`, `src/checker/contracts.js`, `src/checker/principles.js`
