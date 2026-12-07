@@ -1,0 +1,129 @@
+// Text-only proof for the execute-spec skill. The commands it documents are exercised end to end by
+// task 36 of the specification, so this file reads the asset and never runs one. The repository-wide
+// forbidden-name scan belongs to the packaging test; here the closed list is only read from the
+// contract, to prove this asset names none of it.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const SKILL = path.join(ROOT, 'assets', 'skills', 'execute-spec.md');
+const CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
+
+function normalizeEol(source) {
+  return source.replace(/\r\n/g, '\n');
+}
+
+function skill() {
+  return normalizeEol(readFileSync(SKILL, 'utf8'));
+}
+
+test('the skill asset exists as prose, with a title and its one argument', () => {
+  assert.ok(existsSync(SKILL), 'assets/skills/execute-spec.md must exist');
+  const source = skill();
+  assert.ok(source.length > 1500, `the skill read ${source.length} characters`);
+  assert.match(source, /^# execute-spec\n/);
+  assert.match(source, /takes one\s+argument, the specification name/i);
+});
+
+test('the skill spells out the five commands in their exact forms', () => {
+  const source = skill();
+  for (const form of [
+    'speclevel plan <spec> --json',
+    'speclevel context <spec> <task>',
+    'speclevel claim <spec> <task> --owner <id>',
+    'speclevel done <spec> <task>',
+    'speclevel release <spec> <task>',
+  ]) {
+    assert.ok(source.includes(form), `the skill must carry "${form}"`);
+  }
+  assert.ok(source.includes('--json'), 'the plan is asked for with --json');
+});
+
+test('the plan chooses the task and the skill says it never chooses one itself', () => {
+  const source = skill();
+  assert.match(source, /never chooses a task itself/);
+  assert.match(source, /`next` from `speclevel plan` is the\s+only source of work/);
+  assert.match(source, /next: null/i);
+});
+
+test('the manual marker is never claimed, completed or released, and it stops the run', () => {
+  const source = skill();
+  assert.ok(source.includes('[M]'), 'the manual marker is written literally');
+  assert.match(source, /never claims a\s+`\[M\]` task, never marks it done and never releases it/);
+  assert.match(source, /reports the blocking task number/);
+});
+
+test('preflight stops on a missing file and warns on a stale review', () => {
+  const source = skill();
+  assert.match(source, /missing file stops the run/i);
+  assert.match(source, /older than 14 days warns/i);
+  assert.match(source, /stops only on a missing file/i);
+  for (const code of [
+    'D_PREFLIGHT_MISSING_FILE',
+    'D_PREFLIGHT_STALE_SOURCE',
+    'D_PREFLIGHT_STALE_SPEC',
+  ]) {
+    assert.ok(source.includes(code), `preflight must report ${code}`);
+  }
+});
+
+test('the rationalization table carries four or five excuse rows and a replacement per row', () => {
+  const source = skill();
+  assert.match(source, /^## Rationalization table$/m);
+  const rows = source.split('\n').filter((line) => line.startsWith('| "'));
+  assert.ok(rows.length >= 4 && rows.length <= 5, `the table read ${rows.length} excuse rows`);
+  for (const row of rows) {
+    assert.equal(row.split('|').length - 2, 3, `the row has three cells: ${row}`);
+  }
+});
+
+test('verification closes the task, and a failure releases it with the output quoted', () => {
+  const source = skill();
+  assert.match(source, /only when every command exited zero/i);
+  assert.match(source, /Report the failing command verbatim/);
+});
+
+test('with no binding the skill works in place and notes the code instead of failing', () => {
+  const source = skill();
+  assert.ok(source.includes('D_NO_BINDING'));
+  assert.match(source, /not as a failure/i);
+  assert.match(source, /does the work itself, in\s+the current session/);
+  assert.match(source, /names no runtime, imports no binding and requires none/);
+});
+
+test('an unclear task releases the claim and reports file:line instead of guessing', () => {
+  const source = skill();
+  assert.match(source, /releases the claim/);
+  assert.match(source, /file\.md:line/);
+  assert.match(source, /make it work/i);
+});
+
+function wholeWordPattern(name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
+}
+
+function forbiddenNames() {
+  const contract = normalizeEol(readFileSync(CONTRACT, 'utf8'));
+  const section = contract.slice(contract.indexOf('### Forbidden names, as data'));
+  const block = section.match(/```[a-z]*\n([\s\S]*?)```/);
+  assert.ok(block, 'the contract must carry the closed list in a fenced block');
+  return block[1].split('\n').map((line) => line.trim()).filter(Boolean);
+}
+
+test('the skill names no member of the closed forbidden-name list', () => {
+  const names = forbiddenNames();
+  assert.ok(names.length >= 6, `the closed list read ${names.length} names`);
+  const source = skill();
+  for (const name of names) {
+    assert.doesNotMatch(source, wholeWordPattern(name), `the skill names ${name}`);
+  }
+});
+
+test('the skill holds no Cyrillic character', () => {
+  assert.doesNotMatch(skill(), /[\u0400-\u04FF]/);
+});

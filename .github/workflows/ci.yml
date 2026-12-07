@@ -1,0 +1,51 @@
+name: CI
+
+# Every branch on push, and every pull request. The package has no dependencies and no build
+# step, so a plain checkout plus Node is the whole environment: any extra action here would
+# contradict the zero-dependency guarantee this workflow is meant to prove.
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    name: node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [20, 22]
+    steps:
+      # Full history: the gate step diffs against a base ref and needs the commits behind it.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      # No `npm install`: the package declares no dependencies, tests run on the built-in runner.
+      - name: Test
+        run: npm test
+
+      - name: Check the specification
+        run: node bin/speclevel.js check specs --fail-on=critical
+
+      - name: Check the example specification
+        run: node bin/speclevel.js check examples/todo-cli/specs --fail-on=critical
+
+      # `github.base_ref` is empty on a push, so the default names the branch the gate would
+      # diff against. A ref that does not exist is an environment fact, not a finding: skip the
+      # step rather than fail the job. When the ref does exist its exit code still decides.
+      - name: Gate the specifications touched by the diff
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: |
+          if git rev-parse --verify --quiet "origin/$BASE_REF" >/dev/null 2>&1; then
+            node bin/speclevel.js check specs --gate --base "origin/$BASE_REF"
+          else
+            echo "ci: origin/$BASE_REF is not available; the gate step needs a base ref, skipping."
+          fi

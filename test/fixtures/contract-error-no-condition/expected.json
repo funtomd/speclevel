@@ -1,0 +1,11 @@
+{
+  "only": "contracts",
+  "codes": [
+    "CONTRACT_ERROR_NO_CONDITION"
+  ],
+  "lines": {
+    "CONTRACT_ERROR_NO_CONDITION": [
+      21
+    ]
+  }
+}

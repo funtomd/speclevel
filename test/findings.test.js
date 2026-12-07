@@ -1,0 +1,251 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import {
+  CATALOGUE,
+  SEVERITIES,
+  severityOf,
+  makeFinding,
+  createReport,
+  addSpecResult,
+  addGlobalFindings,
+  sortReport,
+  summarize,
+} from '../src/findings.js';
+
+const CONTRACT = new URL('../specs/speclevel-mvp/contracts/findings.md', import.meta.url);
+
+// The two `| `CODE` | severity |` columns of the contract's Errors table, in
+// file order (the contract defines the catalogue order).
+function contractRows() {
+  const rows = [];
+  for (const line of readFileSync(CONTRACT, 'utf8').split(/\r?\n/)) {
+    const match = /^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|\s*(critical|warn|info)\s*\|/.exec(line);
+    if (match) {
+      rows.push({ code: match[1], severity: match[2] });
+    }
+  }
+  return rows;
+}
+
+test('catalogue matches the contract table exactly, in order', () => {
+  const rows = contractRows();
+  assert.ok(rows.length > 0, 'the contract error table was parsed');
+
+  const codes = rows.map((row) => row.code);
+  assert.equal(new Set(codes).size, codes.length, 'contract codes are unique');
+
+  assert.deepEqual(CATALOGUE.map((entry) => entry.code), codes);
+  assert.deepEqual(CATALOGUE.map((entry) => entry.severity), rows.map((row) => row.severity));
+
+  for (const entry of CATALOGUE) {
+    assert.deepEqual(Object.keys(entry).sort(), ['code', 'severity']);
+  }
+});
+
+test('SEVERITIES is the frozen severity ladder', () => {
+  assert.deepEqual([...SEVERITIES], ['critical', 'warn', 'info']);
+  assert.ok(Object.isFrozen(SEVERITIES));
+});
+
+test('severityOf resolves a code and throws on an unknown one', () => {
+  assert.equal(severityOf('TASK_DUP_NUMBER'), 'critical');
+  assert.equal(severityOf('TASK_NO_TESTS'), 'warn');
+  assert.equal(severityOf('TASK_STATUS'), 'info');
+  assert.throws(() => severityOf('NO_SUCH_CODE'), /unknown finding code/);
+});
+
+test('makeFinding takes the severity from the catalogue and ignores the caller', () => {
+  const finding = makeFinding('TASK_DUP_NUMBER', 'tasks.md', 4, 'task number 3 repeats', 'info');
+  assert.deepEqual(finding, {
+    code: 'TASK_DUP_NUMBER',
+    severity: 'critical',
+    file: 'tasks.md',
+    line: 4,
+    message: 'task number 3 repeats',
+  });
+
+  const advice = makeFinding('TASK_STATUS', 'tasks.md', null, '3 open', 'critical');
+  assert.equal(advice.severity, 'info');
+
+  assert.throws(() => makeFinding('NO_SUCH_CODE', 'tasks.md', 1, 'x'), /unknown finding code/);
+});
+
+test('createReport starts empty and keeps the declared key order', () => {
+  const report = createReport('0.1.0');
+  assert.deepEqual(report, {
+    tool: 'speclevel',
+    version: '0.1.0',
+    ok: true,
+    checked: [],
+    global: [],
+    summary: { specs: 0, tasks: 0, critical: 0, warn: 0, info: 0 },
+  });
+  assert.deepEqual(Object.keys(report), ['tool', 'version', 'ok', 'checked', 'global', 'summary']);
+  assert.deepEqual(
+    Object.keys(report.summary),
+    ['specs', 'tasks', 'critical', 'warn', 'info'],
+  );
+  assert.equal(createReport().version, null);
+});
+
+test('summary counts checked findings and global findings together', () => {
+  const report = createReport('0.1.0');
+
+  addSpecResult(report, 'specs/billing', [
+    makeFinding('TASK_NO_TESTS', 'tasks.md', 9, 'no test line'),
+  ], { status: 'grilled', tasks: 2 });
+
+  addSpecResult(report, 'specs/store-admin', [
+    makeFinding('SPEC_EMPTY', 'intent.md', null, 'no artifact'),
+    makeFinding('SPEC_NAME_IGNORED', 'intent.md', 1, 'skipped'),
+  ], { tasks: 1 });
+
+  addGlobalFindings(report, [
+    makeFinding('REF_UNKNOWN_SPEC', 'README.md', 5, 'unknown reference'),
+  ]);
+
+  assert.equal(report.summary.specs, 2);
+  assert.equal(report.summary.tasks, 3);
+  assert.equal(report.summary.critical, 1);
+  assert.equal(report.summary.warn, 2);
+  assert.equal(report.summary.info, 1);
+  assert.equal(report.ok, false);
+  assert.equal(report.ok, report.summary.critical === 0);
+});
+
+test('ok is true while no critical finding exists', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/clean', [
+    makeFinding('TASK_NO_TYPE', 'tasks.md', 1, 'no type line'),
+  ], { tasks: 5 });
+  addGlobalFindings(report, [makeFinding('REF_NONE_FOUND', 'README.md', null, 'none')]);
+
+  assert.equal(report.summary.critical, 0);
+  assert.equal(report.ok, true);
+  assert.equal(report.summary.tasks, 5);
+});
+
+test('sortReport orders checked by spec, findings by file, line (null first), code', () => {
+  const report = createReport('0.1.0');
+
+  addSpecResult(report, 'specs/two', [
+    makeFinding('TASK_NO_TESTS', 'tasks.md', 12, 'b'),
+    makeFinding('TASK_NO_TYPE', 'tasks.md', 12, 'a'),
+    makeFinding('SPEC_EMPTY', 'intent.md', null, 'spec-level'),
+    makeFinding('TASK_NO_FILES', 'tasks.md', 2, 'early'),
+  ], { tasks: 1 });
+
+  addSpecResult(report, 'specs/one', [
+    makeFinding('GRILL_TOO_FEW', 'grill.md', 1, 'few'),
+  ], { tasks: 1 });
+
+  addGlobalFindings(report, [
+    makeFinding('PRINCIPLES_MISSING', 'principles.md', null, 'missing'),
+    makeFinding('REF_UNKNOWN_SPEC', 'README.md', 8, 'unknown'),
+  ]);
+
+  sortReport(report);
+
+  assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/one', 'specs/two']);
+
+  const two = report.checked[1].findings.map((f) => `${f.file}:${f.line}:${f.code}`);
+  assert.deepEqual(two, [
+    'intent.md:null:SPEC_EMPTY',
+    'tasks.md:2:TASK_NO_FILES',
+    'tasks.md:12:TASK_NO_TESTS',
+    'tasks.md:12:TASK_NO_TYPE',
+  ]);
+
+  const global = report.global.map((f) => `${f.file}:${f.line}:${f.code}`);
+  assert.deepEqual(global, [
+    'README.md:8:REF_UNKNOWN_SPEC',
+    'principles.md:null:PRINCIPLES_MISSING',
+  ]);
+});
+
+test('a null line sorts before any numbered line in the same file', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/x', [
+    makeFinding('TASK_NO_TESTS', 'tasks.md', 1, 'first line'),
+    makeFinding('TASK_NO_TYPE', 'tasks.md', null, 'whole file'),
+  ], {});
+  sortReport(report);
+  assert.deepEqual(
+    report.checked[0].findings.map((f) => f.code),
+    ['TASK_NO_TYPE', 'TASK_NO_TESTS'],
+  );
+});
+
+test('sortReport and summarize preserve the accumulated task count and subset', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/a', [makeFinding('TASK_NO_TESTS', 'tasks.md', 1, 'x')], { tasks: 7 });
+  report.subset = { files: ['tasks.md'] };
+
+  sortReport(report);
+  summarize(report);
+
+  assert.equal(report.summary.tasks, 7);
+  assert.deepEqual(report.subset, { files: ['tasks.md'] });
+  assert.equal(report.ok, true);
+});
+
+test('two runs over the same input produce byte-identical JSON', () => {
+  const build = () => {
+    const report = createReport('0.1.0');
+    addSpecResult(report, 'specs/store-admin', [
+      makeFinding('TASK_DUP_NUMBER', 'tasks.md', 23, 'task number 3 repeats'),
+      makeFinding('SPEC_EMPTY', 'intent.md', null, 'no artifact'),
+    ], { status: 'grilled', tasks: 38 });
+    addGlobalFindings(report, [makeFinding('REF_UNKNOWN_SPEC', 'README.md', 5, 'unknown')]);
+    return sortReport(report);
+  };
+
+  const first = JSON.stringify(build());
+  const second = JSON.stringify(build());
+  assert.equal(first, second);
+});
+
+test('the report carries no timestamp, host name or absolute path', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/store-admin', [
+    makeFinding('TASK_DUP_NUMBER', 'tasks.md', 23, 'task number 3 repeats'),
+  ], { status: 'grilled', tasks: 4 });
+  addGlobalFindings(report, [makeFinding('REF_UNKNOWN_SPEC', 'README.md', 5, 'unknown')]);
+
+  const volatileKeys = new Set(['at', 'timestamp', 'time', 'host', 'hostname', 'user', 'cwd']);
+  const stack = [JSON.parse(JSON.stringify(report))];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (Array.isArray(value)) {
+      stack.push(...value);
+      continue;
+    }
+    if (value !== null && typeof value === 'object') {
+      for (const [key, child] of Object.entries(value)) {
+        assert.ok(!volatileKeys.has(key), `unexpected volatile key: ${key}`);
+        stack.push(child);
+      }
+      continue;
+    }
+    if (typeof value === 'string') {
+      assert.ok(!/^([A-Za-z]:[\\/]|\/)/.test(value), `absolute path leaked: ${value}`);
+      assert.ok(!/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value), `timestamp leaked: ${value}`);
+    }
+  }
+});
+
+test('summary.specs counts only the validated specifications, without changing the JSON', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/live', [
+    makeFinding('TASK_NO_TESTS', 'tasks.md', 1, 'no test line'),
+  ], { status: 'grilled', tasks: 1, validated: true });
+  addSpecResult(report, 'specs/draft', [], { status: 'draft', tasks: 2, validated: false });
+
+  assert.equal(report.checked.length, 2);
+  assert.equal(report.summary.specs, 1);
+  assert.equal(report.checked[1].validated, false);
+  assert.deepEqual(Object.keys(report.checked[1]), ['spec', 'status', 'findings']);
+  assert.equal(JSON.stringify(report).includes('validated'), false);
+});

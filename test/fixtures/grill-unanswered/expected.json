@@ -1,0 +1,15 @@
+{
+  "only": "grill",
+  "codes": [
+    "GRILL_TOO_FEW",
+    "GRILL_UNANSWERED"
+  ],
+  "lines": {
+    "GRILL_TOO_FEW": [
+      null
+    ],
+    "GRILL_UNANSWERED": [
+      8
+    ]
+  }
+}

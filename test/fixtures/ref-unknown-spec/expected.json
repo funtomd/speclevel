@@ -1,0 +1,11 @@
+{
+  "runner": "refs",
+  "codes": [
+    "REF_UNKNOWN_SPEC"
+  ],
+  "lines": {
+    "REF_UNKNOWN_SPEC": [
+      1
+    ]
+  }
+}

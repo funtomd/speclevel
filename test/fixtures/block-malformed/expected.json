@@ -1,0 +1,14 @@
+{
+  "codes": [
+    "BLOCK_MALFORMED",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "BLOCK_MALFORMED": [
+      1
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

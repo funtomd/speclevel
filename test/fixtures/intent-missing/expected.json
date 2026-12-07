@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "INTENT_MISSING"
+  ],
+  "lines": {
+    "INTENT_MISSING": [
+      null
+    ]
+  }
+}

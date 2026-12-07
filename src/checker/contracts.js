@@ -1,0 +1,262 @@
+// Contract-file checker: the `contracts/<domain>.md` grammar.
+//
+// Pure: text in, findings out. The module touches no filesystem, process or
+// console; a caller passes `{ file, text }` pairs in.
+
+import { makeFinding } from '../findings.js';
+
+export const REQUIRED_SECTIONS = Object.freeze(['Interface', 'Inputs', 'Outputs', 'Errors']);
+
+const ERRORS_TITLE = 'Errors';
+const HEADING_RE = /^##[ \t]+(.*)$/;
+
+// A closed heading (`## Errors ##`) carries an optional trailing run of `#`.
+function titleOf(line) {
+  const match = HEADING_RE.exec(line);
+  if (match === null) {
+    return null;
+  }
+  return match[1].replace(/[ \t]+#+[ \t]*$/, '').trim();
+}
+
+// Level-two sections with their body lines and the 1-based line of the heading.
+// The body runs to the next level-two heading of any title, so `## Notes` ends
+// an `## Errors` section and a level-three heading never does.
+function sectionRanges(text) {
+  const lines = String(text).split(/\r?\n/);
+  const headings = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const title = titleOf(lines[index]);
+    if (title !== null) {
+      headings.push({ title, line: index + 1 });
+    }
+  }
+  return headings.map((heading, position) => {
+    const stop = position + 1 < headings.length ? headings[position + 1].line : lines.length + 1;
+    return {
+      title: heading.title,
+      line: heading.line,
+      bodyLines: lines.slice(heading.line, stop - 1),
+    };
+  });
+}
+
+export function parseSections(text) {
+  return sectionRanges(text).map((section) => ({
+    title: section.title,
+    line: section.line,
+    body: section.bodyLines.join('\n'),
+  }));
+}
+
+// Split one Markdown table row into trimmed cells. A pipe escaped as `\|` and a
+// pipe inside a backtick code span are cell content, not column separators.
+function splitRow(line) {
+  const text = String(line).trim();
+  const cells = [];
+  let cell = '';
+  let inCode = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (!inCode && char === '\\' && text[index + 1] === '|') {
+      cell += '|';
+      index += 1;
+      continue;
+    }
+    if (char === '`') {
+      inCode = !inCode;
+      cell += char;
+      continue;
+    }
+    if (!inCode && char === '|') {
+      cells.push(cell);
+      cell = '';
+      continue;
+    }
+    cell += char;
+  }
+  cells.push(cell);
+  if (text.startsWith('|')) {
+    cells.shift();
+  }
+  if (text.endsWith('|') && cells.length > 0 && cells[cells.length - 1].trim() === '') {
+    cells.pop();
+  }
+  return cells.map((value) => value.trim());
+}
+
+function looksLikeRow(line) {
+  return line.includes('|');
+}
+
+// A `| --- | :---: |` line: every cell is a dash run with optional alignment
+// colons. Such a line is a separator, never a data row.
+function isSeparator(line) {
+  if (!looksLikeRow(line)) {
+    return false;
+  }
+  const cells = splitRow(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+// Every table in a run of body lines. A table starts where a `| --- |` separator
+// follows a header row; its data rows continue until a blank or non-table line.
+function readTables(bodyLines, firstLine) {
+  const tables = [];
+  let index = 1;
+  while (index < bodyLines.length) {
+    if (!isSeparator(bodyLines[index]) || isSeparator(bodyLines[index - 1])) {
+      index += 1;
+      continue;
+    }
+    const headerLine = bodyLines[index - 1];
+    if (!looksLikeRow(headerLine)) {
+      index += 1;
+      continue;
+    }
+    const headerCells = splitRow(headerLine);
+    const codeIndex = headerCells.indexOf('Code');
+    const conditionIndex = headerCells.indexOf('Condition');
+    const table = {
+      headerLine: firstLine + index - 1,
+      hasCode: codeIndex !== -1,
+      hasCondition: conditionIndex !== -1,
+      rows: [],
+    };
+    index += 1;
+    while (index < bodyLines.length && looksLikeRow(bodyLines[index]) && !isSeparator(bodyLines[index])) {
+      const cells = splitRow(bodyLines[index]);
+      const missing = codeIndex === -1 || conditionIndex === -1;
+      // `conditionCell` keeps the raw Condition text even when the *other*
+      // column is absent, so the checker can tell "no Condition column" from
+      // "a Condition column with an empty cell".
+      const conditionCell = conditionIndex === -1 ? null : (cells[conditionIndex] ?? '');
+      table.rows.push({
+        line: firstLine + index,
+        code: missing ? null : (cells[codeIndex] ?? ''),
+        condition: missing ? null : conditionCell,
+        conditionCell,
+      });
+      index += 1;
+    }
+    tables.push(table);
+  }
+  return tables;
+}
+
+export function parseErrorRows(text) {
+  const section = sectionRanges(text).find((entry) => entry.title === ERRORS_TITLE);
+  if (section === undefined) {
+    return [];
+  }
+  const rows = [];
+  for (const table of readTables(section.bodyLines, section.line + 1)) {
+    for (const row of table.rows) {
+      rows.push({
+        code: row.code,
+        condition: row.condition,
+        line: row.line,
+        tableHeaderLine: table.headerLine,
+      });
+    }
+  }
+  return rows;
+}
+
+function compareFindings(a, b) {
+  if (a.file !== b.file) {
+    return a.file < b.file ? -1 : 1;
+  }
+  const left = a.line === null || a.line === undefined ? null : a.line;
+  const right = b.line === null || b.line === undefined ? null : b.line;
+  if (left !== right) {
+    if (left === null) {
+      return -1;
+    }
+    if (right === null) {
+      return 1;
+    }
+    return left - right;
+  }
+  if (a.code !== b.code) {
+    return a.code < b.code ? -1 : 1;
+  }
+  return 0;
+}
+
+function checkFile(file, text) {
+  const findings = [];
+  const sections = sectionRanges(text);
+  const present = new Set(sections.map((section) => section.title));
+
+  for (const title of REQUIRED_SECTIONS) {
+    if (!present.has(title)) {
+      findings.push(
+        makeFinding(
+          'CONTRACT_MISSING_SECTION',
+          file,
+          null,
+          `contract is missing the "## ${title}" section`,
+        ),
+      );
+    }
+  }
+
+  const errors = sections.find((section) => section.title === ERRORS_TITLE);
+  if (errors === undefined) {
+    return findings;
+  }
+
+  const tables = readTables(errors.bodyLines, errors.line + 1);
+  const rowCount = tables.reduce((total, table) => total + table.rows.length, 0);
+  if (rowCount === 0) {
+    findings.push(
+      makeFinding('CONTRACT_NO_ERROR_TABLE', file, null, 'the "## Errors" section holds no table row'),
+    );
+  }
+
+  for (const table of tables) {
+    if (!table.hasCode || !table.hasCondition) {
+      const missing = [];
+      if (!table.hasCode) missing.push('"Code"');
+      if (!table.hasCondition) missing.push('"Condition"');
+      findings.push(
+        makeFinding(
+          'CONTRACT_BAD_TABLE',
+          file,
+          table.headerLine,
+          `error table header lacks ${missing.join(' and ')}`,
+        ),
+      );
+    }
+    for (const row of table.rows) {
+      if (row.conditionCell === null || row.conditionCell === '') {
+        findings.push(
+          makeFinding(
+            'CONTRACT_ERROR_NO_CONDITION',
+            file,
+            row.line,
+            'error row leaves the Condition cell empty',
+          ),
+        );
+      }
+    }
+  }
+
+  return findings;
+}
+
+export function checkContracts({ files } = {}) {
+  const list = Array.isArray(files) ? files : [];
+  if (list.length === 0) {
+    return [
+      makeFinding('CONTRACTS_EMPTY', 'contracts/', null, 'the contracts directory holds no contract file'),
+    ];
+  }
+  const findings = [];
+  for (const entry of list) {
+    findings.push(...checkFile(entry.file, entry.text));
+  }
+  findings.sort(compareFindings);
+  return findings;
+}

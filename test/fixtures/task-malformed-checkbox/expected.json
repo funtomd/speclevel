@@ -1,0 +1,15 @@
+{
+  "only": "tasks",
+  "codes": [
+    "TASK_MALFORMED_CHECKBOX",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "TASK_MALFORMED_CHECKBOX": [
+      11
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

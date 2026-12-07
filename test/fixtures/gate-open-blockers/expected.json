@@ -1,0 +1,14 @@
+{
+  "runner": "gate",
+  "changed": [
+    "specs/demo/tasks.md"
+  ],
+  "codes": [
+    "GATE_OPEN_BLOCKERS"
+  ],
+  "lines": {
+    "GATE_OPEN_BLOCKERS": [
+      null
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "only": "grill",
+  "codes": [
+    "GRILL_TOO_FEW"
+  ],
+  "lines": {
+    "GRILL_TOO_FEW": [
+      null
+    ]
+  }
+}

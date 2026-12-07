@@ -1,0 +1,11 @@
+{
+  "only": "principles",
+  "codes": [
+    "PRINCIPLE_VIOLATED"
+  ],
+  "lines": {
+    "PRINCIPLE_VIOLATED": [
+      15
+    ]
+  }
+}

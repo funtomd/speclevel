@@ -1,0 +1,14 @@
+{
+  "codes": [
+    "LIFECYCLE_BAD_DATE",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "LIFECYCLE_BAD_DATE": [
+      3
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

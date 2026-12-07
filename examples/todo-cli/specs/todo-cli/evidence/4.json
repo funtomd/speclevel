@@ -1,0 +1,10 @@
+{
+  "task": "4",
+  "owner": "example-worker",
+  "claimedAt": "2026-12-06T12:30:00.000Z",
+  "claimCommit": "",
+  "doneAt": "2026-12-06T12:55:00.000Z",
+  "files": [
+    "examples/todo-cli/README.md"
+  ]
+}

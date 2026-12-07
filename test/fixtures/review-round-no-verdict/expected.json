@@ -1,0 +1,11 @@
+{
+  "only": "review",
+  "codes": [
+    "REVIEW_ROUND_NO_VERDICT"
+  ],
+  "lines": {
+    "REVIEW_ROUND_NO_VERDICT": [
+      3
+    ]
+  }
+}

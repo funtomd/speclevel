@@ -1,0 +1,131 @@
+// The only module that spawns a process. It reads history and records a commit;
+// it never rewrites history: no reset, checkout, merge or amend.
+//
+// Every helper except `resolveRef` throws a `GitError` with code `E_GIT` and exit
+// 2 on any failure. stdout is captured; stderr is kept out of the caller's stdout.
+
+import { execFileSync } from 'node:child_process';
+
+// Minimal local error class: src/exit.js does not exist in this worktree's base,
+// so the shape is declared here and exported as `GitError` for a later wave.
+class CliError extends Error {
+  constructor(code, description, exit) {
+    super(description);
+    this.code = code;
+    this.exit = exit;
+    this.name = 'CliError';
+  }
+}
+
+export { CliError as GitError };
+
+const EXIT_GIT = 2;
+
+function run(args, cwd) {
+  try {
+    return execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  } catch (error) {
+    const stderr = String(error?.stderr ?? '').trim();
+    const description = stderr || String(error?.message ?? `git ${args.join(' ')} failed`);
+    throw new CliError('E_GIT', description, EXIT_GIT);
+  }
+}
+
+function toLines(stdout) {
+  return stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+// A sha string, or null when the ref does not resolve (including when git itself
+// is unavailable).
+export function resolveRef(ref, cwd) {
+  if (typeof ref !== 'string' || ref.trim() === '') return null;
+  try {
+    const stdout = execFileSync('git', ['rev-parse', '--verify', '--quiet', ref], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    }).trim();
+    return stdout === '' ? null : stdout;
+  } catch {
+    return null;
+  }
+}
+
+// `git add -- <paths>` then `git commit -m <message> -- <paths>`; returns the new
+// commit sha. An empty path list is refused before git is spawned.
+export function commitOnly(paths, message, cwd) {
+  if (!Array.isArray(paths) || paths.length === 0) {
+    throw new CliError('E_GIT', 'commitOnly requires at least one path', EXIT_GIT);
+  }
+  run(['add', '--', ...paths], cwd);
+  run(['commit', '-m', message, '--', ...paths], cwd);
+  const sha = run(['rev-parse', 'HEAD'], cwd).trim();
+  return { ok: true, sha };
+}
+
+// Repository-relative paths changed since `ref`.
+export function changedSince(ref, cwd) {
+  return toLines(run(['diff', '--name-only', ref], cwd));
+}
+
+// Repository-relative paths touched by a single commit.
+export function changedInCommit(sha, cwd) {
+  return toLines(run(['show', '--name-only', '--format=', sha], cwd));
+}
+
+// The stored text of one repository-relative file at one revision
+// (`git show <rev>:<path>`), or null when git cannot produce it — the path is
+// absent at that revision, or the revision does not resolve. It reads history
+// only; the reader exists so a command can compare a working file with its
+// committed form instead of parsing diff hunks.
+export function showFileAt(relPath, rev, cwd) {
+  if (typeof relPath !== 'string' || relPath === '') {
+    return null;
+  }
+  try {
+    return execFileSync('git', ['show', `${rev}:${relPath}`], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  } catch {
+    return null;
+  }
+}
+
+// The path a `--porcelain` line names: two status columns, one space, then the
+// path. A rename prints `old -> new`, and the destination is the path that
+// carries the change.
+function porcelainPath(line) {
+  const entry = line.slice(3);
+  const arrow = entry.lastIndexOf(' -> ');
+  return arrow === -1 ? entry : entry.slice(arrow + 4);
+}
+
+// Repository-relative paths with an uncommitted change, optionally narrowed to
+// `paths`; an empty tree (or an empty `paths` list, which asks about nothing)
+// answers `[]`. Untracked files are included, because a status line is a status
+// line whatever the index says.
+export function dirtyPaths(cwd, paths = null) {
+  if (Array.isArray(paths) && paths.length === 0) {
+    return [];
+  }
+  const args = ['status', '--porcelain'];
+  if (Array.isArray(paths)) {
+    args.push('--', ...paths);
+  }
+  return run(args, cwd)
+    .split(/\r?\n/)
+    .filter((line) => line.length > 3)
+    .map(porcelainPath);
+}

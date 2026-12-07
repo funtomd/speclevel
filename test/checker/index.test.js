@@ -1,0 +1,353 @@
+// The orchestrator: one specification in, a report out (Requirements 1.5, 11.1,
+// 19.1 and 19.2). The fixtures are in-memory trees, so nothing here touches the
+// disk and the whole pipeline is proven without a temporary directory.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { checkTree, CHECK_ORDER, SUBSET_ARTIFACTS } from '../../src/checker/index.js';
+import { createMemoryTree } from '../../src/tree.js';
+
+const PRINCIPLES = `# Principles
+
+1. **Visible behaviour** — a criterion states what a caller observes.
+   Check: review Does the criterion name an observable effect?
+
+2. **Announced steps** — a blocking step announces itself.
+   Check: review Does the step print its start?
+
+3. **Stated conditions** — every code names its condition.
+   Check: review Does the code carry a condition?
+
+4. **One root** — a specification lives in the specification root.
+   Check: review Does the artifact live outside the root?
+
+5. **One language** — the repository is written in English.
+   Check: review Is the artifact in English?
+`;
+
+const INTENT = `---
+status: grilled
+updated: 2026-12-07
+revision: 1
+---
+
+# Intent: demo
+
+## Scope
+
+One visible behaviour behind one command.
+
+## Non-Goals
+
+Nothing beyond that behaviour.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
+2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).
+`;
+
+const ARCHITECTURE = `# Architecture: demo
+
+## Components
+
+One command module.
+
+## Data Model
+
+No stored data.
+
+## Error Model
+
+One error code.
+
+## CLI Surface
+
+One command.
+
+## Testing
+
+The demo test.
+
+The command is specified in \`contracts/core.md\`.
+`;
+
+const CONTRACT = `# Contract: core
+
+## Interface
+
+One command that prints an answer.
+
+## Inputs
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| \`input\` | string | The text to answer |
+
+## Outputs
+
+The answer as one line.
+
+## Errors
+
+| Code | Condition |
+| --- | --- |
+| \`E_EMPTY\` | The input is empty |
+`;
+
+const TASKS = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - The command prints the answer or the empty-input error.
+  - _Type: backend_
+  - _Requirements: 1.1, 1.2_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":1,"tasks":[1]}]}
+\`\`\`
+`;
+
+const DUPLICATE_TASKS = `${TASKS}
+- [ ] 1. Print the answer again
+  - Files: \`src/second.js\`
+  - Outputs: \`src/second.js\`
+  - Inputs: none
+  - A second block reuses the identity.
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+`;
+
+const GRILL = `# Grill: demo
+
+### Q1. What is printed?
+
+**Answer.** The answer line.
+**Change.** The command prints one line.
+
+### Q2. What happens on empty input?
+
+**Answer.** The empty-input code is printed.
+**Change.** The error table gained the code.
+
+### Q3. Where does the contract live?
+
+**Answer.** Under the contracts directory.
+**Change.** The architecture names the path.
+`;
+
+const CLEAN = {
+  'principles.md': PRINCIPLES,
+  'specs/demo/intent.md': INTENT,
+  'specs/demo/architecture.md': ARCHITECTURE,
+  'specs/demo/contracts/core.md': CONTRACT,
+  'specs/demo/tasks.md': TASKS,
+  'specs/demo/grill.md': GRILL,
+};
+
+const CRITICAL = {
+  ...CLEAN,
+  'specs/demo/tasks.md': DUPLICATE_TASKS,
+};
+
+const DRAFT = {
+  ...CRITICAL,
+  'specs/demo/intent.md': INTENT.replace('status: grilled', 'status: draft'),
+};
+
+function check(files, options = {}) {
+  return checkTree({
+    rootDir: '.',
+    specsDir: 'specs',
+    options: { tree: createMemoryTree(files), ...options },
+  });
+}
+
+function entryOf(report, spec) {
+  return report.checked.find((entry) => entry.spec === spec);
+}
+
+test('CHECK_ORDER fixes the pipeline order and the subset names the contract allows', () => {
+  assert.equal(CHECK_ORDER[0], 'lifecycle');
+  assert.equal(CHECK_ORDER[CHECK_ORDER.length - 1], 'refs');
+  assert.ok(Object.isFrozen(CHECK_ORDER));
+  assert.deepEqual([...SUBSET_ARTIFACTS], [
+    'intent',
+    'architecture',
+    'contracts',
+    'tasks',
+    'graph',
+    'grill',
+    'principles',
+    'amendments',
+    'deviations',
+  ]);
+});
+
+test('a clean specification produces no warn and no critical finding', () => {
+  const { report, checked } = check(CLEAN);
+  const entry = entryOf(report, 'specs/demo');
+
+  assert.ok(entry, 'the specification appears in checked[]');
+  assert.equal(entry.status, 'grilled');
+  assert.deepEqual(Object.keys(entry), ['spec', 'status', 'findings']);
+  assert.deepEqual(entry.findings.filter((finding) => finding.severity !== 'info'), []);
+  assert.equal(report.summary.specs, 1);
+  assert.equal(report.summary.critical, 0);
+  assert.equal(report.ok, true);
+  assert.equal(checked[0].validated, true);
+});
+
+test('a duplicate task number is a critical finding with the task line', () => {
+  const { report } = check(CRITICAL);
+  const entry = entryOf(report, 'specs/demo');
+  const critical = entry.findings.filter((finding) => finding.code === 'TASK_DUP_NUMBER');
+
+  assert.equal(critical.length, 1);
+  assert.equal(critical[0].severity, 'critical');
+  assert.equal(critical[0].file, 'tasks.md');
+  assert.equal(report.summary.critical, 1);
+  assert.equal(report.ok, false);
+});
+
+test('a draft is skipped without --all and validated with it', () => {
+  const skipped = check(DRAFT);
+  const skippedEntry = entryOf(skipped.report, 'specs/demo');
+
+  assert.ok(skippedEntry, 'a skipped specification still appears in checked[]');
+  assert.equal(skippedEntry.status, 'draft');
+  assert.deepEqual(skippedEntry.findings, []);
+  assert.equal(skippedEntry.validated, false);
+  assert.equal(skipped.report.summary.specs, 0);
+  assert.equal(skipped.checked[0].validated, false);
+
+  const validated = check(DRAFT, { all: true });
+  const validatedEntry = entryOf(validated.report, 'specs/demo');
+
+  assert.equal(validatedEntry.validated, true);
+  assert.equal(validatedEntry.findings.filter((finding) => finding.code === 'TASK_DUP_NUMBER').length, 1);
+  assert.equal(validated.report.summary.specs, 1);
+});
+
+function specFiles(dir, overrides = {}) {
+  return {
+    [`${dir}/intent.md`]: INTENT,
+    [`${dir}/architecture.md`]: ARCHITECTURE,
+    [`${dir}/contracts/core.md`]: CONTRACT,
+    [`${dir}/tasks.md`]: TASKS,
+    [`${dir}/grill.md`]: GRILL,
+    ...overrides,
+  };
+}
+
+test('summary.specs counts only the validated specifications', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/live'),
+    ...specFiles('specs/wip', {
+      'specs/wip/intent.md': INTENT.replace('status: grilled', 'status: draft'),
+    }),
+  };
+
+  const { report } = check(files);
+
+  assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/live', 'specs/wip']);
+  assert.equal(report.checked.length, 2);
+  assert.equal(report.summary.specs, 1);
+  assert.equal(entryOf(report, 'specs/wip').findings.length, 0);
+});
+
+test('the incremental mode runs one checker and reports nothing else', () => {
+  const { report } = check(CRITICAL, { artifact: 'tasks' });
+  const codes = report.checked[0].findings.map((finding) => finding.code);
+
+  assert.equal(report.subset, 'tasks');
+  assert.ok(codes.includes('TASK_DUP_NUMBER'));
+  assert.equal(codes.some((code) => code.startsWith('GRAPH_')), false);
+});
+
+test('a specification named as the target is the only one checked', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/demo'),
+    ...specFiles('specs/other'),
+  };
+  const { report } = check(files, { target: 'specs/demo' });
+
+  assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/demo']);
+});
+
+const SUPERSEDED = INTENT.replace('status: grilled', 'status: superseded\nsuperseded_by: b');
+const SUPERSEDED_MISSING = INTENT.replace('status: grilled', 'status: superseded\nsuperseded_by: missing');
+
+test('a superseded specification resolves superseded_by against the discovered names', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files);
+  const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), false);
+});
+
+test('a single-specification run resolves superseded_by against the whole root', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files, { target: 'specs/a' });
+  const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), false);
+  assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/a']);
+  assert.equal(report.summary.specs, 1);
+});
+
+test('a single-specification run still reports a superseded_by that resolves to nothing', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED_MISSING }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files, { target: 'specs/a' });
+  const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), true);
+});
+
+test('superseded_by naming no specification is reported once, in its own specification', () => {
+  const files = {
+    'principles.md': PRINCIPLES,
+    ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED_MISSING }),
+    ...specFiles('specs/b'),
+  };
+
+  const { report } = check(files);
+  const found = entryOf(report, 'specs/a').findings
+    .filter((finding) => finding.code === 'LIFECYCLE_NO_SUPERSEDED_BY');
+
+  assert.equal(found.length, 1);
+  assert.equal(found[0].file, 'intent.md');
+  assert.equal(found[0].severity, 'critical');
+  assert.match(found[0].message, /missing/);
+  assert.deepEqual(
+    entryOf(report, 'specs/b').findings
+      .filter((finding) => finding.code === 'LIFECYCLE_NO_SUPERSEDED_BY'),
+    [],
+  );
+});

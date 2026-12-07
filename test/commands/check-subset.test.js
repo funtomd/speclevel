@@ -1,0 +1,380 @@
+// The incremental mode: `--file` and `--only` run one checker, print only its
+// findings and take no lock (Requirement 32). The ordinary `check <spec>` path and
+// the `--fail-on` threshold (Requirements 11.1, 11.5 and 25) are driven through the
+// same command entry so their exit codes are proven where they are decided.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { performance } from 'node:perf_hooks';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { run } from '../../src/commands/check.js';
+import { CliError } from '../../src/exit.js';
+
+const INTENT = `---
+status: draft
+updated: 2026-12-07
+revision: 1
+---
+
+# Intent: demo
+
+## Scope
+
+One visible behaviour.
+
+## Non-Goals
+
+Nothing else.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
+`;
+
+// No wave graph and no `_Type:` line, so the tasks checker owns exactly one warn
+// while a full run would also report the missing graph.
+const TASKS = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - The command prints one line.
+  - _Requirements: 1.1_
+  - _Tests: yes_
+`;
+
+function project() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-subset-'));
+  const spec = path.join(dir, 'specs', 'demo');
+  mkdirSync(spec, { recursive: true });
+  writeFileSync(path.join(spec, 'intent.md'), INTENT);
+  writeFileSync(path.join(spec, 'tasks.md'), TASKS);
+  return dir;
+}
+
+// A nested file, creating whatever directories the path needs.
+function write(dir, file, text) {
+  const full = path.join(dir, file);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+function capture() {
+  const lines = [];
+  return { lines, out: (text) => lines.push(text) };
+}
+
+function lastReport(lines) {
+  return JSON.parse(lines[lines.length - 1]).report;
+}
+
+async function check(dir, argv) {
+  const sink = capture();
+  const code = await run('check', argv, { dir, json: true, out: sink.out });
+  return { code, lines: sink.lines, report: lastReport(sink.lines) };
+}
+
+async function usageError(argv, dir) {
+  await assert.rejects(
+    () => run('check', argv, { dir, json: true, out: () => {} }),
+    (error) => {
+      assert.ok(error instanceof CliError);
+      assert.equal(error.code, 'E_USAGE');
+      assert.equal(error.exit, 2);
+      return true;
+    },
+  );
+}
+
+test('--only=tasks runs one checker, sets subset and reports no graph finding', async () => {
+  const dir = project();
+  try {
+    const { code, report } = await check(dir, ['--only=tasks', 'specs/demo']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(code, 0);
+    assert.equal(report.subset, 'tasks');
+    assert.equal(report.checked.length, 1);
+    assert.equal(report.checked[0].spec, 'specs/demo');
+    assert.ok(codes.includes('TASK_NO_TYPE'));
+    assert.equal(codes.some((entry) => entry.startsWith('GRAPH_')), false);
+    // The subset validates a draft, because that is when an author runs it.
+    assert.equal(report.checked[0].status, 'draft');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--file infers the artifact from the path', async () => {
+  const dir = project();
+  try {
+    const { code, report } = await check(dir, ['--file', 'specs/demo/tasks.md']);
+
+    assert.equal(code, 0);
+    assert.equal(report.subset, 'tasks');
+    assert.equal(report.checked[0].findings.some((finding) => finding.code === 'TASK_NO_TYPE'), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--file plus a contradicting --only is E_USAGE', async () => {
+  const dir = project();
+  try {
+    await usageError(['--file', 'specs/demo/tasks.md', '--only=graph'], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--only accepts the nine artifacts of the CLI contract', async () => {
+  const dir = project();
+  try {
+    await usageError(['--only=review', 'specs/demo'], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--only=amendments runs the amendment checker over the family', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/amendments/001-fix.md', '---\nstatus: draft\nrevision: 1\naffects: 1\n---\n');
+    const { code, report } = await check(dir, ['--only=amendments', 'specs/demo']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(report.subset, 'amendments');
+    assert.deepEqual(codes, ['AMENDMENT_NO_EVIDENCE']);
+    assert.equal(code, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--only=deviations runs the deviation checker over the file', async () => {
+  const dir = project();
+  try {
+    write(
+      dir,
+      'specs/demo/deviations.md',
+      '## D1 \u2014 a different loop shape\n\n- task: 1\n- change: the command now implements Requirement 1\n',
+    );
+    const { code, report } = await check(dir, ['--only=deviations', 'specs/demo']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(report.subset, 'deviations');
+    assert.deepEqual(codes, ['DEVIATION_OUT_OF_LANE']);
+    assert.equal(code, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--file must name a specification artifact', async () => {
+  const dir = project();
+  try {
+    writeFileSync(path.join(dir, 'README.md'), '# Demo\n');
+    await usageError(['--file', 'README.md'], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the incremental mode takes no lock', async () => {
+  const dir = project();
+  try {
+    await check(dir, ['--only=tasks', 'specs/demo']);
+    const spec = path.join(dir, 'specs', 'demo');
+
+    assert.equal(existsSync(path.join(spec, '.run.json')), false);
+    assert.equal(existsSync(path.join(spec, '.run.jsonl')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--fail-on raises and lowers the exit code for one warn finding', async () => {
+  const dir = project();
+  try {
+    // The fixture tasks.md declares no _Type, so the tasks checker owns exactly one
+    // warn and nothing critical.
+    const fallback = await check(dir, ['--only=tasks', 'specs/demo']);
+    assert.equal(fallback.report.summary.critical, 0);
+    assert.equal(fallback.report.summary.warn, 1);
+    assert.equal(fallback.code, 0, 'the default threshold is critical');
+
+    const warn = await check(dir, ['--only=tasks', '--fail-on=warn', 'specs/demo']);
+    assert.equal(warn.code, 1, '--fail-on=warn fails on the one warn');
+
+    const none = await check(dir, ['--only=tasks', '--fail-on=none', 'specs/demo']);
+    assert.equal(none.code, 0, '--fail-on=none passes whatever the findings');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The network-capable builtins a checker must never import, and the walk over the
+// static module graph that proves none of them is reachable from the command.
+const NETWORK_BUILTINS = new Set(['http', 'https', 'http2', 'net', 'tls', 'dgram']);
+
+function specifiersOf(text) {
+  const found = [];
+  const patterns = [
+    // A static import or export; the specifier always follows `from`, even when the
+    // braces are spread over several lines.
+    /\bfrom\s+['"]([^'"]+)['"]/g,
+    // A side-effect import.
+    /^\s*import\s+['"]([^'"]+)['"]/gm,
+    // A dynamic import.
+    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      found.push(match[1]);
+    }
+  }
+  return found;
+}
+
+// The module graph reachable from `entry` through relative imports, with the
+// network builtins and the bare package specifiers it meets. A bare specifier is a
+// dependency the command would have to install — that is where a model client would
+// sit, so the test refuses any.
+function moduleGraph(entry) {
+  const files = [];
+  const network = [];
+  const bare = [];
+  const pending = [path.resolve(entry)];
+
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (files.includes(file)) {
+      continue;
+    }
+    files.push(file);
+    for (const specifier of specifiersOf(readFileSync(file, 'utf8'))) {
+      if (specifier.startsWith('.')) {
+        pending.push(path.resolve(path.dirname(file), specifier));
+      } else if (specifier.startsWith('node:')) {
+        if (NETWORK_BUILTINS.has(specifier.slice('node:'.length))) {
+          network.push(specifier);
+        }
+      } else {
+        bare.push(specifier);
+      }
+    }
+  }
+
+  return { files, network, bare };
+}
+
+test('the subset path finishes a 2000-line file under a second and imports no network client', async () => {
+  const dir = project();
+  try {
+    const head = ['---', 'status: draft', 'updated: 2026-12-07', 'revision: 1', '---', '', '# Intent: demo', '', '## Scope', ''];
+    const tail = [
+      '',
+      '## Non-Goals',
+      '',
+      'Nothing else.',
+      '',
+      '### Requirement 1: A visible answer',
+      '',
+      '#### Acceptance Criteria',
+      '',
+      '1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).',
+    ];
+    const filler = Array.from(
+      { length: 2000 - head.length - tail.length },
+      (_, index) => `- The command prints answer ${index + 1} of the run.`,
+    );
+    const text = [...head, ...filler, ...tail].join('\n');
+    write(dir, 'specs/demo/intent.md', text);
+    assert.equal(text.split('\n').length, 2000);
+
+    const started = performance.now();
+    const { code, report } = await check(dir, ['--file', 'specs/demo/intent.md']);
+    const elapsed = performance.now() - started;
+
+    assert.equal(code, 0);
+    assert.equal(report.subset, 'intent');
+    assert.ok(elapsed < 1000, `the subset run took ${elapsed.toFixed(1)} ms`);
+
+    const graph = moduleGraph(fileURLToPath(new URL('../../src/commands/check.js', import.meta.url)));
+    assert.ok(graph.files.length > 10, 'the walk reaches the checker modules');
+    assert.deepEqual(graph.network, []);
+    assert.deepEqual(graph.bare, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the ordinary check <spec> path runs begin, stage, end, --refs and --all', async () => {
+  const dir = project();
+  const spec = path.join(dir, 'specs', 'demo');
+  const runFile = path.join(spec, '.run.json');
+  const logFile = path.join(spec, '.run.jsonl');
+  try {
+    write(dir, 'src/app.js', '// spec: ghost\n');
+
+    const lines = [];
+    let lockHeader = null;
+    const code = await run('check', ['specs/demo', '--refs'], {
+      dir,
+      json: true,
+      out: (text) => {
+        if (lockHeader === null) {
+          lockHeader = JSON.parse(readFileSync(runFile, 'utf8'));
+        }
+        lines.push(text);
+      },
+    });
+    const events = lines.map((line) => JSON.parse(line));
+    const report = events[events.length - 1].report;
+
+    // begin and stage: the lock was held while the stream was written, the stage
+    // pair came first and the report last.
+    assert.equal(lockHeader.command, 'check');
+    assert.equal(lockHeader.args.includes('--refs'), true);
+    assert.equal(events[0].event, 'stage');
+    assert.equal(events[0].name, 'mechanical');
+    assert.equal(events[0].state, 'started');
+    assert.equal(events[1].event, 'stage');
+    assert.equal(events[1].state, 'finished');
+    assert.equal(events.slice(0, -1).some((event) => event.event === 'report'), false);
+    assert.equal(events[events.length - 1].event, 'report');
+
+    // --refs files the marker that names no specification in global[].
+    assert.equal(
+      report.global.some((finding) => finding.code === 'REF_UNKNOWN_SPEC' && finding.file === 'src/app.js'),
+      true,
+    );
+
+    // Without --all the draft is skipped: it stays in checked[] with no finding.
+    assert.equal(report.summary.specs, 0);
+    assert.deepEqual(report.checked[0].findings, []);
+    assert.equal(code, 1, 'the critical reference decides the exit code');
+
+    // end: the run event is the log's last line and the lock is gone.
+    const logged = readFileSync(logFile, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(logged[logged.length - 1], { event: 'run', state: 'finished', exitCode: 1 });
+    assert.equal(existsSync(runFile), false);
+
+    // --all validates the draft and reports its findings.
+    const all = await check(dir, ['specs/demo', '--all']);
+    assert.equal(all.report.summary.specs, 1);
+    assert.ok(all.report.checked[0].findings.length > 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

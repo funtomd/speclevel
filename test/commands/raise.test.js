@@ -1,0 +1,238 @@
+// Proofs for `raise` (Requirements 36.1-36.3, 37.1): the three lanes, the numbering, the fields each
+// lane writes and the refusals.
+//
+// Every case builds a throwaway project in an OS temp directory from the bundled templates and spawns
+// the real binary against it, so the proof covers the command boundary as well as the module. No case
+// ever points the command at the repository's own specification.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { parseFrontmatter } from '../../src/frontmatter.js';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const CLI = path.join(ROOT, 'bin', 'speclevel.js');
+const TEMPLATES = path.join(ROOT, 'assets', 'templates');
+
+// The six artifacts a scope change copies, in the order `raise` writes them.
+const SPEC_FILES = Object.freeze([
+  'intent.md',
+  'architecture.md',
+  'tasks.md',
+  'grill.md',
+  'deviations.md',
+  path.join('contracts', 'example.md'),
+]);
+
+function project() {
+  return mkdtempSync(path.join(tmpdir(), 'speclevel-raise-'));
+}
+
+// A specification built from the templates, with the revision `raise` reads for an amendment. The
+// deviation entry is optional, so a case can start with no deviation at all.
+function spec(dir, name = 'store-admin', { deviations = true } = {}) {
+  for (const relative of SPEC_FILES) {
+    if (!deviations && relative === 'deviations.md') {
+      continue;
+    }
+    cpSync(path.join(TEMPLATES, relative), path.join(dir, 'specs', name, relative));
+  }
+  const intent = path.join(dir, 'specs', name, 'intent.md');
+  const original = readFileSync(intent, 'utf8');
+  const eol = original.includes('\r\n') ? '\r\n' : '\n';
+  writeFileSync(intent, original.replace('updated: {{date}}', `updated: 2026-12-07${eol}revision: 3`));
+}
+
+function cli(cwd, args) {
+  return spawnSync(process.execPath, [CLI, ...args, '--dir', cwd], { cwd, encoding: 'utf8' });
+}
+
+function read(dir, relative) {
+  return readFileSync(path.join(dir, relative), 'utf8');
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function inProject(body) {
+  const dir = project();
+  try {
+    body(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('raise --kind deviation appends the next numbered entry and fills the fields it was given', () => {
+  inProject((dir) => {
+    spec(dir, 'store-admin', { deviations: false });
+
+    const first = cli(dir, ['raise', 'store-admin', '--kind', 'deviation', '--task', '12', '--evidence', 'src/cli.js:88']);
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(first.stderr, '');
+    assert.equal(first.stdout, 'specs/store-admin/deviations.md\n');
+
+    const deviations = read(dir, 'specs/store-admin/deviations.md');
+    assert.match(deviations, /^## D1 \u2014 \d{4}-\d{2}-\d{2}$/m);
+    assert.match(deviations, /^- task: 12$/m);
+    assert.match(deviations, /^- status: open$/m);
+    assert.match(deviations, /^- evidence: src\/cli\.js:88$/m);
+    assert.match(deviations, /^- change: NEEDS CLARIFICATION$/m);
+    assert.match(deviations, /^- why: NEEDS CLARIFICATION$/m);
+
+    const second = cli(dir, ['raise', 'store-admin', '--kind', 'deviation']);
+    assert.equal(second.status, 0, second.stderr);
+    const after = read(dir, 'specs/store-admin/deviations.md');
+    assert.match(after, /^## D2 \u2014 /m);
+    assert.match(after, /^## D1 \u2014 /m, 'the first entry survives the second');
+  });
+});
+
+test('raise --kind amendment writes the next number, the title slug and the given fields', () => {
+  inProject((dir) => {
+    spec(dir);
+
+    const result = cli(dir, [
+      'raise', 'store-admin', '--kind', 'amendment',
+      '--title', 'Fix the Exit Table!', '--affects', '12, 14 , contracts/cli.md',
+      '--evidence', 'src/cli.js:88 - the table cannot express the refusal',
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'specs/store-admin/amendments/001-fix-the-exit-table.md\n');
+
+    const text = read(dir, 'specs/store-admin/amendments/001-fix-the-exit-table.md');
+    const { fields, ok } = parseFrontmatter(text);
+    assert.equal(ok, true);
+    assert.equal(fields.status, 'draft');
+    assert.equal(fields.revision, '3');
+    assert.equal(fields.affects, '12, 14, contracts/cli.md');
+    assert.equal(fields.evidence, 'src/cli.js:88 - the table cannot express the refusal');
+    assert.match(text, /^# Amendment 001: fix the exit table$/m);
+
+    const second = cli(dir, ['raise', 'store-admin', '--kind', 'amendment']);
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(second.stdout, 'specs/store-admin/amendments/002-amendment.md\n');
+  });
+});
+
+test('raise --kind amendment without --affects leaves the placeholder marker, not an empty list', () => {
+  inProject((dir) => {
+    spec(dir);
+
+    const result = cli(dir, ['raise', 'store-admin', '--kind', 'amendment', '--title', 'widen the scope']);
+    assert.equal(result.status, 0, result.stderr);
+
+    const text = read(dir, 'specs/store-admin/amendments/001-widen-the-scope.md');
+    assert.match(text, /^affects: NEEDS CLARIFICATION$/m);
+    assert.doesNotMatch(text, /^affects:\s*$/m);
+    assert.match(text, /^evidence: NEEDS CLARIFICATION$/m);
+  });
+});
+
+test('raise --json returns one result object naming the lane and the written path', () => {
+  inProject((dir) => {
+    spec(dir);
+
+    const result = cli(dir, ['raise', 'store-admin', '--kind', 'amendment', '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trimEnd().split('\n').length, 1, 'the result is one line');
+    assert.deepEqual(JSON.parse(result.stdout), {
+      event: 'result',
+      command: 'raise',
+      kind: 'amendment',
+      path: 'specs/store-admin/amendments/001-amendment.md',
+    });
+  });
+});
+
+test('raise --kind scope-change writes the templates and supersedes the source specification', () => {
+  inProject((dir) => {
+    spec(dir);
+
+    const result = cli(dir, ['raise', 'store-admin', '--kind', 'scope-change', '--as', 'store-admin-v2']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'specs/store-admin-v2\n');
+
+    for (const relative of SPEC_FILES) {
+      const file = path.join(dir, 'specs', 'store-admin-v2', relative);
+      assert.ok(existsSync(file), `${relative} was not created`);
+      assert.doesNotMatch(readFileSync(file, 'utf8'), /\{\{(name|date)\}\}/, `${relative} kept a known token`);
+    }
+    assert.match(read(dir, 'specs/store-admin-v2/intent.md'), /^# Intent: store-admin-v2$/m);
+    assert.match(read(dir, 'specs/store-admin-v2/tasks.md'), /^# Tasks: store-admin-v2$/m);
+
+    const source = parseFrontmatter(read(dir, 'specs/store-admin/intent.md'));
+    assert.equal(source.ok, true);
+    assert.equal(source.fields.status, 'superseded');
+    assert.equal(source.fields.superseded_by, 'store-admin-v2');
+    assert.equal(source.fields.updated, today());
+    assert.equal(source.fields.revision, '3', 'the rest of the source frontmatter survives');
+  });
+});
+
+test('a scope change onto a directory that holds an artifact is E_SPEC_EXISTS and writes nothing', () => {
+  inProject((dir) => {
+    spec(dir);
+    spec(dir, 'store-admin-v2');
+
+    const result = cli(dir, ['raise', 'store-admin', '--kind', 'scope-change', '--as', 'store-admin-v2']);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^E_SPEC_EXISTS: /);
+    const source = parseFrontmatter(read(dir, 'specs/store-admin/intent.md'));
+    assert.equal(source.fields.status, 'draft', 'the source stays untouched');
+  });
+});
+
+test('a scope change whose --as is not a slug is E_BAD_NAME and builds no path', () => {
+  inProject((dir) => {
+    spec(dir);
+
+    for (const name of ['../escape', 'Bad_Name', '']) {
+      const result = cli(dir, ['raise', 'store-admin', '--kind', 'scope-change', '--as', name]);
+      assert.equal(result.status, 2, `${JSON.stringify(name)} exited ${result.status}`);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /^E_BAD_NAME: /);
+    }
+    assert.equal(existsSync(path.resolve(dir, 'specs', '..', 'escape')), false, 'a refused name escaped specs/');
+  });
+});
+
+test('an unknown specification is E_SPEC_NOT_FOUND before any file is touched', () => {
+  inProject((dir) => {
+    spec(dir);
+    const before = read(dir, 'specs/store-admin/deviations.md');
+
+    const result = cli(dir, ['raise', 'ghost', '--kind', 'deviation']);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^E_SPEC_NOT_FOUND: /);
+    assert.equal(read(dir, 'specs/store-admin/deviations.md'), before);
+  });
+});
+
+test('a missing or unknown --kind, a scope change without --as and an unknown flag are E_USAGE', () => {
+  inProject((dir) => {
+    spec(dir);
+
+    const cases = [
+      ['raise', 'store-admin'],
+      ['raise', 'store-admin', '--kind', 'rewrite'],
+      ['raise', 'store-admin', '--kind', 'scope-change'],
+      ['raise', 'store-admin', '--kind', 'deviation', '--bogus'],
+      ['raise'],
+    ];
+    for (const args of cases) {
+      const result = cli(dir, args);
+      assert.equal(result.status, 2, `${args.join(' ')} exited ${result.status}`);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /^E_USAGE: /, args.join(' '));
+    }
+  });
+});

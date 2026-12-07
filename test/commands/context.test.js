@@ -1,0 +1,351 @@
+// Proofs for `context` (Requirements 21.1-21.7, 30.5): the five sections, their
+// selection rules, the JSON payload, `--out` and the refusals.
+//
+// Every case spawns the real binary against a fresh temporary project, so the
+// proof covers the command boundary as well as the builder behind it.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { validate } from '../../src/schema.js';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const CLI = path.join(ROOT, 'bin', 'speclevel.js');
+
+// Four numbered requirements so a `4.1` reference can be told apart from a bare
+// `3`: requirement 1 carries two criteria, the rest one each.
+const INTENT = [
+  '# Intent: demo',
+  '',
+  '## Requirements',
+  '',
+  '### Requirement 1: First behaviour',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN the first command runs THE CLI SHALL print the first bundle (check: `test/a.test.js`).',
+  '2. WHEN the first command finishes THE CLI SHALL exit zero (check: `test/b.test.js`).',
+  '',
+  '### Requirement 2: Second behaviour',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN the second command runs THE CLI SHALL print the second bundle (check: `test/second.test.js`).',
+  '',
+  '### Requirement 3: Third behaviour',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN the third command runs THE CLI SHALL print the third bundle (check: `test/c.test.js`).',
+  '',
+  '### Requirement 4: Fourth behaviour',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN the fourth command runs THE CLI SHALL print the fourth bundle (check: `test/fourth.test.js`).',
+  '',
+].join('\n');
+
+// `Components` mentions one task file, `Unrelated` mentions none, and the
+// `Verification` block carries a comment and a blank line to be dropped.
+const ARCHITECTURE = [
+  '# Architecture: demo',
+  '',
+  '## Overview',
+  '',
+  'The demo specification exists to prove the context command.',
+  '',
+  '## Components',
+  '',
+  'The `src/one.js` module holds the first behaviour.',
+  '',
+  '## Unrelated',
+  '',
+  'This section names no file that a task owns.',
+  '',
+  '## Verification',
+  '',
+  'Run these from the project root:',
+  '',
+  '```bash',
+  'node --test test/a.test.js',
+  '# this comment is dropped',
+  '',
+  'echo done',
+  '```',
+  '',
+].join('\n');
+
+// Task 35 names one contract, two source files and `_Requirements: 1.2, 3`;
+// task 4 names `4.1` and no contract, so the empty section and the bare number
+// are both exercised.
+const TASKS = [
+  '# Tasks: demo',
+  '',
+  '## Tasks',
+  '',
+  '- [ ] 35. Fixture task',
+  '  - Files: `contracts/cli.md`, `src/one.js`, `src/two.js`',
+  '  - Outputs: `src/one.js`, `src/two.js`',
+  '  - Inputs: none',
+  '  - _Type: backend_',
+  '  - _Requirements: 1.2, 3_',
+  '  - _Tests: yes_',
+  '',
+  '- [ ] 4. Second fixture task',
+  '  - Files: `src/one.js`',
+  '  - Outputs: `src/one.js`',
+  '  - Inputs: none',
+  '  - _Type: backend_',
+  '  - _Requirements: 4.1_',
+  '  - _Tests: yes_',
+  '',
+].join('\n');
+
+const NAMED_CONTRACT = [
+  '# Contract: cli',
+  '',
+  '## Errors',
+  '',
+  '| Code | Condition |',
+  '| --- | --- |',
+  '| `E_ONE` | The first command failed |',
+  '',
+].join('\n');
+
+const OTHER_CONTRACT = [
+  '# Contract: other',
+  '',
+  'This contract is unrelated and must not appear in the bundle.',
+  '',
+].join('\n');
+
+function project() {
+  return mkdtempSync(path.join(tmpdir(), 'speclevel-context-'));
+}
+
+function inProject(body) {
+  const dir = project();
+  try {
+    const spec = path.join(dir, 'specs', 'demo');
+    mkdirSync(path.join(spec, 'contracts'), { recursive: true });
+    writeFileSync(path.join(spec, 'intent.md'), INTENT);
+    writeFileSync(path.join(spec, 'architecture.md'), ARCHITECTURE);
+    writeFileSync(path.join(spec, 'tasks.md'), TASKS);
+    writeFileSync(path.join(spec, 'contracts', 'cli.md'), NAMED_CONTRACT);
+    writeFileSync(path.join(spec, 'contracts', 'other.md'), OTHER_CONTRACT);
+    body(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function cli(dir, args) {
+  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+}
+
+// `specs/demo/evidence/<task>.json` as `claim` and `done` write it.
+function writeEvidence(dir, task, record) {
+  const evidenceDir = path.join(dir, 'specs', 'demo', 'evidence');
+  mkdirSync(evidenceDir, { recursive: true });
+  writeFileSync(path.join(evidenceDir, `${task}.json`), record);
+}
+
+function evidenceRecord(files) {
+  return JSON.stringify({
+    task: '35',
+    owner: 'tester',
+    claimedAt: '2026-01-01T00:00:00.000Z',
+    claimCommit: 'abc1234',
+    doneAt: '2026-01-02T00:00:00.000Z',
+    files,
+  }, null, 2);
+}
+
+test('the five sections appear in order and each heading names its source file', () => {
+  inProject((dir) => {
+    const result = cli(dir, ['context', 'demo', '35']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+
+    const headings = [
+      '## Requirements - specs/demo/intent.md',
+      '## Architecture - specs/demo/architecture.md',
+      '## Contracts - specs/demo/contracts/cli.md',
+      '## Task - specs/demo/tasks.md',
+      '## Verification - specs/demo/architecture.md',
+    ];
+    let cursor = 0;
+    for (const heading of headings) {
+      const at = result.stdout.indexOf(heading);
+      assert.notEqual(at, -1, `missing heading '${heading}'\n${result.stdout}`);
+      assert.ok(at >= cursor, `heading out of order '${heading}'\n${result.stdout}`);
+      cursor = at + heading.length;
+    }
+  });
+});
+
+test('only the requirements the task names are cut, and 1.2 selects requirement 1', () => {
+  inProject((dir) => {
+    const out = cli(dir, ['context', 'demo', '35']).stdout;
+    assert.match(out, /### Requirement 1: First behaviour/);
+    assert.match(out, /### Requirement 3: Third behaviour/);
+    assert.doesNotMatch(out, /### Requirement 2: Second behaviour/);
+    assert.doesNotMatch(out, /### Requirement 4: Fourth behaviour/);
+    assert.match(out, /1\. WHEN the first command runs THE CLI SHALL print the first bundle/);
+  });
+});
+
+test('architecture is Overview plus only the section that mentions a task file', () => {
+  inProject((dir) => {
+    const out = cli(dir, ['context', 'demo', '35']).stdout;
+    assert.match(out, /## Overview/);
+    assert.match(out, /## Components/);
+    assert.doesNotMatch(out, /## Unrelated/);
+  });
+});
+
+test('only the named contract is included and the unrelated one is not', () => {
+  inProject((dir) => {
+    const out = cli(dir, ['context', 'demo', '35']).stdout;
+    assert.match(out, /# Contract: cli/);
+    assert.doesNotMatch(out, /# Contract: other/);
+    assert.doesNotMatch(out, /unrelated and must not appear/);
+  });
+});
+
+test('verification lists the fenced commands and the selected criteria check refs', () => {
+  inProject((dir) => {
+    const out = cli(dir, ['context', 'demo', '35']).stdout;
+    assert.match(out, /node --test test\/a\.test\.js/);
+    assert.match(out, /echo done/);
+    assert.doesNotMatch(out, /this comment is dropped/);
+    assert.match(out, /test\/b\.test\.js/);
+    assert.match(out, /test\/c\.test\.js/);
+    assert.doesNotMatch(out, /test\/second\.test\.js/);
+  });
+});
+
+test('a task with no contract renders the empty-section note and 4.1 selects requirement 4', () => {
+  inProject((dir) => {
+    const result = cli(dir, ['context', 'demo', '4']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /### Requirement 4: Fourth behaviour/);
+    assert.doesNotMatch(result.stdout, /### Requirement 1: First behaviour/);
+    assert.match(result.stdout, /_No contract is named by this task\._/);
+  });
+});
+
+test('--json prints one payload that validates against the bundle schema', () => {
+  inProject((dir) => {
+    const result = cli(dir, ['context', 'demo', '35', '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = result.stdout.trimEnd().split('\n');
+    const payload = JSON.parse(lines[lines.length - 1]);
+
+    assert.equal(payload.event, 'result');
+    assert.equal(payload.command, 'context');
+    assert.equal(payload.spec, 'demo');
+    assert.equal(payload.task, '35');
+    const verdict = validate('bundle', payload);
+    assert.ok(verdict.ok, JSON.stringify(verdict));
+
+    assert.deepEqual(payload.requirements, ['Requirement 1: First behaviour', 'Requirement 3: Third behaviour']);
+    assert.deepEqual(payload.architecture, ['Overview', 'Components']);
+    assert.deepEqual(payload.contracts, ['contracts/cli.md']);
+    assert.deepEqual(payload.files, ['contracts/cli.md', 'src/one.js', 'src/two.js']);
+    assert.deepEqual(payload.verification.commands, ['node --test test/a.test.js', 'echo done']);
+    assert.deepEqual(payload.verification.checks, [
+      '`test/a.test.js`',
+      '`test/b.test.js`',
+      '`test/c.test.js`',
+    ]);
+  });
+});
+
+test('an evidence record replaces the task Files line in the bundle and the JSON', () => {
+  inProject((dir) => {
+    writeEvidence(dir, '35', evidenceRecord(['src/recorded.js', 'src/other.js']));
+
+    const json = cli(dir, ['context', 'demo', '35', '--json']);
+    assert.equal(json.status, 0, json.stderr);
+    const lines = json.stdout.trimEnd().split('\n');
+    const payload = JSON.parse(lines[lines.length - 1]);
+    const verdict = validate('bundle', payload);
+    assert.ok(verdict.ok, JSON.stringify(verdict));
+    assert.deepEqual(payload.files, ['src/recorded.js', 'src/other.js']);
+
+    const markdown = cli(dir, ['context', 'demo', '35']);
+    assert.equal(markdown.status, 0, markdown.stderr);
+    assert.match(markdown.stdout, /- Files: `src\/recorded\.js`, `src\/other\.js`/);
+    assert.match(markdown.stdout, /files from evidence\/35\.json/);
+    assert.doesNotMatch(markdown.stdout, /- Files: `contracts\/cli\.md`/);
+  });
+});
+
+test('an evidence record with an empty file list falls back to the task block', () => {
+  inProject((dir) => {
+    writeEvidence(dir, '35', evidenceRecord([]));
+
+    const result = cli(dir, ['context', 'demo', '35', '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = result.stdout.trimEnd().split('\n');
+    const payload = JSON.parse(lines[lines.length - 1]);
+    assert.deepEqual(payload.files, ['contracts/cli.md', 'src/one.js', 'src/two.js']);
+    assert.doesNotMatch(result.stdout, /files from evidence/);
+  });
+});
+
+test('a malformed evidence record falls back to the task block without failing', () => {
+  inProject((dir) => {
+    writeEvidence(dir, '35', '{"task":"35","owner":"tester","files":"not-an-array"}\n');
+
+    const result = cli(dir, ['context', 'demo', '35']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /- Files: `contracts\/cli\.md`, `src\/one\.js`, `src\/two\.js`/);
+    assert.doesNotMatch(result.stdout, /files from evidence/);
+  });
+});
+
+test('--out writes the bundle to the file and prints nothing on stdout', () => {
+  inProject((dir) => {
+    const expected = cli(dir, ['context', 'demo', '35']);
+    assert.equal(expected.status, 0, expected.stderr);
+
+    const target = path.join(dir, 'bundle.md');
+    const result = cli(dir, ['context', 'demo', '35', '--out', target]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.ok(existsSync(target), '--out did not write the file');
+    assert.equal(readFileSync(target, 'utf8'), expected.stdout);
+  });
+});
+
+test('an unknown task and an unknown spec are exit 2 and write nothing', () => {
+  inProject((dir) => {
+    const missingTask = cli(dir, ['context', 'demo', '999']);
+    assert.equal(missingTask.status, 2);
+    assert.equal(missingTask.stdout, '');
+    assert.match(missingTask.stderr, /^E_TASK_NOT_FOUND: /);
+
+    const missingSpec = cli(dir, ['context', 'nope', '35']);
+    assert.equal(missingSpec.status, 2);
+    assert.equal(missingSpec.stdout, '');
+    assert.match(missingSpec.stderr, /^E_SPEC_NOT_FOUND: /);
+  });
+});
+
+test('a missing positional argument is E_USAGE', () => {
+  inProject((dir) => {
+    const result = cli(dir, ['context', 'demo']);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^E_USAGE: /);
+  });
+});

@@ -1,0 +1,17 @@
+{
+  "name": "todo-cli",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small command-line tool that keeps a task list in one tasks.json file.",
+  "type": "module",
+  "bin": {
+    "todo-cli": "src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=4"
+  },
+  "engines": {
+    "node": ">=20.10"
+  },
+  "license": "MIT"
+}

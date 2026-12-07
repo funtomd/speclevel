@@ -1,0 +1,246 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { severityOf } from '../../src/findings.js';
+import { createMemoryTree } from '../../src/tree.js';
+import {
+  REQUIRED_SECTIONS,
+  checkArchitecture,
+  parseContractRefs,
+  parseSections,
+} from '../../src/checker/architecture.js';
+
+// Every required section, with the "Testing" prefix rule exercised by
+// "Testing Strategy" and no contract reference at all.
+const ALL_SECTIONS = [
+  '## Components',
+  'components body',
+  '## Data Model',
+  'model body',
+  '## Error Model',
+  'errors body',
+  '## CLI Surface',
+  'cli body',
+  '## Testing Strategy',
+  'testing body',
+].join('\n');
+
+function codesOf(findings) {
+  return findings.map((finding) => finding.code);
+}
+
+test('parseSections returns level-two headings with their lines and bodies', () => {
+  const text = [
+    '# Architecture',
+    '',
+    '## Overview',
+    'intro',
+    '',
+    '## Components at a glance',
+    'one',
+    '### Nested',
+    '## Testing Strategy',
+    'last',
+  ].join('\n');
+
+  assert.deepEqual(parseSections(text), [
+    { title: 'Overview', line: 3, body: 'intro\n' },
+    { title: 'Components at a glance', line: 6, body: 'one\n### Nested' },
+    { title: 'Testing Strategy', line: 9, body: 'last' },
+  ]);
+
+  assert.deepEqual(parseSections(''), []);
+});
+
+test('parseContractRefs returns unique flat contracts paths in first-appearance order', () => {
+  const text = [
+    'See `contracts/cli.md` and `contracts/cli.md` again.',
+    'Also `contracts/sub/x.md`, `contracts/../cli.md`, `docs/notes.md`, `contracts/noext`, `plain`.',
+  ].join('\n');
+
+  assert.deepEqual(parseContractRefs(text), ['contracts/cli.md']);
+  assert.deepEqual(parseContractRefs('nothing ticked here'), []);
+});
+
+test('a clean fixture with every section and one present referenced contract has no findings', () => {
+  const text = `${ALL_SECTIONS}\n\n## Contracts\n\n` + '`contracts/cli.md`\n';
+  const tree = createMemoryTree({
+    'specs/x/architecture.md': text,
+    'specs/x/contracts/cli.md': '# CLI\n',
+  });
+
+  assert.deepEqual(checkArchitecture({ text, tree, dir: 'specs/x' }), []);
+});
+
+test('an absent architecture file is ARCH_MISSING at critical', () => {
+  for (const text of ['', null, undefined, 42, { kind: 'object' }]) {
+    const findings = checkArchitecture({ text, tree: createMemoryTree({}), dir: 'specs/x' });
+    assert.equal(findings.length, 1);
+    const [finding] = findings;
+    assert.equal(finding.code, 'ARCH_MISSING');
+    assert.equal(finding.line, null);
+    assert.equal(finding.severity, 'critical');
+    assert.equal(finding.file, 'architecture.md');
+    assert.ok(finding.message.length > 0);
+  }
+});
+
+test('required sections match by heading prefix and are case sensitive', () => {
+  const prefixText = [
+    '## Components in detail',
+    '## Data Model',
+    '## Error Model',
+    '## CLI Surface',
+    '## Testing Strategy',
+  ].join('\n');
+  assert.deepEqual(
+    checkArchitecture({ text: prefixText, tree: createMemoryTree({}), dir: 'specs/x' }),
+    [],
+  );
+
+  const lowerText = prefixText.replace('## Components in detail', '## components');
+  const findings = checkArchitecture({ text: lowerText, tree: createMemoryTree({}), dir: 'specs/x' });
+  assert.deepEqual(codesOf(findings), ['ARCH_MISSING_SECTION']);
+  assert.equal(findings[0].code, 'ARCH_MISSING_SECTION');
+  assert.equal(findings[0].severity, 'warn');
+  assert.equal(findings[0].line, null);
+  assert.deepEqual(REQUIRED_SECTIONS, [
+    'Components',
+    'Data Model',
+    'Error Model',
+    'CLI Surface',
+    'Testing',
+  ]);
+});
+
+test('one unreferenced contract among two is a single ARCH_UNREFERENCED_CONTRACT', () => {
+  const text = `${ALL_SECTIONS}\n\n` + '`contracts/cli.md`\n';
+  const tree = createMemoryTree({
+    'specs/x/architecture.md': text,
+    'specs/x/contracts/cli.md': '# CLI\n',
+    'specs/x/contracts/other.md': '# Other\n',
+  });
+
+  const findings = checkArchitecture({
+    text,
+    file: 'specs/x/architecture.md',
+    tree,
+    dir: 'specs/x',
+  });
+
+  assert.deepEqual(codesOf(findings), ['ARCH_UNREFERENCED_CONTRACT']);
+  assert.equal(findings[0].code, 'ARCH_UNREFERENCED_CONTRACT');
+  assert.equal(findings[0].file, 'specs/x/architecture.md');
+  assert.equal(findings[0].line, null);
+  assert.equal(findings[0].severity, 'critical');
+});
+
+test('a reference to a missing contract is ARCH_UNKNOWN_CONTRACT at the reference line', () => {
+  const text = [
+    '## Components',
+    '## Data Model',
+    '## Error Model',
+    '## CLI Surface',
+    '## Testing',
+    '`contracts/cli.md`',
+    '`contracts/ghost.md`',
+  ].join('\n');
+  const tree = createMemoryTree({
+    'specs/x/architecture.md': text,
+    'specs/x/contracts/cli.md': '# CLI\n',
+  });
+
+  const findings = checkArchitecture({ text, tree, dir: 'specs/x' });
+  assert.deepEqual(codesOf(findings), ['ARCH_UNKNOWN_CONTRACT']);
+  assert.equal(findings[0].code, 'ARCH_UNKNOWN_CONTRACT');
+  assert.equal(findings[0].line, 7);
+  assert.equal(findings[0].severity, 'warn');
+});
+
+test('findings are ordered by line (null first) then code', () => {
+  const text = ['## Components', '`contracts/ghost.md`'].join('\n');
+  const tree = createMemoryTree({
+    'specs/x/architecture.md': text,
+    'specs/x/contracts/present.md': '# Present\n',
+  });
+
+  const findings = checkArchitecture({ text, tree, dir: 'specs/x' });
+
+  assert.deepEqual(codesOf(findings), [
+    'ARCH_MISSING_SECTION',
+    'ARCH_MISSING_SECTION',
+    'ARCH_MISSING_SECTION',
+    'ARCH_MISSING_SECTION',
+    'ARCH_UNREFERENCED_CONTRACT',
+    'ARCH_UNKNOWN_CONTRACT',
+  ]);
+  assert.deepEqual(
+    findings.map((finding) => finding.line),
+    [null, null, null, null, null, 2],
+  );
+  for (const finding of findings) {
+    assert.equal(finding.severity, severityOf(finding.code));
+  }
+});
+
+test('an absent contracts directory cannot raise ARCH_UNREFERENCED_CONTRACT', () => {
+  const tree = createMemoryTree({ 'specs/x/architecture.md': ALL_SECTIONS });
+  assert.deepEqual(checkArchitecture({ text: ALL_SECTIONS, tree, dir: 'specs/x' }), []);
+});
+
+test('a nested contract reference is prose, not a match for a flat contract', () => {
+  const text = `${ALL_SECTIONS}\n\n` + '`contracts/sub/x.md`\n';
+  const tree = createMemoryTree({
+    'specs/x/architecture.md': text,
+    'specs/x/contracts/x.md': '# X\n',
+  });
+
+  const findings = checkArchitecture({ text, tree, dir: 'specs/x' });
+  assert.deepEqual(codesOf(findings), ['ARCH_UNREFERENCED_CONTRACT']);
+  assert.equal(findings[0].code, 'ARCH_UNREFERENCED_CONTRACT');
+  assert.equal(findings[0].line, null);
+});
+
+test('an ascending contract path is prose, not a match for a flat contract', () => {
+  const text = `${ALL_SECTIONS}\n\n` + '`contracts/../cli.md`\n';
+  const tree = createMemoryTree({
+    'specs/x/architecture.md': text,
+    'specs/x/contracts/cli.md': '# CLI\n',
+  });
+
+  const findings = checkArchitecture({ text, tree, dir: 'specs/x' });
+  assert.deepEqual(codesOf(findings), ['ARCH_UNREFERENCED_CONTRACT']);
+  assert.equal(findings[0].code, 'ARCH_UNREFERENCED_CONTRACT');
+  assert.equal(findings[0].line, null);
+});
+
+test('a reference written without .md is prose, not a reference', () => {
+  const text = `${ALL_SECTIONS}\n\n` + '`contracts/cli`\n';
+  const tree = createMemoryTree({
+    'specs/x/architecture.md': text,
+    'specs/x/contracts/cli.md': '# CLI\n',
+  });
+
+  const findings = checkArchitecture({ text, tree, dir: 'specs/x' });
+  assert.deepEqual(codesOf(findings), ['ARCH_UNREFERENCED_CONTRACT']);
+});
+
+test('a tree that throws is left alone', () => {
+  const tree = {
+    list() {
+      throw new Error('boom');
+    },
+  };
+  assert.throws(
+    () => checkArchitecture({ text: ALL_SECTIONS, tree, dir: 'specs/x' }),
+    /boom/,
+  );
+});
+
+test('the checker imports no filesystem, child process or process global', () => {
+  const source = readFileSync(new URL('../../src/checker/architecture.js', import.meta.url), 'utf8');
+  assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
+  assert.equal(/\bprocess\b/.test(source), false);
+  assert.equal(/\brequire\s*\(/.test(source), false);
+});

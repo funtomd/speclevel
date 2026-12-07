@@ -1,9 +1,11 @@
-node_modules/
+﻿node_modules/
 dist/
 build/
 *.log
 .env
 .DS_Store
+specs/*/.run.json
+specs/*/.run.jsonl
 
 # Specification text is a planning artefact, not source: carried to worktrees by specs-sync, never committed.
 /specs/

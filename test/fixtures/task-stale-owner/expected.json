@@ -1,0 +1,15 @@
+{
+  "only": "tasks",
+  "codes": [
+    "TASK_STALE_OWNER",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "TASK_STALE_OWNER": [
+      3
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

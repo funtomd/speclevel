@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "INTENT_PLACEHOLDER"
+  ],
+  "lines": {
+    "INTENT_PLACEHOLDER": [
+      13
+    ]
+  }
+}

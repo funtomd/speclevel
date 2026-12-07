@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "INTENT_NO_AC"
+  ],
+  "lines": {
+    "INTENT_NO_AC": [
+      17
+    ]
+  }
+}

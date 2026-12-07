@@ -1,0 +1,11 @@
+{
+  "only": "principles",
+  "codes": [
+    "PRINCIPLE_UNKNOWN_CHECK"
+  ],
+  "lines": {
+    "PRINCIPLE_UNKNOWN_CHECK": [
+      13
+    ]
+  }
+}

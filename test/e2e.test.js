@@ -1,0 +1,874 @@
+// End-to-end proofs for the whole command surface (Requirement 1.5, 2.5, 3.1, 35.3; task 46).
+//
+// One scratch project is built once in the OS temp directory and every step of the surface is one
+// `test(...)` over it: `init`, `baseline`, `new`, `status`, `start`, `plan`, `context`, `claim`,
+// `done`, `ship`, `check`, the merge gate and the incremental mode. Each step is a real process —
+// `node <checkout>/bin/speclevel.js <args>` started with the scratch project as its working
+// directory — so the exit code, the two streams and the file the step changed are judged at the
+// boundary this suite exists to prove, never through an imported module.
+//
+// The project is a fresh git repository with a local identity and one initial commit, so `claim`,
+// `done` and the merge gate exercise real history. A second run of `new` and a different `start`
+// prove the two refusals that are state, not faults. The four negative cases live in their own
+// scratch copies, because each one needs a tree the happy path must never have.
+//
+// Finally the authoring loop of task 39 is replayed on a third specification: each `add` command
+// writes its skeleton, the skeleton is resolved to its filled form, the matching `check --only`
+// gates it, and the whole-spec gate then finds no mechanical finding at all.
+
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const CLI = path.join(ROOT, 'bin', 'speclevel.js');
+
+// A fixed identity keeps a machine without a global git identity working, and `autocrlf` off keeps
+// the bytes `git show` returns equal to the bytes the commands write.
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: 'Test Owner',
+  GIT_AUTHOR_EMAIL: 'test@example.invalid',
+  GIT_COMMITTER_NAME: 'Test Owner',
+  GIT_COMMITTER_EMAIL: 'test@example.invalid',
+};
+
+// The em dash the principles rule grammar requires between the title and the statement.
+const DASH = '\u2014';
+
+let dir;
+let initialCommit;
+let workCommit;
+
+function git(cwd, args) {
+  const result = spawnSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, ...GIT_ENV },
+    shell: false,
+    windowsHide: true,
+  });
+  assert.equal(result.status, 0, `git ${args.join(' ')} failed: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+// The boundary under test: a child process, the checkout's own entry point, the project as cwd.
+function cli(cwd, args) {
+  const result = spawnSync(process.execPath, [CLI, ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, ...GIT_ENV, SPECLEVEL_OWNER: '' },
+    shell: false,
+    windowsHide: true,
+  });
+  assert.equal(result.error, undefined, String(result.error));
+  return result;
+}
+
+// A project file is written with LF here, but `core.autocrlf=true` is not the only way a checked
+// out or rebuilt file arrives with CRLF, so the read normalises before any anchored assertion.
+function read(projectDir, relative) {
+  return readFileSync(path.join(projectDir, ...relative.split('/')), 'utf8').replace(/\r\n/g, '\n');
+}
+
+function write(projectDir, relative, text) {
+  const full = path.join(projectDir, ...relative.split('/'));
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+function block(lines) {
+  return `${lines.join('\n')}\n`;
+}
+
+// The value of one key of the leading frontmatter block, or null when the block or the key is absent.
+function frontmatterValue(text, key) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
+  if (match === null) {
+    return null;
+  }
+  for (const line of match[1].split(/\r?\n/)) {
+    const colon = line.indexOf(':');
+    if (colon === -1) {
+      continue;
+    }
+    if (line.slice(0, colon).trim() === key) {
+      return line.slice(colon + 1).trim();
+    }
+  }
+  return null;
+}
+
+// Every path under `root`, sorted: "nothing was written" is compared against the whole tree.
+function listing(root) {
+  const found = [];
+  const walk = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      const relative = path.relative(root, full).split(path.sep).join('/');
+      if (entry.isDirectory()) {
+        found.push(`${relative}/`);
+        walk(full);
+      } else {
+        found.push(relative);
+      }
+    }
+  };
+  walk(root);
+  return found.sort();
+}
+
+// The report of a `--json` run: the last non-empty line is the payload.
+function lastReport(result) {
+  const lines = result.stdout.split(/\r?\n/).filter((line) => line.trim() !== '');
+  const payload = JSON.parse(lines[lines.length - 1]);
+  assert.equal(payload.event, 'report', 'the last JSON line must be the report');
+  return payload.report;
+}
+
+function scratch(name) {
+  return mkdtempSync(path.join(tmpdir(), `speclevel-e2e-${name}-`));
+}
+
+before(() => {
+  dir = mkdtempSync(path.join(tmpdir(), 'speclevel-e2e-'));
+  git(dir, ['init', '-q']);
+  git(dir, ['config', 'user.name', 'Test Owner']);
+  git(dir, ['config', 'user.email', 'test@example.invalid']);
+  git(dir, ['config', 'core.autocrlf', 'false']);
+  git(dir, ['config', 'commit.gpgsign', 'false']);
+});
+
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+// Step 1: `init` lays out the workspace, the template set and the opencode convention it detects
+// when no agent directory exists. The one initial commit records that scaffold, so the merge gate
+// of step 12 judges only what a later step touched.
+test('init writes the workspace, the templates and the managed block', () => {
+  const result = cli(dir, ['init']);
+  assert.equal(result.status, 0, result.stderr);
+
+  const config = JSON.parse(read(dir, '.speclevel/config.json'));
+  assert.equal(config.version, 1);
+  assert.equal(config.specsDir, 'specs');
+  assert.deepEqual(config.agents, ['opencode']);
+
+  for (const relative of [
+    'specs/_template/intent.md',
+    'specs/_template/architecture.md',
+    'specs/_template/tasks.md',
+    'specs/_template/grill.md',
+    'specs/_template/deviations.md',
+    'specs/_template/amendment.md',
+    'specs/_template/contracts/example.md',
+  ]) {
+    assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
+  }
+
+  assert.match(read(dir, 'AGENTS.md'), /<!-- speclevel:start -->/);
+  for (const relative of [
+    '.opencode/skills/speclevel/SKILL.md',
+    '.opencode/skills/execute-spec/SKILL.md',
+    '.opencode/skills/speclevel-review/SKILL.md',
+    '.opencode/agents/speclevel-review.md',
+  ]) {
+    assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
+  }
+  assert.match(result.stdout, /created \.speclevel\/config\.json/);
+
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'initial scaffold']);
+  initialCommit = git(dir, ['rev-parse', 'HEAD']);
+});
+
+// Step 2: `baseline demo` scaffolds from the templates; its generated specification is a draft.
+test('baseline demo writes the artifacts as a draft', () => {
+  const result = cli(dir, ['baseline', 'demo']);
+  assert.equal(result.status, 0, result.stderr);
+
+  for (const relative of [
+    'specs/demo/intent.md',
+    'specs/demo/architecture.md',
+    'specs/demo/tasks.md',
+    'specs/demo/grill.md',
+    'specs/demo/contracts/example.md',
+  ]) {
+    assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
+  }
+  assert.equal(frontmatterValue(read(dir, 'specs/demo/intent.md'), 'status'), 'draft');
+  assert.match(result.stdout, /created specs\/demo\/intent\.md/);
+});
+
+// Step 3: `new` writes a second skeleton, and a repeat on the same target is a refusal, not a fault.
+test('new second writes a skeleton and a repeat is refused', () => {
+  const first = cli(dir, ['new', 'second']);
+  assert.equal(first.status, 0, first.stderr);
+  for (const relative of [
+    'specs/second/intent.md',
+    'specs/second/architecture.md',
+    'specs/second/tasks.md',
+    'specs/second/grill.md',
+    'specs/second/contracts/example.md',
+  ]) {
+    assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
+  }
+
+  const again = cli(dir, ['new', 'second']);
+  assert.equal(again.status, 1, 'E_SPEC_EXISTS is a refusal and exits 1');
+  assert.match(again.stderr, /E_SPEC_EXISTS/);
+});
+
+// Step 4: `status` moves the frontmatter forward and prints the documented one-line result.
+test('status demo grilled moves the frontmatter', () => {
+  const result = cli(dir, ['status', 'demo', 'grilled']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), 'demo: draft -> grilled');
+  assert.equal(frontmatterValue(read(dir, 'specs/demo/intent.md'), 'status'), 'grilled');
+});
+
+// Step 5: `start` records the branch and the start date, and a differing branch on the same state
+// is E_TRANSITION at exit 1.
+test('start demo records the branch and refuses a different one', () => {
+  const started = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
+  assert.equal(started.status, 0, started.stderr);
+
+  const intent = read(dir, 'specs/demo/intent.md');
+  assert.equal(frontmatterValue(intent, 'status'), 'in-progress');
+  assert.equal(frontmatterValue(intent, 'branch'), 'feature/demo');
+  assert.match(frontmatterValue(intent, 'started'), /^\d{4}-\d{2}-\d{2}$/);
+
+  const again = cli(dir, ['start', 'demo', '--branch', 'feature/other']);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /E_TRANSITION/);
+});
+
+// Step 6: `plan` prints one block per wave and the next task a worker may take.
+test('plan demo prints the wave and the next task', () => {
+  const result = cli(dir, ['plan', 'demo']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^wave 0$/m);
+  assert.match(result.stdout, /^1 ready wave 0 blocked-by none Write the example module$/m);
+  assert.match(result.stdout, /^next: 1$/m);
+});
+
+// Step 7: `context` prints the five sections of the bundle, in contract order.
+test('context demo 1 prints the five sections', () => {
+  const result = cli(dir, ['context', 'demo', '1']);
+  assert.equal(result.status, 0, result.stderr);
+  for (const title of ['Requirements', 'Architecture', 'Contracts', 'Task', 'Verification']) {
+    assert.match(result.stdout, new RegExp(`^## ${title} - `, 'm'), `the ${title} section is missing`);
+  }
+  assert.match(result.stdout, /^## Requirements - specs\/demo\/intent\.md$/m);
+});
+
+// Step 8: `claim` marks the line, records the owner in the comment, writes the evidence file and
+// commits the two. The specification files are committed first, which is what a claim requires.
+test('claim demo 1 marks the line, writes the evidence and commits', () => {
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'specifications']);
+  const beforeClaim = git(dir, ['rev-parse', 'HEAD']);
+
+  const result = cli(dir, ['claim', 'demo', '1', '--owner', 'e2e']);
+  assert.equal(result.status, 0, result.stderr);
+
+  const tasks = read(dir, 'specs/demo/tasks.md');
+  assert.match(tasks, /^- \[~\] 1\. Write the example module <!-- owner: e2e -->$/m);
+
+  const evidence = JSON.parse(read(dir, 'specs/demo/evidence/1.json'));
+  assert.equal(evidence.task, '1');
+  assert.equal(evidence.owner, 'e2e');
+  assert.equal(evidence.doneAt, null);
+  assert.match(evidence.claimedAt, /^\d{4}-\d{2}-\d{2}T/);
+
+  assert.notEqual(git(dir, ['rev-parse', 'HEAD']), beforeClaim, 'claim must commit the change');
+});
+
+// Step 9: the work between claim and done is a commit, so the evidence lists the files the task
+// actually changed; `done` closes the marker and drops the owner comment.
+test('done demo 1 closes the marker and fills the evidence files', () => {
+  write(dir, 'src/demo.js', 'export const answer = 42;\n');
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'work on demo']);
+  workCommit = git(dir, ['rev-parse', 'HEAD']);
+
+  const result = cli(dir, ['done', 'demo', '1', '--owner', 'e2e']);
+  assert.equal(result.status, 0, result.stderr);
+
+  const tasks = read(dir, 'specs/demo/tasks.md');
+  assert.match(tasks, /^- \[x\] 1\. Write the example module$/m);
+  assert.doesNotMatch(tasks, /owner:/);
+
+  const evidence = JSON.parse(read(dir, 'specs/demo/evidence/1.json'));
+  assert.ok(Array.isArray(evidence.files), 'files must be a list');
+  assert.ok(evidence.files.includes('src/demo.js'), JSON.stringify(evidence.files));
+  assert.ok(evidence.files.includes('specs/demo/tasks.md'), JSON.stringify(evidence.files));
+  assert.match(evidence.doneAt, /^\d{4}-\d{2}-\d{2}T/);
+});
+
+// Step 10: `ship` records the commit of a specification that was started.
+test('ship demo records the shipped commit', () => {
+  const result = cli(dir, ['ship', 'demo', '--commit', workCommit]);
+  assert.equal(result.status, 0, result.stderr);
+
+  const intent = read(dir, 'specs/demo/intent.md');
+  assert.equal(frontmatterValue(intent, 'status'), 'shipped');
+  assert.equal(frontmatterValue(intent, 'shipped'), workCommit);
+  assert.equal(frontmatterValue(intent, 'branch'), 'feature/demo');
+});
+
+// Step 11: `check` exits 0 on a project nothing is critical in. The baseline scaffold is
+// deliberately red — every placeholder marker is a critical finding by design (task 24) — so this
+// step resolves `demo` to the finished state its own history describes (shipped, its one task done
+// with its evidence, its contract valid) and proves the whole project then passes.
+test('check exits 0 on a project with nothing critical', () => {
+  const sha = frontmatterValue(read(dir, 'specs/demo/intent.md'), 'shipped');
+  write(dir, 'specs/demo/intent.md', block([
+    '---',
+    'status: shipped',
+    'branch: feature/demo',
+    'started: 2026-12-07',
+    `shipped: ${sha}`,
+    'verdict: APPROVED',
+    'reviewed: 2026-12-07',
+    'blockers: 0',
+    'updated: 2026-12-07',
+    'revision: 1',
+    '---',
+    '',
+    '# Intent: demo',
+    '',
+    '## Scope',
+    '',
+    'One visible behaviour behind one command.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing beyond that behaviour.',
+    '',
+    '### Requirement 1: A visible answer',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).',
+    '2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).',
+  ]));
+
+  write(dir, 'specs/demo/architecture.md', block([
+    '# Architecture: demo',
+    '',
+    '## Components',
+    '',
+    'One command module.',
+    '',
+    '## Data Model',
+    '',
+    'No stored data.',
+    '',
+    '## Error Model',
+    '',
+    'One error code.',
+    '',
+    '## CLI Surface',
+    '',
+    'One command.',
+    '',
+    '## Testing',
+    '',
+    'The demo test.',
+    '',
+    'The command is specified in `contracts/core.md`.',
+  ]));
+
+  write(dir, 'specs/demo/tasks.md', block([
+    '# Tasks: demo',
+    '',
+    '- [x] 1. Print the answer',
+    '  - Files: `src/demo.js`',
+    '  - Outputs: `src/demo.js`',
+    '  - Inputs: none',
+    '  - The command prints the answer or the empty-input error.',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1, 1.2_',
+    '  - _Tests: yes_',
+    '',
+    '## Task Dependency Graph',
+    '',
+    '```json',
+    '{"waves":[{"id":0,"tasks":["1"]}]}',
+    '```',
+  ]));
+
+  write(dir, 'specs/demo/grill.md', block([
+    '# Grill: demo',
+    '',
+    '### Q1. What is printed?',
+    '',
+    '**Answer.** The answer line.',
+    '',
+    '**Change.** The command prints one line.',
+    '',
+    '### Q2. What happens on empty input?',
+    '',
+    '**Answer.** The empty-input code is printed.',
+    '',
+    '**Change.** The error table gained the code.',
+    '',
+    '### Q3. Where does the contract live?',
+    '',
+    '**Answer.** Under the contracts directory.',
+    '',
+    '**Change.** The architecture names the path.',
+  ]));
+
+  write(dir, 'specs/demo/contracts/core.md', block([
+    '# Contract: core',
+    '',
+    '## Interface',
+    '',
+    'One command that prints an answer.',
+    '',
+    '## Inputs',
+    '',
+    '| Input | Type | Meaning |',
+    '| --- | --- | --- |',
+    '| `input` | string | The text to answer |',
+    '',
+    '## Outputs',
+    '',
+    'The answer as one line.',
+    '',
+    '## Errors',
+    '',
+    '| Code | Condition |',
+    '| --- | --- |',
+    '| `E_EMPTY` | The input is empty |',
+  ]));
+  rmSync(path.join(dir, 'specs', 'demo', 'contracts', 'example.md'), { force: true });
+
+  write(dir, 'principles.md', block([
+    '# Principles',
+    '',
+    `1. **Visible behaviour** ${DASH} a criterion states what a caller observes.`,
+    '   Check: review Does the criterion name an observable effect?',
+    '',
+    `2. **Announced steps** ${DASH} a blocking step announces itself.`,
+    '   Check: review Does the step print its start?',
+    '',
+    `3. **Stated conditions** ${DASH} every code names its condition.`,
+    '   Check: review Does the code carry a condition?',
+    '',
+    `4. **One root** ${DASH} a specification lives in the specification root.`,
+    '   Check: review Does the artifact live outside the root?',
+    '',
+    `5. **One language** ${DASH} the repository is written in English.`,
+    '   Check: review Is the artifact in English?',
+  ]));
+
+  const result = cli(dir, ['check']);
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /^1 specs, 0 critical, 0 warn, \d+ info$/m);
+});
+
+// Step 12: the merge gate judges only the specifications the diff touched, by their frontmatter.
+// `second` is still a draft, so touching its intent makes the gate refuse; approving it makes the
+// same diff pass. Its scaffold is restored afterwards, because a red draft is not what the
+// whole-tree checks of the later steps judge.
+test('check --gate refuses an unapproved spec and passes an approved one', () => {
+  const draft = read(dir, 'specs/second/intent.md');
+  write(dir, 'specs/second/intent.md', `${draft}Touched by the gate step.\n`);
+
+  const blocked = cli(dir, ['check', '--gate', '--base', initialCommit, '--json']);
+  assert.equal(blocked.status, 1, blocked.stderr);
+  const blockedReport = lastReport(blocked);
+  const refused = blockedReport.checked.find((entry) => entry.spec === 'specs/second');
+  assert.ok(refused !== undefined, 'the gate must judge the touched specification');
+  assert.ok(
+    refused.findings.some((finding) => finding.code === 'GATE_NOT_APPROVED'),
+    JSON.stringify(refused.findings),
+  );
+
+  const approved = cli(dir, ['status', 'second', 'approved']);
+  assert.equal(approved.status, 0, approved.stderr);
+  assert.equal(frontmatterValue(read(dir, 'specs/second/intent.md'), 'status'), 'approved');
+
+  const passing = cli(dir, ['check', '--gate', '--base', initialCommit, '--json']);
+  assert.equal(passing.status, 0, `${passing.stdout}\n${passing.stderr}`);
+  const passingReport = lastReport(passing);
+  const judged = passingReport.checked.find((entry) => entry.spec === 'specs/second');
+  assert.deepEqual(judged.findings, []);
+  assert.ok(
+    passingReport.checked.find((entry) => entry.spec === 'specs/demo').status === 'shipped',
+    'the shipped specification must be part of the same gate',
+  );
+
+  write(dir, 'specs/second/intent.md', draft);
+});
+
+// Step 13: the incremental mode runs one checker over the tree and prints only its codes. The
+// report carries `subset: "tasks"`, every specification finding is the tasks checker's own
+// `TASK_STATUS`, and the sole global entry is the discovery note for the ignored `_template`
+// directory that `init` created — no other checker's code appears anywhere.
+test('check --only=tasks runs one checker', () => {
+  const result = cli(dir, ['check', '--only=tasks', '--json']);
+  assert.equal(result.status, 0, result.stderr);
+
+  const report = lastReport(result);
+  assert.equal(report.subset, 'tasks');
+  assert.equal(report.summary.critical, 0);
+  assert.equal(report.summary.warn, 0);
+  for (const entry of report.checked) {
+    for (const finding of entry.findings) {
+      assert.equal(finding.code, 'TASK_STATUS', `${entry.spec}: ${JSON.stringify(entry.findings)}`);
+    }
+  }
+  assert.deepEqual(report.global.map((finding) => finding.code), ['SPEC_NAME_IGNORED']);
+  assert.match(result.stdout, /TASK_STATUS/);
+});
+
+// Negative: one critical finding prints as a file:line line and the command exits 1.
+test('check reports a broken specification with a file:line and exits 1', () => {
+  const broken = scratch('broken');
+  try {
+    write(broken, 'specs/broken/intent.md', block([
+      '---',
+      'status: nonsense',
+      'updated: 2026-12-07',
+      '---',
+      '',
+      '# Intent: broken',
+      '',
+      '## Scope',
+      '',
+      'One thing.',
+      '',
+      '## Non-Goals',
+      '',
+      'Nothing.',
+    ]));
+
+    const result = cli(broken, ['check']);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /intent\.md:2 LIFECYCLE_UNKNOWN_STATUS/);
+    assert.match(result.stdout, /:\d+ [A-Z][A-Z_]+ /);
+  } finally {
+    rmSync(broken, { recursive: true, force: true });
+  }
+});
+
+// Negative: an unknown command is a usage fault, exit 2, and nothing reaches stdout.
+test('an unknown command is a usage error with exit 2', () => {
+  const result = cli(dir, ['bogus']);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /E_USAGE/);
+});
+
+// Negative: a live lock refuses the run that did not take it and leaves the tree untouched.
+test('a live run lock refuses the second run and writes nothing', () => {
+  const held = scratch('held');
+  try {
+    write(held, 'specs/held/intent.md', block([
+      '---',
+      'status: draft',
+      'updated: 2026-12-07',
+      '---',
+      '',
+      '# Intent: held',
+      '',
+      '## Scope',
+      '',
+      'One thing.',
+      '',
+      '## Non-Goals',
+      '',
+      'Nothing.',
+    ]));
+    const lock = block([
+      JSON.stringify({
+        command: 'check',
+        startedAt: '2026-12-07T00:00:00.000Z',
+        pid: process.pid,
+        args: [],
+      }),
+    ]);
+    write(held, 'specs/held/.run.json', lock);
+
+    const before = listing(held);
+    const result = cli(held, ['check', 'specs/held']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /E_RUN_ACTIVE/);
+    assert.deepEqual(listing(held), before, 'the refused run must write nothing');
+    assert.equal(existsSync(path.join(held, 'specs', 'held', '.run.jsonl')), false);
+    assert.equal(read(held, 'specs/held/.run.json'), lock);
+  } finally {
+    rmSync(held, { recursive: true, force: true });
+  }
+});
+
+// Negative: a specification under a dot-directory outside the specs root is found by the scan.
+test('a specification outside the specs root is found', () => {
+  const outside = scratch('outside');
+  try {
+    mkdirSync(path.join(outside, 'specs'), { recursive: true });
+    write(outside, '.opencode/specs/hidden/intent.md', block([
+      '---',
+      'status: draft',
+      'updated: 2026-12-07',
+      '---',
+      '',
+      '# Intent: hidden',
+      '',
+      '## Scope',
+      '',
+      'One thing.',
+      '',
+      '## Non-Goals',
+      '',
+      'Nothing.',
+    ]));
+
+    const result = cli(outside, ['check']);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /SPEC_OUTSIDE_ROOT/);
+    assert.match(result.stdout, /\.opencode\/specs\/hidden\/intent\.md/);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+// The authoring loop (task 39, Requirement 35.3): each `add` command owns its block, the block is
+// resolved to its filled form, the matching `check --only` gates it, and the whole-spec gate then
+// finds no mechanical finding — the only finding an open task may leave is TASK_STATUS.
+test('the authoring loop leaves no mechanical finding at the whole-spec gate', () => {
+  const created = cli(dir, ['new', 'authored']);
+  assert.equal(created.status, 0, created.stderr);
+
+  const requirement = cli(dir, ['add', 'authored', 'requirement']);
+  assert.equal(requirement.status, 0, requirement.stderr);
+  assert.match(requirement.stdout, /intent\.md 3$/m);
+  assert.match(read(dir, 'specs/authored/intent.md'), /^### Requirement 3: /m);
+
+  write(dir, 'specs/authored/intent.md', block([
+    '---',
+    'status: draft',
+    'updated: 2026-12-07',
+    'revision: 1',
+    '---',
+    '',
+    '# Intent: authored',
+    '',
+    '## Scope',
+    '',
+    'The scaffold writes one file and reports one refusal.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing beyond the single write and its refusal.',
+    '',
+    '### Requirement 1: The command writes the layout',
+    '',
+    'As a project author, I want the command to write the layout, so that a project starts from a known shape.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the command runs THEN THE TOOL SHALL write the layout file (check: test/authored.test.js).',
+    '2. WHEN the command runs twice THEN THE TOOL SHALL leave the layout file as it is (check: test/authored.test.js).',
+    '',
+    '### Requirement 2: The command records the account',
+    '',
+    'As whoever owns the account, I want the command to record the account identifier, so that a later step reads it.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the account is recorded THEN THE TOOL SHALL write the identifier into the note (check: test/authored.test.js).',
+    '',
+    '### Requirement 3: The command refuses an empty input',
+    '',
+    'As a caller, I want an empty input to be refused, so that a blank write never happens.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. IF the input is empty THEN THE TOOL SHALL print E_EMPTY_INPUT (check: test/authored.test.js).',
+  ]));
+  const intentGate = cli(dir, ['check', '--only=intent', 'specs/authored']);
+  assert.equal(intentGate.status, 0, intentGate.stdout);
+
+  const contract = cli(dir, ['add', 'authored', 'contract', '--domain', 'core']);
+  assert.equal(contract.status, 0, contract.stderr);
+  assert.ok(existsSync(path.join(dir, 'specs', 'authored', 'contracts', 'core.md')));
+
+  write(dir, 'specs/authored/contracts/core.md', block([
+    '# Contract: core',
+    '',
+    '## Interface',
+    '',
+    'One command that writes the layout file.',
+    '',
+    '## Inputs',
+    '',
+    '| Input | Type | Required | Meaning |',
+    '| --- | --- | --- | --- |',
+    '| `input` | string | yes | the text to write |',
+    '',
+    '## Outputs',
+    '',
+    '| Output | Type | Meaning |',
+    '| --- | --- | --- |',
+    '| `ok` | boolean | true when the write succeeded |',
+    '',
+    '## Errors',
+    '',
+    '| Code | Condition | Exit |',
+    '| --- | --- | --- |',
+    '| `E_EMPTY_INPUT` | the input is empty or missing | 2 |',
+  ]));
+  write(dir, 'specs/authored/architecture.md', block([
+    '# Architecture: authored',
+    '',
+    '## Components',
+    '',
+    '| Component | Path | Responsibility |',
+    '| --- | --- | --- |',
+    '| writer | `src/example.js` | writes the layout file |',
+    '',
+    '## Data Model',
+    '',
+    'The layout file `src/example.js` is the only record.',
+    '',
+    '## Error Model',
+    '',
+    '| Code | Condition | Exit |',
+    '| --- | --- | --- |',
+    '| `E_EMPTY_INPUT` | the input is empty | 2 |',
+    '',
+    '## CLI Surface',
+    '',
+    '| Command | Meaning | Exit |',
+    '| --- | --- | --- |',
+    '| `authored run` | writes the layout | 0 |',
+    '',
+    '## Data Impact',
+    '',
+    'Nothing outside the project directory is touched.',
+    '',
+    '## Testing',
+    '',
+    '| Layer | Where | What proves it |',
+    '| --- | --- | --- |',
+    '| unit | `test/authored.test.js` | the write and the refusal |',
+    '',
+    'The command is specified in `contracts/example.md` and `contracts/core.md`.',
+  ]));
+  const contractsGate = cli(dir, ['check', '--only=contracts', 'specs/authored']);
+  assert.equal(contractsGate.status, 0, contractsGate.stdout);
+  const architectureGate = cli(dir, ['check', '--only=architecture', 'specs/authored']);
+  assert.equal(architectureGate.status, 0, architectureGate.stdout);
+
+  const task = cli(dir, ['add', 'authored', 'task', '--wave', '0']);
+  assert.equal(task.status, 0, task.stderr);
+  assert.match(task.stdout, /tasks\.md 3$/m);
+  const appended = read(dir, 'specs/authored/tasks.md');
+  assert.match(appended, /^- \[ \] 3\. /m);
+  assert.match(appended, /"tasks": \["1", "2", "3"\]/);
+
+  write(dir, 'specs/authored/tasks.md', block([
+    '# Tasks: authored',
+    '',
+    '- [ ] 1. Write the layout file',
+    '  - Files: `src/example.js`, `test/authored.test.js`',
+    '  - Outputs: `src/example.js`, `test/authored.test.js`',
+    '  - Inputs: none',
+    '  - The task writes the layout file and its owning test.',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1, 1.2_',
+    '  - _Tests: yes_',
+    '',
+    '- [ ] 2. [M] Record the external account',
+    '  - Files: `docs/accounts.md`',
+    '  - Outputs: `docs/accounts.md`',
+    '  - Inputs: `src/example.js`',
+    '  - A person signs up for the account and records the identifier in the note.',
+    '  - _Type: docs_',
+    '  - _Requirements: 2.1_',
+    '  - _Tests: no_',
+    '',
+    '- [ ] 3. Refuse the empty input',
+    '  - Files: `src/example.js`',
+    '  - Outputs: none',
+    '  - Inputs: none',
+    '  - The writer prints the empty-input code when the input is blank.',
+    '  - _Type: backend_',
+    '  - _Requirements: 3.1_',
+    '  - _Tests: yes_',
+    '',
+    '## Task Dependency Graph',
+    '',
+    '```json',
+    '{',
+    '  "waves": [ { "id": 0, "tasks": ["1", "2", "3"], "dependsOn": [] } ],',
+    '  "after": { "2": ["1"] }',
+    '}',
+    '```',
+  ]));
+  const tasksGate = cli(dir, ['check', '--only=tasks', 'specs/authored']);
+  assert.equal(tasksGate.status, 0, tasksGate.stdout);
+  const graphGate = cli(dir, ['check', '--only=graph', 'specs/authored']);
+  assert.equal(graphGate.status, 0, graphGate.stdout);
+
+  const question = cli(dir, ['add', 'authored', 'question']);
+  assert.equal(question.status, 0, question.stderr);
+  assert.match(question.stdout, /grill\.md 4$/m);
+  assert.match(read(dir, 'specs/authored/grill.md'), /^### Q4\. /m);
+
+  write(dir, 'specs/authored/grill.md', block([
+    '# Grill: authored',
+    '',
+    '### Q1. What does the command write?',
+    '',
+    '**Answer.** The layout file.',
+    '',
+    '**Change.** Requirement 1 names the file.',
+    '',
+    '### Q2. Who records the account identifier?',
+    '',
+    '**Answer.** A person records it in the note.',
+    '',
+    '**Change.** Requirement 2 and its manual task were added.',
+    '',
+    '### Q3. What happens on an empty input?',
+    '',
+    '**Answer.** The command prints the empty-input code.',
+    '',
+    '**Change.** Requirement 3 and the core error table gained the code.',
+    '',
+    '### Q4. Where does the contract live?',
+    '',
+    '**Answer.** Under the contracts directory.',
+    '',
+    '**Change.** The architecture names both contract paths.',
+  ]));
+  const grillGate = cli(dir, ['check', '--only=grill', 'specs/authored']);
+  assert.equal(grillGate.status, 0, grillGate.stdout);
+
+  // A draft is skipped by a plain run, so the loop moves it to `grilled` before the whole-spec
+  // gate — the state in which an author hands the specification to a reviewer.
+  const moved = cli(dir, ['status', 'authored', 'grilled']);
+  assert.equal(moved.status, 0, moved.stderr);
+
+  const whole = cli(dir, ['check', '--json']);
+  assert.equal(whole.status, 0, `${whole.stdout}\n${whole.stderr}`);
+  const report = lastReport(whole);
+  assert.equal(report.summary.critical, 0, JSON.stringify(report.summary));
+  assert.equal(report.summary.warn, 0, JSON.stringify(report.summary));
+  const authored = report.checked.find((entry) => entry.spec === 'specs/authored');
+  assert.ok(authored !== undefined, 'the authored specification must be validated');
+  assert.ok(authored.findings.length > 0, 'an open task must still report its status');
+  for (const finding of authored.findings) {
+    assert.equal(finding.code, 'TASK_STATUS', JSON.stringify(authored.findings));
+  }
+});

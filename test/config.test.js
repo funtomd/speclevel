@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { CONFIG_DEFAULTS, CONFIG_VERSION, readConfig, resolveSpecsDir } from '../src/config.js';
+import { CliError } from '../src/exit.js';
+
+function tempRoot() {
+  return mkdtempSync(path.join(tmpdir(), 'speclevel-config-'));
+}
+
+function writeConfig(root, content) {
+  mkdirSync(path.join(root, '.speclevel'), { recursive: true });
+  writeFileSync(path.join(root, '.speclevel', 'config.json'), content, 'utf8');
+}
+
+function assertConfigError(content) {
+  const root = tempRoot();
+  try {
+    writeConfig(root, content);
+    assert.throws(
+      () => readConfig(root),
+      (error) => {
+        assert.ok(error instanceof CliError, 'a configuration fault is a CliError');
+        assert.equal(error.code, 'E_CONFIG');
+        assert.equal(error.exit, 2);
+        assert.equal(typeof error.description, 'string');
+        assert.ok(error.description.length > 0, 'the fault has a sentence');
+        return true;
+      },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('readConfig returns a fresh copy of the defaults when the file is absent', () => {
+  const root = tempRoot();
+  try {
+    const first = readConfig(root);
+    const second = readConfig(root);
+    assert.equal(CONFIG_VERSION, 1);
+    assert.deepEqual(first, { version: 1, specsDir: 'specs', agents: ['opencode'] });
+    assert.deepEqual(second, first);
+    assert.notEqual(first, second, 'each call returns its own object');
+    assert.notEqual(first.agents, second.agents, 'the agents list is copied');
+    assert.notEqual(first, CONFIG_DEFAULTS, 'the frozen defaults are never returned');
+
+    first.agents.push('another');
+    first.specsDir = 'changed';
+    assert.deepEqual(readConfig(root).agents, ['opencode'], 'mutating a result does not affect defaults');
+    assert.equal(readConfig(root).specsDir, 'specs');
+    assert.equal(CONFIG_DEFAULTS.specsDir, 'specs');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readConfig reads a valid file and copies its agents list', () => {
+  const root = tempRoot();
+  try {
+    writeConfig(root, JSON.stringify({ version: 1, specsDir: 'docs/specs', agents: ['opencode', 'other'] }));
+    const config = readConfig(root);
+    assert.deepEqual(config, { version: 1, specsDir: 'docs/specs', agents: ['opencode', 'other'] });
+    config.agents.push('mutated');
+    assert.deepEqual(readConfig(root).agents, ['opencode', 'other']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readConfig applies the document defaults for an omitted specsDir and agents', () => {
+  const root = tempRoot();
+  try {
+    writeConfig(root, JSON.stringify({ version: 1 }));
+    assert.deepEqual(readConfig(root), { version: 1, specsDir: 'specs', agents: ['opencode'] });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readConfig rejects every invalid configuration with E_CONFIG', () => {
+  const cases = [
+    '{ not json',
+    JSON.stringify(null),
+    JSON.stringify([1, 2]),
+    JSON.stringify('text'),
+    JSON.stringify({ version: 2, specsDir: 'specs' }),
+    JSON.stringify({ specsDir: 'specs' }),
+    JSON.stringify({ version: 1, specsDir: 42 }),
+    JSON.stringify({ version: 1, specsDir: '../escape' }),
+    JSON.stringify({ version: 1, specsDir: '/abs' }),
+    JSON.stringify({ version: 1, specsDir: '\\abs' }),
+    JSON.stringify({ version: 1, specsDir: 'specs', agents: 'opencode' }),
+    JSON.stringify({ version: 1, specsDir: 'specs', agents: [1] }),
+  ];
+  for (const content of cases) {
+    assertConfigError(content);
+  }
+});
+
+test('resolveSpecsDir applies flag, then config, then specs', () => {
+  assert.equal(resolveSpecsDir({ flag: 'from-flag', config: { specsDir: 'from-config' } }), 'from-flag');
+  assert.equal(resolveSpecsDir({ config: { specsDir: 'from-config' } }), 'from-config');
+  assert.equal(resolveSpecsDir({ flag: 'from-flag', config: {} }), 'from-flag');
+  assert.equal(resolveSpecsDir({}), 'specs');
+  assert.equal(resolveSpecsDir(), 'specs');
+});
+
+test('resolveSpecsDir treats an empty string as absent', () => {
+  assert.equal(resolveSpecsDir({ flag: '', config: { specsDir: 'from-config' } }), 'from-config');
+  assert.equal(resolveSpecsDir({ flag: '', config: { specsDir: '' } }), 'specs');
+  assert.equal(resolveSpecsDir({ config: { specsDir: '' } }), 'specs');
+});
