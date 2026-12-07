@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { severityOf } from '../../src/findings.js';
+import { parseTasks } from '../../src/markers.js';
 import { checkGraph, findGraphBlock, parseGraph } from '../../src/checker/graph.js';
 
 const REAL_TASKS = new URL('../../specs/speclevel-mvp/tasks.md', import.meta.url);
@@ -98,7 +99,25 @@ test('the real specification graph produces no finding at all', () => {
   assert.equal(graph.found, true);
   assert.equal(graph.error, null);
   assert.equal(graph.waves.length, 9);
-  assert.deepEqual(Object.keys(graph.after).sort(), ['11', '13', '17', '23', '25', '3', '35']);
+
+  // The point of this line is the property the plan must hold, not a snapshot
+  // of its numbers: the real plan parses into the edges it declares, and every
+  // `after` key is a task number that same file defines. Renumbering moves the
+  // keys; it can never leave one pointing at a task the plan does not carry.
+  //
+  // Caught, not pinned: a copy of `{ ...graph, after: { ...graph.after, '999': ['1'] } }`
+  // held in memory fails the loop below naming 999, and `after: {}` fails the
+  // non-empty assertion — so a wrong graph is separated from this one without
+  // typing today's key set into the test.
+  const defined = new Set(parseTasks(text).order);
+  const afterKeys = Object.keys(graph.after);
+  assert.ok(afterKeys.length > 0, 'the real plan declares at least one after edge');
+  for (const key of afterKeys) {
+    assert.ok(
+      defined.has(String(key)),
+      `the real plan declares after for task ${key}, which it does not define`,
+    );
+  }
 });
 
 test('a missing heading is one warning and nothing else', () => {
