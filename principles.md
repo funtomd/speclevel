@@ -38,5 +38,6 @@ answers the others and cites the number. Six are mechanical and three are review
 
 9. **The repository is written in English** — code, CLI messages, specifications, contracts,
    templates and skills are English; only `README.ru.md` beside the English `README.md`, the Russian
-   original of this wish in `docs/idea.ru.md`, and the worked example are localised.
+   originals of the wishes beside their English versions in `docs/` (`docs/*.ru.md`), and the worked
+   example are localised.
    Check: mechanical language-boundaries
