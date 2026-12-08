@@ -151,11 +151,18 @@ function planEntry(root, segments, content, force) {
   return { path: relative, absolute, content, status };
 }
 
-// Bundled text is normalised to LF on the way out. A Windows checkout can serve carriage returns to
-// a tree whose index is LF, and a skill whose frontmatter carries one is a skill the runtime ignores;
-// normalising here, once, is what makes a future asset impossible to miss.
+// Bundled text is normalised to LF as it is read. A Windows checkout can serve carriage returns to a
+// tree whose index is LF, and a skill whose frontmatter carries one is a skill the runtime ignores;
+// normalising at the asset boundary, once, is what makes a future asset impossible to miss. A file
+// the project owns — an instruction file, a `.gitignore` — never passes through here: its bytes
+// outside the managed block belong to the user, carriage returns included.
 function withLf(text) {
   return text.replace(/\r\n/g, '\n');
+}
+
+// One bundled asset's text, with its line endings normalised before any plan sees it.
+function readAsset(...segments) {
+  return withLf(readText(path.join(ASSET_ROOT, ...segments)));
 }
 
 // Two texts that differ only by their line endings: the shape a defective install holds, and the
@@ -281,7 +288,7 @@ export async function run(name, argv, globals) {
       return;
     }
     planned.add(relative);
-    actions.push(planEntry(root, segments, withLf(content), options.force));
+    actions.push(planEntry(root, segments, content, options.force));
   }
 
   add(['.speclevel', 'config.json'], configText(specsDir, conventions.map((row) => row.id)));
@@ -303,7 +310,7 @@ export async function run(name, argv, globals) {
     for (const relative of templateFiles()) {
       add(
         [specsDir, '_template', ...relative.split('/')],
-        readText(path.join(TEMPLATE_ROOT, relative)),
+        readAsset('templates', ...relative.split('/')),
       );
     }
   }
@@ -325,9 +332,9 @@ export async function run(name, argv, globals) {
       [['execute-spec', 'SKILL.md'], ['skills', 'execute-spec.md']],
       [['speclevel-review', 'SKILL.md'], ['skills', 'review-spec.md']],
     ]) {
-      add([...skills, ...target], readText(path.join(ASSET_ROOT, ...source)));
+      add([...skills, ...target], readAsset(...source));
     }
-    add([...agents, 'speclevel-review.md'], readText(path.join(ASSET_ROOT, 'agents', 'review.md')));
+    add([...agents, 'speclevel-review.md'], readAsset('agents', 'review.md'));
   }
 
   if (!options.dryRun) {

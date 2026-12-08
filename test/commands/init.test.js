@@ -546,9 +546,10 @@ test('an unknown --agent value and a stray positional are usage errors', () => {
   }
 });
 
-// Every convention receives the same two guarantees: no file `init` writes carries a carriage
-// return, and every skill it installs opens with a closed frontmatter block that names it.
-test('init writes LF files and named skills for every convention', () => {
+// Every convention receives the same two guarantees for the files `init` installs from the package:
+// no skill file carries a carriage return, and every skill opens with a closed frontmatter block
+// that names it. The project's own files are not normalised — the CRLF case below covers that.
+test('init writes LF skill files that name themselves for every convention', () => {
   for (const id of ['opencode', 'claude', 'codex']) {
     const dir = project();
     try {
@@ -557,15 +558,11 @@ test('init writes LF files and named skills for every convention', () => {
       const written = lines(result).map((line) => line.split(' ').slice(1).join(' '));
       assert.ok(written.length > 0, `${id} writes files`);
 
-      for (const relative of written) {
-        const bytes = readFileSync(path.join(dir, ...relative.split('/')));
-        assert.equal(bytes.includes(0x0d), false, `${id}: ${relative} carries a carriage return`);
-      }
-
       const skills = written.filter((relative) => relative.endsWith('/SKILL.md'));
       assert.equal(skills.length, 3, `${id} installs three skills`);
       for (const relative of skills) {
         const text = readFileSync(path.join(dir, ...relative.split('/')), 'utf8');
+        assert.equal(text.includes('\r'), false, `${id}: ${relative} carries a carriage return`);
         assert.match(text, /^---\n(?:[^\n]*\n)*?---\n\n# /, `${id}: ${relative} opens with a closed block`);
         assert.match(text, /^name: \S+$/m, `${id}: ${relative} names the skill`);
         assert.match(text, /^description: \S+/m, `${id}: ${relative} describes the skill`);
@@ -573,6 +570,40 @@ test('init writes LF files and named skills for every convention', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }
+});
+
+// The instruction file belongs to the project, not to the package: an existing `AGENTS.md` written
+// in CRLF keeps every byte outside the managed block — carriage returns included — and only the
+// block region may change. Normalising the whole file would rewrite bytes the user owns, and the
+// repair branch must not mistake "the same text in CRLF" for the defect it repairs.
+test('an existing CRLF instruction file keeps its own bytes outside the managed block', () => {
+  const dir = project();
+  try {
+    assert.equal(runInit(dir, ['--agent=opencode']).status, 0);
+    const file = path.join(dir, 'AGENTS.md');
+    const planned = readFileSync(file, 'utf8');
+    const userText = '# House rules\r\n\r\nBe brief.\r\n\r\n';
+    const crlf = () => `${userText}${planned.replaceAll('\n', '\r\n')}`;
+
+    // A CRLF copy of exactly the planned text: the block is already right, so nothing may be
+    // rewritten — and in particular the file must not be "repaired" into LF bytes.
+    writeFileSync(file, crlf());
+    const unchanged = runInit(dir, ['--agent=opencode']);
+    assert.equal(unchanged.status, 0, unchanged.stderr);
+    assert.ok(lines(unchanged).includes('unchanged AGENTS.md'), 'CRLF text with the right block is left alone');
+    assert.equal(readFileSync(file, 'utf8'), crlf());
+
+    // A stale block inside a CRLF file: without --force the user's file is skipped, with --force
+    // only the block region is replaced and every byte around it — and every CRLF — survives.
+    writeFileSync(file, crlf().replace('.opencode/skills/speclevel/SKILL.md', '.opencode/skills/spec-level/SKILL.md'));
+    const forced = runInit(dir, ['--agent=opencode', '--force']);
+    assert.equal(forced.status, 0, forced.stderr);
+    assert.ok(lines(forced).includes('replaced AGENTS.md'), 'the block is replaced in place');
+    assert.equal(readFileSync(file, 'utf8'), crlf(), 'only the block region changed');
+    assert.equal(readFileSync(file, 'utf8').replaceAll('\r\n', '').includes('\n'), false, 'the file stays CRLF');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
