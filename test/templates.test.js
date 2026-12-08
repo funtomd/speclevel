@@ -50,6 +50,17 @@ const SKELETONS = Object.freeze([
 // The two rows of that table no skeleton owns: the template carries them as a whole.
 const TEMPLATE_ROWS = Object.freeze(['frontmatter', '# Brief: <title>']);
 
+// The elements each skeleton's naming comment must name, so a comment says what to fill and not only
+// that something is missing. A `## ` heading is structure, so a comment after it still opens the block.
+const NAMED = Object.freeze({
+  'brief-state.md': ['open', 'claimed', 'done', 'owner'],
+  'behaviour.md': ['observes'],
+  'acceptance.md': ['criterion'],
+  'out-of-scope.md': ['boundary'],
+  'verification.md': ['commands'],
+  'diagnosis.md': ['command'],
+});
+
 // Every light-lane file the lane declares, relative to the repository root.
 const DECLARED = Object.freeze([
   'assets/templates/brief.md',
@@ -70,6 +81,22 @@ function at(relative) {
 
 function hasMarker(text) {
   return MARKERS.some((marker) => text.includes(marker));
+}
+
+// The naming comment a skeleton opens with: one contiguous `<!-- … -->` line, ahead of the block's
+// first line of content, saying what the block holds. The first heading is structure, not content,
+// so the comment may sit under it, which is how the five section skeletons lay it out.
+function namingComment(text) {
+  const lines = text.split('\n');
+  const at = lines.findIndex((line) => line.trim().startsWith('<!--'));
+  assert.notEqual(at, -1, 'the skeleton carries a naming comment');
+  assert.match(lines[at], /^<!-- .+ -->$/, 'the naming comment is a single contiguous line');
+  const content = lines.findIndex(
+    (line, index) =>
+      index !== at && line.trim() !== '' && !line.trim().startsWith('<!--') && !line.startsWith('#'),
+  );
+  assert.ok(content > at, 'the naming comment precedes the first line of content');
+  return lines[at];
 }
 
 function forbiddenNames() {
@@ -220,6 +247,15 @@ test(
     }
   },
 );
+
+test('every block skeleton names what to fill in a comment before its content', () => {
+  for (const { file } of SKELETONS) {
+    const comment = namingComment(read(path.join(BLOCKS, file)));
+    for (const element of NAMED[file]) {
+      assert.match(comment, new RegExp(`\\b${element}\\b`, 'i'), `${file} names the ${element} element`);
+    }
+  }
+});
 
 test('a filled brief template passes the brief check with zero findings', () => {
   const filled = filledBrief(read(path.join(TEMPLATES, 'brief.md')));
