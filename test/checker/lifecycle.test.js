@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { severityOf } from '../../src/findings.js';
+import { createMemoryTree } from '../../src/tree.js';
+import { discoverSpecs, readSpecFiles, specStatus } from '../../src/checker/discover.js';
 import {
   LIFECYCLE_STATES,
   VERDICTS,
@@ -296,4 +298,27 @@ test('every finding takes its severity from the catalogue', () => {
 test('the repository intent.md has no lifecycle finding', { skip: LIVE_INTENT.missing || false }, () => {
   const source = LIVE_INTENT.text;
   assert.deepEqual(checkLifecycle({ text: source, file: 'specs/speclevel-mvp/intent.md' }), []);
+});
+
+test('the primary artifact of the lane carries the status it reports', () => {
+  const tree = createMemoryTree({
+    'specs/heavy/intent.md': '---\nstatus: approved\nupdated: 2026-12-06\n---\n\n# Intent\n',
+    'specs/light/brief.md': '---\nstatus: in-progress\nbranch: work/light\nupdated: 2026-12-06\n---\n\n# Brief: demo\n',
+  });
+
+  const heavy = readSpecFiles(tree, 'specs/heavy');
+  const light = readSpecFiles(tree, 'specs/light');
+  assert.equal(specStatus(heavy), 'approved', 'a heavy specification reads the intent');
+  assert.equal(specStatus(light), 'in-progress', 'a light specification reads the brief');
+
+  const discovered = discoverSpecs(tree, 'specs');
+  assert.equal(discovered.specs.find((spec) => spec.name === 'heavy').status, 'approved');
+  assert.equal(discovered.specs.find((spec) => spec.name === 'light').status, 'in-progress');
+});
+
+test('a light brief reports its own name when the frontmatter block is missing', () => {
+  const findings = checkLifecycle({ text: '# Brief: demo\n', file: 'brief.md' });
+  assert.deepEqual(codes(findings), ['LIFECYCLE_NO_FRONTMATTER']);
+  assert.equal(findings[0].file, 'brief.md');
+  assert.equal(findings[0].message.startsWith('brief.md'), true);
 });

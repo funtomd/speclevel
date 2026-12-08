@@ -11,6 +11,7 @@ export const ARTIFACTS = Object.freeze([
   'tasks.md',
   'grill.md',
   'review.md',
+  'brief.md',
 ]);
 
 const CONTRACTS = 'contracts';
@@ -52,11 +53,36 @@ function holdsArtifact(tree, dir) {
   return tree.isDir(contractsDir) && tree.list(contractsDir).length > 0;
 }
 
-function statusOf(files) {
-  if (files.intent === null) {
+function isText(value) {
+  return typeof value === 'string';
+}
+
+// The artifact that carries the lifecycle block: the intent of the heavy lane,
+// the brief of the light lane. A specification written for the light lane holds
+// no intent, so a present intent always wins; a directory holding only a brief
+// is therefore read through its brief, and one holding neither falls back to
+// the absent intent that the heavy lane reports.
+export function primaryArtifact(files) {
+  const source = files !== null && typeof files === 'object' ? files : {};
+  if (isText(source.intent)) {
+    return { file: 'intent.md', text: source.intent };
+  }
+  if (isText(source.brief)) {
+    return { file: 'brief.md', text: source.brief };
+  }
+  return { file: 'intent.md', text: null };
+}
+
+// The lifecycle status of a specification, read from the primary artifact of its
+// lane: discovery, the archive skip and a single-specification run all resolve
+// it through this one function, so a light specification reports the brief's
+// status rather than a null intent's.
+export function specStatus(files) {
+  const primary = primaryArtifact(files);
+  if (primary.text === null) {
     return null;
   }
-  const parsed = parseFrontmatter(files.intent);
+  const parsed = parseFrontmatter(primary.text);
   if (!parsed.ok) {
     return null;
   }
@@ -73,13 +99,13 @@ function compareFindings(a, b) {
   return 0;
 }
 
-// True when `dir` holds at least one artifact kind — one of the five files or a
+// True when `dir` holds at least one artifact kind — one of the flat files or a
 // non-empty contracts/ directory. The name rule belongs to the caller.
 export function isSpecDir(tree, dir) {
   return holdsArtifact(tree, dir);
 }
 
-// The five artifacts of the specification at `dir` (text or null) and the sorted
+// The artifacts of the specification at `dir` (text or null) and the sorted
 // file names directly inside its contracts/ directory.
 export function readSpecFiles(tree, dir) {
   const contractsDir = join(dir, CONTRACTS);
@@ -95,6 +121,7 @@ export function readSpecFiles(tree, dir) {
     tasks: readArtifact(tree, dir, 'tasks.md'),
     grill: readArtifact(tree, dir, 'grill.md'),
     review: readArtifact(tree, dir, 'review.md'),
+    brief: readArtifact(tree, dir, 'brief.md'),
     contracts,
   };
 }
@@ -132,7 +159,7 @@ export function discoverSpecs(tree, specsDir) {
       continue;
     }
     const files = readSpecFiles(tree, dir);
-    specs.push({ name, dir, status: statusOf(files), empty: false, files });
+    specs.push({ name, dir, status: specStatus(files), empty: false, files });
   }
 
   findings.sort(compareFindings);

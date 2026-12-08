@@ -378,3 +378,103 @@ test('the ordinary check <spec> path runs begin, stage, end, --refs and --all', 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const BRIEF = `---
+status: in-progress
+branch: work/demo
+updated: 2026-12-07
+---
+
+# Brief: demo
+
+## Behaviour
+
+The command prints the answer.
+
+## Acceptance
+
+1. The command prints the answer (check: test/demo.test.js).
+
+## Out of Scope
+
+Nothing else.
+
+## Verification
+
+- node --test test/demo.test.js
+`;
+
+test('--only=brief runs the brief checker and nothing else', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/brief.md', BRIEF);
+    const { code, report } = await check(dir, ['--only=brief', 'specs/demo']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(report.subset, 'brief');
+    assert.deepEqual(codes, ['BRIEF_NO_STATE']);
+    assert.equal(code, 1, 'a critical brief finding decides the exit code');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--only=kind runs the kind checker alone', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/architecture.md', '# Architecture: demo\n');
+    write(dir, 'specs/demo/contracts/core.md', '# Contract: core\n');
+    write(dir, 'specs/demo/grill.md', '# Grill: demo\n');
+    const { code, report } = await check(dir, ['--only=kind', 'specs/demo']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(report.subset, 'kind');
+    assert.deepEqual(codes, ['KIND_ABSENT']);
+    assert.equal(code, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--only=prose runs the prose checker alone', async () => {
+  const dir = project();
+  try {
+    write(
+      dir,
+      'specs/demo/tasks.md',
+      TASKS.replace('The command prints one line.', 'The command prints one line from `src/demo.js`.'),
+    );
+    const { code, report } = await check(dir, ['--only=prose', 'specs/demo']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(report.subset, 'prose');
+    assert.deepEqual(codes, ['PROSE_PATH']);
+    assert.equal(code, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unknown --only name is E_USAGE', async () => {
+  const dir = project();
+  try {
+    await usageError(['--only=prose-and-more', 'specs/demo'], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--file resolves a brief to the brief artifact', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/brief.md', BRIEF);
+    const { code, report } = await check(dir, ['--file', 'specs/demo/brief.md']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(code, 1, 'a critical brief finding decides the exit code');
+    assert.equal(report.subset, 'brief');
+    assert.deepEqual(codes, ['BRIEF_NO_STATE']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

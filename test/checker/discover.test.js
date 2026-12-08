@@ -78,6 +78,7 @@ test('discoverSpecs returns every specification with its status and files', () =
     tasks: null,
     grill: null,
     review: null,
+    brief: null,
     contracts: [],
   });
 
@@ -121,6 +122,7 @@ test('readSpecFiles returns null for absent artifacts and a sorted contracts lis
   assert.equal(alpha.tasks, null);
   assert.equal(alpha.grill, null);
   assert.equal(alpha.review, null);
+  assert.equal(alpha.brief, null);
   assert.deepEqual(alpha.contracts, ['a.md', 'b.md']);
 
   const bare = readSpecFiles(tree, 'specs/bare');
@@ -130,6 +132,7 @@ test('readSpecFiles returns null for absent artifacts and a sorted contracts lis
 
   const empty = readSpecFiles(tree, 'specs/empty');
   assert.equal(empty.intent, null);
+  assert.equal(empty.brief, null);
   assert.deepEqual(empty.contracts, []);
 });
 
@@ -139,7 +142,43 @@ test('isSpecDir requires at least one artifact kind', () => {
   assert.equal(isSpecDir(tree, 'specs/alpha'), true);
   assert.equal(isSpecDir(tree, 'specs/bare'), true);
   assert.equal(isSpecDir(tree, 'specs/contracts-only'), true);
-  assert.deepEqual(ARTIFACTS, ['intent.md', 'architecture.md', 'tasks.md', 'grill.md', 'review.md']);
+  assert.deepEqual(ARTIFACTS, [
+    'intent.md',
+    'architecture.md',
+    'tasks.md',
+    'grill.md',
+    'review.md',
+    'brief.md',
+  ]);
+});
+
+test('a directory holding only a brief is a specification', () => {
+  const tree = createMemoryTree({
+    'specs/light': null,
+    'specs/light/brief.md': '---\nkind: light\n---\n\n# Brief: demo\n',
+  });
+  const { specs, findings } = discoverSpecs(tree, 'specs');
+  const light = specs.find((spec) => spec.name === 'light');
+
+  assert.ok(light, 'the brief-only directory is discovered');
+  assert.equal(light.empty, false);
+  assert.equal(isSpecDir(tree, 'specs/light'), true);
+  assert.equal(light.files.brief.startsWith('---'), true);
+  assert.deepEqual(findings.filter((finding) => finding.file === 'specs/light'), []);
+});
+
+test('a brief beside a stray file stays one specification', () => {
+  const tree = createMemoryTree({
+    'specs/light': null,
+    'specs/light/brief.md': '---\nkind: light\n---\n\n# Brief: demo\n',
+    'specs/light/notes.txt': 'not an artifact\n',
+  });
+  const { specs, findings } = discoverSpecs(tree, 'specs');
+  const light = specs.find((spec) => spec.name === 'light');
+
+  assert.ok(light, 'the directory is one specification');
+  assert.equal(light.files.brief.startsWith('---'), true);
+  assert.deepEqual(findings.filter((finding) => finding.file === 'specs/light'), []);
 });
 
 test('discoverSpecs returns empty arrays when the specs directory is absent', () => {

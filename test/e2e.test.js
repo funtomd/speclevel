@@ -869,6 +869,11 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
   assert.ok(authored !== undefined, 'the authored specification must be validated');
   assert.ok(authored.findings.length > 0, 'an open task must still report its status');
   for (const finding of authored.findings) {
-    assert.equal(finding.code, 'TASK_STATUS', JSON.stringify(authored.findings));
+    // The whole-spec gate is clean: the only informational findings are the
+    // open task's status and the absent lane field a base specification carries.
+    assert.ok(
+      finding.code === 'TASK_STATUS' || finding.code === 'KIND_ABSENT',
+      JSON.stringify(authored.findings),
+    );
   }
 });

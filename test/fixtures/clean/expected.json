@@ -1,8 +1,12 @@
 {
   "codes": [
+    "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
+    "KIND_ABSENT": [
+      null
+    ],
     "TASK_STATUS": [
       null
     ]

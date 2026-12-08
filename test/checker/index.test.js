@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { checkTree, CHECK_ORDER, SUBSET_ARTIFACTS } from '../../src/checker/index.js';
+import { checkTree, CHECK_ORDER, LANE_CHECKS, SUBSET_ARTIFACTS } from '../../src/checker/index.js';
 import { createMemoryTree } from '../../src/tree.js';
 
 const PRINCIPLES = `# Principles
@@ -190,7 +190,37 @@ test('CHECK_ORDER fixes the pipeline order and the subset names the contract all
     'principles',
     'amendments',
     'deviations',
+    'brief',
+    'kind',
+    'prose',
   ]);
+});
+
+test('the lane tables are the closed set of the lanes contract', () => {
+  assert.deepEqual([...LANE_CHECKS.light], [
+    'lifecycle',
+    'review',
+    'principles',
+    'derived',
+    'kind',
+    'brief',
+    'prose',
+  ]);
+  assert.deepEqual(
+    [...LANE_CHECKS.heavy].filter((name) => !LANE_CHECKS.light.includes(name)),
+    ['intent', 'architecture', 'contracts', 'tasks', 'graph', 'grill', 'forward', 'evidence', 'structure', 'amendment', 'deviations'],
+  );
+  // A checker outside both tables would never run; only `refs` may sit outside,
+  // because it is the project-level scan `--refs` asks for.
+  for (const name of CHECK_ORDER) {
+    if (name === 'refs') {
+      continue;
+    }
+    assert.ok(
+      LANE_CHECKS.light.includes(name) || LANE_CHECKS.heavy.includes(name),
+      `${name} runs in no lane`,
+    );
+  }
 });
 
 test('a clean specification produces no warn and no critical finding', () => {
@@ -199,7 +229,8 @@ test('a clean specification produces no warn and no critical finding', () => {
 
   assert.ok(entry, 'the specification appears in checked[]');
   assert.equal(entry.status, 'grilled');
-  assert.deepEqual(Object.keys(entry), ['spec', 'status', 'findings']);
+  assert.equal(entry.lane, 'heavy');
+  assert.deepEqual(Object.keys(entry), ['spec', 'status', 'findings', 'lane']);
   assert.deepEqual(entry.findings.filter((finding) => finding.severity !== 'info'), []);
   assert.equal(report.summary.specs, 1);
   assert.equal(report.summary.critical, 0);
@@ -350,4 +381,96 @@ test('superseded_by naming no specification is reported once, in its own specifi
       .filter((finding) => finding.code === 'LIFECYCLE_NO_SUPERSEDED_BY'),
     [],
   );
+});
+
+const BRIEF = `---
+kind: light
+status: in-progress
+branch: work/demo
+updated: 2026-12-07
+---
+
+# Brief: demo
+
+State: open
+
+## Behaviour
+
+The command prints the answer to the caller.
+
+## Acceptance
+
+1. The command prints the answer (check: test/demo.test.js).
+
+## Out of Scope
+
+Nothing beyond the answer.
+
+## Verification
+
+- node --test test/demo.test.js
+`;
+
+const LIGHT = {
+  'principles.md': PRINCIPLES,
+  'specs/demo/brief.md': BRIEF,
+};
+
+const HEAVY_MISSING_INTENT = {
+  'principles.md': PRINCIPLES,
+  'specs/demo/architecture.md': ARCHITECTURE,
+  'specs/demo/contracts/core.md': CONTRACT,
+  'specs/demo/tasks.md': TASKS,
+  'specs/demo/grill.md': GRILL,
+};
+
+test('a light specification produces none of the heavy absence findings', () => {
+  const { report, checked } = check(LIGHT);
+  const entry = entryOf(report, 'specs/demo');
+  const codes = entry.findings.map((finding) => finding.code);
+
+  for (const code of ['INTENT_MISSING', 'ARCH_MISSING', 'CONTRACTS_EMPTY', 'TASK_NO_TASKS', 'GRILL_MISSING']) {
+    assert.equal(codes.includes(code), false, `${code} must not fire on a light specification`);
+  }
+  assert.deepEqual(entry.findings, [], 'a complete light brief is clean');
+  assert.equal(entry.lane, 'light');
+  assert.equal(entry.status, 'in-progress');
+  assert.equal(checked[0].lane, 'light');
+});
+
+test('a heavy specification produces no BRIEF_MISSING and names the heavy lane', () => {
+  const { report } = check(CLEAN);
+  const entry = entryOf(report, 'specs/demo');
+  const codes = entry.findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('BRIEF_MISSING'), false);
+  assert.equal(entry.lane, 'heavy');
+});
+
+test('the kind checker is the only owner of an absent heavy artifact', () => {
+  const { report } = check(HEAVY_MISSING_INTENT);
+  const entry = entryOf(report, 'specs/demo');
+  const missing = entry.findings.filter((finding) => finding.code === 'INTENT_MISSING');
+
+  assert.equal(missing.length, 1, 'the absence is reported once');
+  assert.equal(missing[0].file, 'intent.md');
+  assert.equal(entry.lane, 'heavy');
+});
+
+test("the prose checker reads the lane's own text", () => {
+  const lightPath = check(LIGHT, { artifact: 'prose' });
+  assert.deepEqual(lightPath.report.checked[0].findings, []);
+
+  const dirty = check(
+    {
+      'principles.md': PRINCIPLES,
+      'specs/demo/brief.md': BRIEF.replace(
+        'prints the answer to the caller',
+        'prints the answer from \u0060src/demo.js\u0060',
+      ),
+    },
+    { artifact: 'prose' },
+  );
+  const codes = dirty.report.checked[0].findings.map((finding) => finding.code);
+  assert.deepEqual(codes, ['PROSE_PATH']);
 });
