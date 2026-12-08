@@ -1,0 +1,123 @@
+// Text-only proof of the grill skill (Requirements 8.1 and 8.2): the reading that precedes the first
+// question, the bound, the two refusals, the round file of each lane and the answer-to-change rule.
+// The skill is an asset, not code, so this test reads it as text and executes nothing it documents.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const SKILL = path.join(ROOT, 'assets', 'skills', 'internal', 'speclevel-grill', 'SKILL.md');
+const CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
+// The heavy lane's own files: the skill reads them before its first question, and grill.md is read as
+// the earlier round's record rather than written over.
+const HEAVY_ARTIFACTS = ['intent.md', 'architecture.md', 'contracts/', 'tasks.md', 'grill.md'];
+// A placeholder in the skill's own text would be a stubbed step; the register is the only step this
+// skill leaves out, and it says so in prose instead of writing a marker for it.
+const PLACEHOLDER_MARKERS = ['NEEDS CLARIFICATION', 'TBD', 'TODO', 'FIXME', '???'];
+
+/** Read an asset as text with one normalised line ending, so a CRLF checkout reads like an LF one. */
+function read(file) {
+  return readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+}
+
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so the boundary test skips with the missing path instead of failing the suite.
+const CONTRACT_LIVE = (() => {
+  try {
+    return { text: read(CONTRACT), missing: null };
+  } catch {
+    return {
+      text: null,
+      missing: 'the live specification is absent: specs/speclevel-mvp/contracts/principles.md',
+    };
+  }
+})();
+
+const skill = (() => {
+  assert.ok(existsSync(SKILL), 'assets/skills/internal/speclevel-grill/SKILL.md must exist');
+  return read(SKILL);
+})();
+
+function forbiddenNames() {
+  const contract = CONTRACT_LIVE.text;
+  const block = contract
+    .slice(contract.indexOf('### Forbidden names, as data'))
+    .match(/```[a-z]*\r?\n([\s\S]*?)```/);
+  assert.ok(block, 'the principles contract must carry the closed list in a fenced block');
+  return block[1].split('\n').map((line) => line.trim()).filter(Boolean);
+}
+
+function wholeWord(name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
+}
+
+test('the skill exists, names itself, is internal and is long enough to be a skill', () => {
+  assert.ok(skill.length > 2000, `the skill is ${skill.length} characters`);
+  assert.match(skill, /^---\nname: speclevel-grill\ndescription: \S.*\ninvocation: internal\n---\n/);
+  assert.match(skill, /^# /m);
+  assert.match(skill, /reached only through a verb/);
+  assert.match(skill, /never loads itself/);
+});
+
+test('it reads the specification and its brief before its first question', () => {
+  assert.match(skill, /before it asks its first question/);
+  for (const artifact of HEAVY_ARTIFACTS) {
+    assert.ok(skill.includes(artifact), `the skill reads ${artifact} first`);
+  }
+  assert.ok(skill.includes('brief.md'), 'the light lane reads its brief first');
+  assert.match(skill, /A fact that stands in those files is never asked/i);
+  assert.match(skill, /A question whose answer is recoverable by reading one more line/i);
+});
+
+test('the round is bounded and every question carries a recommended answer', () => {
+  assert.match(skill, /A round asks at most four questions/);
+  assert.match(skill, /every question carries a recommended answer/);
+  assert.ok(skill.includes('**Recommended.**'), 'the skill names the recommended-answer marker');
+  assert.match(skill, /The recommended answer comes first/);
+  assert.match(skill, /the log's own check needs\s+three answered questions/);
+});
+
+test('a round past the bound is G_UNBOUNDED_ROUND, naming the question', () => {
+  assert.ok(skill.includes('G_UNBOUNDED_ROUND'), 'the skill names the bound refusal');
+  assert.match(skill, /G_UNBOUNDED_ROUND`, naming the question that\s+exceeded the bound/);
+});
+
+test('the round is written where each lane keeps it, and never twice', () => {
+  assert.match(skill, /The heavy lane writes `grill\.md`/);
+  assert.match(skill, /### Q<N>\. /, 'the question heading form is spelled out');
+  assert.ok(skill.includes('**Answer.**'), 'the answer paragraph is spelled out');
+  assert.ok(skill.includes('**Change.**'), 'the change paragraph is spelled out');
+  assert.match(skill, /The light lane writes changed brief lines/);
+  assert.match(skill, /the line after `State:`/, 'the no-questions line is positional');
+  assert.match(skill, /^Questions: none \u2014 \S.*\.$/m, 'the no-questions line is spelled exactly');
+  assert.match(skill, /the two legal outcomes/);
+  assert.match(skill, /never writes both/);
+});
+
+test('an answer that changes nothing is G_ANSWER_NO_EFFECT, naming the question', () => {
+  assert.ok(skill.includes('G_ANSWER_NO_EFFECT'), 'the skill names the no-effect refusal');
+  assert.match(skill, /changes no line of the brief/);
+  assert.match(skill, /naming the question/);
+  assert.match(skill, /an answer that changes nothing is not\s+a decision/i);
+});
+
+test('the register step is out of scope and is not stubbed', () => {
+  assert.match(skill, /The register is not here/);
+  assert.ok(skill.includes('G_REJECTED_REPROPOSED'), 'the skill names the refusal another unit owns');
+  for (const marker of PLACEHOLDER_MARKERS) {
+    assert.equal(skill.includes(marker), false, `the skill leaves no ${marker} stub behind`);
+  }
+});
+
+test('the skill stays inside the repository boundaries: no Cyrillic, no forbidden name', { skip: CONTRACT_LIVE.missing || false }, () => {
+  assert.doesNotMatch(skill, /[\u0400-\u04FF]/u);
+  const names = forbiddenNames();
+  assert.ok(names.length >= 6, `the closed list read ${names.length} names`);
+  for (const name of names) {
+    assert.doesNotMatch(skill, wholeWord(name), `the skill names "${name}"`);
+  }
+});
