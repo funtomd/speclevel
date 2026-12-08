@@ -29,7 +29,7 @@ Mode: stabilize
   - Files: `examples/todo-cli/src/cli.js`, `examples/todo-cli/package.json`
   - Outputs: `examples/todo-cli/src/cli.js`, `examples/todo-cli/package.json`
   - Inputs: `examples/todo-cli/src/store.js`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
-  - Разбирает аргументы, вызывает хранилище и печатает результат по формам контракта; неизвестная подкоманда даёт `E_USAGE` с кодом 2, пустой текст — `E_EMPTY_TEXT` с кодом 2, нечисловой номер — `E_BAD_ID` с кодом 2. Манифест объявляет команду `todo-cli` и точку входа `src/cli.js`.
+  - Разбирает аргументы, вызывает хранилище и печатает результат по формам контракта; неизвестная подкоманда даёт `E_USAGE` с кодом 2, пустой текст — `E_EMPTY_TEXT` с кодом 2, нечисловой номер — `E_BAD_ID` с кодом 2. Манифест объявляет команду `todo-cli` и точку входа пакета.
   - _Type: backend_
   - _Requirements: 1.2, 2.1, 2.2, 2.3, 2.4, 3.3, 3.4_
   - _Tests: no_
@@ -38,7 +38,7 @@ Mode: stabilize
   - Files: `examples/todo-cli/README.md`
   - Outputs: `examples/todo-cli/README.md`
   - Inputs: `examples/todo-cli/package.json`, `examples/todo-cli/specs/todo-cli/contracts/cli.md`
-  - Описывает установку, подкоманды, файл хранилища и таблицу ошибок; примеры вызова повторяют формы из `contracts/cli.md`, а строка про пустой список совпадает с выводом команды.
+  - Описывает установку, подкоманды, файл хранилища и таблицу ошибок; примеры вызова повторяют формы контракта команд, а строка про пустой список совпадает с выводом команды.
   - _Type: docs_
   - _Requirements: 1.1, 2.3, 4.3_
   - _Tests: no_
