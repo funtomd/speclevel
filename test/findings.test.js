@@ -14,26 +14,42 @@ import {
   summarize,
 } from '../src/findings.js';
 
-const CONTRACT = new URL('../specs/speclevel-mvp/contracts/findings.md', import.meta.url);
+// The catalogue is the union of the contract tables this repository's specifications declare, in
+// the order the contracts state them: the base findings table, then the light lane's rows.
+const TABLES = [
+  {
+    label: 'specs/speclevel-mvp/contracts/findings.md',
+    url: new URL('../specs/speclevel-mvp/contracts/findings.md', import.meta.url),
+  },
+  {
+    label: 'specs/light-lane/contracts/lanes.md',
+    url: new URL('../specs/light-lane/contracts/lanes.md', import.meta.url),
+  },
+  {
+    label: 'specs/light-lane/contracts/brief.md',
+    url: new URL('../specs/light-lane/contracts/brief.md', import.meta.url),
+  },
+];
 
 // The specification is a planning artefact, not source: a checkout cut from master has no specs/,
-// so the contract-table test skips with the missing path instead of failing the suite.
-const CONTRACT_LIVE = (() => {
+// so each table is read defensively and a missing one names its own path. The union test skips
+// while any is absent, and the other tests in this file still run.
+function readTable(table) {
   try {
-    return { text: readFileSync(CONTRACT, 'utf8'), missing: null };
+    return { text: readFileSync(table.url, 'utf8'), missing: null };
   } catch {
-    return {
-      text: null,
-      missing: 'the live specification is absent: specs/speclevel-mvp/contracts/findings.md',
-    };
+    return { text: null, missing: `the live specification is absent: ${table.label}` };
   }
-})();
+}
 
-// The two `| `CODE` | severity |` columns of the contract's Errors table, in
-// file order (the contract defines the catalogue order).
-function contractRows() {
+const LIVE_TABLES = TABLES.map(readTable);
+const LIVE_MISSING = LIVE_TABLES.map((table) => table.missing).filter(Boolean);
+
+// The two `| `CODE` | severity |` columns of a contract's Errors table, in file
+// order (the contract defines the catalogue order).
+function contractRows(text) {
   const rows = [];
-  for (const line of CONTRACT_LIVE.text.split(/\r?\n/)) {
+  for (const line of String(text ?? '').split(/\r?\n/)) {
     const match = /^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|\s*(critical|warn|info)\s*\|/.exec(line);
     if (match) {
       rows.push({ code: match[1], severity: match[2] });
@@ -42,9 +58,24 @@ function contractRows() {
   return rows;
 }
 
-test('catalogue matches the contract table exactly, in order', { skip: CONTRACT_LIVE.missing || false }, () => {
-  const rows = contractRows();
-  assert.ok(rows.length > 0, 'the contract error table was parsed');
+test('catalogue matches the union of the contract tables exactly, in order', {
+  skip: LIVE_MISSING.length ? LIVE_MISSING.join('; ') : false,
+}, () => {
+  // The base contract alone is the first half of the union, kept untouched.
+  const baseRows = contractRows(LIVE_TABLES[0].text);
+  assert.ok(baseRows.length > 0, 'the base contract error table was parsed');
+  assert.deepEqual(
+    CATALOGUE.slice(0, baseRows.length).map((entry) => entry.code),
+    baseRows.map((row) => row.code),
+  );
+  assert.deepEqual(
+    CATALOGUE.slice(0, baseRows.length).map((entry) => entry.severity),
+    baseRows.map((row) => row.severity),
+  );
+
+  // The expected rows are the concatenation of the three tables, in order.
+  const rows = LIVE_TABLES.flatMap((table) => contractRows(table.text));
+  assert.ok(rows.length > baseRows.length, 'the lane and brief tables added rows');
 
   const codes = rows.map((row) => row.code);
   assert.equal(new Set(codes).size, codes.length, 'contract codes are unique');
