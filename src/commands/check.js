@@ -193,9 +193,19 @@ function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
   // 2. The path is a project root of its own: it holds the configured directory,
   // so the run is rooted there and the report names `specs/<slug>` again. The
   // directory the flag names is the path's own, so it is judged against the path.
-  if (rel !== '' && rel !== '.' && isDirectory(path.resolve(dirAbsolute, specsDir))) {
+  //
+  // A plain directory handed a `--specs-dir` value names that same project root: the
+  // flag is what makes it one, and its directory must be on disk inside it. A value that
+  // names nothing there is `E_NOT_FOUND` before the search begins — the refusal a bare
+  // run answers for a missing configured root — never a fall-through to a container
+  // search, which discovers nothing under the path and reports a green tree nobody read
+  // (the conductor's `check sub --specs-dir sub/specs`: `sub/specs` is the project's
+  // root, not the path's, so `sub/sub/specs` is what the flag names).
+  if (rel !== '' && rel !== '.') {
     requireFlagRoot(dirAbsolute, specsDirFlag);
-    return { rootDir: dirAbsolute, specsDir, target: null, search: specsDir };
+    if (isDirectory(path.resolve(dirAbsolute, specsDir))) {
+      return { rootDir: dirAbsolute, specsDir, target: null, search: specsDir };
+    }
   }
 
   // 3. The path is a specs directory, an ancestor of it, or a container to
@@ -214,8 +224,8 @@ function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
     }
     return { rootDir: projectRoot, specsDir, target: null, search: specsDir };
   }
-  // A container run keeps the project root, so the flag is judged there.
-  requireFlagRoot(projectRoot, specsDirFlag);
+  // A container run keeps the project root and searches under the path. A flag reaches this
+  // line only when it named nothing inside the path, and that case answered above.
   return { rootDir: projectRoot, specsDir, target: null, search: rel };
 }
 

@@ -177,6 +177,31 @@ test('a path run with --specs-dir naming nothing on disk is E_NOT_FOUND', async 
   }
 });
 
+test('a --specs-dir value that names nothing inside the path is E_NOT_FOUND, not a container search', async () => {
+  const dir = project();
+  try {
+    // The reproduction: the flag was written relative to the project root, so judged against the
+    // path it names `sub/sub/specs`, which is not on disk. The run fell through to a container
+    // search and answered `0 specs, 0 critical` — a green report over a tree nobody read. The value
+    // is judged against the path, and a value that names nothing there is the same `E_NOT_FOUND`
+    // a bare run answers for a missing configured root (`contracts/cli.md`, the errors table).
+    write(dir, 'sub/specs/demo/intent.md', INTENT);
+    const lines = [];
+    await assert.rejects(
+      () => run('check', ['sub', '--specs-dir', 'sub/specs'], { dir, json: true, out: (text) => lines.push(text) }),
+      (error) => {
+        assert.ok(error instanceof CliError);
+        assert.equal(error.code, 'E_NOT_FOUND');
+        assert.equal(error.exit, 2);
+        return true;
+      },
+    );
+    assert.deepEqual(lines, [], 'the refusal prints no report');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a path run reads the specs directory from the project config, not only from --specs-dir', async () => {
   const dir = project();
   try {
