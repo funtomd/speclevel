@@ -23,6 +23,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readAssetText, withLf } from '../../src/commands/init.js';
+
 const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
 const ASSET = (relativePath) => readFileSync(new URL(`../../assets/${relativePath}`, import.meta.url));
 const MANAGED_START = '<!-- speclevel:start -->';
@@ -541,6 +543,32 @@ test('an unknown --agent value and a stray positional are usage errors', () => {
       assert.match(result.stderr, /^E_USAGE: /);
     }
     assert.deepEqual(readdirSync(dir), [], 'a usage refusal writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The normalisation is the fix itself, so it is asserted on its own: the sweep left every asset of
+// this repository LF, and a suite that only read the working tree stayed green with the
+// normalisation deleted. These two never trust the tree's bytes — a literal and a temp CRLF file.
+test('withLf turns CRLF into LF and leaves an LF text unchanged', () => {
+  assert.equal(withLf('a\r\nb\r\n'), 'a\nb\n');
+  assert.equal(withLf('a\nb\n'), 'a\nb\n');
+});
+
+test('an asset read from a CRLF file yields LF content', () => {
+  const dir = project();
+  try {
+    const asset = path.join(dir, 'execute-spec.md');
+    writeFileSync(
+      asset,
+      '---\r\nname: execute-spec\r\ndescription: Run a spec.\r\n---\r\n\r\n# Execute a spec\r\n',
+    );
+    assert.equal(
+      readAssetText(asset),
+      '---\nname: execute-spec\ndescription: Run a spec.\n---\n\n# Execute a spec\n',
+      'the read drops the carriage returns before any plan sees the text',
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

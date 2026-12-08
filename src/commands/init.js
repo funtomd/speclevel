@@ -156,13 +156,20 @@ function planEntry(root, segments, content, force) {
 // normalising at the asset boundary, once, is what makes a future asset impossible to miss. A file
 // the project owns — an instruction file, a `.gitignore` — never passes through here: its bytes
 // outside the managed block belong to the user, carriage returns included.
-function withLf(text) {
+export function withLf(text) {
   return text.replace(/\r\n/g, '\n');
+}
+
+// One file's text read through the asset boundary: the normalisation lives here, so every plan —
+// and every caller that names a path — receives LF whatever the bytes on disk are. Exported so the
+// guarantee is testable against a CRLF file rather than trusting the bytes of the working tree.
+export function readAssetText(absolutePath) {
+  return withLf(readText(absolutePath));
 }
 
 // One bundled asset's text, with its line endings normalised before any plan sees it.
 function readAsset(...segments) {
-  return withLf(readText(path.join(ASSET_ROOT, ...segments)));
+  return readAssetText(path.join(ASSET_ROOT, ...segments));
 }
 
 // Two texts that differ only by their line endings: the shape a defective install holds, and the
