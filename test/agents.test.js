@@ -1,8 +1,12 @@
-// Agent conventions, the managed instruction block and the three agent-facing assets.
+// Agent conventions, the managed instruction block, the three agent-facing assets and the bytes of
+// the shipped text assets: the last group judges the package's own files, so it moves between the
+// two suites only as one block and never through the CRLF normaliser above.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   AGENTS,
@@ -261,4 +265,85 @@ test('the reviewing instruction is read-only and ends with one verdict line', ()
     assert.ok(text.includes(verdict), `the instruction names the ${verdict} verdict`);
   }
   assert.equal(/[\u0400-\u04FF]/.test(text), false, 'the instruction is English');
+});
+
+// The shipped text assets, judged against the bytes the package carries. These read the file bytes
+// raw — never through the normaliser above — because a carriage return in the tree is exactly the
+// defect they must report, and a normalised read would hide it.
+const PACKAGE_ROOT = fileURLToPath(ROOT);
+const ASSETS = path.join(PACKAGE_ROOT, 'assets');
+const SKILL_ROOT = path.join(ASSETS, 'skills');
+
+function readBytes(filePath) {
+  return readFileSync(filePath);
+}
+
+function walk(directory) {
+  const files = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...walk(full));
+    } else if (entry.isFile()) {
+      files.push(full);
+    }
+  }
+  return files.sort();
+}
+
+function relativeToPackage(file) {
+  return path.relative(PACKAGE_ROOT, file).split(path.sep).join('/');
+}
+
+// `.md` is the text set of the package: the logos are vector assets, not text a command writes.
+function textAssets() {
+  return walk(ASSETS).filter((file) => file.endsWith('.md'));
+}
+
+// Every skill source the package installs: the per-convention `SKILL.md` copies and the one-file
+// skills beside them. A skill is identified by its frontmatter block, so a missing or unclosed block
+// is a skill the runtime ignores whatever its text says.
+function skillAssets() {
+  return walk(SKILL_ROOT).filter((file) => {
+    const inside = path.relative(SKILL_ROOT, file).split(path.sep).join('/');
+    return path.basename(file) === 'SKILL.md' || !inside.includes('/');
+  });
+}
+
+function frontmatterOf(text) {
+  const lines = text.split('\n');
+  assert.equal(lines[0], '---', 'the block must open on the first line');
+  const close = lines.indexOf('---', 1);
+  assert.ok(close > 1, 'the block must close on its own line');
+  const fields = new Map();
+  for (const line of lines.slice(1, close)) {
+    const match = line.match(/^([A-Za-z][\w-]*):[ \t]*(.*)$/);
+    if (match) {
+      fields.set(match[1], match[2].trim());
+    }
+  }
+  return { close, fields };
+}
+
+test('every shipped text asset carries no carriage return', () => {
+  const files = textAssets();
+  assert.ok(files.length > 20, `the walk read ${files.length} text assets`);
+  const offenders = files.filter((file) => readBytes(file).includes(0x0d));
+  assert.deepEqual(offenders.map(relativeToPackage), [], 'every asset is LF');
+});
+
+test('every skill asset opens with a named, described and closed frontmatter block', () => {
+  const files = skillAssets();
+  assert.ok(files.length >= 6, `the walk read ${files.length} skill assets`);
+  for (const file of files) {
+    const text = readBytes(file).toString('utf8');
+    const { close, fields } = frontmatterOf(text);
+    assert.ok((fields.get('name') ?? '').length > 0, `${relativeToPackage(file)} names the skill`);
+    assert.ok((fields.get('description') ?? '').length > 0, `${relativeToPackage(file)} describes the skill`);
+    const heading = text
+      .split('\n')
+      .findIndex((line, index) => index > close && /^#{1,6} /.test(line));
+    assert.ok(heading !== -1, `${relativeToPackage(file)} carries a heading`);
+    assert.ok(close < heading, `${relativeToPackage(file)} closes the block before its first heading`);
+  }
 });

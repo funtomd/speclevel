@@ -23,6 +23,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readAssetText, withLf } from '../../src/commands/init.js';
+
 const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
 const ASSET = (relativePath) => readFileSync(new URL(`../../assets/${relativePath}`, import.meta.url));
 const MANAGED_START = '<!-- speclevel:start -->';
@@ -541,6 +543,119 @@ test('an unknown --agent value and a stray positional are usage errors', () => {
       assert.match(result.stderr, /^E_USAGE: /);
     }
     assert.deepEqual(readdirSync(dir), [], 'a usage refusal writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The normalisation is the fix itself, so it is asserted on its own: the sweep left every asset of
+// this repository LF, and a suite that only read the working tree stayed green with the
+// normalisation deleted. These two never trust the tree's bytes — a literal and a temp CRLF file.
+test('withLf turns CRLF into LF and leaves an LF text unchanged', () => {
+  assert.equal(withLf('a\r\nb\r\n'), 'a\nb\n');
+  assert.equal(withLf('a\nb\n'), 'a\nb\n');
+});
+
+test('an asset read from a CRLF file yields LF content', () => {
+  const dir = project();
+  try {
+    const asset = path.join(dir, 'execute-spec.md');
+    writeFileSync(
+      asset,
+      '---\r\nname: execute-spec\r\ndescription: Run a spec.\r\n---\r\n\r\n# Execute a spec\r\n',
+    );
+    assert.equal(
+      readAssetText(asset),
+      '---\nname: execute-spec\ndescription: Run a spec.\n---\n\n# Execute a spec\n',
+      'the read drops the carriage returns before any plan sees the text',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Every convention receives the same two guarantees for the files `init` installs from the package:
+// no skill file carries a carriage return, and every skill opens with a closed frontmatter block
+// that names it. The project's own files are not normalised — the CRLF case below covers that.
+test('init writes LF skill files that name themselves for every convention', () => {
+  for (const id of ['opencode', 'claude', 'codex']) {
+    const dir = project();
+    try {
+      const result = runInit(dir, [`--agent=${id}`]);
+      assert.equal(result.status, 0, result.stderr);
+      const written = lines(result).map((line) => line.split(' ').slice(1).join(' '));
+      assert.ok(written.length > 0, `${id} writes files`);
+
+      const skills = written.filter((relative) => relative.endsWith('/SKILL.md'));
+      assert.equal(skills.length, 3, `${id} installs three skills`);
+      for (const relative of skills) {
+        const text = readFileSync(path.join(dir, ...relative.split('/')), 'utf8');
+        assert.equal(text.includes('\r'), false, `${id}: ${relative} carries a carriage return`);
+        assert.match(text, /^---\n(?:[^\n]*\n)*?---\n\n# /, `${id}: ${relative} opens with a closed block`);
+        assert.match(text, /^name: \S+$/m, `${id}: ${relative} names the skill`);
+        assert.match(text, /^description: \S+/m, `${id}: ${relative} describes the skill`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+// The instruction file belongs to the project, not to the package: an existing `AGENTS.md` written
+// in CRLF keeps every byte outside the managed block — carriage returns included — and only the
+// block region may change. Normalising the whole file would rewrite bytes the user owns, and the
+// repair branch must not mistake "the same text in CRLF" for the defect it repairs.
+test('an existing CRLF instruction file keeps its own bytes outside the managed block', () => {
+  const dir = project();
+  try {
+    assert.equal(runInit(dir, ['--agent=opencode']).status, 0);
+    const file = path.join(dir, 'AGENTS.md');
+    const planned = readFileSync(file, 'utf8');
+    const userText = '# House rules\r\n\r\nBe brief.\r\n\r\n';
+    const crlf = () => `${userText}${planned.replaceAll('\n', '\r\n')}`;
+
+    // A CRLF copy of exactly the planned text: the block is already right, so nothing may be
+    // rewritten — and in particular the file must not be "repaired" into LF bytes.
+    writeFileSync(file, crlf());
+    const unchanged = runInit(dir, ['--agent=opencode']);
+    assert.equal(unchanged.status, 0, unchanged.stderr);
+    assert.ok(lines(unchanged).includes('unchanged AGENTS.md'), 'CRLF text with the right block is left alone');
+    assert.equal(readFileSync(file, 'utf8'), crlf());
+
+    // A stale block inside a CRLF file: without --force the user's file is skipped, with --force
+    // only the block region is replaced and every byte around it — and every CRLF — survives.
+    writeFileSync(file, crlf().replace('.opencode/skills/speclevel/SKILL.md', '.opencode/skills/spec-level/SKILL.md'));
+    const forced = runInit(dir, ['--agent=opencode', '--force']);
+    assert.equal(forced.status, 0, forced.stderr);
+    assert.ok(lines(forced).includes('replaced AGENTS.md'), 'the block is replaced in place');
+    assert.equal(readFileSync(file, 'utf8'), crlf(), 'only the block region changed');
+    assert.equal(readFileSync(file, 'utf8').replaceAll('\r\n', '').includes('\n'), false, 'the file stays CRLF');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The release that shipped carriage returns left projects whose installed skill holds the planned
+// text with CRLF and nothing else: a plain run repairs that, while every other difference still
+// waits for --force.
+test('a skill that differs only in line endings is repaired without --force', () => {
+  const dir = project();
+  try {
+    assert.equal(runInit(dir).status, 0);
+    const skill = path.join(dir, '.opencode', 'skills', 'execute-spec', 'SKILL.md');
+    const planned = readFileSync(skill, 'utf8');
+    writeFileSync(skill, planned.replace(/\n/g, '\r\n'));
+
+    const repaired = runInit(dir);
+    assert.equal(repaired.status, 0);
+    assert.equal(repaired.stderr, '', 'a repair is not a warning');
+    assert.ok(lines(repaired).includes('replaced .opencode/skills/execute-spec/SKILL.md'));
+    assert.equal(readFileSync(skill, 'utf8'), planned, 'the file is back to the planned LF text');
+
+    appendFileSync(skill, 'hand edit\n');
+    const skipped = runInit(dir);
+    assert.equal(skipped.status, 0, 'a skipped file is a warning, not a fault');
+    assert.ok(lines(skipped).includes('skipped .opencode/skills/execute-spec/SKILL.md'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

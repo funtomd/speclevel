@@ -139,12 +139,43 @@ function planEntry(root, segments, content, force) {
     status = 'created';
   } else if (current === content) {
     status = 'unchanged';
+  } else if (sameTextIgnoringLineEndings(current, content)) {
+    // A difference in line endings alone is the defect this command repairs, not the user's edit:
+    // a project installed by the release that shipped carriage returns is repaired by a plain run.
+    status = 'replaced';
   } else {
     // A differing file is the user's until --force says otherwise; `skipped` is a warning, not a
     // fault, so it never changes the exit code.
     status = force ? 'replaced' : 'skipped';
   }
   return { path: relative, absolute, content, status };
+}
+
+// Bundled text is normalised to LF as it is read. A Windows checkout can serve carriage returns to a
+// tree whose index is LF, and a skill whose frontmatter carries one is a skill the runtime ignores;
+// normalising at the asset boundary, once, is what makes a future asset impossible to miss. A file
+// the project owns — an instruction file, a `.gitignore` — never passes through here: its bytes
+// outside the managed block belong to the user, carriage returns included.
+export function withLf(text) {
+  return text.replace(/\r\n/g, '\n');
+}
+
+// One file's text read through the asset boundary: the normalisation lives here, so every plan —
+// and every caller that names a path — receives LF whatever the bytes on disk are. Exported so the
+// guarantee is testable against a CRLF file rather than trusting the bytes of the working tree.
+export function readAssetText(absolutePath) {
+  return withLf(readText(absolutePath));
+}
+
+// One bundled asset's text, with its line endings normalised before any plan sees it.
+function readAsset(...segments) {
+  return readAssetText(path.join(ASSET_ROOT, ...segments));
+}
+
+// Two texts that differ only by their line endings: the shape a defective install holds, and the
+// one difference the command repairs without `--force`.
+function sameTextIgnoringLineEndings(left, right) {
+  return withLf(left) === withLf(right);
 }
 
 function configText(specsDir, agents) {
@@ -286,7 +317,7 @@ export async function run(name, argv, globals) {
     for (const relative of templateFiles()) {
       add(
         [specsDir, '_template', ...relative.split('/')],
-        readText(path.join(TEMPLATE_ROOT, relative)),
+        readAsset('templates', ...relative.split('/')),
       );
     }
   }
@@ -308,9 +339,9 @@ export async function run(name, argv, globals) {
       [['execute-spec', 'SKILL.md'], ['skills', 'execute-spec.md']],
       [['speclevel-review', 'SKILL.md'], ['skills', 'review-spec.md']],
     ]) {
-      add([...skills, ...target], readText(path.join(ASSET_ROOT, ...source)));
+      add([...skills, ...target], readAsset(...source));
     }
-    add([...agents, 'speclevel-review.md'], readText(path.join(ASSET_ROOT, 'agents', 'review.md')));
+    add([...agents, 'speclevel-review.md'], readAsset('agents', 'review.md'));
   }
 
   if (!options.dryRun) {
