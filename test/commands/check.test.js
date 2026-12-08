@@ -144,6 +144,19 @@ test('a configured root named by --specs-dir that does not exist is E_NOT_FOUND'
   }
 });
 
+test('a path run with --specs-dir naming nothing on disk is E_NOT_FOUND', async () => {
+  const dir = project();
+  try {
+    // The path supplies a root of its own, so a typo in the flag used to be skipped silently and the
+    // run reported on a tree the user never named. The flag names a root on disk or the run refuses:
+    // "`--specs-dir` naming a missing root stays `E_NOT_FOUND`" (`contracts/cli.md`).
+    write(dir, 'examples/todo-cli/specs/demo/intent.md', INTENT);
+    await notFound(['examples/todo-cli', '--specs-dir', 'missing'], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a path run reads the specs directory from the project config, not only from --specs-dir', async () => {
   const dir = project();
   try {

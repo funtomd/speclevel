@@ -93,11 +93,11 @@ function isDirectory(absolute) {
   }
 }
 
-// The specification root in force, checked on disk and rendered relative to the
-// project root for the Tree port.
-function resolveRoots(rootDir, flag) {
-  const config = readConfig(rootDir);
-  const declared = resolveSpecsDir({ flag, config });
+// A root that a value names, checked on disk. A missing root is `E_NOT_FOUND` and a
+// file is `E_NOT_DIR`, exactly as the errors table states for `<path>` and `--specs-dir`
+// (`contracts/cli.md`), so a value that names nothing on disk is a refusal and never a
+// report about a tree the user did not name.
+function requireRoot(rootDir, declared) {
   const absolute = path.resolve(rootDir, declared);
   if (!existsSync(absolute)) {
     throw notFound(`specification root "${declared}" does not exist`);
@@ -105,6 +105,15 @@ function resolveRoots(rootDir, flag) {
   if (!isDirectory(absolute)) {
     throw notDir(`specification root "${declared}" is not a directory`);
   }
+  return absolute;
+}
+
+// The specification root in force, checked on disk and rendered relative to the
+// project root for the Tree port.
+function resolveRoots(rootDir, flag) {
+  const config = readConfig(rootDir);
+  const declared = resolveSpecsDir({ flag, config });
+  const absolute = requireRoot(rootDir, declared);
   const rel = toRel(rootDir, absolute);
   if (rel.startsWith('..')) {
     throw usage(`specification root "${declared}" must stay inside the project root`);
@@ -146,6 +155,17 @@ function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
   const rel = toRel(projectRoot, dirAbsolute);
   if (rel.startsWith('..')) {
     throw notFound(`"${userPath}" lies outside the project root`);
+  }
+
+  // A `--specs-dir` value names a root on disk even when the path supplies a root of its own:
+  // a typo must be refused here instead of falling through to a report about a tree the user
+  // never named ("`--specs-dir` naming a missing root stays `E_NOT_FOUND`", `contracts/cli.md`,
+  // and the errors table judges a `--specs-dir` value by the same sentence as a `<path>`). Only
+  // the flag is judged: the root from `.speclevel/config.json` is demanded by a run whose path
+  // supplies no search, and a path run must still work in a checkout that configures `specs/`
+  // and does not carry it (amendment 001, decision 6).
+  if (typeof specsDirFlag === 'string' && specsDirFlag !== '') {
+    requireRoot(projectRoot, specsDirFlag);
   }
 
   // The configured order is `--specs-dir`, then `.speclevel/config.json`, then `specs`, and the
