@@ -31,12 +31,14 @@ export const TEMPLATE_FILES = Object.freeze([
 ]);
 
 // A directory holds a specification artifact when one of these files or a non-empty `contracts/`
-// or `amendments/` exists — the discovery rule of contracts/spec-format.md.
+// or `amendments/` exists — the discovery rule of contracts/spec-format.md. `brief.md` is the light
+// lane's one artifact, so a directory holding only a brief is a specification like any other.
 const ARTIFACT_FILES = Object.freeze([
   'intent.md',
   'architecture.md',
   'tasks.md',
   'grill.md',
+  'brief.md',
   'review.md',
   'deviations.md',
 ]);

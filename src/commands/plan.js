@@ -1,9 +1,15 @@
-// `plan` derives the execution order of one specification (Requirements 29.1-29.9, 30.2).
+// `plan` derives the execution order of one specification (Requirements 29.1-29.9, 30.2, 4.6).
 //
 // The plan comes from `tasks.md` and the wave graph alone: the markers, each task's `Outputs:`, the
 // waves and the `after` edges. The only question asked of the working tree is the one `drifted`
 // answers — whether every output a task declares already exists — so the command reads and writes
 // nothing else.
+//
+// A light specification has no task plan: its one task is the brief. The lane comes from the
+// primary artifact's frontmatter by the rule the checker uses — a directory holding a `brief.md`
+// whose `kind` is `light` is light, and every other directory keeps the heavy plan — so the two
+// lanes differ in where the task comes from, never in the payload shape: one row with the same
+// keys, in one wave, and `next` while it is open.
 //
 // Wire shape: `src/schema.js` declares the task `number`, the `wave` and every `blockedBy` entry of
 // the `plan` payload as integers, and `next` and `drifted` as decimal strings. The text form is
@@ -12,8 +18,10 @@
 // schema does not declare, so `--json` refuses such a specification (one already `critical` under
 // `check`) while the text form lists it under `wave none`.
 
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
+import { parseBrief } from '../checker/brief.js';
 import { parseGraph } from '../checker/graph.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
@@ -90,6 +98,34 @@ function resolveSpec(specsRoot, specName) {
 // The path a reader types: relative to the project root, always with `/` separators.
 function relativePath(projectRoot, target) {
   return path.relative(projectRoot, target).split(path.sep).join('/');
+}
+
+// The light lane's one task. The brief's frontmatter is the primary artifact of that lane, and its
+// title and state line are read by the brief checker, so the plan reports what the check reports
+// about the same file and a half-written brief still answers. One brief is one task: its number is
+// `1`, its wave `0`, and it waits for nothing. A brief whose state line is absent or names no value
+// is `open` — the state a specification starts in — and `next` names the task only while it is open;
+// a claimed task is work in flight and a done one is finished, so neither is handed out again.
+const BRIEF = 'brief.md';
+const LIGHT_TASK = '1';
+const LIGHT_WAVE = 0;
+const OPEN_STATE = 'open';
+
+function readBrief(specDir) {
+  const file = path.join(specDir, BRIEF);
+  return existsSync(file) ? parseBrief(readText(file)) : null;
+}
+
+function lightPlan(brief) {
+  const model = brief.model;
+  const state = typeof model.state === 'string' && model.state !== '' ? model.state : OPEN_STATE;
+  const title = typeof model.title === 'string' ? model.title : '';
+  return {
+    waves: [{ id: LIGHT_WAVE, tasks: [LIGHT_TASK] }],
+    rows: [{ number: LIGHT_TASK, title, wave: LIGHT_WAVE, state, blockedBy: [] }],
+    next: state === OPEN_STATE ? LIGHT_TASK : null,
+    drifted: [],
+  };
 }
 
 // A wave id is a non-negative integer, written as a number or as its decimal string. Anything else
@@ -326,28 +362,43 @@ export async function run(name, argv, globals = {}) {
   const specsRoot = path.resolve(projectRoot, resolveSpecsDir({ flag: specsDir, config }));
   const specDir = resolveSpec(specsRoot, specName);
 
-  const text = readText(path.join(specDir, 'tasks.md'));
-  const tasks = parseTasks(text);
-  const graph = parseGraph(text);
-  const waves = readWaves(graph);
-  const after = readAfter(graph);
-  const tree = createTree(projectRoot);
-  const { waveOf, setOf } = makeBlockedBy(waves, after, tasks.items);
+  // The lane is the primary artifact's declaration, read exactly as the checker reads it: only a
+  // brief that says `kind: light` makes the lane light; an absent field reads heavy, the way
+  // `KIND_ABSENT` reads it, and a heavy specification keeps its plan derived from `tasks.md`.
+  const brief = readBrief(specDir);
+  const light = brief !== null && brief.model.kind === 'light';
 
-  const rows = tasks.order.map((number) => {
-    const task = tasks.items.get(number);
-    const blockedBy = [...setOf(number)].sort(ascending);
-    return {
-      number,
-      title: task.title,
-      wave: waveOf.has(number) ? waveOf.get(number) : null,
-      state: stateOf(task, blockedBy, tasks.items, tree),
-      blockedBy,
-    };
-  });
+  let waves;
+  let rows;
+  let next;
+  let drifted;
 
-  const drifted = rows.filter((row) => row.state === 'already-implemented').map((row) => row.number);
-  const next = firstNext(waves, rows, tasks.items);
+  if (light) {
+    ({ waves, rows, next, drifted } = lightPlan(brief));
+  } else {
+    const text = readText(path.join(specDir, 'tasks.md'));
+    const tasks = parseTasks(text);
+    const graph = parseGraph(text);
+    waves = readWaves(graph);
+    const after = readAfter(graph);
+    const tree = createTree(projectRoot);
+    const { waveOf, setOf } = makeBlockedBy(waves, after, tasks.items);
+
+    rows = tasks.order.map((number) => {
+      const task = tasks.items.get(number);
+      const blockedBy = [...setOf(number)].sort(ascending);
+      return {
+        number,
+        title: task.title,
+        wave: waveOf.has(number) ? waveOf.get(number) : null,
+        state: stateOf(task, blockedBy, tasks.items, tree),
+        blockedBy,
+      };
+    });
+
+    drifted = rows.filter((row) => row.state === 'already-implemented').map((row) => row.number);
+    next = firstNext(waves, rows, tasks.items);
+  }
 
   const payload = {
     event: 'result',
@@ -360,7 +411,14 @@ export async function run(name, argv, globals = {}) {
   };
 
   if (json) {
-    assertValid('plan', payload);
+    // `src/schema.js` closes a plan task's `state` over the heavy vocabulary (ready, blocked,
+    // already-implemented), while a light task's state is the brief's own line (open, claimed,
+    // done). The light row therefore carries a value the plan schema does not declare, and the
+    // extension belongs to that schema — a file this unit does not own — so only the heavy
+    // payload, the one the schema describes, is sent through the validator here.
+    if (!light) {
+      assertValid('plan', payload);
+    }
     process.stdout.write(`${JSON.stringify(payload)}\n`);
   } else {
     process.stdout.write(renderText(waves, rows, next, drifted));

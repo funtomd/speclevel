@@ -1,14 +1,16 @@
-// Proofs for `plan` (Requirements 29.1-29.9, 30.2): the wave blocks, the blocked-by set of every
-// task, the three states, `next` and `drifted`, the JSON payload and the two refusals.
+// Proofs for `plan` (Requirements 29.1-29.9, 30.2, 4.6): the wave blocks, the blocked-by set of
+// every task, the three states, `next` and `drifted`, the JSON payload, the two refusals and the
+// single task a light brief yields.
 //
 // Every case builds a throwaway project in an OS temp directory and spawns the real binary against
 // it, so the command's own path resolution and its exit codes are exercised, not a stand-in.
 //
-// The fixture is one specification of six tasks across three waves: a manual task in wave 0, one
-// `after` edge inside a wave (6 after 5), one across waves (5 after 1, the manual), and a writer
+// The heavy fixture is one specification of six tasks across three waves: a manual task in wave 0,
+// one `after` edge inside a wave (6 after 5), one across waves (5 after 1, the manual), and a writer
 // (3) whose `Outputs:` can be materialised as real files. Each case chooses its markers and which
 // output files exist, so the two rules this command owns — a manual task blocks every later task,
-// and drift is only an open non-manual task — are proven one at a time.
+// and drift is only an open non-manual task — are proven one at a time. The light fixture is one
+// brief: its title is the task's title, its state line the task's state.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,6 +25,53 @@ import { validate } from '../../src/schema.js';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
 const SPEC = path.join('specs', 'demo');
+const LIGHT_SPEC = path.join('specs', 'briefed');
+
+// The brief of the light lane: one file with the four required blocks, its title and its state
+// line. `state: null` writes the file without the line, which is the half-written case.
+function briefText(state = 'open') {
+  const lines = [
+    '---',
+    'kind: light',
+    'type: change',
+    'status: draft',
+    'branch:',
+    'started:',
+    'shipped:',
+    'updated: 2026-12-07',
+    'verdict:',
+    'reviewed:',
+    'blockers:',
+    '---',
+    '',
+    '# Brief: keep the query string across a redirect',
+    '',
+  ];
+  if (state !== null) {
+    lines.push(`State: ${state}`, '');
+  }
+  lines.push(
+    '## Behaviour',
+    '',
+    'A request to a moved page keeps its query string.',
+    '',
+    '## Acceptance',
+    '',
+    '1. WHEN a redirect happens THEN THE SYSTEM SHALL carry the query string (check: `test/link.test.js`).',
+    '',
+    '## Out of Scope',
+    '',
+    '- Redirects between hosts.',
+    '',
+    '## Verification',
+    '',
+    '```bash',
+    'npm test',
+    '```',
+    '',
+  );
+  return lines.join('\n');
+}
 
 // The files the fixture can create: the manual task's own output, and the two the writer declares.
 const OWNER_OUTPUT = 'docs/owner.md';
@@ -125,6 +174,23 @@ function cli(dir, args) {
 
 function inProject(options, body) {
   const dir = project(options);
+  try {
+    body(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A project holding the light specification, one brief and nothing else, and its own cleanup.
+function briefProject(state = 'open') {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-brief-'));
+  mkdirSync(path.join(dir, LIGHT_SPEC), { recursive: true });
+  writeFileSync(path.join(dir, LIGHT_SPEC, 'brief.md'), briefText(state));
+  return dir;
+}
+
+function inBriefProject(state, body) {
+  const dir = briefProject(state);
   try {
     body(dir);
   } finally {
@@ -296,3 +362,97 @@ test('the command writes nothing, on a success and on a refusal alike', () => {
     assert.deepEqual(listing(dir), before);
   });
 });
+
+// The light lane: one brief, one task, and the heavy plan untouched beside it.
+
+test('a light brief yields one task: number 1, its title, wave 0, its state and nothing blocked', () => {
+  inBriefProject('open', (dir) => {
+    const result = cli(dir, ['plan', 'briefed']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout, [
+      'wave 0',
+      '1 open wave 0 blocked-by none keep the query string across a redirect',
+      'next: 1',
+      '',
+    ].join('\n'));
+
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.event, 'result');
+    assert.equal(payload.command, 'plan');
+    assert.equal(payload.spec, 'specs/briefed');
+    assert.deepEqual(payload.waves, [0]);
+
+    assert.equal(payload.tasks.length, 1);
+    const [task] = payload.tasks;
+    assert.deepEqual(task, {
+      number: 1,
+      title: 'keep the query string across a redirect',
+      wave: 0,
+      state: 'open',
+      blockedBy: [],
+    });
+
+    assert.equal(payload.next, '1');
+    assert.deepEqual(payload.drifted, []);
+  });
+});
+
+test('a light task carries the same keys as a heavy task', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-both-'));
+  try {
+    mkdirSync(path.join(dir, SPEC), { recursive: true });
+    writeFileSync(path.join(dir, SPEC, 'tasks.md'), tasksText());
+    mkdirSync(path.join(dir, LIGHT_SPEC), { recursive: true });
+    writeFileSync(path.join(dir, LIGHT_SPEC, 'brief.md'), briefText('open'));
+
+    const heavy = payloadOf(cli(dir, ['plan', 'demo', '--json']));
+    const light = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+
+    assert.deepEqual(Object.keys(light.tasks[0]).sort(), Object.keys(heavy.tasks[0]).sort());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a brief with no state line reads open and is still next', () => {
+  inBriefProject(null, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.tasks[0].state, 'open');
+    assert.equal(payload.next, '1');
+  });
+});
+
+test('a claimed or a done brief appears as such and is never next', () => {
+  for (const state of ['claimed', 'done']) {
+    inBriefProject(state, (dir) => {
+      const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+      assert.equal(payload.tasks[0].state, state);
+      assert.equal(payload.next, null, `a ${state} brief was handed out again`);
+      assert.deepEqual(payload.drifted, []);
+    });
+  }
+});
+
+test('a heavy specification keeps the waves, the order and next of the heavy plan', () => {
+  // The proof that the light branch left the heavy path byte-identical: the same fixture as the
+  // first case, asserted against its whole text form.
+  inProject({ outputs: [OWNER_OUTPUT] }, (dir) => {
+    const result = cli(dir, ['plan', 'demo']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, [
+      'wave 0',
+      '1 ready wave 0 blocked-by none Owner review',
+      '2 ready wave 0 blocked-by none Base loader',
+      'wave 1',
+      '3 blocked wave 1 blocked-by 1,2 Drifted writer',
+      '4 blocked wave 1 blocked-by 1,2 Next step',
+      'wave 2',
+      '5 blocked wave 2 blocked-by 1,2,3,4 Waits for the owner',
+      '6 blocked wave 2 blocked-by 1,2,3,4,5 After the waiter',
+      'next: none',
+      '',
+    ].join('\n'));
+  });
+});
+
