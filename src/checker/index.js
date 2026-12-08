@@ -382,7 +382,12 @@ function runOne(name, context) {
 
   switch (name) {
     case 'lifecycle':
-      return checkLifecycle({ text: context.primary.text, file: context.primary.file, specNames });
+      return checkLifecycle({
+        text: context.primary.text,
+        file: context.primary.file,
+        specNames,
+        tasks: taskSet,
+      });
     case 'intent':
       return checkIntent({ text: files.intent });
     case 'architecture':

@@ -5,6 +5,11 @@
 // console and never throws on any input. The seven states, their order and the
 // per-state field requirements are those of contracts/lifecycle.md.
 //
+// The task set is optional: a caller that has already parsed `tasks.md` (the
+// pipeline does) passes it, and a specification whose every task is done while
+// its status is earlier than `shipped` is reported as a status drift. Without a
+// task set a pure run judges the frontmatter alone and never drifts.
+//
 // A field with an empty value (`branch:` with nothing after it) is unset, the
 // same meaning `parseFrontmatter` gives it and the same meaning the transition
 // guard gives it: the state is present, the value is null.
@@ -79,7 +84,7 @@ function fieldLines(text) {
 }
 
 export function checkLifecycle(options = {}) {
-  const { text, file = 'intent.md', specNames } = options ?? {};
+  const { text, file = 'intent.md', specNames, tasks } = options ?? {};
   const source = typeof text === 'string' ? text : '';
   const parsed = parseFrontmatter(source);
 
@@ -220,8 +225,48 @@ export function checkLifecycle(options = {}) {
     );
   }
 
+  const doneTasks = driftTaskCount(status, tasks);
+  if (doneTasks !== null) {
+    findings.push(
+      makeFinding(
+        'LIFECYCLE_STATUS_DRIFT',
+        file,
+        null,
+        `every one of the ${doneTasks} tasks is done while the status is ${status}`,
+      ),
+    );
+  }
+
   findings.sort(compareFindings);
   return findings;
+}
+
+/**
+ * The number of tasks a status drift covers, or `null` when there is none: the
+ * status is a known state earlier than `shipped` and the task set holds at least
+ * one task, every one of them marked `x`. An empty set is vacuous truth, not a
+ * disagreement, and a `~` or ` ` task — manual or not — is work that is not done.
+ */
+function driftTaskCount(status, tasks) {
+  if (tasks === null || tasks === undefined || typeof tasks !== 'object') {
+    return null;
+  }
+  const order = Array.isArray(tasks.order) ? tasks.order : null;
+  const items = tasks.items instanceof Map ? tasks.items : null;
+  if (order === null || items === null || order.length === 0) {
+    return null;
+  }
+  const ordinal = stateOrdinal(status);
+  if (ordinal === null || ordinal >= stateOrdinal('shipped')) {
+    return null;
+  }
+  for (const number of order) {
+    const task = items.get(number);
+    if (task === undefined || task.marker !== 'x') {
+      return null;
+    }
+  }
+  return order.length;
 }
 
 function compareFindings(a, b) {
