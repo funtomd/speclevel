@@ -23,9 +23,10 @@ A specification is a directory `specs/<name>/` holding six artifact kinds:
 | `grill.md` | Every question asked before the specification, the owner's answer and what it changed |
 | `review.md` | One section per review round: number, date, agent, model, blockers as `file:line`, verdict |
 
-Specification artifacts live in `specs/` and nowhere else. `specs/_template/` holds the template set;
-it is copied by `speclevel new` and never validated. `evidence/<task>.json` records what a task
-actually did — owner, claim commit, done time and touched files — and is written only by `claim`,
+Specification artifacts live in `specs/` and nowhere else. The package keeps the template set and
+`speclevel new` reads it from there; a project copy in `specs/_template/`, written only by
+`speclevel init --templates`, is read first and never validated. `evidence/<task>.json` records what a
+task actually did — owner, claim commit, done time and touched files — and is written only by `claim`,
 `done` and `release`.
 
 ## Task markers
@@ -81,7 +82,7 @@ commands. It is assembled from the specification alone.
 | --- | --- |
 | `speclevel --version` | Print the package semver |
 | `speclevel --help` | List the commands and the global flags |
-| `speclevel init` | Write the workspace, the templates and the agent integration |
+| `speclevel init` | Write the workspace and the agent integration |
 | `speclevel new <name>` | Create `specs/<name>/` from the templates |
 | `speclevel check [<path>]` | Validate one specification or all of them |
 | `speclevel status <name> <state>` | Move a specification to a forward state |

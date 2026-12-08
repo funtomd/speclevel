@@ -77,8 +77,10 @@ speclevel new demo
 speclevel check specs
 ```
 
-`init` writes the workspace, the templates and the agent integration, and prints one
-`<status> <path>` line per planned file; the first is `created .speclevel/config.json`. `new demo`
+`init` writes the workspace and the agent integration, plus the managed `.gitignore` block that keeps
+run state out of every commit; the package keeps the template set, so `init --templates` is the
+opt-in that also writes the project copy. It prints one `<status> <path>` line per planned file; the
+first is `created .speclevel/config.json`. `new demo`
 prints `created specs/demo/intent.md` and one line for each of the other four artifacts. `check specs`
 prints one block per specification and closes with the summary line
 `<n> specs, <c> critical, <w> warn, <i> info`; a fresh `demo` is `draft`, so `check` skips it until

@@ -129,6 +129,24 @@ test('a project template wins file by file and an unknown token survives unchang
   });
 });
 
+test('a project copy written by init --templates wins over the package, and its absence falls back', () => {
+  inProject((dir) => {
+    // A project that never opted in is scaffolded from the package.
+    const shipped = cli(dir, ['first-admin']);
+    assert.equal(shipped.status, 0, shipped.stderr);
+    assert.match(read(dir, 'specs/first-admin/intent.md'), /^# Intent: first-admin$/m);
+
+    const initialised = spawnSync(process.execPath, [CLI, 'init', '--templates'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(initialised.status, 0, initialised.stderr);
+    assert.ok(existsSync(path.join(dir, 'specs', '_template', 'intent.md')), 'the opt-in wrote the copy');
+
+    writeFileSync(path.join(dir, 'specs', '_template', 'intent.md'), '# Intent: {{name}}\n\nproject copy\n');
+    const copied = cli(dir, ['second-admin']);
+    assert.equal(copied.status, 0, copied.stderr);
+    assert.equal(read(dir, 'specs/second-admin/intent.md'), '# Intent: second-admin\n\nproject copy\n');
+  });
+});
+
 test('--json returns one result object with an action per created file', () => {
   inProject((dir) => {
     const result = cli(dir, ['store-admin', '--json']);

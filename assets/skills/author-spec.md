@@ -47,9 +47,10 @@ answer is to return to that block, not to patch the text at the gate.
 
 ## Where a block starts
 
-Start from the template set in `specs/_template/` — the files `speclevel init` lays down — or from
-the project's own copies of the same templates. `speclevel new <name>` creates `specs/<name>/` from
-that set. The set holds the skeleton of every artifact the specification needs: `intent.md`,
+Start from the package's template set — the files the library holds and `speclevel new` reads — or
+from a project's own copy in `specs/_template/`, which `speclevel init --templates` writes for a
+project that wants to customise it. `speclevel new <name>` creates `specs/<name>/` from that set. The
+set holds the skeleton of every artifact the specification needs: `intent.md`,
 `architecture.md`, `contracts/example.md`, `tasks.md` and `grill.md`.
 
 Every field the author must decide carries a placeholder marker, and the fresh skeleton is
@@ -76,7 +77,7 @@ the `GRAPH_*` family, the mechanical principles — is always referenced and nev
 ## A worked loop: `store-admin`
 
 ```text
-speclevel new store-admin                              # the skeleton from specs/_template/
+speclevel new store-admin                              # the skeleton from the template set
 speclevel check specs/store-admin --only=intent --all      # after the requirements
 speclevel check specs/store-admin --only=contracts --all   # after each contract file
 speclevel check specs/store-admin --only=tasks --all       # after the task blocks

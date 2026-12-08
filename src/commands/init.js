@@ -1,4 +1,6 @@
-// The `init` command: it lays out the workspace, the template set and the agent integration.
+// The `init` command: it lays out the workspace and the agent integration, and keeps the project's
+// ignore block for run state. The template set stays in the package; `--templates` also writes the
+// project copy, which is the opt-in of a project that wants to customise it.
 //
 // This module is the command that owns the disk. Every target is planned first — its content,
 // its current content and therefore its status — and only a `created` or a `replaced` action
@@ -20,6 +22,14 @@ const TEMPLATE_ROOT = path.join(ASSET_ROOT, 'templates');
 
 const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all', 'none']);
 
+// The run-state ignore block. `init` owns exactly these lines and no other entry of the project's
+// `.gitignore`: the block is created when the file is absent, appended when the file holds no marker,
+// and replaced in place between its markers, so a second run returns the same bytes. An unpaired or
+// duplicated marker is refused: the editors of this file must never guess which user lines to delete.
+const IGNORE_START = '# speclevel: start';
+const IGNORE_END = '# speclevel: end';
+const IGNORE_PATTERNS = Object.freeze(['specs/*/.run.json', 'specs/*/.run.jsonl']);
+
 function usage(message) {
   return new CliError('E_USAGE', message);
 }
@@ -28,11 +38,15 @@ function usage(message) {
 // already carried its value verbatim. Anything that is not a flag is an unexpected positional: `init`
 // takes no argument.
 function parseArgs(argv) {
-  const options = { agent: 'auto', force: false, dryRun: false };
+  const options = { agent: 'auto', templates: false, force: false, dryRun: false };
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === '--force') {
       options.force = true;
+      continue;
+    }
+    if (token === '--templates') {
+      options.templates = true;
       continue;
     }
     if (token === '--dry-run') {
@@ -137,6 +151,90 @@ function configText(specsDir, agents) {
   return `${JSON.stringify({ version: CONFIG_VERSION, specsDir, agents }, null, 2)}\n`;
 }
 
+// The managed block as it stands in a `.gitignore`, rendered with the file's own line ending.
+function ignoreBlock(eol) {
+  return [IGNORE_START, ...IGNORE_PATTERNS, IGNORE_END].join(eol);
+}
+
+// Every line of a text with its own terminator and its own offsets, so a rewrite between two markers
+// can keep every byte outside them — including a `\r\n` line ending and a missing final newline. The
+// line body drops the `\r` of a CRLF pair, which is what makes a marker comparison a whole-line one.
+function textLines(text) {
+  const lines = [];
+  let offset = 0;
+  for (;;) {
+    const newline = text.indexOf('\n', offset);
+    const stop = newline === -1 ? text.length : newline;
+    const raw = text.slice(offset, stop);
+    const crlf = raw.endsWith('\r');
+    lines.push({
+      begin: offset,
+      content: crlf ? raw.slice(0, -1) : raw,
+      next: newline === -1 ? text.length : newline + 1,
+      terminator: newline === -1 ? '' : crlf ? '\r\n' : '\n',
+    });
+    if (newline === -1) {
+      return lines;
+    }
+    offset = newline + 1;
+  }
+}
+
+// The marker lines of an ignore file, found as whole lines: a line that merely mentions the marker
+// text is not a marker, and the offsets let the block be rewritten without touching another byte.
+function ignoreMarkers(current) {
+  const starts = [];
+  const ends = [];
+  for (const line of textLines(current)) {
+    if (line.content === IGNORE_START) {
+      starts.push(line);
+    } else if (line.content === IGNORE_END) {
+      ends.push(line);
+    }
+  }
+  return { starts, ends };
+}
+
+// Why an ignore file's markers cannot be edited, in words the reader can act on. Every shape except
+// exactly one start before exactly one end is ambiguous: guessing would rewrite or delete user lines.
+function markerFault({ starts, ends }) {
+  if (starts.length > 1 || ends.length > 1) {
+    return 'more than one `# speclevel: start` / `# speclevel: end` block; keep exactly one pair and remove the rest';
+  }
+  if (starts.length === 0) {
+    return 'a `# speclevel: end` line without its `# speclevel: start`; add the start line or remove the end line';
+  }
+  if (ends.length === 0) {
+    return 'a `# speclevel: start` line without its `# speclevel: end`; add the end line or remove the start line';
+  }
+  return 'a `# speclevel: end` line before its `# speclevel: start`; swap them or remove the block';
+}
+
+// The text of the project's `.gitignore` after `init`. An absent file receives the block alone; a
+// file without a marker keeps every byte and receives the block after a blank line; a file that
+// holds exactly one start marker followed by exactly one end marker has exactly the bytes between
+// them rewritten, so the block is idempotent and nothing outside the markers is ever touched. Any
+// other marker shape is refused rather than guessed at, because a guess could delete a user line.
+function gitignoreText(current) {
+  const eol = current !== null && current.includes('\r\n') ? '\r\n' : '\n';
+  const block = ignoreBlock(eol);
+  if (current === null || current === '') {
+    return `${block}${eol}`;
+  }
+  const { starts, ends } = ignoreMarkers(current);
+  if (starts.length === 0 && ends.length === 0) {
+    const separator = current.endsWith('\n') ? eol : `${eol}${eol}`;
+    return `${current}${separator}${block}${eol}`;
+  }
+  const paired = starts.length === 1 && ends.length === 1 && starts[0].begin < ends[0].begin;
+  if (!paired) {
+    throw new CliError('E_GITIGNORE', `cannot update .gitignore: ${markerFault({ starts, ends })}`);
+  }
+  const [start] = starts;
+  const [end] = ends;
+  return `${current.slice(0, start.begin)}${block}${end.terminator}${current.slice(end.next)}`;
+}
+
 /**
  * Run `speclevel init`.
  *
@@ -171,11 +269,26 @@ export async function run(name, argv, globals) {
 
   add(['.speclevel', 'config.json'], configText(specsDir, conventions.map((row) => row.id)));
 
-  for (const relative of templateFiles()) {
-    add(
-      [specsDir, '_template', ...relative.split('/')],
-      readText(path.join(TEMPLATE_ROOT, relative)),
-    );
+  // The ignore block belongs to `init` itself, not to `--force`: an appended block is the whole
+  // point of the entry, so a differing file is replaced rather than skipped like a target init owns
+  // outright. Only the lines between the markers change.
+  {
+    const absolute = path.join(root, '.gitignore');
+    const current = readIfPresent(absolute);
+    const content = gitignoreText(current);
+    const status = current === null ? 'created' : current === content ? 'unchanged' : 'replaced';
+    planned.add('.gitignore');
+    actions.push({ path: '.gitignore', absolute, content, status });
+  }
+
+  // The package keeps the template set and `new` scaffolds from it; the project copy is the opt-in.
+  if (options.templates) {
+    for (const relative of templateFiles()) {
+      add(
+        [specsDir, '_template', ...relative.split('/')],
+        readText(path.join(TEMPLATE_ROOT, relative)),
+      );
+    }
   }
 
   for (const row of conventions) {
