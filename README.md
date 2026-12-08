@@ -156,13 +156,23 @@ speclevel ship <name> --commit <sha>
 speclevel baseline <name>
 ```
 
-`status <name> <state>` moves a specification to one of the six forward states and stamps the date;
+`status <name> <state>` moves a specification to one of the six forward states and stamps the date,
+and `status <name> approved` additionally records the human's agreement: who agreed, when, and his own words;
 `start <name> --branch <branch>` moves it to `in-progress`, records the branch and prints the wave it has
 opened — every open task of that wave with its files, its bundle and the line that claims it, or one line
 saying nothing is ready; `ship <name> --commit <sha>` (or `--branch <branch>`) moves it to `shipped` and
 records the commit. `baseline <name>` scaffolds `specs/<name>/` from the code that already exists, so the
 components inventory of the generated `architecture.md` is the project's real tree, followed by its
 exported symbols and schema files.
+
+This unit adds three read-only commands that answer where the work stands and write nothing: `list` prints one
+line per specification with its lane, its status, its done and total tasks, the plan's next task and its branch;
+`show <name>` prints the primary artifact, the contract paths and the task state; `status <name>` prints that
+one specification's line. Both read verbs take `--json`. It also adds `update`, which reinstalls the integration
+files for the version the binary ships, prints both versions and leaves a file the user changed alone until
+`--force` names it, and `close <name>`, which marks a finished specification `done`. `status <name> <state>`
+is still the transition, and it now refuses to record `approved` without the human's own words: the agent runs
+it with `--agreed-by` and `--agreed-words` once the human has said he agrees.
 
 Five commands carry a single task from free to done:
 
@@ -173,6 +183,11 @@ speclevel claim <spec> <task> --owner <id>
 speclevel done <spec> <task>
 speclevel release <spec> <task>
 ```
+
+When the last task is done, `speclevel close <name>` checks the specification's own completeness — every task
+closed, an evidence record per task, `check` with no critical, and a closing review by an agent other than the
+last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>` then records the merged commit
+and is the only command that writes `shipped`.
 
 `plan` returns the waves, every task's `blockedBy` set and the single next task. `context` prints the
 bundle a worker needs: the governing requirements, the architecture sections that touch its files, the
