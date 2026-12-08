@@ -90,9 +90,8 @@ The agent integration `init` writes is the managed block, three skills per agent
 `execute-spec` and `speclevel-review`) and the `speclevel-review` subagent. From then on the agent
 works through those skills, and the skills call `start`, `plan`, `context`, `claim`, `done` and
 `release` themselves. The binary never starts an agent and never calls a model: run outside an agent
-session,
-`speclevel` only validates files and moves markers. The command sections below document the commands
-as the skills run them; type one yourself to debug a skill or in a CI job.
+session, `speclevel` only validates files and moves markers. The command sections below document the
+commands as the skills run them; type one yourself to debug a skill or in a CI job.
 
 In practice you ask the agent in plain words, and the skill runs the commands:
 
@@ -158,12 +157,12 @@ speclevel baseline <name>
 ```
 
 `status <name> <state>` moves a specification to one of the six forward states and stamps the date;
-`start <name> --branch <branch>` moves it to `in-progress`, records the branch and prints the wave it
-has opened — every open task of that wave with its files, its bundle and the line that claims it, or
-one line saying nothing is ready; `ship <name> --commit <sha>` (or `--branch <branch>`) moves it to
-`shipped` and records the commit. `baseline <name>` scaffolds `specs/<name>/` from the code that
-already exists, so the components inventory of the generated `architecture.md` is the project's real
-tree, followed by its exported symbols and schema files.
+`start <name> --branch <branch>` moves it to `in-progress`, records the branch and prints the wave it has
+opened — every open task of that wave with its files, its bundle and the line that claims it, or one line
+saying nothing is ready; `ship <name> --commit <sha>` (or `--branch <branch>`) moves it to `shipped` and
+records the commit. `baseline <name>` scaffolds `specs/<name>/` from the code that already exists, so the
+components inventory of the generated `architecture.md` is the project's real tree, followed by its
+exported symbols and schema files.
 
 Five commands carry a single task from free to done:
 
