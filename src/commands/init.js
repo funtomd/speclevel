@@ -23,8 +23,9 @@ const TEMPLATE_ROOT = path.join(ASSET_ROOT, 'templates');
 const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all', 'none']);
 
 // The run-state ignore block. `init` owns exactly these lines and no other entry of the project's
-// `.gitignore`: the block is created when the file is absent, appended when the file holds no block,
-// and replaced in place between its markers, so a second run returns the same bytes.
+// `.gitignore`: the block is created when the file is absent, appended when the file holds no marker,
+// and replaced in place between its markers, so a second run returns the same bytes. An unpaired or
+// duplicated marker is refused: the editors of this file must never guess which user lines to delete.
 const IGNORE_START = '# speclevel: start';
 const IGNORE_END = '# speclevel: end';
 const IGNORE_PATTERNS = Object.freeze(['specs/*/.run.json', 'specs/*/.run.jsonl']);
@@ -155,23 +156,83 @@ function ignoreBlock(eol) {
   return [IGNORE_START, ...IGNORE_PATTERNS, IGNORE_END].join(eol);
 }
 
+// Every line of a text with its own terminator and its own offsets, so a rewrite between two markers
+// can keep every byte outside them — including a `\r\n` line ending and a missing final newline. The
+// line body drops the `\r` of a CRLF pair, which is what makes a marker comparison a whole-line one.
+function textLines(text) {
+  const lines = [];
+  let offset = 0;
+  for (;;) {
+    const newline = text.indexOf('\n', offset);
+    const stop = newline === -1 ? text.length : newline;
+    const raw = text.slice(offset, stop);
+    const crlf = raw.endsWith('\r');
+    lines.push({
+      begin: offset,
+      content: crlf ? raw.slice(0, -1) : raw,
+      next: newline === -1 ? text.length : newline + 1,
+      terminator: newline === -1 ? '' : crlf ? '\r\n' : '\n',
+    });
+    if (newline === -1) {
+      return lines;
+    }
+    offset = newline + 1;
+  }
+}
+
+// The marker lines of an ignore file, found as whole lines: a line that merely mentions the marker
+// text is not a marker, and the offsets let the block be rewritten without touching another byte.
+function ignoreMarkers(current) {
+  const starts = [];
+  const ends = [];
+  for (const line of textLines(current)) {
+    if (line.content === IGNORE_START) {
+      starts.push(line);
+    } else if (line.content === IGNORE_END) {
+      ends.push(line);
+    }
+  }
+  return { starts, ends };
+}
+
+// Why an ignore file's markers cannot be edited, in words the reader can act on. Every shape except
+// exactly one start before exactly one end is ambiguous: guessing would rewrite or delete user lines.
+function markerFault({ starts, ends }) {
+  if (starts.length > 1 || ends.length > 1) {
+    return 'more than one `# speclevel: start` / `# speclevel: end` block; keep exactly one pair and remove the rest';
+  }
+  if (starts.length === 0) {
+    return 'a `# speclevel: end` line without its `# speclevel: start`; add the start line or remove the end line';
+  }
+  if (ends.length === 0) {
+    return 'a `# speclevel: start` line without its `# speclevel: end`; add the end line or remove the start line';
+  }
+  return 'a `# speclevel: end` line before its `# speclevel: start`; swap them or remove the block';
+}
+
 // The text of the project's `.gitignore` after `init`. An absent file receives the block alone; a
-// file without a block keeps every byte and receives the block after a blank line; a file that
-// already holds a block has exactly the bytes between its markers rewritten, so the block is
-// idempotent and nothing outside the markers is ever touched.
+// file without a marker keeps every byte and receives the block after a blank line; a file that
+// holds exactly one start marker followed by exactly one end marker has exactly the bytes between
+// them rewritten, so the block is idempotent and nothing outside the markers is ever touched. Any
+// other marker shape is refused rather than guessed at, because a guess could delete a user line.
 function gitignoreText(current) {
   const eol = current !== null && current.includes('\r\n') ? '\r\n' : '\n';
   const block = ignoreBlock(eol);
   if (current === null || current === '') {
     return `${block}${eol}`;
   }
-  const start = current.indexOf(IGNORE_START);
-  const end = start === -1 ? -1 : current.indexOf(IGNORE_END, start + IGNORE_START.length);
-  if (start !== -1 && end !== -1) {
-    return `${current.slice(0, start)}${block}${current.slice(end + IGNORE_END.length)}`;
+  const { starts, ends } = ignoreMarkers(current);
+  if (starts.length === 0 && ends.length === 0) {
+    const separator = current.endsWith('\n') ? eol : `${eol}${eol}`;
+    return `${current}${separator}${block}${eol}`;
   }
-  const separator = current.endsWith('\n') ? eol : `${eol}${eol}`;
-  return `${current}${separator}${block}${eol}`;
+  const paired = starts.length === 1 && ends.length === 1 && starts[0].begin < ends[0].begin;
+  if (!paired) {
+    throw new CliError('E_GITIGNORE', `cannot update .gitignore: ${markerFault({ starts, ends })}`);
+  }
+  const [start] = starts;
+  const [end] = ends;
+  return `${current.slice(0, start.begin)}${block}${end.terminator}${current.slice(end.next)}`;
 }
 
 /**

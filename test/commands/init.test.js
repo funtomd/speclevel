@@ -233,6 +233,121 @@ test('the ignore block preserves foreign entries and is replaced in place, never
   }
 });
 
+test('an unpaired start marker is refused and the ignore file keeps its bytes', () => {
+  const dir = project();
+  try {
+    // The shape the deep gate found: a start marker the user left behind and no end marker. A later
+    // run must not treat the end of some other block as its partner and delete the lines between.
+    const orphan = 'a\n# speclevel: start\nuser\n';
+    writeFileSync(path.join(dir, '.gitignore'), orphan);
+
+    const result = runInit(dir);
+    assert.equal(result.status, 2, 'an ambiguous marker is a fault');
+    assert.equal(result.stdout, '');
+    assert.match(
+      result.stderr,
+      /^E_GITIGNORE: cannot update \.gitignore: a `# speclevel: start` line without its `# speclevel: end`;/,
+    );
+    assert.equal(readFileSync(path.join(dir, '.gitignore'), 'utf8'), orphan, 'no byte is written');
+    assert.equal(existsSync(path.join(dir, '.speclevel')), false, 'the refusal comes before every write');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an end marker alone is refused and nothing is written', () => {
+  const dir = project();
+  try {
+    const orphan = '# speclevel: end\nafter\n';
+    writeFileSync(path.join(dir, '.gitignore'), orphan);
+
+    const result = runInit(dir);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(
+      result.stderr,
+      /^E_GITIGNORE: cannot update \.gitignore: a `# speclevel: end` line without its `# speclevel: start`;/,
+    );
+    assert.equal(readFileSync(path.join(dir, '.gitignore'), 'utf8'), orphan, 'no byte is written');
+    assert.deepEqual(readdirSync(dir), ['.gitignore'], 'only the ignore file the user wrote exists');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('two complete blocks are refused rather than silently merged', () => {
+  const dir = project();
+  try {
+    const twice = `${IGNORE_BLOCK}\n\n${IGNORE_BLOCK}\n`;
+    writeFileSync(path.join(dir, '.gitignore'), twice);
+
+    const result = runInit(dir);
+    assert.equal(result.status, 2, 'more than one pair is ambiguous');
+    assert.match(result.stderr, /^E_GITIGNORE: cannot update \.gitignore: more than one /);
+    assert.equal(readFileSync(path.join(dir, '.gitignore'), 'utf8'), twice, 'the blocks are not merged');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a CRLF ignore file receives a CRLF block and a second run is byte-identical', () => {
+  const dir = project();
+  try {
+    const foreign = 'node_modules/\r\n*.log\r\n';
+    writeFileSync(path.join(dir, '.gitignore'), foreign);
+
+    const first = runInit(dir);
+    assert.equal(first.status, 0);
+    const crlfBlock = IGNORE_BLOCK.replace(/\n/g, '\r\n');
+    const appended = readFileSync(path.join(dir, '.gitignore'), 'utf8');
+    assert.equal(appended, `${foreign}\r\n${crlfBlock}\r\n`, 'the block carries the file own line ending');
+    assert.equal(appended.replaceAll('\r\n', '').includes('\n'), false, 'no bare LF anywhere');
+
+    const second = runInit(dir);
+    assert.equal(second.status, 0);
+    assert.ok(lines(second).includes('unchanged .gitignore'));
+    assert.equal(readFileSync(path.join(dir, '.gitignore'), 'utf8'), appended, 'the block is idempotent');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an ignore file without a trailing newline receives a blank-line-separated block, once', () => {
+  const dir = project();
+  try {
+    const foreign = 'dist/';
+    writeFileSync(path.join(dir, '.gitignore'), foreign);
+
+    const first = runInit(dir);
+    assert.equal(first.status, 0);
+    const appended = readFileSync(path.join(dir, '.gitignore'), 'utf8');
+    assert.equal(appended, `dist/\n\n${IGNORE_BLOCK}\n`, 'the last user line keeps its bytes and a blank line separates the block');
+
+    const second = runInit(dir);
+    assert.equal(second.status, 0);
+    assert.ok(lines(second).includes('unchanged .gitignore'));
+    assert.equal(readFileSync(path.join(dir, '.gitignore'), 'utf8'), appended, 'the second run changes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a line that only mentions the marker text is not a marker', () => {
+  const dir = project();
+  try {
+    const foreign = 'keep/\n# note: `# speclevel: start` is documented in the readme\n';
+    writeFileSync(path.join(dir, '.gitignore'), foreign);
+
+    const result = runInit(dir);
+    assert.equal(result.status, 0, 'a whole-line marker is required, so this file has no block');
+    const appended = readFileSync(path.join(dir, '.gitignore'), 'utf8');
+    assert.ok(appended.startsWith(foreign), 'the mentioning line survives');
+    assert.equal(appended.split(IGNORE_BLOCK).length - 1, 1, 'the block is appended after the user lines');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a hand-edited file is skipped without --force and replaced with it', () => {
   const dir = project();
   try {
