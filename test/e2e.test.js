@@ -193,6 +193,51 @@ test('init --templates writes the workspace, the template copy and the managed b
   initialCommit = git(dir, ['rev-parse', 'HEAD']);
 });
 
+// Step 1b: the default run and the owner's two acceptance cases, in a repository that starts empty.
+// `init` writes the configuration, the agent integration and the ignore block, and no template; a
+// scaffolded specification committed on top of that can be checked without leaving a dirty tree,
+// because the run state beside it is ignored.
+test('a default init copies no template and leaves the scaffolded project committable and clean', () => {
+  const project = lightProject('fresh-default');
+  try {
+    const initialised = cli(project, ['init']);
+    assert.equal(initialised.status, 0, initialised.stderr);
+
+    const untracked = git(project, ['status', '--porcelain', '-uall'])
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => line.slice(3));
+    assert.deepEqual(
+      [...untracked].sort(),
+      [
+        '.gitignore',
+        '.opencode/agents/speclevel-review.md',
+        '.opencode/skills/execute-spec/SKILL.md',
+        '.opencode/skills/speclevel-review/SKILL.md',
+        '.opencode/skills/speclevel/SKILL.md',
+        '.speclevel/config.json',
+        'AGENTS.md',
+      ],
+      'after init alone the untracked set is the config, the agent integration and the ignore block',
+    );
+
+    const created = cli(project, ['new', 'demo']);
+    assert.equal(created.status, 0, created.stderr);
+    git(project, ['add', '-A']);
+    git(project, ['commit', '-q', '-m', 'scaffold']);
+
+    const checked = cli(project, ['check', 'specs/demo']);
+    assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+    assert.equal(
+      git(project, ['status', '--porcelain', '-uall']),
+      '',
+      'neither the template tree nor the run state is committable',
+    );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
 // Step 2: `baseline demo` scaffolds from the templates; its generated specification is a draft.
 test('baseline demo writes the artifacts as a draft', () => {
   const result = cli(dir, ['baseline', 'demo']);

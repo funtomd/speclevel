@@ -1,6 +1,6 @@
-// The `init` command: it lays out the workspace and the agent integration. The template set stays
-// in the package; `--templates` also writes the project copy, which is the opt-in of a project that
-// wants to customise it.
+// The `init` command: it lays out the workspace and the agent integration, and keeps the project's
+// ignore block for run state. The template set stays in the package; `--templates` also writes the
+// project copy, which is the opt-in of a project that wants to customise it.
 //
 // This module is the command that owns the disk. Every target is planned first — its content,
 // its current content and therefore its status — and only a `created` or a `replaced` action
@@ -21,6 +21,13 @@ const ASSET_ROOT = fileURLToPath(new URL('../../assets/', import.meta.url));
 const TEMPLATE_ROOT = path.join(ASSET_ROOT, 'templates');
 
 const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all', 'none']);
+
+// The run-state ignore block. `init` owns exactly these lines and no other entry of the project's
+// `.gitignore`: the block is created when the file is absent, appended when the file holds no block,
+// and replaced in place between its markers, so a second run returns the same bytes.
+const IGNORE_START = '# speclevel: start';
+const IGNORE_END = '# speclevel: end';
+const IGNORE_PATTERNS = Object.freeze(['specs/*/.run.json', 'specs/*/.run.jsonl']);
 
 function usage(message) {
   return new CliError('E_USAGE', message);
@@ -143,6 +150,30 @@ function configText(specsDir, agents) {
   return `${JSON.stringify({ version: CONFIG_VERSION, specsDir, agents }, null, 2)}\n`;
 }
 
+// The managed block as it stands in a `.gitignore`, rendered with the file's own line ending.
+function ignoreBlock(eol) {
+  return [IGNORE_START, ...IGNORE_PATTERNS, IGNORE_END].join(eol);
+}
+
+// The text of the project's `.gitignore` after `init`. An absent file receives the block alone; a
+// file without a block keeps every byte and receives the block after a blank line; a file that
+// already holds a block has exactly the bytes between its markers rewritten, so the block is
+// idempotent and nothing outside the markers is ever touched.
+function gitignoreText(current) {
+  const eol = current !== null && current.includes('\r\n') ? '\r\n' : '\n';
+  const block = ignoreBlock(eol);
+  if (current === null || current === '') {
+    return `${block}${eol}`;
+  }
+  const start = current.indexOf(IGNORE_START);
+  const end = start === -1 ? -1 : current.indexOf(IGNORE_END, start + IGNORE_START.length);
+  if (start !== -1 && end !== -1) {
+    return `${current.slice(0, start)}${block}${current.slice(end + IGNORE_END.length)}`;
+  }
+  const separator = current.endsWith('\n') ? eol : `${eol}${eol}`;
+  return `${current}${separator}${block}${eol}`;
+}
+
 /**
  * Run `speclevel init`.
  *
@@ -176,6 +207,18 @@ export async function run(name, argv, globals) {
   }
 
   add(['.speclevel', 'config.json'], configText(specsDir, conventions.map((row) => row.id)));
+
+  // The ignore block belongs to `init` itself, not to `--force`: an appended block is the whole
+  // point of the entry, so a differing file is replaced rather than skipped like a target init owns
+  // outright. Only the lines between the markers change.
+  {
+    const absolute = path.join(root, '.gitignore');
+    const current = readIfPresent(absolute);
+    const content = gitignoreText(current);
+    const status = current === null ? 'created' : current === content ? 'unchanged' : 'replaced';
+    planned.add('.gitignore');
+    actions.push({ path: '.gitignore', absolute, content, status });
+  }
 
   // The package keeps the template set and `new` scaffolds from it; the project copy is the opt-in.
   if (options.templates) {
