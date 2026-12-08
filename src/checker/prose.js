@@ -22,8 +22,10 @@ const EXTENSIONS = Object.freeze([
 ]);
 
 // A token carrying a URI scheme (`https://`, `node:fs`, `spec:name`) is not a
-// path, whatever else it contains.
+// path, whatever else it contains. A single letter followed by `:` and a
+// separator is a Windows drive, not a scheme: `C:\src\a.js` is a path.
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+const DRIVE = /^[A-Za-z]:[\\/]/;
 const LEADING = /^[`"'(\[<>,;]+/;
 const TRAILING = /[`"')\]>,;.]+$/;
 
@@ -46,6 +48,9 @@ function normalize(raw) {
 function isPathShaped(token) {
   if (token === '') {
     return false;
+  }
+  if (DRIVE.test(token)) {
+    return true;
   }
   if (SCHEME.test(token)) {
     return false;

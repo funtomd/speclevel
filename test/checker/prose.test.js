@@ -72,6 +72,49 @@ test('a backticked path and a bare path fire; a URL and node:fs do not', () => {
   assert.match(findings[1].message, /src\/b\.js/);
 });
 
+test('each dotted relative form is one path finding at its own line, and the schemes stay clean', () => {
+  const lines = [
+    '- [ ] 1. Dotted relative forms',
+    '  - Files: none',
+    '  - Outputs: none',
+    '  - Inputs: none',
+    '  - The first criterion names ./src/link.',
+    '  - The second names ../link.js.',
+    '  - The third names ~/notes.md.',
+    '  - Meanwhile node:fs, https://example.com/x and spec:name are schemes, not paths.',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1_',
+    '  - _Tests: mvp_',
+  ];
+  const findings = checkTaskBlock(block(lines));
+
+  assert.deepEqual(outline(findings), [
+    ['PROSE_PATH', 5],
+    ['PROSE_PATH', 6],
+    ['PROSE_PATH', 7],
+  ]);
+  assert.match(findings[0].message, /\.\/src\/link/);
+  assert.match(findings[1].message, /\.\.\/link\.js/);
+  assert.match(findings[2].message, /~\/notes\.md/);
+});
+
+test('a Windows drive path is a path, not a scheme', () => {
+  const lines = [
+    '- [ ] 1. Drive path',
+    '  - Files: none',
+    '  - Outputs: none',
+    '  - Inputs: none',
+    '  - The artefact sits at C:\\repo\\src\\link.js for now.',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1_',
+    '  - _Tests: mvp_',
+  ];
+  const findings = checkTaskBlock(block(lines));
+
+  assert.deepEqual(outline(findings), [['PROSE_PATH', 5]]);
+  assert.match(findings[0].message, /C:\\repo\\src\\link\.js/);
+});
+
 test('a fenced block in a criterion is one PROSE_CODE and its interior is not scanned', () => {
   const lines = [
     '- [ ] 1. Fence in prose',
