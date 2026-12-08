@@ -43,7 +43,7 @@ const COMMAND_FORMS = Object.freeze([
     name: 'new',
     usage: 'speclevel new <name>',
     summary: 'Create specs/<name>/ from the templates',
-    flags: ['--specs-dir', '--force'],
+    flags: ['--specs-dir', '--force', '--kind'],
   },
   {
     name: 'check',
