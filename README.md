@@ -97,12 +97,43 @@ In practice you ask the agent in plain words, and the skill runs the commands:
 
 ```text
 You:    Execute the specification demo.
-Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress, then prints the wave it opens
+Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
         speclevel claim demo 3 --owner agent-1
         speclevel context demo 3               # requirements, contracts and files of task 3
         ... edits the files, runs the task's verification commands ...
         speclevel done demo 3
 ```
+
+## Commands
+
+The verb surface is one closed table. `speclevel --help` prints it, an unknown verb is a usage error
+that lists it, and every row states its argument, its preconditions, the artifact it writes, the
+skill it dispatches to and its exit codes. The table names only verbs whose module ships, so the list
+grows with the tool and never advertises a command that would answer an internal error.
+
+```sh
+speclevel init
+speclevel new demo --kind heavy
+speclevel check
+speclevel plan billing
+speclevel status billing approved
+speclevel start billing --branch feature/billing
+speclevel ship billing --commit <sha>
+speclevel archive billing
+speclevel baseline billing
+speclevel lane billing
+speclevel raise billing --kind heavy
+speclevel add billing task
+speclevel amend apply billing 1
+speclevel claim billing 3
+speclevel done billing 3
+speclevel release billing 3
+speclevel context billing 3
+```
+
+A bare `speclevel` prints the usage and one summary line per specification and decides nothing. An
+argument a verb does not accept is a usage error rather than a question; the one place a question is
+allowed is the entry skill, which resolves free text and confirms what it inferred.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
@@ -158,7 +189,7 @@ closed, an evidence record per task, `check` with no critical, and a closing rev
 last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>` then records the merged commit
 and is the only command that writes `shipped`.
 
-`plan` returns the waves, every task's `blockedBy` set and the single `next` task. `context` prints the
+`plan` returns the waves, every task's `blockedBy` set and the single next task. `context` prints the
 bundle a worker needs: the governing requirements, the architecture sections that touch its files, the
 contracts it names, its task block and its verification commands. `claim` writes `evidence/<task>.json`
 and moves the marker to `~`; `done` fills the evidence from the git diff and moves the marker to `x`;

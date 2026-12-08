@@ -13,6 +13,13 @@ function fixture(file) {
   return JSON.parse(readFileSync(path.join(FIXTURES, file), 'utf8'));
 }
 
+// The seven base payloads the fixture corpus covers, in the contract's order. No `start` payload
+// is declared: the lifecycle verb prints its one result line and the work batch arrives with its
+// own emitter, so a schema for it here would describe output nothing writes.
+const BASE_NAMES = Object.freeze([
+  'report', 'plan', 'bundle', 'evidence', 'runstate', 'lifecycle', 'amendment',
+]);
+
 // The path and the reason fragment each invalid fixture must produce.
 const INVALID = {
   report: { path: 'summary.critical', says: 'is declared integer' },
@@ -24,7 +31,7 @@ const INVALID = {
   amendment: { path: 'affects', says: 'must hold at least 1 item' },
 };
 
-test('SCHEMA_NAMES lists the seven payloads of the contract, in order', () => {
+test('SCHEMA_NAMES lists the seven payloads, and nothing the binary does not emit', () => {
   assert.deepEqual([...SCHEMA_NAMES], [
     'report', 'plan', 'bundle', 'evidence', 'runstate', 'lifecycle', 'amendment',
   ]);
@@ -35,19 +42,19 @@ test('SCHEMA_NAMES lists the seven payloads of the contract, in order', () => {
   }
 });
 
-test('every schema has a valid and an invalid fixture, and both are valid JSON', () => {
+test('every base schema has a valid and an invalid fixture, and both are valid JSON', () => {
   const files = new Set(readdirSync(FIXTURES));
-  for (const name of SCHEMA_NAMES) {
+  for (const name of BASE_NAMES) {
     for (const kind of ['valid', 'invalid']) {
       const file = `${name}.${kind}.json`;
       assert.ok(files.has(file), `${file} exists`);
       assert.equal(typeof fixture(file), 'object', `${file} parses`);
     }
   }
-  assert.equal(files.size, SCHEMA_NAMES.length * 2, 'no fixture outside the seven payloads');
+  assert.equal(files.size, BASE_NAMES.length * 2, 'no fixture outside the seven base payloads');
 });
 
-for (const name of SCHEMA_NAMES) {
+for (const name of BASE_NAMES) {
   test(`${name}: the valid fixture passes and the invalid one names its path`, () => {
     assert.deepEqual(validate(name, fixture(`${name}.valid.json`)), { ok: true });
 
@@ -59,6 +66,19 @@ for (const name of SCHEMA_NAMES) {
     assert.ok(result.reason.includes(INVALID[name].says), result.reason);
   });
 }
+
+// `start` prints one `name: from -> to` line today; the work batch and its payload are a later
+// task's work. The pin is here so the schema cannot come back before the emitter that writes it,
+// because a declared payload nothing validates is a contract with no implementation behind it.
+test('no start payload is declared before its emitter ships', () => {
+  assert.equal(SCHEMA_NAMES.includes('start'), false);
+  assert.equal(Object.hasOwn(SCHEMAS, 'start'), false);
+  assert.throws(
+    () => validate('start', { event: 'result', command: 'start' }),
+    /unknown payload schema: start/,
+  );
+});
+
 
 test('validate never coerces: a string is not a boolean, a number is not a string, "1" is not 1', () => {
   const report = fixture('report.valid.json');

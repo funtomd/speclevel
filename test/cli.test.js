@@ -5,19 +5,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { main } from '../src/cli.js';
+import { verbCommands } from '../src/verbs.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLI = fileURLToPath(new URL('../bin/speclevel.js', import.meta.url));
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-const COMMANDS = [
-  'init', 'new', 'check', 'status', 'start', 'ship',
-  'context', 'plan', 'lane', 'baseline', 'raise', 'add', 'amend', 'claim', 'done', 'release',
-];
+// The verbs the shipped table carries, in help order, read from the table itself: a hand list is
+// what let a dead row pass, so nothing here restates the set. `test/verbs.test.js` checks that every
+// row's module exists and exports `run`, and that the set the dispatch advertises is this one.
+const COMMANDS = verbCommands();
 
 // A Node version below the gate, in the exact shape `process.versions.node` uses.
 const OLD_NODE = '18.19.0';
@@ -46,7 +49,7 @@ test('--version prints the manifest version as one semver line', () => {
   assert.equal(result.stdout, `${manifest.version}\n`);
 });
 
-test('--help names the sixteen command forms and the global flags', () => {
+test('--help names the seventeen command forms and the global flags', () => {
   const result = cli(['--help']);
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
@@ -58,11 +61,62 @@ test('--help names the sixteen command forms and the global flags', () => {
   }
 });
 
+test('--help lists exactly the table\'s verbs and no other command word', () => {
+  const result = cli(['--help']);
+  const words = [];
+  for (const line of result.stdout.split(/\r?\n/)) {
+    const match = /^ {2}speclevel (\S+)/.exec(line);
+    if (match !== null && !match[1].startsWith('-')) {
+      words.push(match[1]);
+    }
+  }
+  assert.deepEqual(words, COMMANDS);
+});
+
+test('the raise usage line names all five --kind values', () => {
+  const result = cli(['--help']);
+  const line = result.stdout.split(/\r?\n/).find((entry) => entry.includes('speclevel raise'));
+  assert.notEqual(line, undefined, '--help has no raise line');
+  for (const kind of ['deviation', 'amendment', 'scope-change', 'heavy', 'light']) {
+    assert.ok(line.includes(kind), `the raise usage line omits ${kind}`);
+  }
+});
+
 test('an unknown command is a usage error on stderr', () => {
   const result = cli(['nope']);
   assert.equal(result.status, 2);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /^E_USAGE: unknown command 'nope'/);
+});
+
+// The table names only verbs that run, and the dispatch's set is the table's set. Two observations
+// replace the hand lists this file used to carry: a command no row names is refused with the list,
+// and every command the table carries is accepted — the boundary answers from its own command and
+// never "unknown command". `test/verbs.test.js` proves each row's module exists and exports `run`.
+test('a command no row names answers with the table\'s list, and every row is accepted', async () => {
+  const unknown = cli(['frobnicate']);
+  assert.equal(unknown.status, 2, 'a word no row carries is refused');
+  assert.equal(unknown.stdout, '');
+  assert.match(unknown.stderr, /^E_USAGE: unknown command 'frobnicate'; expected one of /);
+  for (const command of COMMANDS) {
+    assert.ok(unknown.stderr.includes(command), `the refusal omits ${command}`);
+  }
+
+  const dir = tmpProject();
+  try {
+    for (const command of COMMANDS) {
+      const captured = sink();
+      const code = await main([command, '--dir', dir], { io: captured.io });
+      assert.equal(
+        captured.err().includes(`unknown command '${command}'`),
+        false,
+        `the dispatch refuses ${command}, which the table carries`,
+      );
+      assert.ok([0, 1, 2].includes(code), `${command}: exit ${code} is outside the table`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('an unknown flag after the command is a usage error on stderr', () => {
@@ -125,4 +179,138 @@ test('an unknown flag before --version stays a usage error', async () => {
   assert.equal(code, 2);
   assert.equal(captured.out(), '');
   assert.match(captured.err(), /^E_USAGE: unknown flag '--bogus'/);
+});
+
+// A throwaway project with one specification, so the bare call has a state to report.
+function tmpProject() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-cli-'));
+  const spec = path.join(dir, 'specs', 'demo');
+  mkdirSync(spec, { recursive: true });
+  writeFileSync(
+    path.join(spec, 'intent.md'),
+    '---\nkind: heavy\nstatus: approved\nupdated: 2026-12-08\nrevision: 1\n---\n\n# Intent: demo\n',
+  );
+  return dir;
+}
+
+test('a bare call prints the usage and one summary line per specification, and exits 0', async () => {
+  const dir = tmpProject();
+  try {
+    const captured = sink();
+    const code = await main(['--dir', dir], { io: captured.io });
+    assert.equal(code, 0);
+    assert.equal(captured.err(), '');
+    assert.match(captured.out(), /^speclevel <verb> <argument>\n/);
+    for (const name of COMMANDS) {
+      assert.ok(captured.out().includes(name), `the bare call omits ${name}`);
+    }
+    assert.match(captured.out(), /1 specification \u00b7 0 in progress \u00b7 1 approved/);
+    assert.match(captured.out(), /^specs\/demo {2}heavy {2}approved$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a bare call lists the injected table\'s verbs, so the usage line cannot disagree with the dispatch', async () => {
+  const { verbTable } = await import('../src/verbs.js');
+  const table = verbTable();
+  const withoutPlan = { ...table, verbs: table.verbs.filter((row) => row.command !== 'plan') };
+  const dir = tmpProject();
+  try {
+    const captured = sink();
+    const code = await main(['--dir', dir], { table: withoutPlan, io: captured.io });
+    assert.equal(code, 0);
+    assert.equal(captured.err(), '');
+    const usage = captured.out().split(/\r?\n/)[1];
+    assert.equal(usage, `  ${withoutPlan.verbs.map((row) => row.command).join('  ')}`);
+    assert.equal(usage.includes('plan'), false, 'the usage line listed a verb the table dropped');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a bare call in a project with no specification root reports zero and exits 0', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-cli-empty-'));
+  try {
+    const captured = sink();
+    const code = await main(['--dir', dir], { io: captured.io });
+    assert.equal(code, 0);
+    assert.equal(captured.err(), '');
+    assert.match(captured.out(), /0 specifications \u00b7 0 in progress \u00b7 0 approved/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a missing argument is E_USAGE and exit 2, never a question', async () => {
+  const dir = tmpProject();
+  try {
+    const captured = sink();
+    const code = await main(['new'], { dir, io: captured.io });
+    assert.equal(code, 2);
+    assert.equal(captured.out(), '');
+    assert.match(captured.err(), /^E_USAGE: /);
+    assert.equal(captured.err().includes('?'), false, 'a usage error must not ask');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unknown verb answers with the table\'s own verb list and exit 2', async () => {
+  const captured = sink();
+  const code = await main(['frobnicate'], { io: captured.io });
+  assert.equal(code, 2);
+  assert.equal(captured.out(), '');
+  assert.match(captured.err(), /^E_USAGE: unknown command 'frobnicate'; expected one of /);
+  for (const name of COMMANDS) {
+    assert.ok(captured.err().includes(name), `the verb list omits ${name}`);
+  }
+});
+
+test('the dispatch follows an injected table: a row added is accepted, a row removed is unknown', async () => {
+  const { verbTable } = await import('../src/verbs.js');
+  const table = verbTable();
+  const withoutPlan = { ...table, verbs: table.verbs.filter((row) => row.command !== 'plan') };
+  const removed = sink();
+  const removedCode = await main(['plan', 'demo'], { table: withoutPlan, io: removed.io });
+  assert.equal(removedCode, 2);
+  assert.match(removed.err(), /unknown command 'plan'/);
+
+  const probe = {
+    verb: 'probe',
+    command: 'probe',
+    aliases: [],
+    argument: 'none',
+    preconditions: 'none',
+    artifact: 'nothing',
+    skill: null,
+    exit: [0, 2],
+    usage: 'probe',
+    summary: 'A row added to the table',
+    flags: [],
+    module: './commands/plan.js',
+    door: null,
+  };
+  const withProbe = { ...table, verbs: [...table.verbs, probe] };
+  const added = sink();
+  const addedCode = await main(['probe'], { table: withProbe, io: added.io });
+  assert.equal(added.err().includes("unknown command 'probe'"), false, 'an added row must be accepted');
+  assert.equal(addedCode, 2, 'the probe module still requires its own argument');
+});
+
+// The archive row names the transition module, which answers for the verb: the installed binary runs
+// the transition and prints its answer (here, the guard's own refusal or the moved line), never
+// `E_INTERNAL` for a module that does not exist.
+test('archive runs the transition module rather than a missing one', () => {
+  const dir = tmpProject();
+  try {
+    const result = cli(['archive', 'demo', '--dir', dir]);
+    assert.equal(result.stderr.includes('E_INTERNAL'), false, `archive answered ${result.stderr.trim()}`);
+    assert.ok(result.status === 0 || result.status === 1, `archive exited ${result.status}`);
+    if (result.status === 0) {
+      assert.match(result.stdout, /^demo: approved -> archived\n$/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

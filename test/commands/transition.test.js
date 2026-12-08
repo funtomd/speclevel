@@ -462,6 +462,34 @@ test('status archived writes the date when the specification is clean', async ()
   }
 });
 
+test('archive is the verb form: it writes the date with no state argument', async () => {
+  const dir = project('shipped', { branch: 'feature/store', shipped: 'abcdef1' }, { marker: 'x', clean: true });
+  try {
+    const { code, stdout } = await command(dir, 'archive', ['demo']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: shipped -> archived\n');
+    const text = read(dir, 'specs/demo/intent.md');
+    assert.match(text, /^status: archived$/m);
+    assert.match(text, /^archived: \d{4}-\d{2}-\d{2}$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('archive refuses an open task with E_ARCHIVE_BLOCKED and writes nothing', async () => {
+  const dir = project('shipped', { branch: 'feature/store', shipped: 'abcdef1' }, { marker: ' ' });
+  try {
+    const before = read(dir, 'specs/demo/intent.md');
+    await assert.rejects(command(dir, 'archive', ['demo']), (error) => {
+      assert.equal(error.code, 'E_ARCHIVE_BLOCKED');
+      return true;
+    });
+    assert.equal(read(dir, 'specs/demo/intent.md'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the installed binary prints the refusal and exits with its code', () => {
   const dir = project('grilled');
   try {

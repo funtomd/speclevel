@@ -1,10 +1,10 @@
 // Payload schemas and the validator every emitter calls.
 //
-// The contract is specs/speclevel-mvp/contracts/schemas.md: seven payloads, the
-// keys each one requires, the type of each declared key and the allowed values
-// where a value is a closed set. Validation never coerces — a number where a
-// string is declared is a mismatch, not a repaired payload — and an undeclared
-// key is allowed, because forward compatibility is cheap.
+// The contract is specs/speclevel-mvp/contracts/schemas.md for the seven base
+// payloads: one row each, the keys where a value is a closed set. Validation never
+// coerces — a number where a string is declared is a mismatch, not a repaired
+// payload — and an undeclared key is allowed, because forward compatibility is
+// cheap.
 //
 // A rule is one of the type names ('string', 'number', 'boolean', 'integer',
 // 'object', 'array', 'null'), 'string[]', a `/` union such as 'string/null', a
@@ -56,6 +56,28 @@ const ISO_DATE = Object.freeze({
   type: 'string',
   format: 'YYYY-MM-DD date',
   pattern: /^\d{4}-\d{2}-\d{2}$/,
+});
+
+// The execution bundle descriptor of the `bundle` payload: the same five sections `context` prints,
+// so a bundle judged here is the bundle the reader gets.
+const BUNDLE_SCHEMA = Object.freeze({
+  type: 'object',
+  required: ['task', 'requirements', 'architecture', 'contracts', 'files', 'verification'],
+  keys: {
+    task: 'string',
+    requirements: 'array',
+    architecture: 'array',
+    contracts: 'array',
+    files: 'array',
+    verification: {
+      type: 'object',
+      required: ['commands', 'checks'],
+      keys: {
+        commands: 'array',
+        checks: 'array',
+      },
+    },
+  },
 });
 
 export const SCHEMA_NAMES = Object.freeze([
@@ -132,25 +154,7 @@ export const SCHEMAS = Object.freeze({
     },
   },
 
-  bundle: {
-    type: 'object',
-    required: ['task', 'requirements', 'architecture', 'contracts', 'files', 'verification'],
-    keys: {
-      task: 'string',
-      requirements: 'array',
-      architecture: 'array',
-      contracts: 'array',
-      files: 'array',
-      verification: {
-        type: 'object',
-        required: ['commands', 'checks'],
-        keys: {
-          commands: 'array',
-          checks: 'array',
-        },
-      },
-    },
-  },
+  bundle: BUNDLE_SCHEMA,
 
   evidence: {
     type: 'object',

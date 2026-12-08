@@ -12,6 +12,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { helpText } from '../src/cli.js';
+import { verbCommands } from '../src/verbs.js';
 
 // core.autocrlf=true on Windows: the index keeps LF and the checkout keeps CRLF, so a document
 // read here must be normalised before any `$`-anchored pattern or exact heading match runs.
@@ -27,11 +28,14 @@ const WORKFLOW = normalizeEol(
 const LICENSE = readFileSync(new URL('../LICENSE', import.meta.url), 'utf8');
 const REPO_ROOT = new URL('../', import.meta.url);
 
-// The sections, in the order the README fixes.
+// The sections, in the order the README fixes. `Commands` is the one section the verb table adds:
+// the table's own list is the README's list (Requirement 1.1), so the section that carries it is
+// fixed here beside the base headings.
 const HEADINGS = [
   'What it is',
   'Why',
   'Quick start',
+  'Commands',
   'The specification',
   'Checking',
   'Exit codes',
@@ -80,7 +84,7 @@ function fencedBlocks() {
   return blocks;
 }
 
-test('the eight sections appear in the fixed order', () => {
+test('the nine sections appear in the fixed order', () => {
   let previous = -1;
   for (const name of HEADINGS) {
     const marker = `\n## ${name}\n`;
@@ -157,6 +161,20 @@ test('every command the help text lists is documented with a form in the README'
       `helpText() lists "${command}", but README.md documents no form of it`,
     );
   }
+});
+
+// Requirement 1.1: the README's command list is the table's set, in the table's order. The
+// `## Commands` section is that list; the other blocks show the same verbs in the order their
+// subject needs, so only this one is compared for order.
+test('the README command list is the table\'s set, in the table\'s order', () => {
+  const listed = [];
+  for (const rawLine of section('Commands').split(/\r?\n/)) {
+    const match = COMMAND_LINE.exec(rawLine.trim());
+    if (match !== null && !match[1].startsWith('-')) {
+      listed.push(match[1]);
+    }
+  }
+  assert.deepEqual(listed, verbCommands(), 'the README command list is the table\'s verbs, in table order');
 });
 
 test('no fenced command line calls the script by its path', () => {

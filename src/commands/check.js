@@ -93,11 +93,11 @@ function isDirectory(absolute) {
   }
 }
 
-// The specification root in force, checked on disk and rendered relative to the
-// project root for the Tree port.
-function resolveRoots(rootDir, flag) {
-  const config = readConfig(rootDir);
-  const declared = resolveSpecsDir({ flag, config });
+// A root that a value names, checked on disk. A missing root is `E_NOT_FOUND` and a
+// file is `E_NOT_DIR`, exactly as the errors table states for `<path>` and `--specs-dir`
+// (`contracts/cli.md`), so a value that names nothing on disk is a refusal and never a
+// report about a tree the user did not name.
+function requireRoot(rootDir, declared) {
   const absolute = path.resolve(rootDir, declared);
   if (!existsSync(absolute)) {
     throw notFound(`specification root "${declared}" does not exist`);
@@ -105,6 +105,15 @@ function resolveRoots(rootDir, flag) {
   if (!isDirectory(absolute)) {
     throw notDir(`specification root "${declared}" is not a directory`);
   }
+  return absolute;
+}
+
+// The specification root in force, checked on disk and rendered relative to the
+// project root for the Tree port.
+function resolveRoots(rootDir, flag) {
+  const config = readConfig(rootDir);
+  const declared = resolveSpecsDir({ flag, config });
+  const absolute = requireRoot(rootDir, declared);
   const rel = toRel(rootDir, absolute);
   if (rel.startsWith('..')) {
     throw usage(`specification root "${declared}" must stay inside the project root`);
@@ -122,6 +131,77 @@ function directoryOf(absolute) {
     throw notFound(`"${absolute}" does not exist`);
   }
   return path.dirname(absolute);
+}
+
+// The root a `<path>` supplies: an existing path is resolved first and decides where the run
+// searches, so a checkout that carries the example and no configured `specs/` root is still
+// checked (task 1's block: "`check <path>` resolves the root from an existing path instead of
+// demanding the configured one"; amendment 001, decision 6). Three cases, in the contract's order:
+//
+//   1. the path names one specification -> that directory is the target;
+//   2. the path names a project root that holds its own configured specifications
+//      directory -> that directory becomes the tree root;
+//   3. the path names the specifications directory, one of its ancestors, or a
+//      container -> it is the search, under the project root.
+//
+// A path that does not exist stays `E_NOT_FOUND`, and a path outside the project
+// root is refused the same way.
+//
+// `--specs-dir` is not consulted on a path run at all: the configured root "is demanded only by a
+// run that has no `<path>` to resolve" (`contracts/cli.md`, "`check <path>`: the root the path
+// supplies"), so a flag may be absent, or name nothing on disk, and the run behaves exactly as if
+// it had not been given. Judging the flag against the path made `check specs --specs-dir specs`
+// refuse a root that exists, and demanded the folder's own search from a run the path already
+// supplies one for.
+function resolvePathRoot(projectRoot, userPath) {
+  const absolute = path.resolve(projectRoot, userPath);
+  if (!existsSync(absolute)) {
+    throw notFound(`"${userPath}" does not exist`);
+  }
+  const dirAbsolute = directoryOf(absolute);
+  const rel = toRel(projectRoot, dirAbsolute);
+  if (rel.startsWith('..')) {
+    throw notFound(`"${userPath}" lies outside the project root`);
+  }
+
+  const tree = createTree(projectRoot);
+
+  // 1. The path is one specification: it is the target, and the root configured by the project
+  // the command was given still names the siblings a `superseded_by` reference resolves against.
+  if (rel !== '' && rel !== '.' && isSpecDir(tree, rel)) {
+    const specsDir = resolveSpecsDir({ config: readConfig(projectRoot) });
+    return { rootDir: projectRoot, specsDir, target: rel, search: null };
+  }
+
+  // 2. The path is a project root of its own: it holds the directory its own config names, so the
+  // run is rooted there and the report names `specs/<slug>` again. The configured root is that
+  // project's, read from `.speclevel/config.json` at the path, never the caller's.
+  if (rel !== '' && rel !== '.') {
+    const pathSpecsDir = resolveSpecsDir({ config: readConfig(dirAbsolute) });
+    if (isDirectory(path.resolve(dirAbsolute, pathSpecsDir))) {
+      return { rootDir: dirAbsolute, specsDir: pathSpecsDir, target: null, search: pathSpecsDir };
+    }
+  }
+
+  // 3. The path is a specs directory, an ancestor of it, or a container to
+  // discover under. The project root stays the one the command was given. A path
+  // that names the project root itself supplies no search of its own, so the run
+  // demands the configured root exactly as a bare call does and answers
+  // `E_NOT_FOUND` when nothing can be resolved (`contracts/cli.md`, the errors
+  // table: the configured root is judged by a run that has no path to resolve).
+  const specsDir = resolveSpecsDir({ config: readConfig(projectRoot) });
+  if (rel === '' || rel === '.') {
+    const configured = path.resolve(dirAbsolute, specsDir);
+    if (!existsSync(configured)) {
+      throw notFound(`specification root "${specsDir}" does not exist`);
+    }
+    if (!isDirectory(configured)) {
+      throw notDir(`specification root "${specsDir}" is not a directory`);
+    }
+    return { rootDir: projectRoot, specsDir, target: null, search: specsDir };
+  }
+  // A container run keeps the project root and searches under the path.
+  return { rootDir: projectRoot, specsDir, target: null, search: rel };
 }
 
 // What a positional path points at: one specification, or a directory whose
@@ -162,7 +242,7 @@ function printReport(report, json, out) {
 }
 
 // The incremental mode: one checker over one file or one artifact.
-async function runSubset({ rootDir, specsDir, tree, only, file, positional, json, out, failOn }) {
+async function runSubset({ rootDir, specsDir, tree, only, file, positional, resolved, json, out, failOn }) {
   let artifact = only;
   let target = null;
   let search = specsDir;
@@ -192,12 +272,20 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, json
     }
   }
 
-  if (target === null && artifact !== 'principles' && positional.length === 1) {
-    const resolved = resolveTarget(rootDir, tree, positional[0], specsDir);
-    if (resolved.kind === 'spec') {
-      target = resolved.dir;
-    } else {
-      search = resolved.dir;
+  if (target === null && artifact !== 'principles') {
+    if (resolved !== null) {
+      if (resolved.target !== null) {
+        target = resolved.target;
+      } else {
+        search = resolved.search;
+      }
+    } else if (positional.length === 1) {
+      const found = resolveTarget(rootDir, tree, positional[0], specsDir);
+      if (found.kind === 'spec') {
+        target = found.dir;
+      } else {
+        search = found.dir;
+      }
     }
   }
 
@@ -327,10 +415,8 @@ export async function run(name, argv, globals = {}) {
     throw usage(`--only accepts ${SUBSET_ARTIFACTS.join(', ')}`);
   }
 
-  const specsDir = resolveRoots(rootDir, flags['--specs-dir']);
-  const tree = createTree(rootDir);
-
   if (flags['--watch'] === true) {
+    resolveRoots(rootDir, flags['--specs-dir']);
     return runWatch({ rootDir, positional, json, out });
   }
 
@@ -338,40 +424,56 @@ export async function run(name, argv, globals = {}) {
     if (flags['--all'] === true) {
       throw usage('--gate cannot be combined with --all');
     }
-    return runGate({ rootDir, specsDir, base: flags['--base'] === undefined ? 'HEAD' : flags['--base'], json, out });
+    const gateSpecsDir = resolveRoots(rootDir, flags['--specs-dir']);
+    return runGate({
+      rootDir,
+      specsDir: gateSpecsDir,
+      base: flags['--base'] === undefined ? 'HEAD' : flags['--base'],
+      json,
+      out,
+    });
   }
+
+  // A `<path>` that exists supplies the root; the configured root is demanded
+  // only by a run that has no path to resolve (`contracts/cli.md`), and there
+  // `--specs-dir` is not consulted at all.
+  const pathRun = positional.length === 1;
+  let effectiveRoot = rootDir;
+  let specsDir;
+  let resolvedPath = null;
+  if (pathRun) {
+    resolvedPath = resolvePathRoot(rootDir, positional[0]);
+    effectiveRoot = resolvedPath.rootDir;
+    specsDir = resolvedPath.specsDir;
+  } else {
+    specsDir = resolveRoots(rootDir, flags['--specs-dir']);
+  }
+  const tree = createTree(effectiveRoot);
 
   if (only !== undefined || flags['--file'] !== undefined) {
     return runSubset({
-      rootDir,
+      rootDir: effectiveRoot,
       specsDir,
       tree,
       only,
       file: flags['--file'],
-      positional,
+      positional: pathRun ? [] : positional,
+      resolved: resolvedPath,
       json,
       out,
       failOn,
     });
   }
 
-  let target = null;
-  let search = specsDir;
-  if (positional.length === 1) {
-    const resolved = resolveTarget(rootDir, tree, positional[0], specsDir);
-    if (resolved.kind === 'spec') {
-      target = resolved.dir;
-    } else {
-      search = resolved.dir;
-    }
-  }
+  let target = resolvedPath === null ? null : resolvedPath.target;
+  let search = resolvedPath === null ? specsDir : (resolvedPath.search ?? specsDir);
 
   const all = flags['--all'] === true;
   const refs = flags['--refs'] === true;
 
   if (target !== null) {
     return runOneSpecification({
-      rootDir,
+      rootDir: effectiveRoot,
       specsDir,
       tree,
       target,
@@ -392,7 +494,7 @@ export async function run(name, argv, globals = {}) {
       all,
       refs,
       search,
-      specPathOf: (dir) => path.resolve(rootDir, dir),
+      specPathOf: (dir) => path.resolve(effectiveRoot, dir),
     },
   });
   printReport(report, json, out);
