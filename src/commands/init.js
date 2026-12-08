@@ -139,12 +139,29 @@ function planEntry(root, segments, content, force) {
     status = 'created';
   } else if (current === content) {
     status = 'unchanged';
+  } else if (sameTextIgnoringLineEndings(current, content)) {
+    // A difference in line endings alone is the defect this command repairs, not the user's edit:
+    // a project installed by the release that shipped carriage returns is repaired by a plain run.
+    status = 'replaced';
   } else {
     // A differing file is the user's until --force says otherwise; `skipped` is a warning, not a
     // fault, so it never changes the exit code.
     status = force ? 'replaced' : 'skipped';
   }
   return { path: relative, absolute, content, status };
+}
+
+// Bundled text is normalised to LF on the way out. A Windows checkout can serve carriage returns to
+// a tree whose index is LF, and a skill whose frontmatter carries one is a skill the runtime ignores;
+// normalising here, once, is what makes a future asset impossible to miss.
+function withLf(text) {
+  return text.replace(/\r\n/g, '\n');
+}
+
+// Two texts that differ only by their line endings: the shape a defective install holds, and the
+// one difference the command repairs without `--force`.
+function sameTextIgnoringLineEndings(left, right) {
+  return withLf(left) === withLf(right);
 }
 
 function configText(specsDir, agents) {
@@ -264,7 +281,7 @@ export async function run(name, argv, globals) {
       return;
     }
     planned.add(relative);
-    actions.push(planEntry(root, segments, content, options.force));
+    actions.push(planEntry(root, segments, withLf(content), options.force));
   }
 
   add(['.speclevel', 'config.json'], configText(specsDir, conventions.map((row) => row.id)));

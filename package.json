@@ -1,6 +1,6 @@
 {
   "name": "speclevel",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Validate a specification against its own contracts and drive task execution from the command line.",
   "type": "module",
   "bin": { "speclevel": "bin/speclevel.js" },

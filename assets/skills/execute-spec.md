@@ -1,3 +1,8 @@
+---
+name: execute-spec
+description: Execute a specification's tasks.md as verified work, reading the specification and calling the CLI, never keeping a plan of its own.
+---
+
 # execute-spec
 
 The execution skill: it turns a specification's `tasks.md` into verified work. It takes one

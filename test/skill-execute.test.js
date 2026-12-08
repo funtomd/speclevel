@@ -38,7 +38,7 @@ test('the skill asset exists as prose, with a title and its one argument', () =>
   assert.ok(existsSync(SKILL), 'assets/skills/execute-spec.md must exist');
   const source = skill();
   assert.ok(source.length > 1500, `the skill read ${source.length} characters`);
-  assert.match(source, /^# execute-spec\n/);
+  assert.match(source, /^# execute-spec$/m);
   assert.match(source, /takes one\s+argument, the specification name/i);
 });
 

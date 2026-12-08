@@ -545,3 +545,59 @@ test('an unknown --agent value and a stray positional are usage errors', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Every convention receives the same two guarantees: no file `init` writes carries a carriage
+// return, and every skill it installs opens with a closed frontmatter block that names it.
+test('init writes LF files and named skills for every convention', () => {
+  for (const id of ['opencode', 'claude', 'codex']) {
+    const dir = project();
+    try {
+      const result = runInit(dir, [`--agent=${id}`]);
+      assert.equal(result.status, 0, result.stderr);
+      const written = lines(result).map((line) => line.split(' ').slice(1).join(' '));
+      assert.ok(written.length > 0, `${id} writes files`);
+
+      for (const relative of written) {
+        const bytes = readFileSync(path.join(dir, ...relative.split('/')));
+        assert.equal(bytes.includes(0x0d), false, `${id}: ${relative} carries a carriage return`);
+      }
+
+      const skills = written.filter((relative) => relative.endsWith('/SKILL.md'));
+      assert.equal(skills.length, 3, `${id} installs three skills`);
+      for (const relative of skills) {
+        const text = readFileSync(path.join(dir, ...relative.split('/')), 'utf8');
+        assert.match(text, /^---\n(?:[^\n]*\n)*?---\n\n# /, `${id}: ${relative} opens with a closed block`);
+        assert.match(text, /^name: \S+$/m, `${id}: ${relative} names the skill`);
+        assert.match(text, /^description: \S+/m, `${id}: ${relative} describes the skill`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+// The release that shipped carriage returns left projects whose installed skill holds the planned
+// text with CRLF and nothing else: a plain run repairs that, while every other difference still
+// waits for --force.
+test('a skill that differs only in line endings is repaired without --force', () => {
+  const dir = project();
+  try {
+    assert.equal(runInit(dir).status, 0);
+    const skill = path.join(dir, '.opencode', 'skills', 'execute-spec', 'SKILL.md');
+    const planned = readFileSync(skill, 'utf8');
+    writeFileSync(skill, planned.replace(/\n/g, '\r\n'));
+
+    const repaired = runInit(dir);
+    assert.equal(repaired.status, 0);
+    assert.equal(repaired.stderr, '', 'a repair is not a warning');
+    assert.ok(lines(repaired).includes('replaced .opencode/skills/execute-spec/SKILL.md'));
+    assert.equal(readFileSync(skill, 'utf8'), planned, 'the file is back to the planned LF text');
+
+    appendFileSync(skill, 'hand edit\n');
+    const skipped = runInit(dir);
+    assert.equal(skipped.status, 0, 'a skipped file is a warning, not a fault');
+    assert.ok(lines(skipped).includes('skipped .opencode/skills/execute-spec/SKILL.md'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
