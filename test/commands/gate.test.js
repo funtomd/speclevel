@@ -39,7 +39,7 @@ function intent(status, blockers) {
 
 // The light lane's lifecycle block lives in its brief, and its lane in the same
 // frontmatter (`contracts/lanes.md`, "Interface").
-function brief(status) {
+function lightBrief(status) {
   return `---\nkind: light\nstatus: ${status}\nupdated: 2026-12-07\nblockers: 0\n---\n\n# Brief: light\n\nState: open\n`;
 }
 
@@ -167,12 +167,121 @@ test('the gate report names the heavy lane of the specification it judged', asyn
   }
 });
 
+// The light lane's primary artifact: the brief carries its own lifecycle block.
+// Its behaviour names no trigger word, so each case proves one fact at a time.
+const QUERY_BEHAVIOUR = 'The redirection keeps the query string.';
+
+function brief(status) {
+  return [
+    '---',
+    'kind: light',
+    'type: change',
+    `status: ${status}`,
+    'branch:',
+    'started:',
+    'shipped:',
+    'updated: 2026-12-08',
+    'verdict:',
+    'reviewed:',
+    'blockers:',
+    '---',
+    '',
+    '# Brief: the redirect keeps its query string',
+    '',
+    'State: open',
+    '',
+    '## Behaviour',
+    '',
+    QUERY_BEHAVIOUR,
+    '',
+    '## Acceptance',
+    '',
+    '1. The link keeps its query string (check: test/link.test.js).',
+    '',
+    '## Out of Scope',
+    '',
+    '- Editing an external link.',
+    '',
+    '## Verification',
+    '',
+    '```sh',
+    'node --test',
+    '```',
+  ].join('\n');
+}
+
+function heavyIntent(status) {
+  return `---\nkind: heavy\nstatus: ${status}\nupdated: 2026-12-08\nrevision: 1\nblockers: 0\n---\n\n# Intent\n`;
+}
+
+// A repository whose base holds one light specification written as a draft, plus
+// the one tracked path the deletion case removes.
+function lightRepository() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-gate-light-'));
+  git(dir, ['init', '-q']);
+  write(dir, 'README.md', '# Demo\n');
+  write(dir, 'specs/demo/brief.md', brief('draft'));
+  write(dir, 'src/link.js', 'export const link = 1;\n');
+  write(dir, 'src/old.js', 'export const old = 1;\n');
+  commit(dir, 'base');
+  return dir;
+}
+
+function findingOf(report, code) {
+  return report.checked.flatMap((entry) => entry.findings).find((finding) => finding.code === code);
+}
+
+test('a light declaration whose diff adds a payment path is refused naming money', async () => {
+  const dir = lightRepository();
+  try {
+    write(dir, 'specs/demo/brief.md', brief('approved'));
+    write(dir, 'src/billing/total.js', 'export const total = 0;\n');
+    git(dir, ['add', 'src/billing/total.js']);
+
+    const { code, lines } = await gate(dir);
+    const report = reportOf(lines);
+    const finding = findingOf(report, 'KIND_UNDERSTATED');
+
+    assert.equal(code, 1);
+    assert.ok(finding, 'the gate reports KIND_UNDERSTATED');
+    assert.equal(finding.file, 'brief.md');
+    assert.match(finding.message, /money/);
+    assert.equal(report.checked[0].status, 'approved');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the same payment path under a heavy declaration passes', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-gate-heavy-'));
+  try {
+    git(dir, ['init', '-q']);
+    write(dir, 'README.md', '# Demo\n');
+    write(dir, 'specs/demo/intent.md', heavyIntent('draft'));
+    write(dir, 'src/link.js', 'export const link = 1;\n');
+    commit(dir, 'base');
+
+    write(dir, 'specs/demo/intent.md', heavyIntent('approved'));
+    write(dir, 'src/billing/total.js', 'export const total = 0;\n');
+    git(dir, ['add', 'src/billing/total.js']);
+
+    const { code, lines } = await gate(dir);
+    const report = reportOf(lines);
+
+    assert.equal(code, 0);
+    assert.equal(findingOf(report, 'KIND_UNDERSTATED'), undefined);
+    assert.equal(report.checked[0].status, 'approved');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the gate report names the light lane a brief declares', async () => {
   const dir = repository();
   try {
-    write(dir, 'specs/light/brief.md', brief('draft'));
+    write(dir, 'specs/light/brief.md', lightBrief('draft'));
     commit(dir, 'the light specification');
-    write(dir, 'specs/light/brief.md', brief('approved'));
+    write(dir, 'specs/light/brief.md', lightBrief('approved'));
 
     const { lines } = await gate(dir);
     const report = reportOf(lines);
@@ -184,3 +293,22 @@ test('the gate report names the light lane a brief declares', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a diff that deletes a tracked path fires the deletion trigger', async () => {
+  const dir = lightRepository();
+  try {
+    write(dir, 'specs/demo/brief.md', brief('approved'));
+    rmSync(path.join(dir, 'src/old.js'));
+
+    const { code, lines } = await gate(dir);
+    const report = reportOf(lines);
+    const finding = findingOf(report, 'KIND_UNDERSTATED');
+
+    assert.equal(code, 1);
+    assert.ok(finding, 'the gate reports KIND_UNDERSTATED');
+    assert.match(finding.message, /deletion/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+

@@ -31,7 +31,17 @@ const LIFECYCLE_STATES = Object.freeze([
   'superseded',
 ]);
 
-const PLAN_STATES = Object.freeze(['ready', 'blocked', 'already-implemented']);
+// A plan task's state comes from its lane: the heavy lane reads the marker (ready, blocked or
+// already-implemented) and the light lane reads the brief's `State:` line (open, claimed or done),
+// so the closed set holds both vocabularies rather than the heavy one alone.
+const PLAN_STATES = Object.freeze([
+  'ready',
+  'blocked',
+  'already-implemented',
+  'open',
+  'claimed',
+  'done',
+]);
 const RUNSTATE_EVENT_STATES = Object.freeze(['started', 'finished']);
 const AMENDMENT_STATES = Object.freeze(['draft', 'approved', 'applied', 'rejected']);
 

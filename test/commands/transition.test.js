@@ -476,3 +476,158 @@ test('the installed binary prints the refusal and exits with its code', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The light lane: the brief is the primary artifact, so every transition rewrites
+// its frontmatter and leaves the body — the bytes below the closing `---` —
+// untouched. `BRIEF_BODY` is that constant, and each case compares the file with
+// it after the move.
+function briefBody(state, owner) {
+  const suffix = owner === null ? '' : ` <!-- owner: ${owner} -->`;
+  return `# Brief: keep the query string across a redirect
+
+State: ${state}${suffix}
+
+## Behaviour
+
+A request to a moved page keeps its query string after the redirect.
+
+## Acceptance
+
+1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the same query string (check: \`test/link.test.js\`).
+
+## Out of Scope
+
+- Redirects between hosts.
+
+## Verification
+
+\`\`\`bash
+npm test
+\`\`\`
+`;
+}
+
+function brief(status, options = {}) {
+  const fields = {
+    kind: 'light',
+    type: 'change',
+    status,
+    branch: options.branch ?? '',
+    started: options.started ?? '',
+    shipped: options.shipped ?? '',
+    updated: '2026-12-08',
+    verdict: '',
+    reviewed: '',
+    blockers: options.blockers ?? '',
+  };
+  const lines = ['---'];
+  for (const [key, value] of Object.entries(fields)) {
+    lines.push(value === '' ? `${key}:` : `${key}: ${value}`);
+  }
+  lines.push('---', '');
+  return `${lines.join('\n')}${briefBody(options.state ?? 'open', options.owner ?? null)}`;
+}
+
+function lightProject(status, options = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-transition-'));
+  write(dir, 'specs/demo/brief.md', brief(status, options));
+  return dir;
+}
+
+// The body of a file: everything after the closing frontmatter line. A
+// transition owns fields of the block alone, so this is the byte comparison the
+// contract asks for.
+function bodyOf(text) {
+  const lines = text.split('\n');
+  const close = lines.indexOf('---', 1);
+  return lines.slice(close + 1).join('\n');
+}
+
+test('status moves a light brief and leaves its body byte-identical', async () => {
+  const dir = lightProject('grilled');
+  try {
+    const before = read(dir, 'specs/demo/brief.md');
+    const { code, stdout } = await command(dir, 'status', ['demo', 'approved']);
+
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: grilled -> approved\n');
+    const after = read(dir, 'specs/demo/brief.md');
+    assert.match(after, /^status: approved$/m);
+    assert.match(after, /^State: open$/m);
+    assert.equal(bodyOf(after), bodyOf(before), 'the body is unchanged byte for byte');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('start records the branch and the started date in a light brief', async () => {
+  const dir = lightProject('approved');
+  try {
+    const before = read(dir, 'specs/demo/brief.md');
+    const { code, stdout } = await command(dir, 'start', ['demo', '--branch', 'feature/store']);
+
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: approved -> in-progress\n');
+    const after = read(dir, 'specs/demo/brief.md');
+    assert.match(after, /^status: in-progress$/m);
+    assert.match(after, /^branch: feature\/store$/m);
+    assert.match(after, /^started: \d{4}-\d{2}-\d{2}$/m);
+    assert.equal(bodyOf(after), bodyOf(before), 'the body is unchanged byte for byte');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ship --commit records the sha in a light brief', async () => {
+  const dir = lightProject('in-progress', { branch: 'feature/store' });
+  try {
+    const before = read(dir, 'specs/demo/brief.md');
+    const { code, stdout } = await command(dir, 'ship', ['demo', '--commit', 'abcdef1']);
+
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: in-progress -> shipped\n');
+    const after = read(dir, 'specs/demo/brief.md');
+    assert.match(after, /^status: shipped$/m);
+    assert.match(after, /^shipped: abcdef1$/m);
+    assert.equal(bodyOf(after), bodyOf(before), 'the body is unchanged byte for byte');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('status archived writes its date in a light brief whose State line is done', async () => {
+  const dir = lightProject('shipped', { branch: 'feature/store', shipped: 'abcdef1', state: 'done' });
+  try {
+    const before = read(dir, 'specs/demo/brief.md');
+    const { code, stdout } = await command(dir, 'status', ['demo', 'archived']);
+
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: shipped -> archived\n');
+    const after = read(dir, 'specs/demo/brief.md');
+    assert.match(after, /^status: archived$/m);
+    assert.match(after, /^archived: \d{4}-\d{2}-\d{2}$/m);
+    assert.equal(bodyOf(after), bodyOf(before), 'the body is unchanged byte for byte');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('archive refuses a light brief whose State line is still claimed', async () => {
+  const dir = lightProject('shipped', {
+    branch: 'feature/store',
+    shipped: 'abcdef1',
+    state: 'claimed',
+    owner: 'agent-1',
+  });
+  try {
+    const before = read(dir, 'specs/demo/brief.md');
+    await assert.rejects(command(dir, 'status', ['demo', 'archived']), (error) => {
+      assert.equal(error.code, 'E_ARCHIVE_BLOCKED');
+      assert.equal(error.exit, 1);
+      return true;
+    });
+    assert.equal(read(dir, 'specs/demo/brief.md'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
