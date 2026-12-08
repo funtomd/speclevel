@@ -14,14 +14,28 @@
 
 <p align="center"><strong>Check the plan before an agent writes the code.</strong></p>
 
+<p align="center">Spec-driven development for AI coding agents: the specification is the artifact a worker executes, and the check is what makes it binding.</p>
+
 ## What it is
 
-`speclevel` is a specification format and a checker for work that AI coding agents carry out. A
+`speclevel` is a spec-driven development (SDD) tool for work that AI coding agents carry out: a
+specification format, a checker and a task driver. In spec-driven development the specification is
+settled before the code, and the agent implements against it rather than against a prompt. Here that
 specification is a small set of text files: the intent, the architecture, one contract per public
 interface, the task plan and the log of questions that shaped it. `speclevel check` reads those files
 and reports every structural defect as `<file>:<line> <CODE> <message>`, with no model call and no
 network access. The same binary hands a worker one task at a time, with the context that task needs,
 and records what the task changed.
+
+## Spec-driven development
+
+The unit of work is the specification, not the prompt. It is written once, questioned until the scope
+is settled, approved by a person, and then executed one task at a time against its own plan.
+`speclevel` keeps that loop honest with three things a conversation cannot offer: a base format every
+artifact follows, a lifecycle in one direction where `approved` is earned by a semantic review and
+`shipped` comes only after every task is done, and a checker that reads the same text and returns the
+same findings on every run. What it does not do is judge: the questions in `grill.md` are answered by
+the owner, and the semantic review is a skill the agent runs.
 
 ## Why
 
