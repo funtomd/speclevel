@@ -133,6 +133,20 @@ function directoryOf(absolute) {
   return path.dirname(absolute);
 }
 
+// A `--specs-dir` value names a root on disk relative to the folder the chosen case uses, so a
+// typo is refused instead of falling through to a report about a tree the user never named
+// ("`--specs-dir` naming a missing root stays `E_NOT_FOUND`", `contracts/cli.md`, and the errors
+// table judges a `--specs-dir` value by the same sentence as a `<path>`). The folder is the case's
+// own: a run rooted at the project root resolves the value there, and the path-is-a-project case
+// resolves it against the `<path>` itself. Only the flag is judged: the root from
+// `.speclevel/config.json` is demanded by a run whose path supplies no search, and a path run must
+// still work in a checkout that configures `specs/` and does not carry it (amendment 001, decision 6).
+function requireFlagRoot(rootDir, specsDirFlag) {
+  if (typeof specsDirFlag === 'string' && specsDirFlag !== '') {
+    requireRoot(rootDir, specsDirFlag);
+  }
+}
+
 // The root a `<path>` supplies: an existing path is resolved first and decides where the run
 // searches, so a checkout that carries the example and no configured `specs/` root is still
 // checked (task 1's block: "`check <path>` resolves the root from an existing path instead of
@@ -145,7 +159,10 @@ function directoryOf(absolute) {
 //      container -> it is the search, under the project root.
 //
 // A path that does not exist stays `E_NOT_FOUND`, and a path outside the project
-// root is refused the same way.
+// root is refused the same way. A `--specs-dir` value is judged against the folder its case
+// roots the run at, never against the project root unconditionally: case 2 roots at the path,
+// so `check examples/todo-cli --specs-dir specs` reads the example's own `specs/`, and the same
+// value is refused only where nothing on disk answers to it.
 function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
   const absolute = path.resolve(projectRoot, userPath);
   if (!existsSync(absolute)) {
@@ -157,17 +174,6 @@ function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
     throw notFound(`"${userPath}" lies outside the project root`);
   }
 
-  // A `--specs-dir` value names a root on disk even when the path supplies a root of its own:
-  // a typo must be refused here instead of falling through to a report about a tree the user
-  // never named ("`--specs-dir` naming a missing root stays `E_NOT_FOUND`", `contracts/cli.md`,
-  // and the errors table judges a `--specs-dir` value by the same sentence as a `<path>`). Only
-  // the flag is judged: the root from `.speclevel/config.json` is demanded by a run whose path
-  // supplies no search, and a path run must still work in a checkout that configures `specs/`
-  // and does not carry it (amendment 001, decision 6).
-  if (typeof specsDirFlag === 'string' && specsDirFlag !== '') {
-    requireRoot(projectRoot, specsDirFlag);
-  }
-
   // The configured order is `--specs-dir`, then `.speclevel/config.json`, then `specs`, and the
   // configured root is demanded only by a run whose path supplies no search of its own (amendment
   // 001, decision 6: a `<path>` run resolves from the path, a run with no path answers
@@ -177,14 +183,18 @@ function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
   const tree = createTree(projectRoot);
 
   // 1. The path is one specification: it is the target, and the configured root
-  // still names the siblings a `superseded_by` reference resolves against.
+  // still names the siblings a `superseded_by` reference resolves against. The run is
+  // rooted at the project root, so the flag is judged there.
   if (rel !== '' && rel !== '.' && isSpecDir(tree, rel)) {
+    requireFlagRoot(projectRoot, specsDirFlag);
     return { rootDir: projectRoot, specsDir, target: rel, search: null };
   }
 
   // 2. The path is a project root of its own: it holds the configured directory,
-  // so the run is rooted there and the report names `specs/<slug>` again.
+  // so the run is rooted there and the report names `specs/<slug>` again. The
+  // directory the flag names is the path's own, so it is judged against the path.
   if (rel !== '' && rel !== '.' && isDirectory(path.resolve(dirAbsolute, specsDir))) {
+    requireFlagRoot(dirAbsolute, specsDirFlag);
     return { rootDir: dirAbsolute, specsDir, target: null, search: specsDir };
   }
 
@@ -204,6 +214,8 @@ function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
     }
     return { rootDir: projectRoot, specsDir, target: null, search: specsDir };
   }
+  // A container run keeps the project root, so the flag is judged there.
+  requireFlagRoot(projectRoot, specsDirFlag);
   return { rootDir: projectRoot, specsDir, target: null, search: rel };
 }
 

@@ -87,6 +87,26 @@ test('a path that names a project root supplies its own specs directory', async 
   }
 });
 
+test('a path that names a project root resolves --specs-dir against that folder', async () => {
+  const dir = project();
+  try {
+    // The subfolder carries its own `specs/` and the project root carries none, exactly as a clean
+    // checkout of this repository has none. `--specs-dir specs` therefore names the subfolder's own
+    // directory: judged against the project root instead, the run would be refused although the path
+    // supplies the search and the configured root is demanded only by a run with none
+    // (`contracts/cli.md`, the errors table).
+    write(dir, 'examples/todo-cli/specs/demo/intent.md', INTENT);
+
+    const { code, report } = await check(dir, ['examples/todo-cli', '--specs-dir', 'specs', '--fail-on=none']);
+    assert.equal(code, 0);
+    assert.equal(report.checked.length, 1);
+    assert.equal(report.checked[0].spec, 'specs/demo', 'the subfolder is the root, so the path is short');
+    assert.equal(report.summary.specs, 1, 'the specification under the flag-named root was validated');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a path that names one specification is the target, with no configured root on disk', async () => {
   const dir = project();
   try {
