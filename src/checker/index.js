@@ -233,6 +233,34 @@ function declaredKind(text) {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
+// The lane a specification's artifacts put it in, together with the pieces the
+// run itself needs: the primary artifact, its declared `kind` and the lane that
+// follows from it. `light` only when the file says so; an absent or unknown
+// declaration reads as the heavy lane, and the kind checker is what reports
+// either — this function never throws on a malformed declaration.
+function laneOfArtifacts(discovered) {
+  const primary = primaryArtifact(discovered);
+  const declared = declaredKind(primary.text);
+  return { primary, declared, lane: declared === 'light' ? 'light' : 'heavy' };
+}
+
+/**
+ * The lane of the specification at `dir`, decided from its artifacts: `files` is
+ * a `readSpecFiles` result, read from `tree` when absent.
+ *
+ * Every caller that must name a lane goes through this one function —
+ * `checkSpec`, and the merge gate, which judges no checker and so has no run of
+ * its own — so the lane in the report can never disagree with the checks a run
+ * selected.
+ */
+export function specLane({ dir = '', files = null, tree = null } = {}) {
+  const port = tree === undefined || tree === null ? NULL_TREE : tree;
+  const discovered = files !== null && typeof files === 'object'
+    ? files
+    : readSpecFiles(port, String(dir));
+  return laneOfArtifacts(discovered).lane;
+}
+
 function revisionOf(text) {
   if (typeof text !== 'string') {
     return null;
@@ -501,9 +529,7 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   // The lane is resolved once, from the primary artifact of the specification:
   // an absent or unknown `kind` reads as the heavy lane, and the kind checker is
   // what reports either; this module never throws on a malformed declaration.
-  const primary = primaryArtifact(discovered);
-  const declared = declaredKind(primary.text);
-  const lane = declared === 'light' ? 'light' : 'heavy';
+  const { primary, declared, lane } = laneOfArtifacts(discovered);
 
   const status = typeof lifecycle === 'string'
     ? lifecycle

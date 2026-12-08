@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { run } from '../../src/commands/check.js';
+import { validate } from '../../src/schema.js';
 
 function git(cwd, args) {
   const result = spawnSync(
@@ -34,6 +35,12 @@ function write(dir, file, text) {
 
 function intent(status, blockers) {
   return `---\nstatus: ${status}\nupdated: 2026-12-07\nrevision: 1\nblockers: ${blockers}\n---\n\n# Intent\n`;
+}
+
+// The light lane's lifecycle block lives in its brief, and its lane in the same
+// frontmatter (`contracts/lanes.md`, "Interface").
+function brief(status) {
+  return `---\nkind: light\nstatus: ${status}\nupdated: 2026-12-07\nblockers: 0\n---\n\n# Brief: light\n\nState: open\n`;
 }
 
 function commit(dir, message) {
@@ -143,3 +150,37 @@ test('the text output names each gated specification with its status and blocker
   }
 });
 
+// Requirement 1.5: the report names the lane it judged, and the gate judges a
+// specification by its frontmatter without running a checker set of its own.
+test('the gate report names the heavy lane of the specification it judged', async () => {
+  const dir = repository();
+  try {
+    write(dir, 'specs/demo/intent.md', intent('approved', 0));
+    const { code, lines } = await gate(dir);
+    const report = reportOf(lines);
+
+    assert.equal(code, 0);
+    assert.equal(report.checked[0].lane, 'heavy');
+    assert.deepEqual(validate('report', report), { ok: true }, JSON.stringify(validate('report', report)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the gate report names the light lane a brief declares', async () => {
+  const dir = repository();
+  try {
+    write(dir, 'specs/light/brief.md', brief('draft'));
+    commit(dir, 'the light specification');
+    write(dir, 'specs/light/brief.md', brief('approved'));
+
+    const { lines } = await gate(dir);
+    const report = reportOf(lines);
+    const entry = report.checked.find((record) => record.spec === 'specs/light');
+
+    assert.ok(entry !== undefined, 'the gate must judge the touched light specification');
+    assert.equal(entry.lane, 'light');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
