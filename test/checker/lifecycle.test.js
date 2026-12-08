@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { severityOf } from '../../src/findings.js';
+import { parseTasks } from '../../src/markers.js';
 import { createMemoryTree } from '../../src/tree.js';
 import { discoverSpecs, readSpecFiles, specStatus } from '../../src/checker/discover.js';
 import {
@@ -293,6 +294,102 @@ test('every finding takes its severity from the catalogue', () => {
   for (const finding of findings) {
     assert.equal(finding.severity, severityOf(finding.code));
   }
+});
+
+// A `tasks.md` text with one task line per marker given, in order.
+function tasksText(...markers) {
+  return [
+    '# Tasks: demo',
+    '',
+    ...markers.map((marker, index) => `- [${marker}] ${index + 1}. Task ${index + 1}`),
+    '',
+  ].join('\n');
+}
+
+test('every task done while the status is grilled is LIFECYCLE_STATUS_DRIFT at warn, line null', () => {
+  const text = doc('status: grilled', 'updated: 2026-12-06');
+  const tasks = parseTasks(tasksText('x', 'x', 'x'));
+  const findings = checkLifecycle({ text, file: 'specs/x/intent.md', tasks });
+
+  assert.deepEqual(codes(findings), ['LIFECYCLE_STATUS_DRIFT']);
+  assert.equal(findings[0].severity, 'warn');
+  assert.equal(findings[0].file, 'specs/x/intent.md');
+  assert.equal(findings[0].line, null);
+  assert.equal(findings[0].message, 'every one of the 3 tasks is done while the status is grilled');
+});
+
+test('each of the four states earlier than shipped drifts when every task is done', () => {
+  const earlier = [
+    ['draft', []],
+    ['grilled', []],
+    ['approved', []],
+    ['in-progress', ['branch: work/x']],
+  ];
+  for (const [status, extra] of earlier) {
+    const findings = checkLifecycle({
+      text: doc(`status: ${status}`, ...extra, 'updated: 2026-12-06'),
+      tasks: parseTasks(tasksText('x')),
+    });
+    assert.deepEqual(codes(findings), ['LIFECYCLE_STATUS_DRIFT'], status);
+    assert.match(findings[0].message, new RegExp(`status is ${status}$`));
+  }
+});
+
+test('one open task suppresses the drift: ~ and a space both mean not done', () => {
+  const text = doc('status: in-progress', 'branch: work/x', 'updated: 2026-12-06');
+  for (const markers of [['~'], [' '], ['x', '~'], ['x', ' '], ['x', ' ', 'x']]) {
+    assert.deepEqual(checkLifecycle({ text, tasks: parseTasks(tasksText(...markers)) }), [], markers.join('|'));
+  }
+});
+
+test('a manual task counts by its marker: open suppresses the drift, done does not', () => {
+  const text = doc('status: in-progress', 'branch: work/x', 'updated: 2026-12-06');
+  const open = parseTasks('# Tasks: demo\n\n- [ ] 1. [M] Update the changelog\n');
+  assert.deepEqual(checkLifecycle({ text, tasks: open }), []);
+
+  const done = parseTasks('# Tasks: demo\n\n- [x] 1. [M] Update the changelog\n');
+  assert.deepEqual(codes(checkLifecycle({ text, tasks: done })), ['LIFECYCLE_STATUS_DRIFT']);
+});
+
+test('shipped, archived and superseded never drift, whatever the tasks say', () => {
+  const tasks = parseTasks(tasksText('x', 'x'));
+  const shipped = doc('status: shipped', 'branch: main', 'shipped: 0a1b2c3', 'updated: 2026-12-06');
+  const archived = doc('status: archived', 'updated: 2026-12-06');
+  const superseded = doc('status: superseded', 'superseded_by: other', 'updated: 2026-12-06');
+
+  assert.deepEqual(checkLifecycle({ text: shipped, tasks }), []);
+  assert.deepEqual(checkLifecycle({ text: archived, tasks }), []);
+  assert.deepEqual(checkLifecycle({ text: superseded, tasks, specNames: ['other'] }), []);
+});
+
+test('an empty or absent task set never drifts: vacuous truth is not drift', () => {
+  const text = doc('status: grilled', 'updated: 2026-12-06');
+  assert.deepEqual(checkLifecycle({ text }), []);
+  assert.deepEqual(checkLifecycle({ text, tasks: null }), []);
+  assert.deepEqual(checkLifecycle({ text, tasks: parseTasks('') }), []);
+  assert.deepEqual(checkLifecycle({ text, tasks: parseTasks('# Tasks: demo\n\nNo tasks yet.\n') }), []);
+});
+
+test('an unknown status never drifts: the state itself is already a critical finding', () => {
+  const findings = checkLifecycle({
+    text: doc('status: done', 'updated: 2026-12-06'),
+    tasks: parseTasks(tasksText('x')),
+  });
+  assert.deepEqual(codes(findings), ['LIFECYCLE_UNKNOWN_STATUS']);
+});
+
+test('the drift sits beside the existing findings, it does not replace them', () => {
+  const text = doc('status: grilled', 'updated: 06.12.2026', 'verdict: MAYBE', 'blockers: -1');
+  const findings = checkLifecycle({ text, tasks: parseTasks(tasksText('x', 'x')) });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.line]),
+    [
+      ['LIFECYCLE_STATUS_DRIFT', null],
+      ['LIFECYCLE_BAD_DATE', 3],
+      ['LIFECYCLE_UNKNOWN_VERDICT', 4],
+      ['LIFECYCLE_BAD_BLOCKERS', 5],
+    ],
+  );
 });
 
 test('the repository intent.md has no lifecycle finding', { skip: LIVE_INTENT.missing || false }, () => {
