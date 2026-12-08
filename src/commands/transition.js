@@ -6,25 +6,52 @@
 // for the archive target, and writes the block the guard returned. Refusals are
 // raised as `CliError` and printed by the command boundary; the command itself
 // never calls `process.exit` and never reports success it did not reach.
+//
+// Two forms are new to this task and both are read-only: `status` with no state prints one line
+// per specification (its lane, its status and its done tasks) and writes nothing, and `start`
+// prints the work batch the transition has just opened — the wave of the plan's next task, each row
+// with its three lines, the bundle `context` prints for it and the line that claims it. Neither
+// form calls a model or opens a socket.
 
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { AMENDMENT_DIR, parseAmendment } from '../amend.js';
-import { checkTree } from '../checker/index.js';
+import { checkTree, specLane } from '../checker/index.js';
 import { SHA_PATTERN } from '../checker/lifecycle.js';
+import { discoverSpecs } from '../checker/discover.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
-import { CliError, EXIT_OK } from '../exit.js';
+import { buildBundle, renderBundle } from '../context.js';
+import { read as readEvidence } from '../evidence.js';
+import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { resolveRef } from '../git.js';
 import { transition } from '../lifecycle.js';
-import { parseTasks } from '../markers.js';
+import { parseStateLine, parseTasks } from '../markers.js';
 import { RUN_FILE, isLocked } from '../runstate.js';
+import { assertValid } from '../schema.js';
+import { createTree } from '../tree.js';
+import { lightEligible } from './plan.js';
+import { readPlan } from './next.js';
 
-const VALUE_FLAGS = new Set(['--specs-dir', '--branch', '--commit']);
+const VALUE_FLAGS = new Set(['--specs-dir', '--branch', '--commit', '--agreed-by', '--agreed-words']);
 const BRIEF_FILE = 'brief.md';
 const INTENT_FILE = 'intent.md';
+const CONTRACT_REF = /^contracts\/[^/\\]+\.md$/;
+
+// The three states a plain `status <slug> <state>` may not write (contracts/lifecycle.md,
+// "Which verb writes which state"). Each belongs to one verb that checks it.
+const STATE_OWNER = Object.freeze({
+  'in-progress': (slug) => `speclevel start ${slug} --branch <branch>`,
+  done: (slug) => `speclevel close ${slug}`,
+  shipped: (slug) => `speclevel ship ${slug} --commit <sha>`,
+});
+
+// The shipped grandfather list: a unit named there reached its state before the attestation rule
+// and is exempt from the start lock (contracts/lifecycle.md, "The grandfather"). The data file is
+// the catalogue task's output, so a build without it exempts nothing rather than refusing to run.
+const GRANDFATHER_URL = new URL('../lifecycle/grandfathered.json', import.meta.url);
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -32,6 +59,11 @@ function usage(description) {
 
 function notFound(description) {
   return new CliError('E_SPEC_NOT_FOUND', description);
+}
+
+function refusal(code, description, fix) {
+  const suffix = fix === undefined ? '' : ` · run: ${fix}`;
+  return new CliError(code, `${description}${suffix}`, EXIT_FINDINGS);
 }
 
 function isDirectory(absolute) {
@@ -76,41 +108,53 @@ function parseArgs(argv) {
   return { flags, positional };
 }
 
-function pickName(positionals) {
-  if (positionals.length === 0) {
-    throw usage('missing <name>');
-  }
-  if (positionals.length > 1) {
-    throw usage(`unexpected argument '${positionals[1]}'`);
-  }
-  return positionals[0];
-}
-
-// What the guard needs, decided per command form. A command's own flags are
-// refused by the other forms here, so `status` can never carry a branch and
-// `start` can never carry a commit.
+// What a command form needs, decided per verb. A command's own flags are refused by the other
+// forms here, so `status` can never carry a branch and `start` can never carry a commit. `status`
+// has three forms: no argument is the whole report, one argument is that specification's line, and
+// two arguments are the transition.
 function request(name, parsed) {
   const { flags, positional } = parsed;
   const specsDir = flags['--specs-dir'];
+  const agreedBy = flags['--agreed-by'];
+  const agreedWords = flags['--agreed-words'];
+  const attestation = agreedBy !== undefined || agreedWords !== undefined;
 
   if (name === 'status') {
-    if (positional.length < 2) {
-      throw usage('missing <name> or <state>');
-    }
     if (positional.length > 2) {
       throw usage(`unexpected argument '${positional[2]}'`);
     }
     if (flags['--branch'] !== undefined || flags['--commit'] !== undefined) {
       throw usage("'status' takes neither '--branch' nor '--commit'");
     }
+    if (positional.length < 2) {
+      if (attestation) {
+        throw usage("the attestation belongs to 'status <spec> approved'");
+      }
+      return {
+        form: 'report',
+        specName: positional.length === 1 ? positional[0] : null,
+        target: undefined,
+        specsDir,
+      };
+    }
+    if (attestation && positional[1] !== 'approved') {
+      throw usage("the attestation belongs to 'status <spec> approved'");
+    }
     return {
+      form: 'transition',
       specName: positional[0],
       target: positional[1],
       specsDir,
       branch: undefined,
       commitFlag: undefined,
       branchRef: undefined,
+      agreedBy,
+      agreedWords,
     };
+  }
+
+  if (attestation) {
+    throw usage(`'${name}' takes no attestation`);
   }
 
   if (name === 'start') {
@@ -123,6 +167,7 @@ function request(name, parsed) {
       throw new CliError('E_NO_BRANCH', "'start' requires a non-empty '--branch'");
     }
     return {
+      form: 'transition',
       specName,
       target: 'in-progress',
       specsDir,
@@ -141,6 +186,7 @@ function request(name, parsed) {
       throw usage("'archive' takes neither '--branch' nor '--commit'");
     }
     return {
+      form: 'transition',
       specName,
       target: 'archived',
       specsDir,
@@ -157,10 +203,20 @@ function request(name, parsed) {
     if ((commitFlag === undefined) === (branchRef === undefined)) {
       throw usage("'ship' takes exactly one of '--commit' and '--branch'");
     }
-    return { specName, target: 'shipped', specsDir, branch: undefined, commitFlag, branchRef };
+    return { form: 'transition', specName, target: 'shipped', specsDir, branch: undefined, commitFlag, branchRef };
   }
 
   throw usage(`unknown command '${name}'`);
+}
+
+function pickName(positionals) {
+  if (positionals.length === 0) {
+    throw usage('missing <name>');
+  }
+  if (positionals.length > 1) {
+    throw usage(`unexpected argument '${positionals[1]}'`);
+  }
+  return positionals[0];
 }
 
 // The absolute directory of the specification and its path relative to the
@@ -185,6 +241,10 @@ function resolveSpec(rootDir, specsDir, specName) {
   };
 }
 
+function readIfExists(file) {
+  return existsSync(file) ? readText(file) : '';
+}
+
 function readTasks(specAbsolute) {
   const file = path.join(specAbsolute, 'tasks.md');
   return parseTasks(existsSync(file) ? readText(file) : '');
@@ -207,10 +267,16 @@ function readPrimary(specAbsolute) {
   return { file: intentFile, text: readText(intentFile), light: false };
 }
 
-// The light lane's plan is `tasks.md` like the heavy lane's: `claim`, `done` and `release` move
-// its markers and the brief's `State:` line is only the plan's summary, so the archive guard reads
-// the plan and never the summary. A light unit with no plan keeps an empty set, which the archive
-// guard reads as "nothing is open" — the same reading the grandfathered units need.
+// The status of the primary artifact, or null when its block cannot be read; the guard owns the
+// refusal for a block it cannot parse, so the lock and the ship check only speak about a state they
+// actually read.
+function statusOf(text) {
+  const parsed = parseFrontmatter(typeof text === 'string' ? text : '');
+  if (!parsed.ok || typeof parsed.fields.status !== 'string') {
+    return null;
+  }
+  return parsed.fields.status;
+}
 
 // Every amendment of the specification, in file-name order. An amendment that
 // does not parse carries a null status, which is not settled, so an archive or a
@@ -261,6 +327,323 @@ function heldLine(specAbsolute) {
   return `reviewing since ${hhmm}\n`;
 }
 
+// The brief's own `State:` line, the light lane's progress word, or `open` when the line is absent
+// (the state a specification starts in).
+function briefState(text) {
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const parsed = parseStateLine(line);
+    if (parsed !== null) {
+      return parsed.state === '' ? 'open' : parsed.state;
+    }
+  }
+  return 'open';
+}
+
+// The progress column of one specification: the done and total task counts, or — for a light lane
+// whose brief carries no plan — the brief's own state, which is what `list` prints for it.
+function progressOf(spec) {
+  const tasks = parseTasks(spec.files.tasks ?? '');
+  const total = tasks.order.length;
+  const done = tasks.order.filter((number) => tasks.items.get(number).marker === 'x').length;
+  if (total > 0) {
+    return { done, tasks: total, text: `${done}/${total} done` };
+  }
+  if (specLane({ files: spec.files }) === 'light') {
+    return { done, tasks: total, text: `brief ${briefState(spec.files.brief)}` };
+  }
+  return { done, tasks: total, text: '0/0 done' };
+}
+
+// The line `list` prints for one specification, in the column layout contracts/cli.md fixes: the
+// relative directory, the lane, the lifecycle status, then the progress column.
+function specLine(spec) {
+  const lane = specLane({ files: spec.files });
+  const status = spec.status ?? 'unknown';
+  const progress = progressOf(spec);
+  return `${spec.dir.padEnd(20)}${lane.padEnd(7)}${status.padEnd(13)}${progress.text}`.trimEnd();
+}
+
+// The `status` payload's own array: one element per specification, the numbers the `list` object
+// declares for the same row.
+function specPayload(spec) {
+  const progress = progressOf(spec);
+  return {
+    spec: spec.dir,
+    lane: specLane({ files: spec.files }),
+    status: spec.status ?? null,
+    done: progress.done,
+    tasks: progress.tasks,
+  };
+}
+
+// The whole tree, in name order, from the one discovery every reader uses.
+function discover(rootDir, specsDir) {
+  const specsDirPath = path.resolve(rootDir, specsDir);
+  if (!isDirectory(specsDirPath)) {
+    return [];
+  }
+  return discoverSpecs(createTree(rootDir), specsDir).specs
+    .slice()
+    .sort((left, right) => (left.dir < right.dir ? -1 : left.dir > right.dir ? 1 : 0));
+}
+
+// The `status` command's read-only forms: the whole report, or one specification's line, which is
+// byte-identical to what `list` will print for it.
+function reportStatus({ rootDir, specsDir, specName, json, out }) {
+  const specs = discover(rootDir, specsDir);
+  const selected = specName === null
+    ? specs
+    : specs.filter((spec) => spec.name === specName || spec.dir === specName);
+
+  if (specName !== null && selected.length === 0) {
+    throw notFound(`no specification named "${specName}" under "${specsDir}"`);
+  }
+
+  if (json) {
+    out(`${JSON.stringify({
+      event: 'result',
+      command: 'status',
+      specs: selected.map(specPayload),
+    })}\n`);
+    return EXIT_OK;
+  }
+
+  if (selected.length === 0) {
+    return EXIT_OK;
+  }
+  out(`${selected.map(specLine).join('\n')}\n`);
+  return EXIT_OK;
+}
+
+// The grandfather exemption for the start lock: the unit's directory name is in the shipped list.
+function isGrandfathered(spec) {
+  let data;
+  try {
+    data = JSON.parse(readFileSync(GRANDFATHER_URL, 'utf8'));
+  } catch {
+    return false;
+  }
+  const units = Array.isArray(data?.units) ? data.units : [];
+  const unit = path.basename(spec.absolute);
+  return units.some((row) => row !== null && typeof row === 'object' && row.unit === unit);
+}
+
+// The bundle `context <slug> <n>` prints for one task, built by the same builder from the same
+// files, so the batch and the command produce one string. Evidence, when it names files, replaces
+// the task's list exactly as `context` does.
+function bundleFor({ specAbsolute, specDirRelative, slug, task, taskText }) {
+  const contractTexts = [];
+  for (const target of task.files) {
+    if (!CONTRACT_REF.test(target)) {
+      continue;
+    }
+    const file = path.resolve(specAbsolute, target);
+    if (existsSync(file)) {
+      contractTexts.push({ path: target, text: readText(file) });
+    }
+  }
+
+  let evidence = null;
+  try {
+    const record = readEvidence(specAbsolute, task.number);
+    if (record !== null && Array.isArray(record.files) && record.files.length > 0) {
+      evidence = { files: record.files.map(String), source: `evidence/${task.number}.json` };
+    }
+  } catch {
+    evidence = null;
+  }
+
+  return buildBundle({
+    specName: slug,
+    specDir: specDirRelative,
+    intentText: readIfExists(path.join(specAbsolute, INTENT_FILE)),
+    architectureText: readIfExists(path.join(specAbsolute, 'architecture.md')),
+    taskText,
+    task,
+    contractTexts,
+    evidence,
+  });
+}
+
+// The rows of the batch: the wave of the plan's next task, within it every task that is open, not
+// manual and blocked by nothing open, in block order. `plan` is the rule's owner and `readPlan` is
+// that owner's reading, so the batch and `next` agree by construction.
+function batchRows(plan) {
+  if (plan.next === null) {
+    return { wave: null, rows: [] };
+  }
+  const nextRow = plan.rows.find((row) => row.number === plan.next);
+  const wave = nextRow === undefined ? null : nextRow.wave;
+  if (wave === null) {
+    return { wave: null, rows: [] };
+  }
+  const rows = plan.rows.filter((row) => {
+    if (row.wave !== wave) {
+      return false;
+    }
+    const task = plan.items.get(row.number);
+    if (task === undefined || task.manual === true || task.marker !== ' ') {
+      return false;
+    }
+    // The eligibility is the plan's own: a heavy task is ready when every task it waits for is
+    // done; a light task waits only for a blocker that is neither done nor manual.
+    return plan.light ? lightEligible(plan.items, row.blockedBy) : row.state === 'ready';
+  });
+  return { wave, rows };
+}
+
+function joinList(values) {
+  return values.length === 0 ? 'none' : values.join(', ');
+}
+
+// One row of the text batch: the title at column 0, the three lines at two spaces, the bundle
+// marker, the bundle verbatim and the claim line that ends the row (contracts/cli.md).
+function renderRow({ slug, row, task, bundleText }) {
+  return [
+    `${row.number}. ${row.title}`,
+    `  Files: ${joinList(task.files)}`,
+    `  Outputs: ${joinList(task.outputs)}`,
+    `  Inputs: ${joinList(task.inputs)}`,
+    '  bundle:',
+    bundleText,
+    `  claim: speclevel claim ${slug} ${row.number}`,
+  ].join('\n');
+}
+
+// The whole batch after the transition line: the header, one blank line and the rows separated by
+// blank lines, or the one line that says nothing is ready.
+function renderBatch({ slug, from, wave, rows, tasks, bundles }) {
+  const lines = [`${slug}: ${from} -> in-progress`];
+  if (rows.length === 0) {
+    lines.push('no task is ready to claim');
+    return `${lines.join('\n')}\n`;
+  }
+  lines.push(`wave ${wave} \u00b7 ${rows.length} open`, '');
+  const rendered = rows.map((row) => renderRow({
+    slug,
+    row,
+    task: tasks.get(row.number),
+    bundleText: bundles.get(row.number),
+  }));
+  lines.push(rendered.join('\n\n'));
+  return `${lines.join('\n')}\n`;
+}
+
+// The object `contracts/schemas.md` declares, in its key order. A task identifier is a decimal
+// string everywhere, the wave is an integer or null, and an empty batch is the same object with a
+// null wave and no rows.
+function startPayload({ slug, branch, wave, rows, tasks, bundles, next }) {
+  const payload = {
+    event: 'result',
+    command: 'start',
+    spec: slug,
+    status: 'in-progress',
+    branch,
+    wave,
+    tasks: rows.map((row) => {
+      const task = tasks.get(row.number);
+      return {
+        number: row.number,
+        title: row.title,
+        wave: row.wave,
+        files: task.files,
+        outputs: task.outputs,
+        inputs: task.inputs,
+        blockedBy: row.blockedBy,
+        bundle: bundles.get(row.number),
+      };
+    }),
+    next: rows.length === 0 ? null : next,
+  };
+  return payload;
+}
+
+// The start locks and the batch. `E_NO_PLAN` comes first, before the transition writes and before
+// anything prints (Requirement 10.6); the approval lock follows (Requirement 12.3), with the
+// grandfather list as its one exemption; a repeated start on the same branch is the no-op the guard
+// already defines and still prints, and a different branch is the guard's `E_TRANSITION` with no
+// output at all.
+function startBatch({ rootDir, spec, primary, wanted, json, out }) {
+  const tasksFile = path.join(spec.absolute, 'tasks.md');
+  const plan = readPlan(spec.absolute, path.resolve(rootDir));
+  if (plan.items.size === 0) {
+    const what = existsSync(tasksFile)
+      ? 'tasks.md holds no task block'
+      : 'the specification has no tasks.md';
+    throw refusal('E_NO_PLAN', `start ${wanted.specName}: ${what}, so there is no batch to open`,
+      `speclevel spec ${wanted.specName}`);
+  }
+
+  const status = statusOf(primary.text);
+  if (status !== null && status !== 'approved' && status !== 'in-progress' && !isGrandfathered(spec)) {
+    throw refusal(
+      'R_APPROVED',
+      `start ${wanted.specName}: the status is "${status}", not "approved"`,
+      `speclevel review ${wanted.specName}, then speclevel status ${wanted.specName} approved `
+        + '--agreed-by <you> --agreed-words "<his words>"',
+    );
+  }
+
+  const result = transition(primary.text, {
+    target: 'in-progress',
+    branch: wanted.branch,
+    today: new Date().toISOString().slice(0, 10),
+  });
+  writer(primary.file, result);
+
+  const taskText = readIfExists(tasksFile);
+  const { wave, rows } = batchRows(plan);
+  const bundles = new Map();
+  for (const row of rows) {
+    bundles.set(row.number, bundleFor({
+      specAbsolute: spec.absolute,
+      specDirRelative: spec.relative,
+      slug: wanted.specName,
+      task: plan.items.get(row.number),
+      taskText,
+    }));
+  }
+
+  if (json) {
+    const payload = startPayload({
+      slug: wanted.specName,
+      branch: wanted.branch,
+      wave,
+      rows,
+      tasks: plan.items,
+      bundles,
+      next: plan.next,
+    });
+    assertValid('start', payload);
+    out(`${JSON.stringify(payload)}\n`);
+    return EXIT_OK;
+  }
+
+  const rendered = new Map();
+  for (const [number, payload] of bundles) {
+    const text = renderBundle(payload);
+    rendered.set(number, text.endsWith('\n') ? text.slice(0, -1) : text);
+  }
+
+  out(renderBatch({
+    slug: wanted.specName,
+    from: result.from,
+    wave,
+    rows,
+    tasks: plan.items,
+    bundles: rendered,
+  }));
+  return EXIT_OK;
+}
+
+// A command that may write: the no-op writes nothing, and a changed block goes through the atomic
+// writer so a reader never observes a half-written file.
+function writer(file, result) {
+  if (result.changed) {
+    writeAtomic(file, result.text);
+  }
+}
+
 /**
  * The command body. `name` is the typed form (`status`, `start`, `ship` or
  * `archive`) and `globals` carries `{ dir, json }` from the boundary; `out` is
@@ -277,9 +660,53 @@ export async function run(name, argv, globals = {}) {
 
   const config = readConfig(rootDir);
   const specsDir = resolveSpecsDir({ flag: wanted.specsDir, config });
-  const spec = resolveSpec(rootDir, specsDir, wanted.specName);
 
+  if (wanted.form === 'report') {
+    return reportStatus({ rootDir, specsDir, specName: wanted.specName, json, out });
+  }
+
+  const spec = resolveSpec(rootDir, specsDir, wanted.specName);
   const primary = readPrimary(spec.absolute);
+
+  // The three states a verb owns cannot be written by the plain transition, and the approval needs
+  // the human's attestation (contracts/lifecycle.md). Both refusals come before the guard writes.
+  if (name === 'status' && wanted.target !== undefined && Object.hasOwn(STATE_OWNER, wanted.target)) {
+    throw refusal(
+      'R_STATE_OWNED',
+      `status ${wanted.specName}: "${wanted.target}" is written by its own verb, not by a transition`,
+      STATE_OWNER[wanted.target](wanted.specName),
+    );
+  }
+  if (wanted.target === 'approved') {
+    const by = typeof wanted.agreedBy === 'string' ? wanted.agreedBy.trim() : '';
+    const words = typeof wanted.agreedWords === 'string' ? wanted.agreedWords.trim() : '';
+    if (by === '' || words === '') {
+      throw refusal(
+        'R_NO_ATTESTATION',
+        `status ${wanted.specName} approved: the human must agree first, and his words are recorded`,
+        `speclevel status ${wanted.specName} approved --agreed-by <you> --agreed-words "<his words>"`,
+      );
+    }
+  }
+
+  // `start` opens the work and answers with the batch it opened.
+  if (name === 'start') {
+    return startBatch({ rootDir, spec, primary, wanted, json, out });
+  }
+
+  // `ship` records the commit of a specification that was closed, never of one that merely ran
+  // (contracts/lifecycle.md, "`ship` after `close`"); a disagreement names the step that is missing.
+  if (name === 'ship') {
+    const status = statusOf(primary.text);
+    if (status !== null && status !== 'done') {
+      throw refusal(
+        'E_TRANSITION',
+        `ship ${wanted.specName}: the status is "${status}", not "done"`,
+        `speclevel close ${wanted.specName}`,
+      );
+    }
+  }
+
   const primaryFile = primary.file;
   const primaryText = primary.text;
 
@@ -326,11 +753,11 @@ export async function run(name, argv, globals = {}) {
     amendments,
     tasks,
     mechanical,
+    agreedBy: wanted.agreedBy,
+    agreedWords: wanted.agreedWords,
   });
 
-  if (result.changed) {
-    writeAtomic(primaryFile, result.text);
-  }
+  writer(primaryFile, result);
 
   if (json) {
     out(`${JSON.stringify({

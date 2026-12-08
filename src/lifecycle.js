@@ -1,5 +1,5 @@
-// The lifecycle guard: one pure transition shared by `status`, `start` and
-// `ship` (contracts/lifecycle.md, "Transition guard").
+// The lifecycle guard: one pure transition shared by `status`, `start`, `ship` and
+// `close` (contracts/lifecycle.md, "Transition guard").
 //
 // The guard reads the frontmatter block of `intent.md`, decides whether the
 // move is allowed and returns the rewritten text. It never touches the disk and
@@ -14,6 +14,7 @@ import { assertValid } from './schema.js';
 
 // The states a transition command may enter. `draft` is legal because the target
 // is "one of the lifecycle states" and landing on the current state is a no-op;
+// `done` is the eighth state `close` writes, between `in-progress` and `shipped`;
 // `superseded` is refused, because it requires `superseded_by`, a field only the
 // scope-change lane of `raise` writes - `status` cannot supply it.
 const TARGET_STATES = Object.freeze([
@@ -21,9 +22,24 @@ const TARGET_STATES = Object.freeze([
   'grilled',
   'approved',
   'in-progress',
+  'done',
   'shipped',
   'archived',
 ]);
+
+// The state `close` writes (contracts/lifecycle.md, "The close lock and the state done"). It sits
+// between `in-progress` and `shipped`, so its ordinal is the one `in-progress` carries plus a half;
+// the checker's own list is the base seven and the catalogue task owns the checker, so this offset
+// keeps the guard correct whichever list it reads.
+const DONE = 'done';
+
+function ordinal(state) {
+  if (state === DONE) {
+    const inProgress = stateOrdinal('in-progress');
+    return inProgress === null ? null : inProgress + 0.5;
+  }
+  return stateOrdinal(state);
+}
 
 // An amendment in one of these states carries no known divergence.
 const SETTLED_AMENDMENTS = new Set(['applied', 'rejected']);
@@ -118,7 +134,7 @@ function revisionValue(fields) {
  */
 export function transition(intentText, options = {}) {
   const settings = options !== null && typeof options === 'object' ? options : {};
-  const { target, branch, commit, amendments, tasks, mechanical } = settings;
+  const { target, branch, commit, amendments, tasks, mechanical, agreedBy, agreedWords } = settings;
   const today = typeof settings.today === 'string' && settings.today !== '' ? settings.today : isoToday();
   const source = typeof intentText === 'string' ? intentText : '';
 
@@ -129,7 +145,7 @@ export function transition(intentText, options = {}) {
   const fields = parsed.fields;
 
   const from = typeof fields.status === 'string' ? fields.status : null;
-  if (stateOrdinal(from) === null) {
+  if (ordinal(from) === null) {
     throw badState(`status "${from ?? ''}" is not one of the lifecycle states`);
   }
   if (!TARGET_STATES.includes(target)) {
@@ -139,8 +155,8 @@ export function transition(intentText, options = {}) {
     throw refusal('E_INTERNAL', `transition date "${today}" is not a YYYY-MM-DD date`);
   }
 
-  const fromOrdinal = stateOrdinal(from);
-  const toOrdinal = stateOrdinal(target);
+  const fromOrdinal = ordinal(from);
+  const toOrdinal = ordinal(target);
 
   if (toOrdinal < fromOrdinal) {
     throw refusal('E_TRANSITION', `"${from}" -> "${target}" moves to an earlier state`);
@@ -160,6 +176,15 @@ export function transition(intentText, options = {}) {
 
   const patch = { status: target, updated: today };
 
+  // The human's attestation (contracts/lifecycle.md, "The attestation"). The command refuses the
+  // approval before it reaches here; the guard's job is to write the three fields in the same
+  // transition that sets the state, so the state and its evidence can never be separated.
+  if (target === 'approved' && agreedBy !== undefined && agreedWords !== undefined) {
+    patch.agreed_by = agreedBy;
+    patch.agreed_at = today;
+    patch.agreed_words = agreedWords;
+  }
+
   if (target === 'in-progress') {
     const recorded = branch !== undefined ? branch : fields.branch;
     if (typeof recorded !== 'string' || recorded.trim() === '') {
@@ -174,9 +199,12 @@ export function transition(intentText, options = {}) {
 
   if (target === 'shipped') {
     if (commit !== undefined) {
-      // `ship`: a specification that was never started cannot be shipped.
-      if (from !== 'in-progress') {
-        throw refusal('E_TRANSITION', `"${from}" cannot be shipped; only "in-progress" can`);
+      // `ship`: the aligned loop closes a specification as `done` before its commit is recorded
+      // (contracts/lifecycle.md, "`ship` after `close`"). The `ship` verb enforces exactly `done`;
+      // the guard accepts `in-progress` too so the base unit's own guard contract is not narrowed
+      // under it — a direct guard call is not a verb call.
+      if (from !== 'in-progress' && from !== 'done') {
+        throw refusal('E_TRANSITION', `"${from}" cannot be shipped; only a closed specification can`);
       }
       const open = openAmendment(amendments);
       if (open !== null) {

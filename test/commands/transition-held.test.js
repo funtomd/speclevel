@@ -52,10 +52,11 @@ function project() {
 }
 
 function status(dir) {
-  return spawnSync(process.execPath, [CLI, 'status', 'demo', 'approved', '--dir', dir], {
-    cwd: dir,
-    encoding: 'utf8',
-  });
+  return spawnSync(
+    process.execPath,
+    [CLI, 'status', 'demo', 'approved', '--agreed-by', 'alex', '--agreed-words', 'I agree', '--dir', dir],
+    { cwd: dir, encoding: 'utf8' },
+  );
 }
 
 test('a live lock prints the held line before the state line and nothing after it ends', () => {

@@ -285,11 +285,25 @@ test('status demo grilled moves the frontmatter', () => {
   assert.equal(frontmatterValue(read(dir, 'specs/demo/intent.md'), 'status'), 'grilled');
 });
 
-// Step 5: `start` records the branch and the start date, and a differing branch on the same state
-// is E_TRANSITION at exit 1.
-test('start demo records the branch and refuses a different one', () => {
+// Step 5: the human approves, and `start` records the branch and the start date. A start before
+// the approval is a refusal, and a differing branch on the same state is E_TRANSITION at exit 1.
+test('start demo requires the approval, records the branch and refuses a different one', () => {
+  const unapproved = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
+  assert.equal(unapproved.status, 1, 'a start before the approval is refused');
+  assert.match(unapproved.stderr, /^R_APPROVED: /);
+  assert.match(unapproved.stderr, /speclevel status demo approved/);
+
+  const approved = cli(dir, [
+    'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
+  ]);
+  assert.equal(approved.status, 0, approved.stderr);
+
   const started = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
   assert.equal(started.status, 0, started.stderr);
+  assert.match(started.stdout, /^demo: approved -> in-progress$/m);
+  assert.match(started.stdout, /^wave 0 \u00b7 1 open$/m);
+  assert.match(started.stdout, /^1\. Write the example module$/m);
+  assert.match(started.stdout, /^  claim: speclevel claim demo 1$/m);
 
   const intent = read(dir, 'specs/demo/intent.md');
   assert.equal(frontmatterValue(intent, 'status'), 'in-progress');
@@ -364,29 +378,31 @@ test('done demo 1 closes the marker and fills the evidence files', () => {
   assert.match(evidence.doneAt, /^\d{4}-\d{2}-\d{2}T/);
 });
 
-// Step 10: `ship` records the commit of a specification that was started.
-test('ship demo records the shipped commit', () => {
+// Step 10: `ship` records a commit only for a specification that was closed; a specification that
+// merely ran refuses with E_TRANSITION and names the missing step.
+test('ship demo refuses a specification that was never closed', () => {
   const result = cli(dir, ['ship', 'demo', '--commit', workCommit]);
-  assert.equal(result.status, 0, result.stderr);
-
-  const intent = read(dir, 'specs/demo/intent.md');
-  assert.equal(frontmatterValue(intent, 'status'), 'shipped');
-  assert.equal(frontmatterValue(intent, 'shipped'), workCommit);
-  assert.equal(frontmatterValue(intent, 'branch'), 'feature/demo');
+  assert.equal(result.status, 1, 'a ship before the closing checks is refused');
+  assert.match(result.stderr, /^E_TRANSITION: /);
+  assert.match(result.stderr, /speclevel close demo/);
+  assert.equal(frontmatterValue(read(dir, 'specs/demo/intent.md'), 'status'), 'in-progress');
 });
 
-// Step 11: `check` exits 0 on a project nothing is critical in. The baseline scaffold is
-// deliberately red — every placeholder marker is a critical finding by design (task 24) — so this
-// step resolves `demo` to the finished state its own history describes (shipped, its one task done
-// with its evidence, its contract valid) and proves the whole project then passes.
-test('check exits 0 on a project with nothing critical', () => {
-  const sha = frontmatterValue(read(dir, 'specs/demo/intent.md'), 'shipped');
+// Step 11: `close` and `ship` finish the specification, and `check` then exits 0 on a project
+// nothing is critical in. The baseline scaffold is deliberately red — every placeholder marker is a
+// critical finding by design (task 24) — so this step resolves `demo` to the finished state its own
+// history describes (its one task done with its evidence, a closing review, its contract valid) and
+// proves the whole project then passes.
+test('close and ship finish the specification, and check exits 0', () => {
   write(dir, 'specs/demo/intent.md', block([
     '---',
-    'status: shipped',
+    'status: in-progress',
+    'agreed_by: e2e',
+    'agreed_at: 2026-12-07',
+    'agreed_words: I agree with the specification',
     'branch: feature/demo',
     'started: 2026-12-07',
-    `shipped: ${sha}`,
+    'shipped:',
     'verdict: APPROVED',
     'reviewed: 2026-12-07',
     'blockers: 0',
@@ -523,6 +539,37 @@ test('check exits 0 on a project with nothing critical', () => {
     '   Check: review Is the artifact in English?',
   ]));
 
+  // The closing round, by an agent other than the one that closed the task; the bold verdict line
+  // is the base round grammar's, and `kind` and `reviewer` are the two fields this unit adds.
+  write(dir, 'specs/demo/review.md', block([
+    '# Review: demo',
+    '',
+    '## Round 2 \u2014 2026-12-07 \u2014 spec-review',
+    '',
+    '- agent: spec-review',
+    '- model: test',
+    '- date: 2026-12-07',
+    '- kind: close',
+    '- reviewer: spec-review',
+    '- verdict: APPROVED',
+    '',
+    '**Verdict: APPROVED** \u00b7 0 blockers',
+    '',
+    'Every task is closed, the evidence records the work, and the mechanical check is green.',
+  ]));
+
+  const closed = cli(dir, ['close', 'demo']);
+  assert.equal(closed.status, 0, `${closed.stdout}\n${closed.stderr}`);
+  assert.match(closed.stdout, /^demo: in-progress -> done$/m);
+  assert.match(closed.stdout, /^check 5\/5: the closing review is not the last task's author$/m);
+
+  const shipped = cli(dir, ['ship', 'demo', '--commit', workCommit]);
+  assert.equal(shipped.status, 0, shipped.stderr);
+  const finished = read(dir, 'specs/demo/intent.md');
+  assert.equal(frontmatterValue(finished, 'status'), 'shipped');
+  assert.equal(frontmatterValue(finished, 'shipped'), workCommit);
+  assert.equal(frontmatterValue(finished, 'branch'), 'feature/demo');
+
   const result = cli(dir, ['check']);
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.match(result.stdout, /^1 specs, 0 critical, 0 warn, \d+ info$/m);
@@ -546,7 +593,9 @@ test('check --gate refuses an unapproved spec and passes an approved one', () =>
     JSON.stringify(refused.findings),
   );
 
-  const approved = cli(dir, ['status', 'second', 'approved']);
+  const approved = cli(dir, [
+    'status', 'second', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
+  ]);
   assert.equal(approved.status, 0, approved.stderr);
   assert.equal(frontmatterValue(read(dir, 'specs/second/intent.md'), 'status'), 'approved');
 
@@ -1051,6 +1100,14 @@ test('a light specification is created, claimed, checked and shipped through its
     write(project, 'specs/demo/tasks.md', lightPlan());
     assert.equal(frontmatterValue(read(project, 'specs/demo/brief.md'), 'kind'), 'light');
 
+    // The light lane's loop is the same one: the human approves, then he says begin.
+    const grilled = cli(project, ['status', 'demo', 'grilled']);
+    assert.equal(grilled.status, 0, grilled.stderr);
+    const approved = cli(project, [
+      'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the brief',
+    ]);
+    assert.equal(approved.status, 0, approved.stderr);
+
     const started = cli(project, ['start', 'demo', '--branch', 'feature/demo']);
     assert.equal(started.status, 0, started.stderr);
     const intent = read(project, 'specs/demo/brief.md');
@@ -1105,6 +1162,24 @@ test('a light specification is created, claimed, checked and shipped through its
     }]);
     assert.match(read(project, 'specs/demo/tasks.md'), /^- \[x\] 1\. Carry the query string through the redirect$/m);
     assert.doesNotMatch(afterDoneBrief, /owner:/);
+
+    write(project, 'specs/demo/review.md', block([
+      '# Review: demo',
+      '',
+      '## Round 2 \u2014 2026-12-08 \u2014 spec-review',
+      '',
+      '- agent: spec-review',
+      '- model: test',
+      '- date: 2026-12-08',
+      '- kind: close',
+      '- reviewer: spec-review',
+      '- verdict: APPROVED',
+      '',
+      '**Verdict: APPROVED** \u00b7 0 blockers',
+    ]));
+    const closed = cli(project, ['close', 'demo']);
+    assert.equal(closed.status, 0, `${closed.stdout}\n${closed.stderr}`);
+    assert.equal(frontmatterValue(read(project, 'specs/demo/brief.md'), 'status'), 'done');
 
     const sha = git(project, ['rev-parse', 'HEAD']);
     const beforeShip = read(project, 'specs/demo/brief.md');
