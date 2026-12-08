@@ -47,7 +47,7 @@ const TEMPLATES = [
 
 const OPENCODE_INTEGRATION = [
   '.opencode/skills/speclevel/SKILL.md',
-  '.opencode/skills/execute-spec/SKILL.md',
+  '.opencode/skills/speclevel-execute/SKILL.md',
   '.opencode/skills/speclevel-review/SKILL.md',
   '.opencode/agents/speclevel-review.md',
   '.opencode/commands/speclevel.md',
@@ -156,6 +156,13 @@ test('the first run creates the config, the ignore block and the opencode integr
       [...snapshot(path.join(dir, '.opencode')).keys()].sort(),
       OPENCODE_INTEGRATION.map((relative) => relative.replace('.opencode/', '')).sort(),
       'an agent directory receives agent configuration and no specification artifact',
+    );
+    // The contract names the executor `speclevel-execute`; the retired directory name must not be
+    // installed beside it, or two directories would carry one skill.
+    assert.equal(
+      existsSync(path.join(dir, '.opencode', 'skills', 'execute-spec')),
+      false,
+      'no execute-spec directory is installed',
     );
 
     const instructions = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
@@ -445,7 +452,7 @@ test('--agent=claude installs the claude convention and writes CLAUDE.md', () =>
     assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: ['claude'] });
     for (const relative of [
       '.claude/skills/speclevel/SKILL.md',
-      '.claude/skills/execute-spec/SKILL.md',
+      '.claude/skills/speclevel-execute/SKILL.md',
       '.claude/skills/speclevel-review/SKILL.md',
       '.claude/agents/speclevel-review.md',
     ]) {
@@ -632,7 +639,7 @@ test('the installed execute and review skills are the namespaced internal assets
     const result = runInit(dir);
     assert.equal(result.status, 0, result.stderr);
     for (const [installed, asset] of [
-      ['.opencode/skills/execute-spec/SKILL.md', 'skills/internal/speclevel-execute/SKILL.md'],
+      ['.opencode/skills/speclevel-execute/SKILL.md', 'skills/internal/speclevel-execute/SKILL.md'],
       ['.opencode/skills/speclevel-review/SKILL.md', 'skills/internal/speclevel-review/SKILL.md'],
     ]) {
       const source = readAssetText(fileURLToPath(new URL(`../../assets/${asset}`, import.meta.url)));
@@ -688,20 +695,20 @@ test('a skill that differs only in line endings is repaired without --force', ()
   const dir = project();
   try {
     assert.equal(runInit(dir).status, 0);
-    const skill = path.join(dir, '.opencode', 'skills', 'execute-spec', 'SKILL.md');
+    const skill = path.join(dir, '.opencode', 'skills', 'speclevel-execute', 'SKILL.md');
     const planned = readFileSync(skill, 'utf8');
     writeFileSync(skill, planned.replace(/\n/g, '\r\n'));
 
     const repaired = runInit(dir);
     assert.equal(repaired.status, 0);
     assert.equal(repaired.stderr, '', 'a repair is not a warning');
-    assert.ok(lines(repaired).includes('replaced .opencode/skills/execute-spec/SKILL.md'));
+    assert.ok(lines(repaired).includes('replaced .opencode/skills/speclevel-execute/SKILL.md'));
     assert.equal(readFileSync(skill, 'utf8'), planned, 'the file is back to the planned LF text');
 
     appendFileSync(skill, 'hand edit\n');
     const skipped = runInit(dir);
     assert.equal(skipped.status, 0, 'a skipped file is a warning, not a fault');
-    assert.ok(lines(skipped).includes('skipped .opencode/skills/execute-spec/SKILL.md'));
+    assert.ok(lines(skipped).includes('skipped .opencode/skills/speclevel-execute/SKILL.md'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
