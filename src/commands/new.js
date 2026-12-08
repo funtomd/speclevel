@@ -1,10 +1,14 @@
-// `new` scaffolds a specification directory from the templates (Requirement 3).
+// `new` scaffolds a specification directory from the templates (Requirement 3, 8.3).
 //
 // The slug is validated before any target path is built, so a traversal attempt never reaches the
 // filesystem. A template file comes from the project's `specs/_template/` when that copy exists and
 // from the bundled set otherwise, file by file. Substitution is a single pass: only `{{name}}` and
 // `{{date}}` are replaced, every other token is left exactly as written, and a `{{name}}` the
 // substitution itself produces is not substituted again.
+//
+// `--kind` chooses the lane's skeleton: the light lane is the one brief and nothing else, the heavy
+// lane is the base five. An absent flag keeps the heavy scaffold and an unknown value is a usage
+// error, so a typo can never write the wrong skeleton.
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -30,6 +34,13 @@ export const TEMPLATE_FILES = Object.freeze([
   'contracts/example.md',
 ]);
 
+// The two lane values `--kind` takes. The light lane writes its one artifact and nothing else; the
+// heavy lane is the five above, and its intent template already carries `kind: heavy`, so the lane
+// field reaches the file through the template with no extra rewrite.
+export const KINDS = Object.freeze(['light', 'heavy']);
+export const LIGHT_TEMPLATE_FILES = Object.freeze(['brief.md']);
+const DEFAULT_KIND = 'heavy';
+
 // A directory holds a specification artifact when one of these files or a non-empty `contracts/`
 // or `amendments/` exists — the discovery rule of contracts/spec-format.md. `brief.md` is the light
 // lane's one artifact, so a directory holding only a brief is a specification like any other.
@@ -53,15 +64,25 @@ function usage(description) {
 }
 
 // `--json` and `--dir` are lifted by the command boundary; what remains here is the positional
-// name plus this command's own `--specs-dir` and `--force`.
+// name plus this command's own `--specs-dir`, `--force` and `--kind`.
 function parseArgs(argv) {
   const positionals = [];
   let specsDir;
   let force = false;
+  let kind;
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === '--force') {
       force = true;
+    } else if (token === '--kind') {
+      const value = argv[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--kind'");
+      }
+      kind = value;
+      index += 1;
+    } else if (token.startsWith('--kind=')) {
+      kind = token.slice('--kind='.length);
     } else if (token === '--specs-dir') {
       const value = argv[index + 1];
       if (value === undefined) {
@@ -75,7 +96,7 @@ function parseArgs(argv) {
       positionals.push(token);
     }
   }
-  return { positionals, specsDir, force };
+  return { positionals, specsDir, force, kind };
 }
 
 // Exactly one positional, and it is the slug. Missing or extra is a usage error, never a guess.
@@ -121,10 +142,11 @@ function display(file, projectRoot) {
   return path.relative(projectRoot, file).split(path.sep).join('/');
 }
 
-function scaffold(target, projectRoot, slug) {
+function scaffold(target, projectRoot, slug, kind) {
   const date = new Date().toISOString().slice(0, 10);
+  const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
   const actions = [];
-  for (const relative of TEMPLATE_FILES) {
+  for (const relative of files) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
     writeAtomic(file, substitute(templateText(projectRoot, relative), slug, date));
@@ -142,7 +164,11 @@ function emit(command, actions, json) {
 }
 
 export async function run(name, argv, globals) {
-  const { positionals, specsDir, force } = parseArgs(argv);
+  const { positionals, specsDir, force, kind } = parseArgs(argv);
+  // An unknown lane value is refused before a path is built, so a typo writes nothing.
+  if (kind !== undefined && !KINDS.includes(kind)) {
+    throw usage(`unknown --kind '${kind}'; expected ${KINDS.join(' or ')}`);
+  }
   const slug = pickName(positionals);
   assertName(slug);
 
@@ -155,6 +181,6 @@ export async function run(name, argv, globals) {
     throw new CliError('E_SPEC_EXISTS', `${where} already holds a specification artifact; pass --force to overwrite`);
   }
 
-  emit(name, scaffold(target, projectRoot, slug), globals.json);
+  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND), globals.json);
   return EXIT_OK;
 }
