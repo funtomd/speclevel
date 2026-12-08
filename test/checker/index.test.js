@@ -438,6 +438,45 @@ test('a light specification produces none of the heavy absence findings', () => 
   assert.equal(checked[0].lane, 'light');
 });
 
+// The defect the post-merge gate named: two functions read the primary artifact
+// with opposite priority, so a directory holding both an intent and a light brief
+// was gated by one file's lifecycle block while the report named the other's lane.
+// One reader decides both, so the status, the lane and the finding set agree.
+test('an intent beside a light brief is read through the brief alone', () => {
+  const { report, checked } = check({
+    'principles.md': PRINCIPLES,
+    'specs/demo/intent.md': INTENT,
+    'specs/demo/brief.md': BRIEF,
+  });
+  const entry = entryOf(report, 'specs/demo');
+  const codes = entry.findings.map((finding) => finding.code);
+
+  assert.equal(entry.status, 'in-progress', "the brief's lifecycle block is the one read");
+  assert.equal(entry.lane, 'light', 'the lane follows the artifact whose status was read');
+  assert.equal(checked[0].lane, 'light');
+  for (const code of ['INTENT_MISSING', 'ARCH_MISSING', 'CONTRACTS_EMPTY', 'TASK_NO_TASKS', 'GRILL_MISSING']) {
+    assert.equal(codes.includes(code), false, `${code} must not fire when the brief decides the lane`);
+  }
+  assert.deepEqual(entry.findings, [], "the light lane's checker set and no other judged the directory");
+});
+
+// The second defect: two tokenizations split a hyphen, so `sign-in` raised a
+// trigger in the gate and none in the lane checker. Both read the brief grammar's
+// one tokenizer, which keeps `sign-in` whole.
+test('a light brief naming a hyphenated trigger is understated in the check', () => {
+  const brief = BRIEF.replace(
+    'The command prints the answer to the caller.',
+    'The sign-in page keeps the query string.',
+  );
+  const { report } = check({
+    'principles.md': PRINCIPLES,
+    'specs/demo/brief.md': brief,
+  });
+  const codes = entryOf(report, 'specs/demo').findings.map((finding) => finding.code);
+
+  assert.deepEqual(codes, ['KIND_UNDERSTATED']);
+});
+
 test('a heavy specification produces no BRIEF_MISSING and names the heavy lane', () => {
   const { report } = check(CLEAN);
   const entry = entryOf(report, 'specs/demo');

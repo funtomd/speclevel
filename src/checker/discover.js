@@ -57,13 +57,35 @@ function isText(value) {
   return typeof value === 'string';
 }
 
-// The artifact that carries the lifecycle block: the intent of the heavy lane,
-// the brief of the light lane. A specification written for the light lane holds
-// no intent, so a present intent always wins; a directory holding only a brief
-// is therefore read through its brief, and one holding neither falls back to
-// the absent intent that the heavy lane reports.
+// True when a brief's frontmatter declares the light lane.
+function declaresLight(text) {
+  const parsed = parseFrontmatter(text);
+  if (!parsed.ok) {
+    return false;
+  }
+  const kind = parsed.fields.kind;
+  return typeof kind === 'string' && kind.trim() === 'light';
+}
+
+// The artifact that carries the lifecycle block — the primary artifact of the
+// specification's lane, resolved here once for the whole tool: discovery, the
+// lane the report names, the incremental runs and the merge gate all read it
+// through this one function, so no caller can name a file the others disagree
+// with. The rule is a property of the files, never of which was written last:
+//
+//   a brief whose frontmatter declares `kind: light`  -> brief.md
+//   otherwise                                         -> intent.md
+//
+// A brief that does not declare the light lane is therefore not the primary
+// artifact of a lane while a heavy intent is present; a directory holding only a
+// brief still reads through it, because that brief is the one lifecycle carrier
+// the directory has (and an absent `kind` is the kind checker's finding, not a
+// reason to read an intent that does not exist).
 export function primaryArtifact(files) {
   const source = files !== null && typeof files === 'object' ? files : {};
+  if (isText(source.brief) && declaresLight(source.brief)) {
+    return { file: 'brief.md', text: source.brief };
+  }
   if (isText(source.intent)) {
     return { file: 'intent.md', text: source.intent };
   }

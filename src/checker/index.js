@@ -45,7 +45,7 @@ import { checkStructure } from './structure.js';
 import { checkAmendments } from './amendment.js';
 import { checkDeviations } from './deviations.js';
 import { checkKind } from './kind.js';
-import { checkBrief } from './brief.js';
+import { briefWords, checkBrief } from './brief.js';
 import { checkBriefBody, checkTaskBlock } from './prose.js';
 
 // The order in which the checkers run. `refs` closes the list because its
@@ -162,7 +162,6 @@ const CHECKER_OF_ABSENT_CODE = Object.freeze({
 });
 
 const EVIDENCE_DIR = 'evidence';
-const SECTION_HEADING = /^##[ \t]+(.+?)[ \t]*$/;
 
 // The two lifecycle states a plain run skips.
 const SKIPPED_STATUSES = new Set(['draft', 'archived']);
@@ -268,34 +267,6 @@ function revisionOf(text) {
   const parsed = parseFrontmatter(text);
   const raw = parsed.ok && typeof parsed.fields.revision === 'string' ? parsed.fields.revision.trim() : '';
   return /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : null;
-}
-
-// The lowercased word tokens of a brief's `## Behaviour` and `## Acceptance`
-// sections, split on any non-letter. The `## Out of Scope` section is never read,
-// because a boundary stated there is the opposite of a trigger.
-function briefWords(text) {
-  if (typeof text !== 'string') {
-    return [];
-  }
-  const wanted = new Set(['behaviour', 'acceptance']);
-  const words = [];
-  let section = null;
-  for (const line of text.split(/\r?\n/)) {
-    const heading = SECTION_HEADING.exec(line);
-    if (heading !== null) {
-      section = heading[1].trim().toLowerCase();
-      continue;
-    }
-    if (section === null || !wanted.has(section)) {
-      continue;
-    }
-    for (const word of line.toLowerCase().split(/[^a-z]+/)) {
-      if (word !== '') {
-        words.push(word);
-      }
-    }
-  }
-  return words;
 }
 
 // The paths the specification's evidence records list, or null when no record
@@ -578,6 +549,9 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     grill: typeof discovered.grill === 'string',
     brief: typeof discovered.brief === 'string',
   };
+  // The brief's behaviour and acceptance words come from `brief.js`, the brief
+  // grammar's owner, so the lane checker and the merge gate match one set of
+  // words (an empty list on the heavy lane).
   const words = lane === 'light' ? briefWords(discovered.brief) : [];
   const facts = laneFacts({
     contracts: present.contracts,
