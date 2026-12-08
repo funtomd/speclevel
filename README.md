@@ -17,16 +17,23 @@ review, and only that half.
 
 ## Quick start
 
-The package declares its `speclevel` bin, so once it is published every command below runs as
-`npx speclevel <command>`; until 0.1.0 reaches npm the same commands run from a checkout as
-`npx . <command>`, and `npm link` once gives the binary as `speclevel <command>`. A global install —
-`npm i -g speclevel` — does the same after publication. Calling the script by its path is never
-necessary. The setup is three commands:
+`speclevel` is a binary that an agent runs for you, so it is installed once and the rest of the work
+goes through the agent. Install it:
 
 ```sh
-npx speclevel init
-npx speclevel new demo
-npx speclevel check specs
+npm i -g speclevel
+```
+
+`npx speclevel init` is the no-install way to run the first command. Every command after it is
+`speclevel <command>`: the skills and the managed block call the binary by that name, so they need
+`speclevel` on the PATH. Until 0.1.0 reaches npm, `npm link` from a checkout puts the same binary on
+the PATH. Set a project up with three commands; type them yourself
+or tell your agent to install `speclevel` and run them:
+
+```sh
+speclevel init
+speclevel new demo
+speclevel check specs
 ```
 
 `init` writes the workspace, the templates and the agent integration, and prints one
@@ -36,18 +43,12 @@ prints one block per specification and closes with the summary line
 `<n> specs, <c> critical, <w> warn, <i> info`; a fresh `demo` is `draft`, so `check` skips it until
 `status demo grilled` moves it forward, and the process exits 0 when no finding is critical.
 
-The two entry points stay distinct. `npx speclevel init` writes the agent integration — the managed
-block, three skills per agent (`speclevel`, `execute-spec` and `speclevel-review`) and the
-`speclevel-review` subagent. After that an agent drives the same workflow through the `speclevel`
-skill, which calls `plan`, `context`, `claim`, `done` and `release`; a human drives it from the
-shell. The skill is the agent's way in, the command line is the human's.
-
-The skills and the managed block name the binary as `speclevel <command>`, never as `npx speclevel`,
-so an agent can run a command only when `speclevel` is on its PATH. `npx speclevel init` alone writes
-the files; run `npm i -g speclevel` once as well, or the skills have no command to call. The binary
-never starts an agent and never calls a model: outside an agent session `speclevel` only validates
-files and moves markers.
-
+The agent integration `init` writes is the managed block, three skills per agent (`speclevel`,
+`execute-spec` and `speclevel-review`) and the `speclevel-review` subagent. From then on the agent
+works through those skills, and the skills call `plan`, `context`, `claim`, `done` and `release`
+themselves. The binary never starts an agent and never calls a model: run outside an agent session,
+`speclevel` only validates files and moves markers. The command sections below document the commands
+as the skills run them; type one yourself to debug a skill or in a CI job.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
@@ -64,10 +65,10 @@ superseded; `status` does not take `superseded`, because that state needs `super
 that lane supplies.
 
 ```sh
-npx speclevel status <name> <state>
-npx speclevel start <name> --branch <branch>
-npx speclevel ship <name> --commit <sha>
-npx speclevel baseline <name>
+speclevel status <name> <state>
+speclevel start <name> --branch <branch>
+speclevel ship <name> --commit <sha>
+speclevel baseline <name>
 ```
 
 `status <name> <state>` moves a specification to one of the six forward states and stamps the date;
@@ -80,11 +81,11 @@ schema files.
 Five commands carry a single task from free to done:
 
 ```sh
-npx speclevel plan <spec>
-npx speclevel context <spec> <task>
-npx speclevel claim <spec> <task> --owner <id>
-npx speclevel done <spec> <task>
-npx speclevel release <spec> <task>
+speclevel plan <spec>
+speclevel context <spec> <task>
+speclevel claim <spec> <task> --owner <id>
+speclevel done <spec> <task>
+speclevel release <spec> <task>
 ```
 
 `plan` returns the waves, every task's `blockedBy` set and the single `next` task. `context` prints the
@@ -96,11 +97,11 @@ and moves the marker to `~`; `done` fills the evidence from the git diff and mov
 A change to a specification that is already approved goes through one of three lanes:
 
 ```sh
-npx speclevel raise <spec> --kind deviation
-npx speclevel raise <spec> --kind amendment
-npx speclevel raise <spec> --kind scope-change --as <new-name>
-npx speclevel add <spec> <kind>
-npx speclevel amend apply <spec> <n>
+speclevel raise <spec> --kind deviation
+speclevel raise <spec> --kind amendment
+speclevel raise <spec> --kind scope-change --as <new-name>
+speclevel add <spec> <kind>
+speclevel amend apply <spec> <n>
 ```
 
 `raise --kind deviation` appends a numbered entry to `deviations.md` and gates nothing; `--kind
@@ -115,15 +116,15 @@ names.
 The whole run reads every specification under `specs/`:
 
 ```sh
-npx speclevel check specs
+speclevel check specs
 ```
 
 The incremental mode runs one checker over one artifact and finishes in under a second, with no model
 call and no network:
 
 ```sh
-npx speclevel check --only=tasks
-npx speclevel check --file specs/demo/tasks.md
+speclevel check --only=tasks
+speclevel check --file specs/demo/tasks.md
 ```
 
 `--only` names an artifact — `intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`,
@@ -131,7 +132,7 @@ npx speclevel check --file specs/demo/tasks.md
 pull request, the merge gate judges the specifications the diff touched:
 
 ```sh
-npx speclevel check --gate --base <ref>
+speclevel check --gate --base <ref>
 ```
 
 `--gate` reads `git diff --name-only <ref>` and refuses a specification whose review is not `APPROVED`
@@ -174,5 +175,5 @@ Two measurements, each with the source that produced it, recorded on 2026-12-07.
 | Deterministic checker | `npx . check specs` | summary line `1 specs, 0 critical, 49 warn, 1 info`, wall-clock 0.8 s |
 | One semantic round | `examples/todo-cli/specs/todo-cli/review.md` | Round 1, verdict `CHANGES REQUESTED`, 1 blocker |
 
-The first row's command is the checkout form, which is what a repository reader can run today; the
-published form of the same command is `npx speclevel check specs`.
+The first row's command is the checkout form, which is what a repository reader can run today; it is
+the same binary that `speclevel check specs` runs once the package is installed.

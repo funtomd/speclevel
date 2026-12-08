@@ -37,16 +37,17 @@ const HEADINGS = [
 // The adjectives the README must not use: each one promises an effect without a number behind it.
 const BANNED_ADJECTIVES = ['blazing', 'super', 'production-ready', 'powerful', 'world-class', 'seamless'];
 
-// A command line as the README documents it: the published form, `npx speclevel`, and nothing
-// else. The capture is the command word this test resolves against `helpText()`. The prose may
-// still name `npm link` or bare `speclevel` as ways to get the same binary, but a fenced command
-// line is always the published invocation, so the guard below can reject the checkout script path
-// instead of ignoring it.
-const COMMAND_LINE = /^npx\s+speclevel\s+(\S+)/;
+// A command line as the README documents it: the installed binary, `speclevel <command>`, which is
+// exactly the form the skills and the managed block run. The capture is the command word this test
+// resolves against `helpText()`. `npx` is a one-off way to run the first command and may appear in
+// a fenced block only as `npx speclevel init`.
+const COMMAND_LINE = /^speclevel\s+(\S+)/;
 
-// The checkout script path, which no fenced command line may use: the README documents the
-// published invocation, and the script path is an internal detail.
+// The checkout script path, which no fenced command line may use: it is an internal detail.
 const SCRIPT_PATH_LINE = /^node\s+bin\/speclevel\.js\b/;
+
+// A fenced `npx` line, which is allowed for the first command only.
+const NPX_LINE = /^npx\b/;
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -159,8 +160,19 @@ test('no fenced command line calls the script by its path', () => {
       const line = rawLine.trim();
       assert.ok(
         !SCRIPT_PATH_LINE.test(line),
-        `README.md documents "${line}" as a command line, but the documented form is "npx speclevel"`,
+        `README.md documents "${line}" as a command line, but the documented form is "speclevel"`,
       );
+    }
+  }
+});
+
+test('npx appears in a fenced block only as the one-off init', () => {
+  for (const block of fencedBlocks()) {
+    for (const rawLine of block.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (NPX_LINE.test(line)) {
+        assert.equal(line, 'npx speclevel init', `README.md documents "${line}", but npx is for init only`);
+      }
     }
   }
 });
@@ -176,9 +188,9 @@ test('the quick start shows init, new and check with no step missing', () => {
   assert.ok(init < created && created < check, 'the quick start steps are out of order');
 });
 
-// The ordering check above matches "speclevel init" inside any invocation, so it cannot tell the
-// published form from a bare binary or the script path. This test pins the first command itself.
-test('the quick start opens with the published invocation', () => {
+// The skills call the binary by name, so the quick start has to install it before any command runs.
+// This test pins the first fenced command to the install.
+test('the quick start opens with the install', () => {
   const quick = section('Quick start');
   const block = /```sh\r?\n([\s\S]*?)```/.exec(quick);
   assert.notEqual(block, null, 'the quick start has no fenced sh block');
@@ -188,8 +200,8 @@ test('the quick start opens with the published invocation', () => {
     .find((line) => line !== '');
   assert.equal(
     firstCommand,
-    'npx speclevel init',
-    'the quick start does not open with "npx speclevel init"',
+    'npm i -g speclevel',
+    'the quick start does not open with "npm i -g speclevel"',
   );
 });
 
