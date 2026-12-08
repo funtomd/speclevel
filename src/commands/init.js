@@ -1,4 +1,6 @@
-// The `init` command: it lays out the workspace, the template set and the agent integration.
+// The `init` command: it lays out the workspace and the agent integration. The template set stays
+// in the package; `--templates` also writes the project copy, which is the opt-in of a project that
+// wants to customise it.
 //
 // This module is the command that owns the disk. Every target is planned first — its content,
 // its current content and therefore its status — and only a `created` or a `replaced` action
@@ -28,11 +30,15 @@ function usage(message) {
 // already carried its value verbatim. Anything that is not a flag is an unexpected positional: `init`
 // takes no argument.
 function parseArgs(argv) {
-  const options = { agent: 'auto', force: false, dryRun: false };
+  const options = { agent: 'auto', templates: false, force: false, dryRun: false };
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === '--force') {
       options.force = true;
+      continue;
+    }
+    if (token === '--templates') {
+      options.templates = true;
       continue;
     }
     if (token === '--dry-run') {
@@ -171,11 +177,14 @@ export async function run(name, argv, globals) {
 
   add(['.speclevel', 'config.json'], configText(specsDir, conventions.map((row) => row.id)));
 
-  for (const relative of templateFiles()) {
-    add(
-      [specsDir, '_template', ...relative.split('/')],
-      readText(path.join(TEMPLATE_ROOT, relative)),
-    );
+  // The package keeps the template set and `new` scaffolds from it; the project copy is the opt-in.
+  if (options.templates) {
+    for (const relative of templateFiles()) {
+      add(
+        [specsDir, '_template', ...relative.split('/')],
+        readText(path.join(TEMPLATE_ROOT, relative)),
+      );
+    }
   }
 
   for (const row of conventions) {

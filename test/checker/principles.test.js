@@ -257,7 +257,7 @@ test('parseRules reads the real rules: numbers, titles, statements and checks', 
   );
   assert.deepEqual(
     rules.map((rule) => rule.line),
-    [7, 10, 13, 17, 21, 25, 29, 34, 39],
+    [7, 10, 13, 17, 21, 25, 29, 36, 41],
   );
   assert.equal(rules[0].title, 'Zero runtime dependencies');
   assert.deepEqual(rules[0].check, { kind: 'mechanical', value: 'no-dependencies' });

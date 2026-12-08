@@ -28,7 +28,9 @@ answers the others and cites the number. Six are mechanical and three are review
 
 7. **Specifications live in `specs/` and nowhere else** — an agent directory holds configuration,
    never a specification; the exceptions are the worked example under `examples/` and the bundled
-   template set under `assets/templates/`, which `speclevel init` copies into `specs/_template/`.
+   template set under `assets/templates/`, which is what the package scaffolds from. A project's own
+   copy under `specs/_template/` is written only by the explicit opt-in of `speclevel init --templates`
+   and is skipped by discovery, never a second home for a specification.
    Check: mechanical spec-root
 
 8. **The grilled log covers the decisions that shaped the scope and the contracts** — a log that

@@ -37,8 +37,8 @@ const COMMAND_FORMS = Object.freeze([
   {
     name: 'init',
     usage: 'speclevel init',
-    summary: 'Write the workspace, the templates and the agent integration',
-    flags: ['--agent', '--force', '--dry-run'],
+    summary: 'Write the workspace and the agent integration',
+    flags: ['--agent', '--templates', '--force', '--dry-run'],
   },
   {
     name: 'new',

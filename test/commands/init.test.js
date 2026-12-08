@@ -1,7 +1,8 @@
-// `init` lays out the workspace config, the eight `specs/_template/` artifacts and the agent
-// integration — skills, reviewing instruction and managed block (Requirements 2.1-2.6, 12.4, 13.5).
-// Every test spawns the real binary in a fresh project directory, so the exit code and both streams
-// are judged exactly as a user would see them.
+// `init` lays out the workspace config and the agent integration — skills, reviewing instruction and
+// managed block — and maintains the project's `.gitignore` block for run state. The template set
+// stays in the package; `--templates` also writes the project copy (Requirements 2.1-2.6, 12.4,
+// 13.5). Every test spawns the real binary in a fresh project directory, so the exit code and both
+// streams are judged exactly as a user would see them.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,8 +29,9 @@ const MANAGED_START = '<!-- speclevel:start -->';
 const MANAGED_END = '<!-- speclevel:end -->';
 
 // Requirement 2.2's list in full, plus the light lane's brief that the light-lane template set
-// adds. `init` reads the bundled template directory at run time and plans its files sorted, so this
-// is the order the plan prints and the exact set the directory must hold.
+// adds. `init --templates` reads the bundled template directory at run time and plans its files
+// sorted, so this is the order the plan prints and the exact set the directory must hold. The
+// default run writes none of them: the package keeps the set.
 const TEMPLATES = [
   'specs/_template/amendment.md',
   'specs/_template/architecture.md',
@@ -92,7 +94,7 @@ function config(dir) {
   return JSON.parse(readFileSync(path.join(dir, '.speclevel', 'config.json'), 'utf8'));
 }
 
-test('the first run creates the config, the eight templates and the opencode integration', () => {
+test('the first run creates the config and the opencode integration, and no template', () => {
   const dir = project();
   try {
     const result = runInit(dir);
@@ -107,11 +109,46 @@ test('the first run creates the config, the eight templates and the opencode int
     );
     assert.deepEqual(
       printed.map((line) => line.split(' ').slice(1).join(' ')),
-      ['.speclevel/config.json', ...TEMPLATES, 'AGENTS.md', ...OPENCODE_INTEGRATION],
-      'one line per planned file, config and templates first',
+      ['.speclevel/config.json', 'AGENTS.md', ...OPENCODE_INTEGRATION],
+      'one line per planned file, config first',
     );
 
     assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: ['opencode'] });
+    assert.equal(
+      existsSync(path.join(dir, 'specs')),
+      false,
+      'the package keeps the template set, so a default run writes nothing under specs/',
+    );
+    assert.deepEqual(
+      [...snapshot(path.join(dir, '.opencode')).keys()].sort(),
+      OPENCODE_INTEGRATION.map((relative) => relative.replace('.opencode/', '')).sort(),
+      'an agent directory receives agent configuration and no specification artifact',
+    );
+
+    const instructions = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.ok(instructions.startsWith(`${MANAGED_START}\n`), 'the managed block opens the new file');
+    assert.ok(instructions.endsWith(`${MANAGED_END}\n`), 'the managed block closes the file');
+    assert.ok(instructions.includes('.opencode/skills/speclevel/SKILL.md'), 'the block names the skill');
+    assert.ok(instructions.includes('speclevel check'), 'the block names the check command');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--templates writes the project copy of the eight artifacts, byte for byte', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir, ['--templates']);
+    assert.equal(result.status, 0);
+    assert.equal(result.stderr, '');
+
+    const printed = lines(result).map((line) => line.split(' ').slice(1).join(' '));
+    assert.deepEqual(
+      printed,
+      ['.speclevel/config.json', ...TEMPLATES, 'AGENTS.md', ...OPENCODE_INTEGRATION],
+      'the opt-in plans the project copy before the integration',
+    );
+
     for (const relative of TEMPLATES) {
       const file = path.join(dir, ...relative.split('/'));
       assert.ok(existsSync(file), `${relative} exists`);
@@ -126,17 +163,6 @@ test('the first run creates the config, the eight templates and the opencode int
       TEMPLATES.map((relative) => relative.replace('specs/_template/', '')).sort(),
       'the template directory holds exactly the eight artifacts: the base seven and the light brief',
     );
-    assert.deepEqual(
-      [...snapshot(path.join(dir, '.opencode')).keys()].sort(),
-      OPENCODE_INTEGRATION.map((relative) => relative.replace('.opencode/', '')).sort(),
-      'an agent directory receives agent configuration and no specification artifact',
-    );
-
-    const instructions = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
-    assert.ok(instructions.startsWith(`${MANAGED_START}\n`), 'the managed block opens the new file');
-    assert.ok(instructions.endsWith(`${MANAGED_END}\n`), 'the managed block closes the file');
-    assert.ok(instructions.includes('.opencode/skills/speclevel/SKILL.md'), 'the block names the skill');
-    assert.ok(instructions.includes('speclevel check'), 'the block names the check command');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -165,18 +191,18 @@ test('a second run reports every file unchanged and rewrites none', () => {
 test('a hand-edited file is skipped without --force and replaced with it', () => {
   const dir = project();
   try {
-    assert.equal(runInit(dir).status, 0);
+    assert.equal(runInit(dir, ['--templates']).status, 0);
     const target = path.join(dir, 'specs', '_template', 'intent.md');
     appendFileSync(target, 'hand edit\n');
     const edited = readFileSync(target);
 
-    const skipped = runInit(dir);
+    const skipped = runInit(dir, ['--templates']);
     assert.equal(skipped.status, 0, 'a skipped file is a warning, not a fault');
     assert.ok(lines(skipped).includes('skipped specs/_template/intent.md'));
     assert.match(skipped.stderr, /^warn: specs\/_template\/intent\.md differs; /);
     assert.deepEqual(readFileSync(target), edited, 'the hand edit survives without --force');
 
-    const forced = runInit(dir, ['--force']);
+    const forced = runInit(dir, ['--templates', '--force']);
     assert.equal(forced.status, 0);
     assert.ok(lines(forced).includes('replaced specs/_template/intent.md'));
     assert.equal(forced.stderr, '', 'a replacement is not a warning');
@@ -241,9 +267,7 @@ test('--agent=none writes the workspace and no agent file at all', () => {
     assert.equal(result.status, 0);
 
     assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: [] });
-    for (const relative of TEMPLATES) {
-      assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} exists`);
-    }
+    assert.equal(existsSync(path.join(dir, 'specs')), false, 'the template set is not copied');
     assert.equal(existsSync(path.join(dir, 'AGENTS.md')), false);
     assert.equal(existsSync(path.join(dir, '.opencode')), false);
     for (const line of lines(result)) {
@@ -303,7 +327,7 @@ test('--json prints one result object carrying the same plan', () => {
     assert.equal(payload.command, 'init');
     assert.deepEqual(
       payload.actions.map((action) => action.path),
-      ['.speclevel/config.json', ...TEMPLATES, 'AGENTS.md', ...OPENCODE_INTEGRATION],
+      ['.speclevel/config.json', 'AGENTS.md', ...OPENCODE_INTEGRATION],
     );
     for (const action of payload.actions) {
       assert.equal(action.status, 'created');
@@ -323,7 +347,7 @@ test('an invalid existing config is E_CONFIG and nothing is written', () => {
     assert.equal(result.status, 2);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /^E_CONFIG: /);
-    assert.equal(existsSync(path.join(dir, 'specs')), false, 'the templates are not written');
+    assert.equal(existsSync(path.join(dir, 'specs')), false, 'nothing under specs/ is written');
     assert.equal(readFileSync(path.join(dir, '.speclevel', 'config.json'), 'utf8'), '{ not json');
   } finally {
     rmSync(dir, { recursive: true, force: true });

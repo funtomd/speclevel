@@ -152,11 +152,12 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-// Step 1: `init` lays out the workspace, the template set and the opencode convention it detects
-// when no agent directory exists. The one initial commit records that scaffold, so the merge gate
-// of step 12 judges only what a later step touched.
-test('init writes the workspace, the templates and the managed block', () => {
-  const result = cli(dir, ['init']);
+// Step 1: `init --templates` lays out the workspace, the project copy of the template set and the
+// opencode convention it detects when no agent directory exists. The one initial commit records that
+// scaffold, so the merge gate of step 12 judges only what a later step touched. The opt-in is what
+// this long walk needs: step 13 expects the ignored `_template` directory to exist.
+test('init --templates writes the workspace, the template copy and the managed block', () => {
+  const result = cli(dir, ['init', '--templates']);
   assert.equal(result.status, 0, result.stderr);
 
   const config = JSON.parse(read(dir, '.speclevel/config.json'));
