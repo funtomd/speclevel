@@ -145,6 +145,29 @@ test('the README command list is exactly the table\'s set, in table order', () =
   assert.deepEqual(helpWords, commands, '--help lists the table\'s verbs, in table order');
 });
 
+// `status` is a transition and reads both a specification and a state; the read-only report form
+// does not ship yet. A fenced `speclevel status` line naming one argument would document a command
+// the binary answers `E_USAGE` for, so every documented form must name two.
+test('every documented status form names both of its arguments', () => {
+  let seen = 0;
+  for (const block of fencedBlocks()) {
+    for (const rawLine of block.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      const match = /^speclevel status\b(.*)$/.exec(line);
+      if (match === null) {
+        continue;
+      }
+      seen += 1;
+      assert.match(
+        match[1].trim(),
+        /^\S+\s+\S+$/,
+        `README documents "${line}", but the binary requires <spec> <state>`,
+      );
+    }
+  }
+  assert.ok(seen >= 1, 'README documents no status form to check');
+});
+
 test('no fenced command line calls the script by its path', () => {
   for (const block of fencedBlocks()) {
     for (const rawLine of block.split(/\r?\n/)) {

@@ -1,11 +1,10 @@
 // Payload schemas and the validator every emitter calls.
 //
 // The contract is specs/speclevel-mvp/contracts/schemas.md for the seven base
-// payloads, and specs/verb-surface/contracts/schemas.md for the `start` payload
-// this unit adds beside the plan's: one row, eight payloads, the keys each one
-// where a value is a closed set. Validation never coerces — a number where a
-// string is declared is a mismatch, not a repaired payload — and an undeclared
-// key is allowed, because forward compatibility is cheap.
+// payloads: one row each, the keys where a value is a closed set. Validation never
+// coerces — a number where a string is declared is a mismatch, not a repaired
+// payload — and an undeclared key is allowed, because forward compatibility is
+// cheap.
 //
 // A rule is one of the type names ('string', 'number', 'boolean', 'integer',
 // 'object', 'array', 'null'), 'string[]', a `/` union such as 'string/null', a
@@ -59,9 +58,8 @@ const ISO_DATE = Object.freeze({
   pattern: /^\d{4}-\d{2}-\d{2}$/,
 });
 
-// The execution bundle descriptor, shared by the `bundle` payload and by each task of the `start`
-// payload: the same five sections, so a bundle nested in a batch is judged by the same rule as the
-// one `context` prints alone.
+// The execution bundle descriptor of the `bundle` payload: the same five sections `context` prints,
+// so a bundle judged here is the bundle the reader gets.
 const BUNDLE_SCHEMA = Object.freeze({
   type: 'object',
   required: ['task', 'requirements', 'architecture', 'contracts', 'files', 'verification'],
@@ -85,7 +83,6 @@ const BUNDLE_SCHEMA = Object.freeze({
 export const SCHEMA_NAMES = Object.freeze([
   'report',
   'plan',
-  'start',
   'bundle',
   'evidence',
   'runstate',
@@ -154,47 +151,6 @@ export const SCHEMAS = Object.freeze({
       },
       next: 'string/null',
       drifted: 'array',
-    },
-  },
-
-  // `start <slug> --json`: the work batch the command opens. The key order below is the order the
-  // object is printed in (`contracts/schemas.md`), and a task identifier is a decimal string in
-  // `number`, in `blockedBy` and in `next` alike. `wave` is an integer or null, because a wave is a
-  // position and not an identifier; an empty batch is the same object with `wave: null`,
-  // `tasks: []` and `next: null`.
-  start: {
-    type: 'object',
-    required: ['event', 'command', 'spec', 'status', 'branch', 'wave', 'tasks', 'next'],
-    keys: {
-      event: 'string',
-      command: 'string',
-      spec: 'string',
-      status: 'string',
-      branch: 'string',
-      wave: 'integer/null',
-      tasks: {
-        type: 'array',
-        items: {
-          type: 'object',
-          required: ['number', 'title', 'wave', 'files', 'outputs', 'inputs', 'blockedBy', 'bundle'],
-          keys: {
-            number: DECIMAL_STRING,
-            title: 'string',
-            wave: 'integer',
-            files: 'string[]',
-            outputs: 'string[]',
-            inputs: 'string[]',
-            blockedBy: { type: 'array', items: DECIMAL_STRING },
-            bundle: BUNDLE_SCHEMA,
-          },
-        },
-      },
-      next: 'string/null',
-    },
-    closed: {
-      event: ['result'],
-      command: ['start'],
-      status: ['in-progress'],
     },
   },
 

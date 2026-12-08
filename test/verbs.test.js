@@ -149,6 +149,30 @@ test('a bad argument is a usage error at exit 2, never a question', async () => 
   assert.equal(written.err.includes('?'), false, 'a usage error must not ask');
 });
 
+// The surface promises only what runs: `status` requires a specification and a state, and the
+// bare `status <spec>` the table used to advertise is a usage error at the command, not a report.
+test('the status row documents only the two-argument form the command runs', async () => {
+  const row = findVerb('status');
+  assert.equal(row.usage, 'status <spec> <state>');
+  assert.match(row.argument, /state/);
+
+  const written = { out: '', err: '' };
+  const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
+  const code = await main(['status', 'demo'], { io });
+  assert.equal(code, 2, 'one positional is a usage error, not a report');
+  assert.equal(written.out, '');
+  assert.match(written.err, /^E_USAGE: missing <name> or <state>/);
+});
+
+// The `start` row carries no promise of a printed work batch: the command writes the branch and
+// the date and prints its one `name: from -> to` line. The batch is a later task's emit.
+test('the start row promises only the lifecycle move it prints', () => {
+  const row = findVerb('start');
+  for (const field of [row.summary, row.preconditions, row.artifact]) {
+    assert.doesNotMatch(field, /batch|wave/i, `start ${field} declares an output nothing prints`);
+  }
+});
+
 // The door is a pure function of a row and the state a command measured. Only `raise` has both a
 // shipped row and a command today, and its refusal is proved through the command's own CLI path in
 // test/commands/raise.test.js; the other rules are proved here against the row object each later

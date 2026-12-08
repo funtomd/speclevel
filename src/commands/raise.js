@@ -320,9 +320,20 @@ function raiseScopeChange(projectRoot, specsDir, specDir, flags) {
 // own facts fire a heavy trigger, because the lane cannot be lowered below what the files say.
 // The door and the refusal line come from the table's own module, so the reason and the fixing
 // verb are stated once.
+//
+// A light target reads its primary artifact as `brief.md`, and `check` answers `BRIEF_MISSING` for
+// one that is absent. Writing `kind: light` into `intent.md` instead would name a primary artifact
+// the lane cannot read, so the command refuses before it writes a single byte.
 function raiseLane(projectRoot, specDir, spec, kind) {
-  const file = existsSync(path.join(specDir, BRIEF_FILE))
-    ? path.join(specDir, BRIEF_FILE)
+  const briefFile = path.join(specDir, BRIEF_FILE);
+  if (kind === 'light' && !existsSync(briefFile)) {
+    throw new CliError(
+      'E_BRIEF_MISSING',
+      `${display(specDir, projectRoot)} holds no ${BRIEF_FILE}; write the brief first, then raise it to light`,
+    );
+  }
+  const file = existsSync(briefFile)
+    ? briefFile
     : existsSync(path.join(specDir, INTENT_FILE))
       ? path.join(specDir, INTENT_FILE)
       : null;

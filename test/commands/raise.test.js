@@ -217,9 +217,28 @@ test('an unknown specification is E_SPEC_NOT_FOUND before any file is touched', 
   });
 });
 
+test('raise --kind light on a specification with no brief is E_BRIEF_MISSING and writes nothing', () => {
+  inProject((dir) => {
+    spec(dir);
+    const before = read(dir, 'specs/store-admin/intent.md');
+
+    const result = cli(dir, ['raise', 'store-admin', '--kind', 'light']);
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^E_BRIEF_MISSING: /);
+    assert.match(result.stderr, /brief/, 'the message says the brief must exist first');
+    assert.equal(read(dir, 'specs/store-admin/intent.md'), before, 'the lane field is unchanged');
+  });
+});
+
 test('raise --kind light refuses while a heavy trigger fires, and writes nothing', () => {
   inProject((dir) => {
     spec(dir);
+    // The light lane reads `brief.md` and the contract beside it fires the trigger, so the refusal
+    // is reached on a specification that already carries the primary artifact the lane needs.
+    const brief = path.join(dir, 'specs', 'store-admin', 'brief.md');
+    cpSync(path.join(TEMPLATES, 'brief.md'), brief);
+    const before = read(dir, 'specs/store-admin/brief.md');
 
     const result = cli(dir, ['raise', 'store-admin', '--kind', 'light']);
     assert.equal(result.status, 1, result.stderr);
@@ -228,8 +247,7 @@ test('raise --kind light refuses while a heavy trigger fires, and writes nothing
     assert.match(result.stderr, /contract/);
     assert.match(result.stderr, /--kind heavy/);
 
-    const intent = parseFrontmatter(read(dir, 'specs/store-admin/intent.md'));
-    assert.equal(intent.fields.kind, 'heavy', 'the lane field is unchanged');
+    assert.equal(read(dir, 'specs/store-admin/brief.md'), before, 'the lane field is unchanged');
   });
 });
 

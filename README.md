@@ -97,7 +97,7 @@ In practice you ask the agent in plain words, and the skill runs the commands:
 
 ```text
 You:    Execute the specification demo.
-Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress, then prints the wave it opens
+Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
         speclevel claim demo 3 --owner agent-1
         speclevel context demo 3               # requirements, contracts and files of task 3
         ... edits the files, runs the task's verification commands ...
@@ -116,7 +116,7 @@ speclevel init
 speclevel new demo --kind heavy
 speclevel check
 speclevel plan billing
-speclevel status
+speclevel status billing approved
 speclevel start billing --branch feature/billing
 speclevel ship billing --commit <sha>
 speclevel archive billing
