@@ -112,10 +112,14 @@ test('a value outside its closed set is a mismatch, and every declared value is 
   }
 
   const plan = fixture('plan.valid.json');
-  for (const state of ['ready', 'blocked', 'already-implemented']) {
+  for (const state of ['ready', 'blocked', 'already-implemented', 'open', 'claimed', 'done']) {
     const tasks = [{ ...plan.tasks[0], state }];
     assert.deepEqual(validate('plan', { ...plan, tasks }), { ok: true }, state);
   }
+  const outside = validate('plan', { ...plan, tasks: [{ ...plan.tasks[0], state: 'shipping' }] });
+  assert.equal(outside.ok, false);
+  assert.equal(outside.path, 'tasks[0].state');
+  assert.match(outside.reason, /is not one of ready, blocked, already-implemented, open, claimed, done/);
 });
 
 test('a closed set inside an array names the indexed path', () => {

@@ -4,7 +4,7 @@
   "waves": [{ "wave": 2, "tasks": [15, 16] }],
   "tasks": [
     { "number": 15, "title": "Payload schemas", "wave": 2, "state": "ready", "blockedBy": [] },
-    { "number": 16, "title": "review.md checker", "wave": 2, "state": "done", "blockedBy": [15] }
+    { "number": 16, "title": "review.md checker", "wave": 2, "state": "shipping", "blockedBy": [15] }
   ],
   "next": "15",
   "drifted": []

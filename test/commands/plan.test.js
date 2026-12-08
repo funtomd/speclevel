@@ -395,6 +395,7 @@ test('a light brief yields one task: number 1, its title, wave 0, its state and 
 
     assert.equal(payload.next, '1');
     assert.deepEqual(payload.drifted, []);
+    assert.deepEqual(validate('plan', payload), { ok: true });
   });
 });
 

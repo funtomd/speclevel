@@ -411,14 +411,7 @@ export async function run(name, argv, globals = {}) {
   };
 
   if (json) {
-    // `src/schema.js` closes a plan task's `state` over the heavy vocabulary (ready, blocked,
-    // already-implemented), while a light task's state is the brief's own line (open, claimed,
-    // done). The light row therefore carries a value the plan schema does not declare, and the
-    // extension belongs to that schema — a file this unit does not own — so only the heavy
-    // payload, the one the schema describes, is sent through the validator here.
-    if (!light) {
-      assertValid('plan', payload);
-    }
+    assertValid('plan', payload);
     process.stdout.write(`${JSON.stringify(payload)}\n`);
   } else {
     process.stdout.write(renderText(waves, rows, next, drifted));
