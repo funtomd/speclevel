@@ -18,10 +18,13 @@ blockers:
 fields are written by the transitions and by a review round, exactly as the intent template
 carries them; every field an author must decide carries a placeholder marker until it is
 replaced. A brief created from this skeleton is deliberately red: the state line names no
-state and an acceptance item names no check until the author writes them.
+state, the acceptance item names no check and the question log names nothing until the author
+writes them. The `Questions:` line sits immediately after the state line; replace it with
+`Questions: none — <reason>.` or delete it and write `grill.md`.
 -->
 
 State: NEEDS CLARIFICATION
+Questions: NEEDS CLARIFICATION
 
 ## Behaviour
 
@@ -30,6 +33,7 @@ NEEDS CLARIFICATION
 ## Acceptance
 
 1. NEEDS CLARIFICATION
+2. NEEDS CLARIFICATION
 
 ## Out of Scope
 

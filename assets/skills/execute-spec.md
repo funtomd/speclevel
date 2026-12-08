@@ -27,6 +27,11 @@ The plan carries `waves`, with every task's number, state and `blockedBy`, and o
 `next` and nothing else. A task whose `blockedBy` holds an open manual task is reported with that
 dependency and is never `next`: report the blocking task number and stop.
 
+A light specification is planned the same way: its brief is the description and its `tasks.md` is
+the work, so the skill walks that plan one task at a time. It claims one open task, names that
+task's number in its report, and stops when the plan holds none. The brief is never treated as a
+single task.
+
 ## 2. Preflight, before the first claim
 
 Preflight runs once per run, before any claim, and prints one line per condition it checked — the
