@@ -1,0 +1,293 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { checkBrief, parseBrief } from '../../src/checker/brief.js';
+
+const CLEAN = `---
+kind: light
+type: change
+status: grilled
+branch:
+started:
+shipped:
+updated: 2026-12-07
+verdict:
+reviewed:
+blockers:
+---
+
+# Brief: keep the query string across a redirect
+
+State: open
+
+## Behaviour
+
+A request to a moved page keeps its query string.
+
+## Acceptance
+
+1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the
+   same query string (check: \`test/link.test.js\`).
+2. WHEN the target page already carries the parameter THEN THE REDIRECT SHALL keep the request
+   value once (check: \`test/link.test.js\`).
+
+## Out of Scope
+
+- Redirects between hosts.
+- The status code of the redirect.
+
+## Verification
+
+\`\`\`bash
+npm test
+node bin/speclevel.js check specs --fail-on=critical
+\`\`\`
+`;
+
+const BUG = `${CLEAN.replace('type: change', 'type: bug')}## Diagnosis
+
+- Command: \`npm test -- test/link.test.js\`
+- Exit: 1
+- Observed: \`not ok 1 - a redirect keeps the query string\`
+`;
+
+const NO_AC = CLEAN.replace(
+  /1\. WHEN[\s\S]*?value once \(check: `test\/link\.test\.js`\)\.\n/,
+  'Nothing is numbered here.\n',
+);
+
+function outline(findings) {
+  return findings.map((finding) => [finding.code, finding.line]);
+}
+
+function lineOf(text, needle) {
+  const index = text.split('\n').findIndex((line) => line.includes(needle));
+  assert.notEqual(index, -1, `fixture line "${needle}" is absent`);
+  return index + 1;
+}
+
+function mutate(text, from, to) {
+  const next = text.replace(from, to);
+  assert.notEqual(next, text, `fixture replacement "${String(from)}" did not apply`);
+  return next;
+}
+
+test('a clean brief yields no finding and a fully populated model', () => {
+  const { model, findings } = parseBrief(CLEAN);
+
+  assert.deepEqual(findings, []);
+  assert.deepEqual(model, {
+    file: 'brief.md',
+    kind: 'light',
+    type: 'change',
+    lifecycle: {
+      status: 'grilled',
+      branch: null,
+      started: null,
+      shipped: null,
+      updated: '2026-12-07',
+      verdict: null,
+      reviewed: null,
+      blockers: null,
+    },
+    state: 'open',
+    owner: null,
+    title: 'keep the query string across a redirect',
+    acceptance: [
+      {
+        id: '1',
+        text: 'WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the same query string.',
+        check: 'test/link.test.js',
+      },
+      {
+        id: '2',
+        text: 'WHEN the target page already carries the parameter THEN THE REDIRECT SHALL keep the request value once.',
+        check: 'test/link.test.js',
+      },
+    ],
+    sections: {
+      behaviour: 'A request to a moved page keeps its query string.',
+      outOfScope: ['Redirects between hosts.', 'The status code of the redirect.'],
+      verification: ['npm test', 'node bin/speclevel.js check specs --fail-on=critical'],
+    },
+    diagnosis: null,
+  });
+  assert.deepEqual(checkBrief({ text: CLEAN }), []);
+});
+
+test('BRIEF_MISSING: null, empty and whitespace-only text, at no line', () => {
+  for (const text of [undefined, null, '', '  \n\n']) {
+    const { model, findings } = parseBrief(text);
+    assert.deepEqual(outline(findings), [['BRIEF_MISSING', null]]);
+    assert.equal(findings[0].severity, 'critical');
+    assert.equal(model.title, null);
+    assert.deepEqual(model.acceptance, []);
+    assert.equal(model.type, 'change');
+  }
+});
+
+test('BRIEF_NO_TITLE: the body does not open with "# Brief:"', () => {
+  const text = mutate(
+    CLEAN,
+    '# Brief: keep the query string across a redirect',
+    '# Keep the query string across a redirect',
+  );
+  const { model, findings } = parseBrief(text);
+
+  assert.deepEqual(outline(findings), [['BRIEF_NO_TITLE', null]]);
+  assert.equal(findings[0].severity, 'critical');
+  assert.equal(model.title, null);
+});
+
+test('BRIEF_NO_STATE: an absent line, or a value outside the closed vocabulary', () => {
+  const absent = CLEAN.replace('State: open\n', '');
+  assert.deepEqual(outline(checkBrief({ text: absent })), [['BRIEF_NO_STATE', null]]);
+
+  const unknown = mutate(CLEAN, 'State: open', 'State: pending');
+  const findings = checkBrief({ text: unknown });
+  assert.deepEqual(outline(findings), [['BRIEF_NO_STATE', lineOf(unknown, 'State: pending')]]);
+  assert.match(findings[0].message, /pending/);
+  assert.equal(parseBrief(unknown).model.state, 'pending');
+});
+
+test('BRIEF_MISSING_SECTION: an absent heading at no line, an empty one at its heading', () => {
+  const absent = mutate(CLEAN, '## Out of Scope', '## Boundaries');
+  const missing = checkBrief({ text: absent });
+  assert.deepEqual(outline(missing), [['BRIEF_MISSING_SECTION', null]]);
+  assert.match(missing[0].message, /Out of Scope/);
+
+  const empty = CLEAN.replace('A request to a moved page keeps its query string.\n', '');
+  const findings = checkBrief({ text: empty });
+  assert.deepEqual(outline(findings), [['BRIEF_MISSING_SECTION', lineOf(CLEAN, '## Behaviour')]]);
+  assert.match(findings[0].message, /Behaviour/);
+});
+
+test('BRIEF_NO_AC: the acceptance section holds no numbered item', () => {
+  const findings = checkBrief({ text: NO_AC });
+
+  assert.deepEqual(outline(findings), [['BRIEF_NO_AC', lineOf(CLEAN, '## Acceptance')]]);
+  assert.equal(findings[0].severity, 'critical');
+  assert.deepEqual(parseBrief(NO_AC).model.acceptance, []);
+});
+
+test('BRIEF_AC_UNTESTABLE: an item with no "(check: ...)" reference, at its line', () => {
+  const text = mutate(CLEAN, 'same query string (check: `test/link.test.js`).', 'same query string.');
+  const findings = checkBrief({ text });
+  const { model } = parseBrief(text);
+
+  assert.deepEqual(outline(findings), [['BRIEF_AC_UNTESTABLE', lineOf(CLEAN, '1. WHEN a request')]]);
+  assert.equal(findings[0].severity, 'critical');
+  assert.equal(model.acceptance[0].check, null);
+  assert.equal(model.acceptance[1].check, 'test/link.test.js');
+});
+
+test('BRIEF_TYPE_UNKNOWN: a type outside change and bug, at its frontmatter line', () => {
+  const text = mutate(CLEAN, 'type: change', 'type: chore');
+  const findings = checkBrief({ text });
+
+  assert.deepEqual(outline(findings), [['BRIEF_TYPE_UNKNOWN', lineOf(CLEAN, 'type: change')]]);
+  assert.equal(parseBrief(text).model.type, 'chore');
+
+  const absent = CLEAN.replace('type: change\n', '');
+  assert.deepEqual(checkBrief({ text: absent }), []);
+  assert.equal(parseBrief(absent).model.type, 'change');
+});
+
+test('BRIEF_STATE_MISMATCH: claimed needs in-progress, done needs shipped', () => {
+  const claimed = mutate(CLEAN, 'State: open', 'State: claimed <!-- owner: agent-3 -->');
+  const done = mutate(CLEAN, 'State: open', 'State: done');
+  const stateLine = lineOf(CLEAN, 'State: open');
+
+  const warn = checkBrief({ text: claimed, status: 'grilled' });
+  assert.deepEqual(outline(warn), [['BRIEF_STATE_MISMATCH', stateLine]]);
+  assert.equal(warn[0].severity, 'warn');
+  assert.equal(parseBrief(claimed).model.owner, 'agent-3');
+
+  assert.deepEqual(checkBrief({ text: claimed, status: 'in-progress' }), []);
+  assert.deepEqual(checkBrief({ text: done, status: 'shipped' }), []);
+  assert.deepEqual(
+    outline(checkBrief({ text: done, status: 'in-progress' })),
+    [['BRIEF_STATE_MISMATCH', stateLine]],
+  );
+  assert.deepEqual(checkBrief({ text: claimed, status: null }), []);
+});
+
+test('a bug brief with a failing command, its exit and its output is clean', () => {
+  const { model, findings } = parseBrief(BUG);
+
+  assert.deepEqual(findings, []);
+  assert.deepEqual(model.diagnosis, {
+    command: 'npm test -- test/link.test.js',
+    exit: 1,
+    observed: 'not ok 1 - a redirect keeps the query string',
+  });
+});
+
+test('BRIEF_DIAGNOSIS_MISSING: a bug with no block, or a block with no command', () => {
+  const noBlock = mutate(CLEAN, 'type: change', 'type: bug');
+  assert.deepEqual(outline(checkBrief({ text: noBlock })), [['BRIEF_DIAGNOSIS_MISSING', null]]);
+
+  const noCommand = BUG.replace('- Command: `npm test -- test/link.test.js`\n', '');
+  const findings = checkBrief({ text: noCommand });
+  assert.deepEqual(outline(findings), [['BRIEF_DIAGNOSIS_MISSING', lineOf(noCommand, '## Diagnosis')]]);
+  assert.equal(findings[0].severity, 'critical');
+});
+
+test('BRIEF_DIAGNOSIS_PASSES: a recorded exit of 0, at the Exit line', () => {
+  const text = mutate(BUG, '- Exit: 1', '- Exit: 0');
+  const findings = checkBrief({ text });
+
+  assert.deepEqual(outline(findings), [['BRIEF_DIAGNOSIS_PASSES', lineOf(text, '- Exit: 0')]]);
+  assert.equal(findings[0].severity, 'critical');
+  assert.equal(parseBrief(text).model.diagnosis.exit, 0);
+});
+
+test('BRIEF_DIAGNOSIS_NO_OUTPUT: no Observed line, a warning at the heading', () => {
+  const text = BUG.replace('- Observed: `not ok 1 - a redirect keeps the query string`\n', '');
+  const findings = checkBrief({ text });
+
+  assert.deepEqual(outline(findings), [['BRIEF_DIAGNOSIS_NO_OUTPUT', lineOf(text, '## Diagnosis')]]);
+  assert.equal(findings[0].severity, 'warn');
+});
+
+test('a malformed file reports every defect in one parse and keeps a partial model', () => {
+  const text = `---
+kind: light
+type: change
+status: grilled
+---
+
+# Brief: broken
+
+## Behaviour
+
+Something happens.
+
+## Acceptance
+
+Nothing is numbered here.
+`;
+  const { model, findings } = parseBrief(text);
+
+  assert.deepEqual(outline(findings), [
+    ['BRIEF_NO_STATE', null],
+    ['BRIEF_MISSING_SECTION', null],
+    ['BRIEF_MISSING_SECTION', null],
+    ['BRIEF_NO_AC', lineOf(text, '## Acceptance')],
+  ]);
+  assert.match(findings[1].message, /Out of Scope/);
+  assert.match(findings[2].message, /Verification/);
+  assert.equal(model.title, 'broken');
+  assert.equal(model.sections.behaviour, 'Something happens.');
+  assert.deepEqual(model.acceptance, []);
+  assert.deepEqual(model.sections.outOfScope, []);
+  assert.deepEqual(model.sections.verification, []);
+});
+
+test('the file option names the file in the model and in every finding', () => {
+  const text = mutate(CLEAN, 'State: open', 'State: pending');
+  const { model, findings } = parseBrief(text, { file: 'specs/demo/brief.md' });
+
+  assert.equal(model.file, 'specs/demo/brief.md');
+  assert.equal(findings[0].file, 'specs/demo/brief.md');
+});
