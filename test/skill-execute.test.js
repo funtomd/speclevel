@@ -1,7 +1,12 @@
-// Text-only proof for the execute-spec skill. The commands it documents are exercised end to end by
-// task 36 of the specification, so this file reads the asset and never runs one. The repository-wide
-// forbidden-name scan belongs to the packaging test; here the closed list is only read from the
-// contract, to prove this asset names none of it.
+// Text-only proof for the internal execution skill. The commands it documents are exercised end to end
+// by the base unit, so this file reads the asset and never runs one. The repository-wide forbidden-name
+// scan belongs to the packaging test; here the closed list is only read from the contract, to prove
+// this asset names none of it.
+//
+// The asset moved into the internal namespace in this unit: the file this test reads is
+// `assets/skills/internal/speclevel-execute/SKILL.md`, the skill the `go` verb names, and it is internal
+// like every other skill of the library. Requirements 12.9 to 12.12 are the four fields of the report a
+// task returns, which this unit's amendment 004 moves into section 6 of the same asset.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SKILL = path.join(ROOT, 'assets', 'skills', 'execute-spec.md');
+const SKILL = path.join(ROOT, 'assets', 'skills', 'internal', 'speclevel-execute', 'SKILL.md');
 const CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
 
 function normalizeEol(source) {
@@ -35,10 +40,10 @@ function skill() {
 }
 
 test('the skill asset exists as prose, with a title and its one argument', () => {
-  assert.ok(existsSync(SKILL), 'assets/skills/execute-spec.md must exist');
+  assert.ok(existsSync(SKILL), 'assets/skills/internal/speclevel-execute/SKILL.md must exist');
   const source = skill();
   assert.ok(source.length > 1500, `the skill read ${source.length} characters`);
-  assert.match(source, /^# execute-spec$/m);
+  assert.match(source, /^# Execute a specification$/m);
   assert.match(source, /takes one\s+argument, the specification name/i);
 });
 
@@ -136,6 +141,38 @@ test('verification closes the task, and a failure releases it with the output qu
   const source = skill();
   assert.match(source, /only when every command exited zero/i);
   assert.match(source, /Report the failing command verbatim/);
+});
+
+// Requirements 12.9 to 12.12: the report is four lines, and each line carries one fact. The example
+// block is the contract's own, so the asset and the contract state one shape.
+const REPORT = 'task: 4\nchanged: src/store/admin.js, test/store/admin.test.js\n'
+  + 'verification: npm test -- test/store/admin.test.js \u00b7 exit 0\n'
+  + 'review: conforms \u2014 the diff touches only the files the block declares';
+
+test('the report opens with the task number and nothing else on that line', () => {
+  const source = skill();
+  assert.ok(source.includes(REPORT), 'the skill carries the four-line report of the contract');
+  assert.match(source, /the first line is the task number, and nothing else on it/);
+});
+
+test('the report names what changed as the files the diff touched', () => {
+  const source = skill();
+  assert.match(source, /the second is what changed, as the files the diff touched/);
+  assert.ok(source.includes('changed: src/store/admin.js, test/store/admin.test.js'));
+});
+
+test('the report carries the verification command and its exit code', () => {
+  const source = skill();
+  assert.match(source, /the verification command the run executed and that command's exit code/);
+  assert.ok(source.includes('exit 0'), 'the third line carries the exit code');
+});
+
+test('the review line is answered against Files and Outputs, and a gap is never closed with done', () => {
+  const source = skill();
+  assert.match(source, /answered by reading the task's own diff against the block's/);
+  assert.ok(source.includes('`Files:`') && source.includes('`Outputs:`'), 'the review reads both lines');
+  assert.match(source, /A task whose\s+review line names a gap is reported as a gap/);
+  assert.match(source, /does not close it with `done` and does not\s+rewrite the task to fit the diff/);
 });
 
 test('a bug task reports the diagnosis command and its exit code', () => {

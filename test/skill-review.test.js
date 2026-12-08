@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SKILL = path.join(ROOT, 'assets', 'skills', 'review-spec.md');
+const SKILL = path.join(ROOT, 'assets', 'skills', 'internal', 'speclevel-review', 'SKILL.md');
 const REAL_REVIEW = path.join(ROOT, 'specs', 'speclevel-mvp', 'review.md');
 const PRINCIPLES = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
 const HEADING_SHAPE = '## Round <n> — <date> — <agent> on <model>';
@@ -35,7 +35,7 @@ const REAL_REVIEW_LIVE = liveSpec(REAL_REVIEW, 'specs/speclevel-mvp/review.md');
 const PRINCIPLES_LIVE = liveSpec(PRINCIPLES, 'specs/speclevel-mvp/contracts/principles.md');
 
 const skill = (() => {
-  assert.ok(existsSync(SKILL), 'assets/skills/review-spec.md must exist');
+  assert.ok(existsSync(SKILL), 'assets/skills/internal/speclevel-review/SKILL.md must exist');
   return read(SKILL);
 })();
 
@@ -73,9 +73,9 @@ function wholeWord(name) {
   return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
 }
 
-test('the skill exists, carries a name and a description, and is long enough to be a skill', () => {
+test('the skill exists, carries a name, a description and the internal flag, and is long enough to be a skill', () => {
   assert.ok(skill.length > 2000, `the skill is ${skill.length} characters`);
-  assert.match(skill, /^---\nname: speclevel-review\ndescription: .+\n---\n/);
+  assert.match(skill, /^---\nname: speclevel-review\ndescription: .+\ninvocation: internal\n---\n/);
   assert.match(skill, /^# Review a specification$/m);
 });
 test('the five steps appear as headings in contract order', () => {
