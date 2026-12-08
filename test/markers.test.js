@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
+  BRIEF_STATES,
   MARKERS,
   TASK_TYPES,
+  parseStateLine,
   parseTaskBlock,
   parseTaskLine,
   parseTasks,
   rewriteLine,
+  rewriteState,
 } from '../src/markers.js';
 
 test('MARKERS is the fixed three-marker list', () => {
@@ -253,4 +256,134 @@ test('the parser imports no filesystem, child spawn or global object', () => {
   assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
   assert.equal(/\bprocess\b/.test(source), false);
   assert.equal(/\brequire\s*\(/.test(source), false);
+});
+
+const BRIEF_TEXT = [
+  '# Brief: keep the query string across a redirect',
+  '',
+  'State: open',
+  '',
+  '## Behaviour',
+  '',
+  'A request to a moved page keeps its query string.',
+  '',
+].join('\n');
+
+const CLAIMED_TEXT = BRIEF_TEXT.replace('State: open', 'State: claimed');
+
+test('BRIEF_STATES is the closed three-state list', () => {
+  assert.deepEqual(BRIEF_STATES, ['open', 'claimed', 'done']);
+  assert.equal(Object.isFrozen(BRIEF_STATES), true);
+});
+
+test('a state line parses each value and its 1-based line', () => {
+  for (const state of ['open', 'claimed', 'done']) {
+    assert.deepEqual(parseStateLine(`State: ${state}`, 4), { state, owner: null, line: 4 });
+    assert.deepEqual(parseStateLine(`State:   ${state}   `, 1), { state, owner: null, line: 1 });
+  }
+  assert.equal(parseStateLine('State: open').line, null);
+});
+
+test('a claimed state line carries its owner and keeps it out of the value', () => {
+  assert.deepEqual(parseStateLine('State: claimed <!-- owner: agent-3 -->', 1), {
+    state: 'claimed',
+    owner: 'agent-3',
+    line: 1,
+  });
+  assert.deepEqual(parseStateLine('State: claimed  <!-- owner: a-1 -->   ', 2), {
+    state: 'claimed',
+    owner: 'a-1',
+    line: 2,
+  });
+});
+
+test('a value outside the vocabulary is returned, never thrown', () => {
+  assert.deepEqual(parseStateLine('State: weird', 9), { state: 'weird', owner: null, line: 9 });
+  assert.equal(parseStateLine('State: opne', 1).state, 'opne');
+});
+
+test('a line that only mentions the state word is not a state line', () => {
+  for (const line of [
+    '- State: open',
+    '  State: open',
+    '> State: open',
+    'State: open with trailing prose',
+    'State:open',
+    'state: open',
+    'Status: open',
+    'State',
+    '',
+  ]) {
+    assert.equal(parseStateLine(line, 1), null, JSON.stringify(line));
+  }
+});
+
+test('rewriteState rewrites the one state line and leaves the rest untouched', () => {
+  const result = rewriteState(BRIEF_TEXT, { state: 'claimed' });
+  assert.equal(result.line, 3);
+  assert.equal(result.text, CLAIMED_TEXT);
+  assert.equal(result.text.replace('State: claimed', 'State: open'), BRIEF_TEXT);
+});
+
+test('rewriteState keeps CRLF on every line', () => {
+  const crlf = BRIEF_TEXT.split('\n').join('\r\n');
+  const expected = CLAIMED_TEXT.replace('State: claimed', 'State: claimed <!-- owner: agent-3 -->');
+  const result = rewriteState(crlf, { state: 'claimed', owner: 'agent-3' });
+
+  assert.equal(result.line, 3);
+  assert.equal(result.text, expected.split('\n').join('\r\n'));
+  assert.equal(/(^|[^\r])\n/.test(result.text), false);
+});
+
+test('rewriteState sets, replaces and drops the owner suffix', () => {
+  assert.equal(
+    rewriteState('State: open\n', { state: 'claimed', owner: 'agent-3' }).text,
+    'State: claimed <!-- owner: agent-3 -->\n',
+  );
+  assert.equal(
+    rewriteState('State: claimed <!-- owner: old -->\n', { state: 'done', owner: 'new' }).text,
+    'State: done <!-- owner: new -->\n',
+  );
+  assert.equal(
+    rewriteState('State: claimed <!-- owner: old -->\n', { state: 'done', owner: null }).text,
+    'State: done\n',
+  );
+  assert.equal(
+    rewriteState('State: claimed <!-- owner: old -->\n', { state: 'done' }).text,
+    'State: done <!-- owner: old -->\n',
+  );
+});
+
+test('rewriteState returns the text byte-identical when there is no state line', () => {
+  const text = '# Brief: one page\n\nNo state here.\n';
+  const result = rewriteState(text, { state: 'done' });
+  assert.deepEqual(result, { text, line: null });
+  assert.equal(rewriteState('', { state: 'open' }).line, null);
+
+  const prose = '# Brief: one page\n\nState: open because it is.\n';
+  assert.deepEqual(rewriteState(prose, { state: 'claimed' }), { text: prose, line: null });
+});
+
+test('rewriteState rewrites only the first of two state lines', () => {
+  const result = rewriteState('State: open\n\nState: done\n', { state: 'claimed' });
+  assert.equal(result.line, 1);
+  assert.equal(result.text, 'State: claimed\n\nState: done\n');
+});
+
+test('a State: line inside a fence is not the state line', () => {
+  const fencedOnly = ['# Brief: one page', '', '```md', 'State: open', '```', ''].join('\n');
+  assert.deepEqual(rewriteState(fencedOnly, { state: 'claimed' }), {
+    text: fencedOnly,
+    line: null,
+  });
+
+  const both = ['```', 'State: open is an example', '```', '', 'State: open', ''].join('\n');
+  const result = rewriteState(both, { state: 'claimed' });
+  assert.equal(result.line, 5);
+  assert.equal(result.text, ['```', 'State: open is an example', '```', '', 'State: claimed', ''].join('\n'));
+});
+
+test('rewriteState throws on a state outside the vocabulary', () => {
+  assert.throws(() => rewriteState('State: open\n', { state: 'closed' }), TypeError);
+  assert.throws(() => rewriteState('State: open\n', { state: null }), TypeError);
 });
