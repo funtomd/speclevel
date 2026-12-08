@@ -84,6 +84,36 @@ test('preflight stops on a missing file and warns on a stale review', () => {
   }
 });
 
+test('a bug brief without a failing diagnosis stops the run before the first claim', () => {
+  const source = skill();
+  assert.ok(source.includes('`## Diagnosis`'), 'the stop names the `## Diagnosis` block');
+  assert.match(source, /Before the first claim of a bug task/);
+  assert.match(source, /recorded `Exit: 0`/);
+  assert.match(source, /stops the run before any claim/);
+  assert.ok(source.includes('E_DIAGNOSIS_MISSING'), 'the stop reports E_DIAGNOSIS_MISSING');
+  assert.match(source, /records a command that already fails/);
+});
+
+test('the numbered steps keep their order', () => {
+  const source = skill();
+  const headings = [
+    '## 1. Ask the plan',
+    '## 2. Preflight, before the first claim',
+    '## 3. Claim before reading code',
+    '## 4. Build the bundle',
+    '## 5. Delegate, or work in place',
+    '## 6. Verify, then close or release',
+    '## 7. Manual tasks',
+    '## 8. When the task is unclear',
+  ];
+  let previous = -1;
+  for (const heading of headings) {
+    const at = source.indexOf(heading);
+    assert.ok(at > previous, `${heading} must follow the previous step`);
+    previous = at;
+  }
+});
+
 test('the rationalization table carries four or five excuse rows and a replacement per row', () => {
   const source = skill();
   assert.match(source, /^## Rationalization table$/m);
@@ -98,6 +128,15 @@ test('verification closes the task, and a failure releases it with the output qu
   const source = skill();
   assert.match(source, /only when every command exited zero/i);
   assert.match(source, /Report the failing command verbatim/);
+});
+
+test('a bug task reports the diagnosis command and its exit code', () => {
+  const source = skill();
+  assert.ok(
+    source.includes('Diagnosis: <command> (exit <code>)'),
+    'the report carries the diagnosis line',
+  );
+  assert.match(source, /the diagnosis it started from/);
 });
 
 test('with no binding the skill works in place and notes the code instead of failing', () => {

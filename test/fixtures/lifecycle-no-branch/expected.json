@@ -1,9 +1,13 @@
 {
   "codes": [
+    "KIND_ABSENT",
     "LIFECYCLE_NO_BRANCH",
     "TASK_STATUS"
   ],
   "lines": {
+    "KIND_ABSENT": [
+      null
+    ],
     "LIFECYCLE_NO_BRANCH": [
       null
     ],

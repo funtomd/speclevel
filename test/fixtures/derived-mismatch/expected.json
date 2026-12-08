@@ -1,11 +1,15 @@
 {
   "codes": [
     "DERIVED_MISMATCH",
+    "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
     "DERIVED_MISMATCH": [
       25
+    ],
+    "KIND_ABSENT": [
+      null
     ],
     "TASK_STATUS": [
       null

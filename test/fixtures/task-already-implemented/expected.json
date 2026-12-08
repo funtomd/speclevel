@@ -1,9 +1,13 @@
 {
   "codes": [
+    "KIND_ABSENT",
     "TASK_ALREADY_IMPLEMENTED",
     "TASK_STATUS"
   ],
   "lines": {
+    "KIND_ABSENT": [
+      null
+    ],
     "TASK_ALREADY_IMPLEMENTED": [
       3
     ],

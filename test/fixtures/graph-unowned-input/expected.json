@@ -1,11 +1,15 @@
 {
   "codes": [
     "GRAPH_UNOWNED_INPUT",
+    "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
     "GRAPH_UNOWNED_INPUT": [
       3
+    ],
+    "KIND_ABSENT": [
+      null
     ],
     "TASK_STATUS": [
       null

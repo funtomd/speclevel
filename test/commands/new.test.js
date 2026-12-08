@@ -1,4 +1,5 @@
-// Proofs for `new` (Requirements 3.1-3.3, 3.5): the scaffold, the refusals and the template rules.
+// Proofs for `new` (Requirements 3.1-3.3, 3.5, 8.3): the scaffold of both lanes, the refusals, the
+// lane flag and the template rules.
 //
 // Every case spawns the real binary against a fresh temporary project, so the proof covers the
 // command boundary as well as the command module.
@@ -146,5 +147,88 @@ test('--json returns one result object with an action per created file', () => {
     for (const action of payload.actions) {
       assert.ok(existsSync(path.join(dir, action.path)), `${action.path} is reported but absent`);
     }
+  });
+});
+
+// The lane flag: the light skeleton is one brief, the heavy skeleton is the five artifacts, and the
+// lane field of the heavy scaffold is written by the intent template itself.
+
+test('--kind light writes the brief and no other artifact', () => {
+  inProject((dir) => {
+    const result = cli(dir, ['store-admin', '--kind', 'light']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout, 'created specs/store-admin/brief.md\n');
+
+    const brief = read(dir, 'specs/store-admin/brief.md');
+    assert.match(brief, /^# Brief: NEEDS CLARIFICATION$/m);
+    assert.match(brief, /^kind: light$/m);
+    assert.match(brief, new RegExp(`^updated: ${today()}$`, 'm'));
+    assert.doesNotMatch(brief, /\{\{(name|date)\}\}/);
+
+    for (const relative of ARTIFACTS) {
+      assert.equal(
+        existsSync(path.join(dir, 'specs', 'store-admin', relative)),
+        false,
+        `the light lane wrote ${relative}`,
+      );
+    }
+    assert.equal(existsSync(path.join(dir, 'specs', 'store-admin', 'contracts')), false);
+
+    const machine = JSON.parse(cli(dir, ['other-admin', '--kind=light', '--json']).stdout);
+    assert.deepEqual(machine.actions, [{ path: 'specs/other-admin/brief.md', status: 'created' }]);
+  });
+});
+
+test('--kind heavy and a bare run both write the five artifacts and the intent names the lane', () => {
+  inProject((dir) => {
+    for (const [slug, flags] of [['first-admin', ['--kind', 'heavy']], ['second-admin', []]]) {
+      const result = cli(dir, [slug, ...flags]);
+      assert.equal(result.status, 0, result.stderr);
+      for (const relative of ARTIFACTS) {
+        assert.ok(existsSync(path.join(dir, 'specs', slug, relative)), `${slug}/${relative} is missing`);
+      }
+      assert.match(read(dir, `specs/${slug}/intent.md`), /^kind: heavy$/m);
+      assert.equal(existsSync(path.join(dir, 'specs', slug, 'brief.md')), false, `${slug} wrote a brief`);
+    }
+  });
+});
+
+test('an unknown --kind is E_USAGE, exits 2 and builds no path', () => {
+  inProject((dir) => {
+    for (const flags of [['--kind', 'huge'], ['--kind=huge']]) {
+      const result = cli(dir, ['store-admin', ...flags]);
+      assert.equal(result.status, 2, `${flags.join(' ')} exited ${result.status}`);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /^E_USAGE: /);
+    }
+    assert.equal(existsSync(path.join(dir, 'specs')), false, 'a refused kind wrote the specs root');
+  });
+});
+
+test('the light form keeps the slug rule and the occupied-target refusal', () => {
+  inProject((dir) => {
+    const refused = cli(dir, ['../escape', '--kind', 'light']);
+    assert.equal(refused.status, 2);
+    assert.match(refused.stderr, /^E_BAD_NAME: /);
+    assert.equal(existsSync(path.resolve(dir, '..', 'escape')), false, 'a refused name escaped the project');
+
+    assert.equal(cli(dir, ['store-admin', '--kind', 'light']).status, 0);
+    const second = cli(dir, ['store-admin', '--kind', 'light']);
+    assert.equal(second.status, 1);
+    assert.equal(second.stdout, '');
+    assert.match(second.stderr, /^E_SPEC_EXISTS: /);
+    assert.match(read(dir, 'specs/store-admin/brief.md'), /^# Brief: NEEDS CLARIFICATION$/m);
+  });
+});
+
+test('a project brief template wins over the bundled one', () => {
+  inProject((dir) => {
+    mkdirSync(path.join(dir, 'specs', '_template'), { recursive: true });
+    writeFileSync(path.join(dir, 'specs', '_template', 'brief.md'), '# Brief: {{name}}\n\n{{other}}\n');
+
+    const result = cli(dir, ['store-admin', '--kind', 'light']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(read(dir, 'specs/store-admin/brief.md'), '# Brief: store-admin\n\n{{other}}\n');
   });
 });

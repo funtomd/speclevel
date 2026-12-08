@@ -69,6 +69,18 @@ test('a specification-looking file outside the root is reported', () => {
   assert.equal(findings[0].file, 'docs/tasks.md');
 });
 
+test('a brief outside the root is reported like any other artifact', () => {
+  const findings = scan({
+    'docs/brief.md': '# Brief: demo\n',
+  });
+
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, 'SPEC_OUTSIDE_ROOT');
+  assert.equal(findings[0].file, 'docs/brief.md');
+  assert.equal(isArtifactPath('brief.md'), true);
+  assert.equal(isArtifactPath('specs/demo/brief.md'), true);
+});
+
 test('the specification root itself is never scanned', () => {
   assert.deepEqual(
     scan({

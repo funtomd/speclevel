@@ -35,8 +35,14 @@ path and its result, the date and its age, so the reader can tell that the check
   `D_PREFLIGHT_STALE_SPEC`; the run continues. Fourteen days is the default threshold, not a
   number to pick per project.
 
-Preflight stops only on a missing file. Every other condition is a warning the run carries
-forward and repeats in its report.
+Preflight stops only on a missing file, with one exception: a bug task adds the diagnosis stop
+described next. Every other condition is a warning the run carries forward and repeats in its
+report.
+
+Before the first claim of a bug task, read the `## Diagnosis` block of its brief. No command, or a
+recorded `Exit: 0`, stops the run before any claim: the stop names the block (`## Diagnosis`) and
+says `claim` refuses it as `E_DIAGNOSIS_MISSING`. Nothing is claimed and nothing is edited until
+the brief records a command that already fails.
 
 ## 3. Claim before reading code
 
@@ -90,6 +96,10 @@ speclevel release <spec> <task>
 Report the failing command verbatim — the command line, its exit code and its output. A claim is
 not evidence, a worker's word is not evidence, and "it should work" is not evidence: only a green
 verification closes a task, and a red one releases it.
+
+For a bug task the report also carries the diagnosis it started from, on its own line:
+`Diagnosis: <command> (exit <code>)`. A run that claimed without one cannot produce the line, so
+the omission is visible after the fact.
 
 ## 7. Manual tasks
 

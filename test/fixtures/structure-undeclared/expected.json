@@ -1,9 +1,13 @@
 {
   "codes": [
+    "KIND_ABSENT",
     "STRUCTURE_UNDECLARED",
     "TASK_STATUS"
   ],
   "lines": {
+    "KIND_ABSENT": [
+      null
+    ],
     "STRUCTURE_UNDECLARED": [
       null
     ],

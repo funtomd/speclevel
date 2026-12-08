@@ -1,9 +1,13 @@
 {
   "codes": [
+    "KIND_ABSENT",
     "LIFECYCLE_BAD_DATE",
     "TASK_STATUS"
   ],
   "lines": {
+    "KIND_ABSENT": [
+      null
+    ],
     "LIFECYCLE_BAD_DATE": [
       3
     ],

@@ -11,6 +11,7 @@ export const ARTIFACTS = Object.freeze([
   'tasks.md',
   'grill.md',
   'review.md',
+  'brief.md',
 ]);
 
 const CONTRACTS = 'contracts';
@@ -52,11 +53,58 @@ function holdsArtifact(tree, dir) {
   return tree.isDir(contractsDir) && tree.list(contractsDir).length > 0;
 }
 
-function statusOf(files) {
-  if (files.intent === null) {
+function isText(value) {
+  return typeof value === 'string';
+}
+
+// True when a brief's frontmatter declares the light lane.
+function declaresLight(text) {
+  const parsed = parseFrontmatter(text);
+  if (!parsed.ok) {
+    return false;
+  }
+  const kind = parsed.fields.kind;
+  return typeof kind === 'string' && kind.trim() === 'light';
+}
+
+// The artifact that carries the lifecycle block — the primary artifact of the
+// specification's lane, resolved here once for the whole tool: discovery, the
+// lane the report names, the incremental runs and the merge gate all read it
+// through this one function, so no caller can name a file the others disagree
+// with. The rule is a property of the files, never of which was written last:
+//
+//   a brief whose frontmatter declares `kind: light`  -> brief.md
+//   otherwise                                         -> intent.md
+//
+// A brief that does not declare the light lane is therefore not the primary
+// artifact of a lane while a heavy intent is present; a directory holding only a
+// brief still reads through it, because that brief is the one lifecycle carrier
+// the directory has (and an absent `kind` is the kind checker's finding, not a
+// reason to read an intent that does not exist).
+export function primaryArtifact(files) {
+  const source = files !== null && typeof files === 'object' ? files : {};
+  if (isText(source.brief) && declaresLight(source.brief)) {
+    return { file: 'brief.md', text: source.brief };
+  }
+  if (isText(source.intent)) {
+    return { file: 'intent.md', text: source.intent };
+  }
+  if (isText(source.brief)) {
+    return { file: 'brief.md', text: source.brief };
+  }
+  return { file: 'intent.md', text: null };
+}
+
+// The lifecycle status of a specification, read from the primary artifact of its
+// lane: discovery, the archive skip and a single-specification run all resolve
+// it through this one function, so a light specification reports the brief's
+// status rather than a null intent's.
+export function specStatus(files) {
+  const primary = primaryArtifact(files);
+  if (primary.text === null) {
     return null;
   }
-  const parsed = parseFrontmatter(files.intent);
+  const parsed = parseFrontmatter(primary.text);
   if (!parsed.ok) {
     return null;
   }
@@ -73,13 +121,13 @@ function compareFindings(a, b) {
   return 0;
 }
 
-// True when `dir` holds at least one artifact kind — one of the five files or a
+// True when `dir` holds at least one artifact kind — one of the flat files or a
 // non-empty contracts/ directory. The name rule belongs to the caller.
 export function isSpecDir(tree, dir) {
   return holdsArtifact(tree, dir);
 }
 
-// The five artifacts of the specification at `dir` (text or null) and the sorted
+// The artifacts of the specification at `dir` (text or null) and the sorted
 // file names directly inside its contracts/ directory.
 export function readSpecFiles(tree, dir) {
   const contractsDir = join(dir, CONTRACTS);
@@ -95,6 +143,7 @@ export function readSpecFiles(tree, dir) {
     tasks: readArtifact(tree, dir, 'tasks.md'),
     grill: readArtifact(tree, dir, 'grill.md'),
     review: readArtifact(tree, dir, 'review.md'),
+    brief: readArtifact(tree, dir, 'brief.md'),
     contracts,
   };
 }
@@ -132,7 +181,7 @@ export function discoverSpecs(tree, specsDir) {
       continue;
     }
     const files = readSpecFiles(tree, dir);
-    specs.push({ name, dir, status: statusOf(files), empty: false, files });
+    specs.push({ name, dir, status: specStatus(files), empty: false, files });
   }
 
   findings.sort(compareFindings);

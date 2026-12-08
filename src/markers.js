@@ -1,4 +1,5 @@
-// Task-line grammar: the single parser and the single writer of a task line.
+// Marker grammar: the single parser and the single writer of a task line and of
+// the brief's `State:` line.
 //
 // `tasks.md` is read by the graph checker, the forward checker, `plan`,
 // `context` and the three claim commands, and written by the claim commands
@@ -11,6 +12,7 @@
 export const MARKERS = Object.freeze([' ', '~', 'x']);
 export const TASK_TYPES = Object.freeze(['backend', 'ui', 'docs']);
 export const TASK_TESTS = Object.freeze(['yes', 'no', 'mvp']);
+export const BRIEF_STATES = Object.freeze(['open', 'claimed', 'done']);
 
 // A task line starts in column 0: `- [<marker>][*] <n>. <title>`. The `*`
 // marks an optional task. The title must hold at least one non-space byte.
@@ -30,6 +32,14 @@ const HEADING = /^##(?:[ \t]|$)/;
 // A fenced code block: three or more backticks or tildes, at most three
 // leading spaces.
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+// The brief's state line: `State:` in column 0, one whitespace-delimited value,
+// then optionally the same `<!-- owner: <id> -->` suffix a task line carries. A
+// prefixed or indented `State:` is prose, and a line carrying trailing prose
+// names no state: the reader refuses to guess one instead of handing prose back
+// as a value. The writer recognises the same line, so the two never disagree
+// about which line of a brief is the state line.
+const STATE_LINE = /^State:(?:\s+(\S+))?[ \t]*$/;
 
 const MANUAL_PREFIX = /^\[M\](?:[ \t]|$)/;
 const REFERENCE = /^[0-9]+\.[0-9]+[a-z]?$/;
@@ -140,6 +150,37 @@ function parseFields(blockLines) {
     }
   }
   return fields;
+}
+
+/**
+ * Read one brief state line.
+ *
+ * `State:` sits in column 0 and carries one value, optionally followed by the
+ * same `<!-- owner: <id> -->` suffix a task line carries. The value is returned
+ * trimmed and exactly as written, including a value outside `BRIEF_STATES`, so
+ * the caller reports `BRIEF_NO_STATE`; the reader never throws and never
+ * guesses. A line that only mentions the word — indented, prefixed, or carrying
+ * trailing prose — is not the state line and yields null. `lineNumber` is the
+ * 1-based line the state line sits on and is stored as `line`.
+ */
+export function parseStateLine(line, lineNumber = null) {
+  const text = stripCr(asText(line));
+  let body = text;
+  let owner = null;
+  const ownerMatch = OWNER_SUFFIX.exec(body);
+  if (ownerMatch !== null) {
+    owner = ownerMatch[1];
+    body = body.slice(0, ownerMatch.index);
+  }
+  const match = STATE_LINE.exec(body);
+  if (match === null) {
+    return null;
+  }
+  return {
+    state: match[1] === undefined ? '' : match[1],
+    owner,
+    line: lineNumber === null || lineNumber === undefined ? null : lineNumber,
+  };
 }
 
 /**
@@ -343,4 +384,71 @@ export function rewriteLine(line, patch = {}) {
   }
 
   return `${body}${carriageReturn}`;
+}
+
+// The index of the first state line outside a fenced block, or -1. Fences are
+// tracked the way `parseTasks` tracks them, so a `State:` line inside one is not
+// the brief's state line, and the writer uses the reader's grammar, so a line
+// the reader refuses is never rewritten either.
+function stateLineIndex(list) {
+  let index = 0;
+  while (index < list.length) {
+    const line = stripCr(asText(list[index]));
+    if (FENCE.test(line)) {
+      index = fenceEnd(list, index) + 1;
+      continue;
+    }
+    if (parseStateLine(line) !== null) {
+      return index;
+    }
+    index += 1;
+  }
+  return -1;
+}
+
+/**
+ * Rewrite the brief's one state line, changing exactly what the patch names.
+ *
+ * - `{ state }` replaces the value and keeps the owner suffix as written;
+ * - `{ state, owner }` also sets or replaces the `<!-- owner: <id> -->` suffix;
+ * - `{ state, owner: null }` replaces the value and drops the suffix.
+ *
+ * Every other byte of the text — the other lines, their line endings, a trailing
+ * carriage return — is preserved verbatim. Returns `{ text, line }`, where
+ * `line` is the 1-based number of the line rewritten, or null when the text
+ * carries no state line (the text is then returned byte-identical). A line the
+ * reader refuses — indented, prefixed or carrying trailing prose — is not the
+ * state line and is left untouched. A state outside `BRIEF_STATES` throws a
+ * TypeError, the way `rewriteLine` refuses an unknown marker.
+ */
+export function rewriteState(text, patch = {}) {
+  const options = patch !== null && typeof patch === 'object' ? patch : {};
+  if (!BRIEF_STATES.includes(options.state)) {
+    throw new TypeError(`unknown brief state: ${String(options.state)}`);
+  }
+  const hasOwner = Object.prototype.hasOwnProperty.call(options, 'owner');
+  const list = asText(text).split('\n');
+  const index = stateLineIndex(list);
+  if (index === -1) {
+    return { text: asText(text), line: null };
+  }
+
+  const original = list[index];
+  const carriageReturn = original.endsWith('\r') ? '\r' : '';
+  const body = carriageReturn === '' ? original : original.slice(0, -1);
+  const trailing = /[ \t]*$/.exec(body)[0];
+  const content = body.slice(0, body.length - trailing.length);
+  let suffix = '';
+  const existing = OWNER_SUFFIX.exec(content);
+  if (existing !== null) {
+    suffix = content.slice(existing.index);
+  }
+  if (hasOwner) {
+    suffix = options.owner !== null && options.owner !== undefined && options.owner !== ''
+      ? ` <!-- owner: ${options.owner} -->`
+      : '';
+  }
+
+  list[index] = `State: ${options.state}${suffix}${trailing}${carriageReturn}`;
+  return { text: list.join('\n'), line: index + 1 };
 }

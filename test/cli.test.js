@@ -16,7 +16,7 @@ const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.
 
 const COMMANDS = [
   'init', 'new', 'check', 'status', 'start', 'ship',
-  'context', 'plan', 'baseline', 'raise', 'add', 'amend', 'claim', 'done', 'release',
+  'context', 'plan', 'lane', 'baseline', 'raise', 'add', 'amend', 'claim', 'done', 'release',
 ];
 
 // A Node version below the gate, in the exact shape `process.versions.node` uses.
@@ -46,7 +46,7 @@ test('--version prints the manifest version as one semver line', () => {
   assert.equal(result.stdout, `${manifest.version}\n`);
 });
 
-test('--help names the fifteen command forms and the global flags', () => {
+test('--help names the sixteen command forms and the global flags', () => {
   const result = cli(['--help']);
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');

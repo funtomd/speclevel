@@ -11,10 +11,12 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { AMENDMENT_DIR, parseAmendment } from '../amend.js';
+import { parseBrief } from '../checker/brief.js';
 import { checkTree } from '../checker/index.js';
 import { SHA_PATTERN } from '../checker/lifecycle.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
+import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { resolveRef } from '../git.js';
 import { transition } from '../lifecycle.js';
@@ -22,6 +24,8 @@ import { parseTasks } from '../markers.js';
 import { RUN_FILE, isLocked } from '../runstate.js';
 
 const VALUE_FLAGS = new Set(['--specs-dir', '--branch', '--commit']);
+const BRIEF_FILE = 'brief.md';
+const INTENT_FILE = 'intent.md';
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -169,6 +173,37 @@ function readTasks(specAbsolute) {
   return parseTasks(existsSync(file) ? readText(file) : '');
 }
 
+// The lane's primary artifact: the file that carries the lifecycle block
+// (contracts/lanes.md). A directory whose brief declares `kind: light` is
+// rewritten through the brief; every other directory keeps `intent.md`, so the
+// heavy path is byte for byte what it was.
+function readPrimary(specAbsolute) {
+  const briefFile = path.join(specAbsolute, BRIEF_FILE);
+  if (existsSync(briefFile)) {
+    const briefText = readText(briefFile);
+    const parsed = parseFrontmatter(briefText);
+    if (parsed.ok && parsed.fields.kind === 'light') {
+      return { file: briefFile, text: briefText, light: true };
+    }
+  }
+  const intentFile = path.join(specAbsolute, INTENT_FILE);
+  return { file: intentFile, text: readText(intentFile), light: false };
+}
+
+// The light lane's single task in the shape the archive guard reads: its state
+// is the brief's `State:` line, and only `done` closes it. A missing or
+// malformed line stays open, so an archive is refused rather than allowed by a
+// task set that does not exist.
+function briefTasks(text) {
+  const { model } = parseBrief(text);
+  const marker = model.state === 'done' ? 'x' : ' ';
+  return {
+    order: ['1'],
+    items: new Map([['1', { number: '1', marker, manual: false }]]),
+    byLine: new Map(),
+  };
+}
+
 // Every amendment of the specification, in file-name order. An amendment that
 // does not parse carries a null status, which is not settled, so an archive or a
 // ship refuses instead of assuming the amendment was closed.
@@ -235,8 +270,9 @@ export async function run(name, argv, globals = {}) {
   const specsDir = resolveSpecsDir({ flag: wanted.specsDir, config });
   const spec = resolveSpec(rootDir, specsDir, wanted.specName);
 
-  const intentFile = path.join(spec.absolute, 'intent.md');
-  const intentText = readText(intentFile);
+  const primary = readPrimary(spec.absolute);
+  const primaryFile = primary.file;
+  const primaryText = primary.text;
 
   let commit;
   if (wanted.branchRef !== undefined) {
@@ -261,7 +297,7 @@ export async function run(name, argv, globals = {}) {
   let amendments;
   let mechanical;
   if (wanted.target === 'archived') {
-    tasks = readTasks(spec.absolute);
+    tasks = primary.light ? briefTasks(primaryText) : readTasks(spec.absolute);
     amendments = readAmendments(spec.absolute);
     const { report } = checkTree({
       rootDir,
@@ -273,7 +309,7 @@ export async function run(name, argv, globals = {}) {
     amendments = readAmendments(spec.absolute);
   }
 
-  const result = transition(intentText, {
+  const result = transition(primaryText, {
     target: wanted.target,
     branch: wanted.branch,
     commit,
@@ -284,7 +320,7 @@ export async function run(name, argv, globals = {}) {
   });
 
   if (result.changed) {
-    writeAtomic(intentFile, result.text);
+    writeAtomic(primaryFile, result.text);
   }
 
   if (json) {

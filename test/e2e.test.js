@@ -15,6 +15,12 @@
 // Finally the authoring loop of task 39 is replayed on a third specification: each `add` command
 // writes its skeleton, the skeleton is resolved to its filled form, the matching `check --only`
 // gates it, and the whole-spec gate then finds no mechanical finding at all.
+//
+// A separate scratch repository then drives the light lane end to end (Requirement 7.8): `new
+// --kind light` writes one brief and no heavy artifact, `start` opens its lifecycle, the claim
+// family moves its one state line with every other byte preserved, `check` judges the brief
+// rather than the heavy suite, and `ship` closes it. A second light brief, carrying one critical
+// defect, is the negative case that proves `check` still reports a file:line and exits 1.
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -869,6 +875,199 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
   assert.ok(authored !== undefined, 'the authored specification must be validated');
   assert.ok(authored.findings.length > 0, 'an open task must still report its status');
   for (const finding of authored.findings) {
-    assert.equal(finding.code, 'TASK_STATUS', JSON.stringify(authored.findings));
+    // The whole-spec gate is clean: the only informational findings are the
+    // open task's status and the absent lane field a base specification carries.
+    assert.ok(
+      finding.code === 'TASK_STATUS' || finding.code === 'KIND_ABSENT',
+      JSON.stringify(authored.findings),
+    );
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// The light lane, end to end (Requirement 7.8). One brief is the whole specification: the light
+// lane's single task is its `State:` line, the lifecycle block sits in the same file, and the
+// evidence record is `evidence/1.json`. The brief below is the one an author writes from the
+// template — its markers replaced, one acceptance item carrying its check reference and the
+// verification block naming the commands — with no path in `## Behaviour` and no trigger word
+// that would raise the declaration to heavy.
+// ---------------------------------------------------------------------------------------------
+
+function lightBrief(status = 'draft') {
+  return block([
+    '---',
+    'kind: light',
+    'type: change',
+    `status: ${status}`,
+    'branch:',
+    'started:',
+    'shipped:',
+    'updated: 2026-12-08',
+    'verdict:',
+    'reviewed:',
+    'blockers:',
+    '---',
+    '',
+    '# Brief: keep the query string across a redirect',
+    '',
+    'State: open',
+    '',
+    '## Behaviour',
+    '',
+    'A request to a moved page keeps its query string, so a filtered list stays filtered after',
+    'the redirect.',
+    '',
+    '## Acceptance',
+    '',
+    '1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the',
+    '   same query string (check: `test/link.test.js`).',
+    '2. WHEN the target page already carries the same parameter THEN THE REDIRECT SHALL keep the',
+    '   request value once (check: `test/link.test.js`).',
+    '',
+    '## Out of Scope',
+    '',
+    '- Redirects between hosts.',
+    '- The status code of the redirect.',
+    '',
+    '## Verification',
+    '',
+    '```bash',
+    'npm test',
+    'node bin/speclevel.js check specs --fail-on=critical',
+    '```',
+  ]);
+}
+
+// Every line that differs between two renderings of the same file, paired. "One line moved, every
+// other byte preserved" is the claim command family's own invariant, so the comparison is literal.
+function changedLines(before, after) {
+  const left = before.split('\n');
+  const right = after.split('\n');
+  assert.equal(left.length, right.length, 'the file keeps its line count');
+  const changed = [];
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) {
+      changed.push({ before: left[index], after: right[index] });
+    }
+  }
+  return changed;
+}
+
+function lightProject(name) {
+  const project = scratch(name);
+  git(project, ['init', '-q']);
+  git(project, ['config', 'user.name', 'Test Owner']);
+  git(project, ['config', 'user.email', 'test@example.invalid']);
+  git(project, ['config', 'core.autocrlf', 'false']);
+  git(project, ['config', 'commit.gpgsign', 'false']);
+  return project;
+}
+
+test('a light specification is created, claimed, checked and shipped through its brief', () => {
+  const project = lightProject('light-lane');
+  try {
+    const initialised = cli(project, ['init']);
+    assert.equal(initialised.status, 0, initialised.stderr);
+
+    const created = cli(project, ['new', 'demo', '--kind', 'light']);
+    assert.equal(created.status, 0, created.stderr);
+    assert.deepEqual(
+      listing(path.join(project, 'specs', 'demo')),
+      ['brief.md'],
+      'the light lane writes one brief and no heavy artifact',
+    );
+
+    write(project, 'specs/demo/brief.md', lightBrief());
+    assert.equal(frontmatterValue(read(project, 'specs/demo/brief.md'), 'kind'), 'light');
+
+    const started = cli(project, ['start', 'demo', '--branch', 'feature/demo']);
+    assert.equal(started.status, 0, started.stderr);
+    const intent = read(project, 'specs/demo/brief.md');
+    assert.equal(frontmatterValue(intent, 'status'), 'in-progress');
+    assert.equal(frontmatterValue(intent, 'branch'), 'feature/demo');
+    assert.match(frontmatterValue(intent, 'started'), /^\d{4}-\d{2}-\d{2}$/);
+
+    git(project, ['add', '-A']);
+    git(project, ['commit', '-q', '-m', 'light specification']);
+    const beforeClaim = read(project, 'specs/demo/brief.md');
+
+    const claimed = cli(project, ['claim', 'demo', '1', '--owner', 'e2e']);
+    assert.equal(claimed.status, 0, claimed.stderr);
+    assert.equal(claimed.stdout.trim(), 'demo#1: open -> claimed');
+    const afterClaim = read(project, 'specs/demo/brief.md');
+    assert.deepEqual(changedLines(beforeClaim, afterClaim), [{
+      before: 'State: open',
+      after: 'State: claimed <!-- owner: e2e -->',
+    }]);
+
+    const evidence = JSON.parse(read(project, 'specs/demo/evidence/1.json'));
+    assert.equal(evidence.task, '1');
+    assert.equal(evidence.owner, 'e2e');
+    assert.equal(evidence.doneAt, null);
+    // A marker line never travels alone: the state line and its record are the same commit.
+    const claimedFiles = git(project, ['show', '--name-only', '--pretty=format:', 'HEAD'])
+      .split('\n')
+      .filter((file) => file !== '')
+      .sort();
+    assert.deepEqual(claimedFiles, ['specs/demo/brief.md', 'specs/demo/evidence/1.json']);
+    assert.equal(git(project, ['status', '--porcelain']), '', 'the claim leaves a clean tree');
+
+    const checked = cli(project, ['check', 'specs']);
+    assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+    assert.match(checked.stdout, /^1 specs, 0 critical, \d+ warn, \d+ info$/m);
+
+    const beforeDone = read(project, 'specs/demo/brief.md');
+    const done = cli(project, ['done', 'demo', '1', '--owner', 'e2e']);
+    assert.equal(done.status, 0, done.stderr);
+    const afterDone = read(project, 'specs/demo/brief.md');
+    assert.deepEqual(changedLines(beforeDone, afterDone), [{
+      before: 'State: claimed <!-- owner: e2e -->',
+      after: 'State: done',
+    }]);
+    assert.doesNotMatch(afterDone, /owner:/);
+
+    const sha = git(project, ['rev-parse', 'HEAD']);
+    const beforeShip = read(project, 'specs/demo/brief.md');
+    const shipped = cli(project, ['ship', 'demo', '--commit', sha]);
+    assert.equal(shipped.status, 0, shipped.stderr);
+    const afterShip = read(project, 'specs/demo/brief.md');
+    assert.equal(frontmatterValue(afterShip, 'status'), 'shipped');
+    assert.equal(frontmatterValue(afterShip, 'shipped'), sha);
+    assert.equal(frontmatterValue(afterShip, 'branch'), 'feature/demo');
+    assert.match(frontmatterValue(afterShip, 'updated'), /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(afterShip, /^State: done$/m, 'ship moves the lifecycle, never the state line');
+
+    const changed = changedLines(beforeShip, afterShip);
+    for (const pair of changed) {
+      const key = pair.before.slice(0, pair.before.indexOf(':'));
+      assert.ok(['status', 'updated', 'shipped'].includes(key), JSON.stringify(changed));
+    }
+    const keys = changed.map((pair) => pair.before.slice(0, pair.before.indexOf(':')));
+    assert.ok(keys.includes('status') && keys.includes('shipped'), JSON.stringify(changed));
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('a light brief with a critical defect is reported with a file:line and exits 1', () => {
+  const project = scratch('light-broken');
+  try {
+    const created = cli(project, ['new', 'broken', '--kind', 'light']);
+    assert.equal(created.status, 0, created.stderr);
+
+    const defective = lightBrief('grilled').replace(
+      '   same query string (check: `test/link.test.js`).',
+      '   same query string.',
+    );
+    assert.notEqual(defective, lightBrief('grilled'), 'the defect must reach the file');
+    write(project, 'specs/broken/brief.md', defective);
+    const itemLine = defective.split('\n').findIndex((line) => line.startsWith('1. WHEN')) + 1;
+
+    const result = cli(project, ['check', 'specs']);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, new RegExp(`brief\\.md:${itemLine} BRIEF_AC_UNTESTABLE `));
+    assert.match(result.stdout, /^1 specs, 1 critical, \d+ warn, \d+ info$/m);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
   }
 });

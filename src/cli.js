@@ -21,6 +21,7 @@ const COMMANDS = {
   ship:     './commands/transition.js',
   context:  './commands/context.js',
   plan:     './commands/plan.js',
+  lane:     './commands/lane.js',
   baseline: './commands/baseline.js',
   raise:    './commands/raise.js',
   add:      './commands/add.js',
@@ -30,7 +31,7 @@ const COMMANDS = {
   release:  './commands/claim.js',
 };
 
-// The fifteen command forms, their flags and their one-line purpose. Flags are data here because
+// The sixteen command forms, their flags and their one-line purpose. Flags are data here because
 // this boundary decides what is an unknown flag; value validation belongs to each command.
 const COMMAND_FORMS = Object.freeze([
   {
@@ -43,7 +44,7 @@ const COMMAND_FORMS = Object.freeze([
     name: 'new',
     usage: 'speclevel new <name>',
     summary: 'Create specs/<name>/ from the templates',
-    flags: ['--specs-dir', '--force'],
+    flags: ['--specs-dir', '--force', '--kind'],
   },
   {
     name: 'check',
@@ -83,6 +84,12 @@ const COMMAND_FORMS = Object.freeze([
     usage: 'speclevel plan <spec>',
     summary: "Print the waves, each task's blocked-by set, and the next task",
     flags: ['--json', '--specs-dir'],
+  },
+  {
+    name: 'lane',
+    usage: 'speclevel lane <spec>',
+    summary: 'Print the declared lane, its facts, the triggers that fired and the verdict',
+    flags: ['--specs-dir', '--base'],
   },
   {
     name: 'baseline',

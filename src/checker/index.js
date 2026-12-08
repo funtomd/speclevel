@@ -20,13 +20,14 @@
 
 import { CATALOGUE, addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
-import { parseTasks } from '../markers.js';
+import { parseTaskBlock, parseTasks } from '../markers.js';
 import { createTree } from '../tree.js';
 import { version } from '../version.js';
 import { read as readEvidenceFile } from '../evidence.js';
+import { laneFacts } from '../lanes.js';
 
 import { checkGraph, parseGraph } from './graph.js';
-import { discoverSpecs, isSpecDir, normalizeSpecsDir, readSpecFiles } from './discover.js';
+import { discoverSpecs, isSpecDir, normalizeSpecsDir, primaryArtifact, readSpecFiles, specStatus } from './discover.js';
 import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
 import { checkPrinciples, parseRules } from './principles.js';
@@ -43,6 +44,9 @@ import { checkEvidence } from './evidence.js';
 import { checkStructure } from './structure.js';
 import { checkAmendments } from './amendment.js';
 import { checkDeviations } from './deviations.js';
+import { checkKind } from './kind.js';
+import { briefWords, checkBrief } from './brief.js';
+import { checkBriefBody, checkTaskBlock } from './prose.js';
 
 // The order in which the checkers run. `refs` closes the list because its
 // findings are project-level and land in `global[]` after every per-spec run.
@@ -57,6 +61,9 @@ export const CHECK_ORDER = Object.freeze([
   'review',
   'principles',
   'derived',
+  'kind',
+  'brief',
+  'prose',
   'forward',
   'evidence',
   'structure',
@@ -64,6 +71,38 @@ export const CHECK_ORDER = Object.freeze([
   'deviations',
   'refs',
 ]);
+
+// The checker set each lane runs, in CHECK_ORDER order. The table is the closed
+// one of contracts/lanes.md ("Which checks each lane runs"): the shared set both
+// lanes run, the single light-only checker and the heavy-only set. The base
+// checkers the contract does not name (`forward`, `evidence`, `structure`,
+// `amendment`, `deviations`) read heavy artifacts, so they belong to the heavy
+// lane. `gate` is a command flag and `refs` a project-level scan, so neither is
+// a per-specification checker in these tables. A checker absent from both is a
+// defect of the table, never a silent skip: `runOne` throws on a name it cannot
+// run, and the suite asserts the tables cover every entry of `CHECK_ORDER`.
+export const LANE_CHECKS = Object.freeze({
+  light: Object.freeze(['lifecycle', 'review', 'principles', 'derived', 'kind', 'brief', 'prose']),
+  heavy: Object.freeze([
+    'lifecycle',
+    'intent',
+    'architecture',
+    'contracts',
+    'tasks',
+    'graph',
+    'grill',
+    'review',
+    'principles',
+    'derived',
+    'kind',
+    'prose',
+    'forward',
+    'evidence',
+    'structure',
+    'amendment',
+    'deviations',
+  ]),
+});
 
 // The two checkers that judge the project rather than one specification.
 export const PROJECT_LEVEL_CHECKS = Object.freeze(['principles', 'refs']);
@@ -73,8 +112,9 @@ export const PROJECT_LEVEL_CHECKS = Object.freeze(['principles', 'refs']);
 // (`intent|architecture|contracts|tasks|graph|grill|principles|amendments|deviations`)
 // while `specs/speclevel-mvp/intent.md` line 544 (Requirement 32.2) names only the
 // first seven. The conflict is resolved in favour of the CLI contract: all nine are
-// accepted, because the checker map below owns each one. `review` is in neither list
-// and stays `E_USAGE`.
+// accepted, because the checker map below owns each one. The light lane adds the
+// three names its own checkers own — `brief`, `kind` and `prose` (Requirement 7.3);
+// `review` is in none of the lists and stays `E_USAGE`.
 export const SUBSET_ARTIFACTS = Object.freeze([
   'intent',
   'architecture',
@@ -85,6 +125,9 @@ export const SUBSET_ARTIFACTS = Object.freeze([
   'principles',
   'amendments',
   'deviations',
+  'brief',
+  'kind',
+  'prose',
 ]);
 
 // Every artifact name `--file` can infer from a path, mapped to the checker that
@@ -100,7 +143,25 @@ const CHECKER_BY_ARTIFACT = Object.freeze({
   principles: 'principles',
   amendments: 'amendment',
   deviations: 'deviations',
+  brief: 'brief',
+  kind: 'kind',
+  prose: 'prose',
 });
+
+// The artifact a kind finding reports absent, mapped to the checker that would
+// report the same absence a second time. `checkKind` owns "must exist", so the
+// dispatcher skips the artifact checker of any artifact it already reported
+// missing (the dedup rule `kind.js` documents).
+const CHECKER_OF_ABSENT_CODE = Object.freeze({
+  INTENT_MISSING: 'intent',
+  ARCH_MISSING: 'architecture',
+  CONTRACTS_EMPTY: 'contracts',
+  TASK_NO_TASKS: 'tasks',
+  GRILL_MISSING: 'grill',
+  BRIEF_MISSING: 'brief',
+});
+
+const EVIDENCE_DIR = 'evidence';
 
 // The two lifecycle states a plain run skips.
 const SKIPPED_STATUSES = new Set(['draft', 'archived']);
@@ -156,23 +217,109 @@ function markdownEntries(tree, dir, subdir) {
   return entries;
 }
 
-function statusOf(intent) {
-  if (intent === null || intent === undefined) {
+// The `kind` value of the primary artifact's frontmatter, or null when it is
+// absent (or the file is not parseable). The kind checker judges an unknown
+// value; this reader only reports what the file says.
+function declaredKind(text) {
+  if (typeof text !== 'string') {
     return null;
   }
-  const parsed = parseFrontmatter(intent);
-  return parsed.ok && typeof parsed.fields.status === 'string' && parsed.fields.status !== ''
-    ? parsed.fields.status
-    : null;
+  const parsed = parseFrontmatter(text);
+  if (!parsed.ok) {
+    return null;
+  }
+  const value = parsed.fields.kind;
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
-function revisionOf(intent) {
-  if (intent === null || intent === undefined) {
+// The lane a specification's artifacts put it in, together with the pieces the
+// run itself needs: the primary artifact, its declared `kind` and the lane that
+// follows from it. `light` only when the file says so; an absent or unknown
+// declaration reads as the heavy lane, and the kind checker is what reports
+// either — this function never throws on a malformed declaration.
+function laneOfArtifacts(discovered) {
+  const primary = primaryArtifact(discovered);
+  const declared = declaredKind(primary.text);
+  return { primary, declared, lane: declared === 'light' ? 'light' : 'heavy' };
+}
+
+/**
+ * The lane of the specification at `dir`, decided from its artifacts: `files` is
+ * a `readSpecFiles` result, read from `tree` when absent.
+ *
+ * Every caller that must name a lane goes through this one function —
+ * `checkSpec`, and the merge gate, which judges no checker and so has no run of
+ * its own — so the lane in the report can never disagree with the checks a run
+ * selected.
+ */
+export function specLane({ dir = '', files = null, tree = null } = {}) {
+  const port = tree === undefined || tree === null ? NULL_TREE : tree;
+  const discovered = files !== null && typeof files === 'object'
+    ? files
+    : readSpecFiles(port, String(dir));
+  return laneOfArtifacts(discovered).lane;
+}
+
+function revisionOf(text) {
+  if (typeof text !== 'string') {
     return null;
   }
-  const parsed = parseFrontmatter(intent);
+  const parsed = parseFrontmatter(text);
   const raw = parsed.ok && typeof parsed.fields.revision === 'string' ? parsed.fields.revision.trim() : '';
   return /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : null;
+}
+
+// The paths the specification's evidence records list, or null when no record
+// could be read. An absent measurement must never read as an empty one; a record
+// that exists but lists no path is a real measurement of none.
+function evidenceFacts(port, specDir, readEvidence) {
+  const dir = join(specDir, EVIDENCE_DIR);
+  if (port === null || typeof port.isDir !== 'function' || typeof port.list !== 'function' || !port.isDir(dir)) {
+    return null;
+  }
+  const paths = [];
+  let measured = false;
+  for (const name of port.list(dir)) {
+    if (!name.endsWith('.json')) {
+      continue;
+    }
+    const number = name.slice(0, -'.json'.length);
+    let record = null;
+    try {
+      record = readEvidence(number);
+    } catch {
+      record = null;
+    }
+    if (record === null || record === undefined) {
+      continue;
+    }
+    measured = true;
+    if (Array.isArray(record.files)) {
+      paths.push(...record.files.filter((file) => typeof file === 'string'));
+    }
+  }
+  return measured ? { paths } : null;
+}
+
+// The artifact checkers the kind checker has already reported absent, so the
+// dispatcher does not report the same absence twice.
+function absentCheckers(kindFindings) {
+  const absent = new Set();
+  for (const finding of kindFindings) {
+    const checker = CHECKER_OF_ABSENT_CODE[finding.code];
+    if (checker !== undefined) {
+      absent.add(checker);
+    }
+  }
+  return absent;
+}
+
+// One task block's text and its first line, for the prose checker. `start` is
+// the 1-based line of the block's header; `parseTaskBlock` fixes where it ends.
+function blockAt(text, start) {
+  const lines = String(text ?? '').split(/\r?\n/);
+  const block = parseTaskBlock(lines, start - 1);
+  return { text: lines.slice(block.start - 1, block.end).join('\n'), start: block.start };
 }
 
 // The artifact a path names, or null. A flat artifact keeps its own name; a file
@@ -190,6 +337,7 @@ export function artifactForPath(target) {
   if (base === 'tasks.md') return 'tasks';
   if (base === 'grill.md') return 'grill';
   if (base === 'review.md') return 'review';
+  if (base === 'brief.md') return 'brief';
   if (base === 'deviations.md') return 'deviations';
   if (base === 'principles.md') return 'principles';
   if (parent === 'contracts' && base.endsWith('.md')) return 'contracts';
@@ -234,7 +382,7 @@ function runOne(name, context) {
 
   switch (name) {
     case 'lifecycle':
-      return checkLifecycle({ text: files.intent, specNames });
+      return checkLifecycle({ text: context.primary.text, file: context.primary.file, specNames });
     case 'intent':
       return checkIntent({ text: files.intent });
     case 'architecture':
@@ -266,6 +414,12 @@ function runOne(name, context) {
           catalogue: CATALOGUE,
         }),
       });
+    case 'kind':
+      return context.kindFindings;
+    case 'brief':
+      return checkBrief({ text: files.brief, file: 'brief.md', status: context.status });
+    case 'prose':
+      return runProse(context);
     case 'forward':
       return checkForward({ text: files.tasks ?? '', tasks: taskSet, graph, tree });
     case 'evidence':
@@ -277,7 +431,7 @@ function runOne(name, context) {
         files: context.amendmentFile === null
           ? amendmentEntries
           : amendmentEntries.filter((entry) => entry.file === context.amendmentFile),
-        currentRevision: revisionOf(files.intent),
+        currentRevision: revisionOf(context.primary.text),
         taskNumbers: new Set(taskSet.order.map(String)),
       });
     case 'deviations':
@@ -290,10 +444,29 @@ function runOne(name, context) {
   }
 }
 
+// The prose checker over the lane's text: the behaviour and acceptance sections
+// of a light brief, and every task block of a heavy specification, fed one block
+// at a time with the line its header sits on.
+function runProse({ lane, files, taskSet }) {
+  if (lane === 'light') {
+    return checkBriefBody(files.brief ?? '', { file: 'brief.md' });
+  }
+  const text = files.tasks ?? '';
+  const findings = [];
+  for (const start of taskSet.byLine.keys()) {
+    const block = blockAt(text, start);
+    findings.push(...checkTaskBlock(block.text, { file: 'tasks.md', startLine: block.start }));
+  }
+  return findings;
+}
+
 function runAll(context) {
   const findings = [];
-  for (const name of CHECK_ORDER) {
+  for (const name of LANE_CHECKS[context.lane] ?? LANE_CHECKS.heavy) {
     if (PROJECT_LEVEL_CHECKS.includes(name)) {
+      continue;
+    }
+    if (context.absentCheckers.has(name)) {
       continue;
     }
     findings.push(...runOne(name, context));
@@ -312,8 +485,9 @@ function runAll(context) {
  * `options.specNames` lets the lifecycle checker verify `superseded_by` against
  * the discovered specification names.
  *
- * Returns `{ spec, status, validated, findings, tasks }`, where `tasks` is the
- * number of task lines the specification holds.
+ * Returns `{ spec, status, lane, validated, findings, tasks }`, where `tasks` is
+ * the number of task lines the specification holds and `lane` is the lane the
+ * run judged.
  */
 export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, options = {} } = {}) {
   const specDir = dir === undefined || dir === null ? '' : String(dir);
@@ -323,13 +497,18 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     ? files
     : readSpecFiles(port, specDir);
 
+  // The lane is resolved once, from the primary artifact of the specification:
+  // an absent or unknown `kind` reads as the heavy lane, and the kind checker is
+  // what reports either; this module never throws on a malformed declaration.
+  const { primary, declared, lane } = laneOfArtifacts(discovered);
+
   const status = typeof lifecycle === 'string'
     ? lifecycle
     : lifecycle !== null && lifecycle !== undefined
       && typeof lifecycle === 'object'
       && typeof lifecycle.status === 'string'
       ? lifecycle.status
-      : statusOf(discovered.intent);
+      : specStatus(discovered);
 
   const artifact = typeof opts.artifact === 'string' ? opts.artifact : null;
   if (artifact !== null && !Object.hasOwn(CHECKER_BY_ARTIFACT, artifact)) {
@@ -341,7 +520,7 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   const validated = artifact !== null || opts.all === true || !SKIPPED_STATUSES.has(status);
 
   if (!validated) {
-    return { spec: specDir, status, validated: false, findings: [], tasks };
+    return { spec: specDir, status, lane, validated: false, findings: [], tasks };
   }
 
   const contractEntries = markdownEntries(port, specDir, 'contracts');
@@ -354,6 +533,33 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     ? requirementNumbers.map(String)
     : parseRequirements(discovered.intent ?? '').requirements.map((requirement) => requirement.number);
 
+  const file = typeof opts.file === 'string' ? opts.file : null;
+  const reader = typeof opts.readEvidence === 'function'
+    ? opts.readEvidence
+    : (number) => readEvidenceFile(opts.specPath === undefined ? specDir : opts.specPath, number);
+
+  // The lane facts the kind checker reads. `words` are the brief's behaviour and
+  // acceptance tokens (empty on the heavy lane), and the evidence paths are
+  // absent until a record proves them, never a zero that reads as a measurement.
+  const present = {
+    intent: typeof discovered.intent === 'string',
+    architecture: typeof discovered.architecture === 'string',
+    contracts: contractEntries.length,
+    tasks: typeof discovered.tasks === 'string',
+    grill: typeof discovered.grill === 'string',
+    brief: typeof discovered.brief === 'string',
+  };
+  // The brief's behaviour and acceptance words come from `brief.js`, the brief
+  // grammar's owner, so the lane checker and the merge gate match one set of
+  // words (an empty list on the heavy lane).
+  const words = lane === 'light' ? briefWords(discovered.brief) : [];
+  const facts = laneFacts({
+    contracts: present.contracts,
+    words,
+    evidence: evidenceFacts(port, specDir, reader),
+  });
+  const kindFindings = checkKind({ declared, present, facts, file: primary.file });
+
   const artifactEntries = [];
   const flat = [
     ['intent.md', discovered.intent],
@@ -362,19 +568,15 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     ['grill.md', discovered.grill],
     ['review.md', discovered.review],
     ['deviations.md', deviationsText],
+    ['brief.md', discovered.brief],
   ];
-  for (const [file, text] of flat) {
+  for (const [name, text] of flat) {
     const value = asText(text);
     if (value !== null) {
-      artifactEntries.push({ file, text: value });
+      artifactEntries.push({ file: name, text: value });
     }
   }
   artifactEntries.push(...contractEntries, ...amendmentEntries);
-
-  const file = typeof opts.file === 'string' ? opts.file : null;
-  const reader = typeof opts.readEvidence === 'function'
-    ? opts.readEvidence
-    : (number) => readEvidenceFile(opts.specPath === undefined ? specDir : opts.specPath, number);
 
   const context = {
     dir: specDir,
@@ -390,6 +592,11 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     principlesText,
     artifactEntries,
     readEvidence: reader,
+    primary,
+    lane,
+    status,
+    kindFindings,
+    absentCheckers: absentCheckers(kindFindings),
     contractFile: artifact === 'contracts' ? file : null,
     amendmentFile: artifact === 'amendments' ? file : null,
     specNames: Array.isArray(opts.specNames) ? opts.specNames : null,
@@ -400,6 +607,7 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   return {
     spec: specDir,
     status,
+    lane,
     validated: true,
     findings: Array.isArray(findings) ? findings : [],
     tasks,
@@ -411,7 +619,7 @@ function specEntry(tree, dir) {
   return {
     name: String(dir).split('/').pop() ?? dir,
     dir,
-    status: statusOf(files.intent),
+    status: specStatus(files),
     empty: !isSpecDir(tree, dir),
     files,
   };
@@ -522,6 +730,9 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
         tasks: result.tasks,
         validated: result.validated,
       });
+      // The lane is part of the report's shape, so `check` names what it judged.
+      // `addSpecResult` owns the contracted keys; the lane is appended here.
+      report.checked[report.checked.length - 1].lane = result.lane;
       checked.push(result);
     }
   }

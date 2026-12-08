@@ -1,9 +1,13 @@
 {
   "codes": [
+    "KIND_ABSENT",
     "LIFECYCLE_UNKNOWN_VERDICT",
     "TASK_STATUS"
   ],
   "lines": {
+    "KIND_ABSENT": [
+      null
+    ],
     "LIFECYCLE_UNKNOWN_VERDICT": [
       5
     ],

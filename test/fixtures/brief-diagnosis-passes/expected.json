@@ -1,0 +1,11 @@
+{
+  "only": "brief",
+  "codes": [
+    "BRIEF_DIAGNOSIS_PASSES"
+  ],
+  "lines": {
+    "BRIEF_DIAGNOSIS_PASSES": [
+      45
+    ]
+  }
+}
