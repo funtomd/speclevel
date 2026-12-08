@@ -1,7 +1,8 @@
 // Payload schemas and the validator every emitter calls.
 //
-// The contract is specs/speclevel-mvp/contracts/schemas.md: seven payloads, the
-// keys each one requires, the type of each declared key and the allowed values
+// The contract is specs/speclevel-mvp/contracts/schemas.md for the seven base
+// payloads, and specs/verb-surface/contracts/schemas.md for the `start` payload
+// this unit adds beside the plan's: one row, eight payloads, the keys each one
 // where a value is a closed set. Validation never coerces — a number where a
 // string is declared is a mismatch, not a repaired payload — and an undeclared
 // key is allowed, because forward compatibility is cheap.
@@ -58,9 +59,33 @@ const ISO_DATE = Object.freeze({
   pattern: /^\d{4}-\d{2}-\d{2}$/,
 });
 
+// The execution bundle descriptor, shared by the `bundle` payload and by each task of the `start`
+// payload: the same five sections, so a bundle nested in a batch is judged by the same rule as the
+// one `context` prints alone.
+const BUNDLE_SCHEMA = Object.freeze({
+  type: 'object',
+  required: ['task', 'requirements', 'architecture', 'contracts', 'files', 'verification'],
+  keys: {
+    task: 'string',
+    requirements: 'array',
+    architecture: 'array',
+    contracts: 'array',
+    files: 'array',
+    verification: {
+      type: 'object',
+      required: ['commands', 'checks'],
+      keys: {
+        commands: 'array',
+        checks: 'array',
+      },
+    },
+  },
+});
+
 export const SCHEMA_NAMES = Object.freeze([
   'report',
   'plan',
+  'start',
   'bundle',
   'evidence',
   'runstate',
@@ -132,25 +157,48 @@ export const SCHEMAS = Object.freeze({
     },
   },
 
-  bundle: {
+  // `start <slug> --json`: the work batch the command opens. The key order below is the order the
+  // object is printed in (`contracts/schemas.md`), and a task identifier is a decimal string in
+  // `number`, in `blockedBy` and in `next` alike. `wave` is an integer or null, because a wave is a
+  // position and not an identifier; an empty batch is the same object with `wave: null`,
+  // `tasks: []` and `next: null`.
+  start: {
     type: 'object',
-    required: ['task', 'requirements', 'architecture', 'contracts', 'files', 'verification'],
+    required: ['event', 'command', 'spec', 'status', 'branch', 'wave', 'tasks', 'next'],
     keys: {
-      task: 'string',
-      requirements: 'array',
-      architecture: 'array',
-      contracts: 'array',
-      files: 'array',
-      verification: {
-        type: 'object',
-        required: ['commands', 'checks'],
-        keys: {
-          commands: 'array',
-          checks: 'array',
+      event: 'string',
+      command: 'string',
+      spec: 'string',
+      status: 'string',
+      branch: 'string',
+      wave: 'integer/null',
+      tasks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['number', 'title', 'wave', 'files', 'outputs', 'inputs', 'blockedBy', 'bundle'],
+          keys: {
+            number: DECIMAL_STRING,
+            title: 'string',
+            wave: 'integer',
+            files: 'string[]',
+            outputs: 'string[]',
+            inputs: 'string[]',
+            blockedBy: { type: 'array', items: DECIMAL_STRING },
+            bundle: BUNDLE_SCHEMA,
+          },
         },
       },
+      next: 'string/null',
+    },
+    closed: {
+      event: ['result'],
+      command: ['start'],
+      status: ['in-progress'],
     },
   },
+
+  bundle: BUNDLE_SCHEMA,
 
   evidence: {
     type: 'object',

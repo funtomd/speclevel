@@ -13,6 +13,13 @@ function fixture(file) {
   return JSON.parse(readFileSync(path.join(FIXTURES, file), 'utf8'));
 }
 
+// The seven base payloads the fixture corpus covers, in the contract's order. The `start` payload
+// is this unit's row and is proved inline below, because its fixture would be a file outside this
+// task's list and the row is small enough to state in one object.
+const BASE_NAMES = Object.freeze([
+  'report', 'plan', 'bundle', 'evidence', 'runstate', 'lifecycle', 'amendment',
+]);
+
 // The path and the reason fragment each invalid fixture must produce.
 const INVALID = {
   report: { path: 'summary.critical', says: 'is declared integer' },
@@ -24,9 +31,9 @@ const INVALID = {
   amendment: { path: 'affects', says: 'must hold at least 1 item' },
 };
 
-test('SCHEMA_NAMES lists the seven payloads of the contract, in order', () => {
+test('SCHEMA_NAMES lists the eight payloads, the start row beside the plan', () => {
   assert.deepEqual([...SCHEMA_NAMES], [
-    'report', 'plan', 'bundle', 'evidence', 'runstate', 'lifecycle', 'amendment',
+    'report', 'plan', 'start', 'bundle', 'evidence', 'runstate', 'lifecycle', 'amendment',
   ]);
   assert.ok(Object.isFrozen(SCHEMA_NAMES), 'the name list cannot be edited');
   for (const name of SCHEMA_NAMES) {
@@ -35,19 +42,19 @@ test('SCHEMA_NAMES lists the seven payloads of the contract, in order', () => {
   }
 });
 
-test('every schema has a valid and an invalid fixture, and both are valid JSON', () => {
+test('every base schema has a valid and an invalid fixture, and both are valid JSON', () => {
   const files = new Set(readdirSync(FIXTURES));
-  for (const name of SCHEMA_NAMES) {
+  for (const name of BASE_NAMES) {
     for (const kind of ['valid', 'invalid']) {
       const file = `${name}.${kind}.json`;
       assert.ok(files.has(file), `${file} exists`);
       assert.equal(typeof fixture(file), 'object', `${file} parses`);
     }
   }
-  assert.equal(files.size, SCHEMA_NAMES.length * 2, 'no fixture outside the seven payloads');
+  assert.equal(files.size, BASE_NAMES.length * 2, 'no fixture outside the seven base payloads');
 });
 
-for (const name of SCHEMA_NAMES) {
+for (const name of BASE_NAMES) {
   test(`${name}: the valid fixture passes and the invalid one names its path`, () => {
     assert.deepEqual(validate(name, fixture(`${name}.valid.json`)), { ok: true });
 
@@ -59,6 +66,84 @@ for (const name of SCHEMA_NAMES) {
     assert.ok(result.reason.includes(INVALID[name].says), result.reason);
   });
 }
+
+// The `start` payload of contracts/schemas.md: one thing per key, the batch in key order, and an
+// empty batch is the same object with a null wave and no rows.
+const START_BUNDLE = {
+  task: '2',
+  requirements: ['1.1'],
+  architecture: [],
+  contracts: [],
+  files: ['src/store/admin.js'],
+  verification: { commands: ['npm test'], checks: ['the flag is stored'] },
+};
+
+const START_TASK = {
+  number: '2',
+  title: 'Store the admin flag',
+  wave: 1,
+  files: ['src/store/admin.js', 'test/store/admin.test.js'],
+  outputs: ['src/store/admin.js', 'test/store/admin.test.js'],
+  inputs: ['src/store/db.js'],
+  blockedBy: [],
+  bundle: START_BUNDLE,
+};
+
+const START = {
+  event: 'result',
+  command: 'start',
+  spec: 'store-admin',
+  status: 'in-progress',
+  branch: 'feature/store-admin',
+  wave: 1,
+  tasks: [START_TASK],
+  next: '2',
+};
+
+test('start: the batch object and its empty form pass', () => {
+  assert.deepEqual(validate('start', START), { ok: true });
+  assert.deepEqual(validate('start', { ...START, wave: null, tasks: [], next: null }), { ok: true });
+});
+
+test('start: a key outside its declared type names the indexed path', () => {
+  assert.equal(validate('start', { ...START, wave: 'one' }).path, 'wave');
+  assert.equal(validate('start', { ...START, branch: 7 }).path, 'branch');
+  assert.equal(validate('start', { ...START, next: 2 }).path, 'next');
+
+  const wrongNumber = { ...START, tasks: [{ ...START_TASK, number: '2a' }] };
+  const numberResult = validate('start', wrongNumber);
+  assert.equal(numberResult.path, 'tasks[0].number');
+  assert.match(numberResult.reason, /is not a decimal string/);
+
+  const wrongBlocked = { ...START, tasks: [{ ...START_TASK, blockedBy: [2] }] };
+  assert.equal(validate('start', wrongBlocked).path, 'tasks[0].blockedBy[0]');
+
+  const wrongBundle = { ...START, tasks: [{ ...START_TASK, bundle: { ...START_BUNDLE, verification: {} } }] };
+  assert.equal(validate('start', wrongBundle).path, 'tasks[0].bundle.verification.commands');
+});
+
+test('start: an out-of-vocabulary event, command or status is refused', () => {
+  assert.equal(validate('start', { ...START, event: 'progress' }).path, 'event');
+  assert.equal(validate('start', { ...START, command: 'plan' }).path, 'command');
+  assert.equal(validate('start', { ...START, status: 'approved' }).path, 'status');
+  assert.equal(validate('start', { ...START, event: 'progress' }).ok, false);
+});
+
+test('start: a missing required key is a mismatch at that key', () => {
+  const { next, ...withoutNext } = START;
+  const result = validate('start', withoutNext);
+  assert.equal(result.ok, false);
+  assert.equal(result.path, 'next');
+  assert.match(result.reason, /is required but missing/);
+
+  const { branch, ...withoutBranch } = START;
+  assert.equal(validate('start', withoutBranch).path, 'branch');
+
+  const { bundle, ...withoutBundle } = START_TASK;
+  assert.equal(validate('start', { ...START, tasks: [withoutBundle] }).path, 'tasks[0].bundle');
+  assert.equal(bundle.task, '2');
+});
+
 
 test('validate never coerces: a string is not a boolean, a number is not a string, "1" is not 1', () => {
   const report = fixture('report.valid.json');

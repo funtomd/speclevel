@@ -217,6 +217,58 @@ test('an unknown specification is E_SPEC_NOT_FOUND before any file is touched', 
   });
 });
 
+test('raise --kind light refuses while a heavy trigger fires, and writes nothing', () => {
+  inProject((dir) => {
+    spec(dir);
+
+    const result = cli(dir, ['raise', 'store-admin', '--kind', 'light']);
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^R_HEAVY_TRIGGER: /);
+    assert.match(result.stderr, /contract/);
+    assert.match(result.stderr, /--kind heavy/);
+
+    const intent = parseFrontmatter(read(dir, 'specs/store-admin/intent.md'));
+    assert.equal(intent.fields.kind, 'heavy', 'the lane field is unchanged');
+  });
+});
+
+test('raise --kind heavy and --kind light write the lane field of a triggered-free specification', () => {
+  inProject((dir) => {
+    // A light specification: a brief and its plan, no contract file, so no trigger fires.
+    for (const relative of ['brief.md', 'tasks.md']) {
+      cpSync(path.join(TEMPLATES, relative), path.join(dir, 'specs', 'store-admin', relative));
+    }
+
+    const heavy = cli(dir, ['raise', 'store-admin', '--kind', 'heavy']);
+    assert.equal(heavy.status, 0, heavy.stderr);
+    assert.equal(heavy.stdout, 'specs/store-admin/brief.md\n');
+    assert.equal(parseFrontmatter(read(dir, 'specs/store-admin/brief.md')).fields.kind, 'heavy');
+
+    const light = cli(dir, ['raise', 'store-admin', '--kind', 'light']);
+    assert.equal(light.status, 0, light.stderr);
+    assert.equal(parseFrontmatter(read(dir, 'specs/store-admin/brief.md')).fields.kind, 'light');
+  });
+});
+
+test('raise --json names the lane kind and the written artifact', () => {
+  inProject((dir) => {
+    for (const relative of ['brief.md', 'tasks.md']) {
+      cpSync(path.join(TEMPLATES, relative), path.join(dir, 'specs', 'store-admin', relative));
+    }
+
+    const result = cli(dir, ['raise', 'store-admin', '--kind', 'heavy', '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      event: 'result',
+      command: 'raise',
+      kind: 'heavy',
+      path: 'specs/store-admin/brief.md',
+    });
+  });
+});
+
+
 test('a missing or unknown --kind, a scope change without --as and an unknown flag are E_USAGE', () => {
   inProject((dir) => {
     spec(dir);

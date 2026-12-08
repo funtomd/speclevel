@@ -1,0 +1,194 @@
+// The verb table and the pure helpers every reader of it shares.
+//
+// The table is the only list of verbs: `--help`, the dispatch and the README check all read
+// `src/verbs/table.json` through this module, so there is no second copy to drift. The one read is
+// that shipped file, lazy and cached, the way `src/lanes.js` reads its own; nothing here reads the
+// project tree, spawns a process or prints.
+//
+// The door is a pure function: a row, the state a command measured, and a refusal or nothing. A
+// refusal names the reason and the verb that fixes it, and the caller decides when to print it and
+// how a command writes nothing after it. The codes are the ones `contracts/cli.md` states.
+
+import { readFileSync } from 'node:fs';
+
+const TABLE_URL = new URL('./verbs/table.json', import.meta.url);
+
+let cached;
+
+// The table, read once from the shipped file and cached.
+export function verbTable() {
+  if (cached === undefined) {
+    cached = JSON.parse(readFileSync(TABLE_URL, 'utf8'));
+  }
+  return cached;
+}
+
+// The rows of a table, in the table's help order.
+export function verbRows(table = verbTable()) {
+  return Array.isArray(table?.verbs) ? table.verbs : [];
+}
+
+// The command token a person types: the first word of a row's usage. `amend apply` is one row
+// whose command is `amend`, and an alias resolves to the same row instead of a second row.
+export function findVerb(name, table = verbTable()) {
+  const wanted = String(name ?? '');
+  for (const row of verbRows(table)) {
+    if (row.command === wanted) {
+      return row;
+    }
+    if (Array.isArray(row.aliases) && row.aliases.includes(wanted)) {
+      return row;
+    }
+  }
+  return null;
+}
+
+// The dispatch tokens, in help order: `init`, `new`, ... `amend`, ... `context`.
+export function verbCommands(table = verbTable()) {
+  return verbRows(table).map((row) => row.command);
+}
+
+// One line of the help text: the usages are aligned at 44 characters, and a usage longer than that
+// keeps one space before its summary instead of running into it.
+function pad(left, right) {
+  if (left.length >= 44) {
+    return `${left} ${right}`;
+  }
+  return `${left.padEnd(44)}${right}`;
+}
+
+// The `--help` text, rendered from the table so a row added or removed moves the help with it.
+export function helpText(table = verbTable()) {
+  const lines = ['speclevel', '', 'Commands:'];
+  lines.push(pad('  speclevel --version', 'Print the package semver'));
+  lines.push(pad('  speclevel --help', 'List the commands and the global flags'));
+  for (const row of verbRows(table)) {
+    lines.push(pad(`  speclevel ${row.usage}`, row.summary));
+  }
+  lines.push('', 'Global flags:');
+  lines.push(pad('  --dir <path>', 'Project root (default: .)'));
+  lines.push(pad('  --json', 'Machine-readable output'));
+  lines.push(pad('  --help', 'Usage text'));
+  lines.push(pad('  --version', 'Semver line'));
+  lines.push('');
+  return lines.join('\n');
+}
+
+// A refusal is a result of a precondition, not a fault: it names the code, the reason and the
+// command that fixes the case.
+function refusal(code, reason, fix) {
+  return { code, reason, fix };
+}
+
+// The trigger ids of a measured trigger list, in the order they fired.
+function triggerNames(triggers) {
+  const names = [];
+  for (const trigger of Array.isArray(triggers) ? triggers : []) {
+    if (typeof trigger === 'string') {
+      names.push(trigger);
+    } else if (trigger !== null && typeof trigger === 'object') {
+      names.push(String(trigger.id ?? trigger.fact ?? ''));
+    }
+  }
+  return names.filter((name) => name !== '').join(', ');
+}
+
+// One rule per door a row can carry. A rule reads only the state it is given, so a state key a
+// command did not measure leaves the door open instead of inventing a refusal.
+const DOORS = Object.freeze({
+  'spec-exists': (state, slug) => {
+    const covered = state.coveredBy;
+    if (covered === null || typeof covered !== 'object') {
+      return null;
+    }
+    if (covered.status !== 'approved' && covered.status !== 'shipped') {
+      return null;
+    }
+    return refusal(
+      'R_SPEC_EXISTS',
+      `an ${covered.status} specification already covers '${slug}'`,
+      `speclevel raise ${slug} --kind scope-change --as <new-name>`,
+    );
+  },
+  'heavy-trigger': (state, slug) => {
+    const triggers = Array.isArray(state.triggers) ? state.triggers : [];
+    if (triggers.length === 0) {
+      return null;
+    }
+    return refusal(
+      'R_HEAVY_TRIGGER',
+      `the facts fire a heavy trigger: ${triggerNames(triggers)}`,
+      `speclevel spec ${slug}`,
+    );
+  },
+  'red-command': (state, slug) => {
+    const recorded = state.redCommand;
+    const failing = recorded !== null
+      && typeof recorded === 'object'
+      && Number.isInteger(recorded.exit)
+      && recorded.exit !== 0;
+    if (failing) {
+      return null;
+    }
+    return refusal(
+      'R_NO_RED_COMMAND',
+      `no failing command with its exit code is recorded for '${slug}'`,
+      `speclevel task ${slug}`,
+    );
+  },
+  'raise-light': (state, slug) => {
+    if (state.kind !== 'light') {
+      return null;
+    }
+    const triggers = Array.isArray(state.triggers) ? state.triggers : [];
+    if (triggers.length === 0) {
+      return null;
+    }
+    return refusal(
+      'R_HEAVY_TRIGGER',
+      `raising to light is refused because the facts fire a heavy trigger: ${triggerNames(triggers)}`,
+      `speclevel raise ${slug} --kind heavy`,
+    );
+  },
+  'go-approved': (state, slug) => {
+    if (typeof state.status === 'string' && state.status !== 'approved') {
+      return refusal(
+        'R_APPROVED',
+        `the specification is ${state.status}, not approved`,
+        `speclevel review ${slug}`,
+      );
+    }
+    if (state.ready === false) {
+      return refusal('R_NO_READY_TASK', 'the plan has no ready task', `speclevel plan ${slug}`);
+    }
+    return null;
+  },
+});
+
+/**
+ * The door: the row's preconditions against the state a command measured.
+ *
+ * Returns `null` when the precondition holds, or `{ code, reason, fix }` when it does not. The
+ * state carries only measured facts, so a key left out keeps the door open; the command that owns
+ * the fact is the one that supplies it.
+ */
+export function door(row, state = {}) {
+  if (row === null || row === undefined || row.door === null || row.door === undefined) {
+    return null;
+  }
+  const rule = DOORS[row.door];
+  if (rule === undefined) {
+    throw new Error(`unknown door rule: ${row.door}`);
+  }
+  const supplied = state !== null && typeof state === 'object' ? state : {};
+  const slug = typeof supplied.slug === 'string' ? supplied.slug : '';
+  return rule(supplied, slug);
+}
+
+// The line a door refusal prints, in the shape `contracts/cli.md` shows:
+// `go billing: the specification is grilled, not approved · run: speclevel review billing`.
+export function refusalLine(row, slug, refusalResult) {
+  const verb = typeof row?.command === 'string' ? row.command : '';
+  const head = typeof slug === 'string' && slug !== '' ? `${verb} ${slug}` : verb;
+  return `${head}: ${refusalResult.reason} \u00b7 run: ${refusalResult.fix}`;
+}

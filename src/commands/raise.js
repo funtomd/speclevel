@@ -22,17 +22,31 @@ import {
   parseDeviations,
   scaffold,
 } from '../amend.js';
+import { measureFacts } from '../checker/gate.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
-import { CliError, EXIT_OK } from '../exit.js';
+import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
 import { parseFrontmatter, setFields } from '../frontmatter.js';
+import { laneVerdict } from '../lanes.js';
 import { assertValid } from '../schema.js';
+import { createTree } from '../tree.js';
+import { door, findVerb } from '../verbs.js';
 
 const BUNDLED_TEMPLATES = fileURLToPath(new URL('../../assets/templates/', import.meta.url));
 
 // The slug rule of `new`: the same pattern, so the two lanes cannot disagree on what a spec may be
 // called. A spec name that cannot match it names no specification, which is `E_SPEC_NOT_FOUND`.
 const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+// The three artifact kinds the base `raise` scaffolds, plus the two lane kinds this surface adds.
+// One verb, five values: `amend.js` still owns the three scaffolds, and the lane kinds write the
+// `kind` field of the primary artifact instead of creating a file.
+const RAISE_KINDS = Object.freeze([...LANES, 'heavy', 'light']);
+
+// The light lane's primary artifact. When it exists it is the file the lane field belongs to; a
+// heavy specification has only `intent.md`, so that file is written instead.
+const BRIEF_FILE = 'brief.md';
+const INTENT_FILE = 'intent.md';
 
 // The artifacts that make a directory a specification, and the subdirectories that count as one when
 // they hold a file — the discovery rule of contracts/spec-format.md, as `new` applies it.
@@ -301,6 +315,35 @@ function raiseScopeChange(projectRoot, specsDir, specDir, flags) {
   return destination;
 }
 
+// `--kind heavy` and `--kind light`: the lane field of the primary artifact. Raising to `heavy` is
+// always allowed; raising to `light` is refused with `R_HEAVY_TRIGGER` while the specification's
+// own facts fire a heavy trigger, because the lane cannot be lowered below what the files say.
+// The door and the refusal line come from the table's own module, so the reason and the fixing
+// verb are stated once.
+function raiseLane(projectRoot, specDir, spec, kind) {
+  const file = existsSync(path.join(specDir, BRIEF_FILE))
+    ? path.join(specDir, BRIEF_FILE)
+    : existsSync(path.join(specDir, INTENT_FILE))
+      ? path.join(specDir, INTENT_FILE)
+      : null;
+  if (file === null) {
+    throw new CliError('E_SPEC_NOT_FOUND', `${display(specDir, projectRoot)} holds no primary artifact`);
+  }
+
+  if (kind === 'light') {
+    const row = findVerb('raise');
+    const { facts } = measureFacts({ tree: createTree(projectRoot), dir: display(specDir, projectRoot) });
+    const verdict = laneVerdict('light', facts);
+    const refused = door(row, { kind, slug: spec, triggers: verdict.triggers });
+    if (refused !== null) {
+      throw new CliError(refused.code, `${refused.reason} \u00b7 run: ${refused.fix}`, EXIT_FINDINGS);
+    }
+  }
+
+  writeAtomic(file, setFields(readText(file), { kind, updated: today() }));
+  return file;
+}
+
 function emit(kind, file, projectRoot, json) {
   const shown = display(file, projectRoot);
   if (json) {
@@ -315,10 +358,10 @@ export async function run(name, argv, globals) {
   const spec = pickSpec(positionals);
   const kind = flags.kind;
   if (kind === undefined) {
-    throw usage(`missing --kind; expected one of ${LANES.join(', ')}`);
+    throw usage(`missing --kind; expected one of ${RAISE_KINDS.join(', ')}`);
   }
-  if (!LANES.includes(kind)) {
-    throw usage(`unknown --kind '${kind}'; expected one of ${LANES.join(', ')}`);
+  if (!RAISE_KINDS.includes(kind)) {
+    throw usage(`unknown --kind '${kind}'; expected one of ${RAISE_KINDS.join(', ')}`);
   }
 
   const projectRoot = path.resolve(globals.dir);
@@ -330,6 +373,8 @@ export async function run(name, argv, globals) {
     written = raiseScopeChange(projectRoot, specsDir, specDir, flags);
   } else if (kind === 'amendment') {
     written = raiseAmendment(specDir, flags);
+  } else if (kind === 'heavy' || kind === 'light') {
+    written = raiseLane(projectRoot, specDir, spec, kind);
   } else {
     written = raiseDeviation(specDir, flags);
   }

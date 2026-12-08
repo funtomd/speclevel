@@ -12,6 +12,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { helpText } from '../src/cli.js';
+import { verbCommands } from '../src/verbs.js';
 
 // core.autocrlf=true on Windows: the index keeps LF and the checkout keeps CRLF, so a document
 // read here must be normalised before any `$`-anchored pattern or exact heading match runs.
@@ -32,6 +33,7 @@ const HEADINGS = [
   'What it is',
   'Why',
   'Quick start',
+  'Commands',
   'The specification',
   'Checking',
   'Exit codes',
@@ -101,45 +103,8 @@ test('no unquantified adjective appears', () => {
   }
 });
 
-test('every documented command is a form the shipped table names', () => {
-  const help = helpText();
-  const documented = [];
-  for (const block of fencedBlocks()) {
-    for (const rawLine of block.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      const match = COMMAND_LINE.exec(line);
-      if (match === null) {
-        continue;
-      }
-      const word = match[1];
-      if (word.startsWith('-')) {
-        continue;
-      }
-      documented.push(word);
-      assert.ok(
-        help.includes(word),
-        `README documents the command "${word}", which helpText() does not list`,
-      );
-    }
-  }
-  assert.ok(documented.length >= 3, 'README documents too few commands to check');
-});
-
-// The command words the shipped help text lists, read from its usage lines: "  speclevel status
-// <name> <state>  Move ..." contributes `status`, and the two global forms start with a dash, so
-// they are skipped. The reverse check below needs the same source of truth as the forward one.
-function helpCommandWords() {
-  const words = [];
-  for (const line of helpText().split(/\r?\n/)) {
-    const match = /^ {2}speclevel (\S+)/.exec(line);
-    if (match !== null && !match[1].startsWith('-')) {
-      words.push(match[1]);
-    }
-  }
-  return words;
-}
-
-test('every command the help text lists is documented with a form in the README', () => {
+// Every command word the README documents in a fenced block, read as a set.
+function documentedCommandWords() {
   const documented = new Set();
   for (const block of fencedBlocks()) {
     for (const rawLine of block.split(/\r?\n/)) {
@@ -149,14 +114,35 @@ test('every command the help text lists is documented with a form in the README'
       }
     }
   }
-  const commands = helpCommandWords();
-  assert.ok(commands.length >= 15, 'helpText() lists too few commands to check');
-  for (const command of commands) {
-    assert.ok(
-      documented.has(command),
-      `helpText() lists "${command}", but README.md documents no form of it`,
-    );
+  return documented;
+}
+
+test('every documented command is a verb the shipped table carries', () => {
+  const commands = new Set(verbCommands());
+  const documented = documentedCommandWords();
+  assert.ok(documented.size >= 3, 'README documents too few commands to check');
+  for (const word of documented) {
+    assert.ok(commands.has(word), `README documents "${word}", which the verb table does not carry`);
   }
+});
+
+test('the README command list is exactly the table\'s set, in table order', () => {
+  const documented = documentedCommandWords();
+  const commands = verbCommands();
+  assert.ok(commands.length >= 15, 'the verb table lists too few commands to check');
+  for (const command of commands) {
+    assert.ok(documented.has(command), `the table carries "${command}", but README.md documents no form of it`);
+  }
+  assert.equal(documented.size, commands.length, 'README documents a command the table does not carry');
+  // The help text is rendered from the table, so its command words are the same set.
+  const helpWords = [];
+  for (const line of helpText().split(/\r?\n/)) {
+    const match = /^ {2}speclevel (\S+)/.exec(line);
+    if (match !== null && !match[1].startsWith('-')) {
+      helpWords.push(match[1]);
+    }
+  }
+  assert.deepEqual(helpWords, commands, '--help lists the table\'s verbs, in table order');
 });
 
 test('no fenced command line calls the script by its path', () => {

@@ -1,0 +1,141 @@
+// `check <path>`: the root the path supplies (`contracts/cli.md`).
+//
+// The ordinary case is a checkout that carries the example and no configured `specs/` root. A path
+// that exists resolves the search before the configured root is demanded; a run with no path still
+// answers `E_NOT_FOUND` when the configured root is missing. Every case builds a throwaway project,
+// so the command never reads the repository's own specifications.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { run } from '../../src/commands/check.js';
+import { CliError } from '../../src/exit.js';
+
+const INTENT = `---
+kind: heavy
+status: grilled
+updated: 2026-12-08
+revision: 1
+---
+
+# Intent: demo
+
+## Scope
+
+One visible behaviour.
+
+## Non-Goals
+
+Nothing else.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
+`;
+
+function project() {
+  return mkdtempSync(path.join(tmpdir(), 'speclevel-check-'));
+}
+
+function write(dir, file, text) {
+  const full = path.join(dir, file);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+function capture() {
+  const lines = [];
+  return { lines, out: (text) => lines.push(text) };
+}
+
+async function check(dir, argv) {
+  const sink = capture();
+  const code = await run('check', argv, { dir, json: true, out: sink.out });
+  const events = sink.lines.map((line) => JSON.parse(line));
+  return { code, report: events[events.length - 1].report };
+}
+
+async function notFound(argv, dir) {
+  await assert.rejects(
+    () => run('check', argv, { dir, json: true, out: () => {} }),
+    (error) => {
+      assert.ok(error instanceof CliError);
+      assert.equal(error.code, 'E_NOT_FOUND');
+      return true;
+    },
+  );
+}
+
+test('a path that names a project root supplies its own specs directory', async () => {
+  const dir = project();
+  try {
+    write(dir, 'examples/todo-cli/specs/demo/intent.md', INTENT);
+
+    // No `specs/` at the project root, exactly as a clean checkout of this repository has none.
+    const { code, report } = await check(dir, ['examples/todo-cli', '--fail-on=none']);
+    assert.equal(code, 0);
+    assert.equal(report.checked.length, 1);
+    assert.equal(report.checked[0].spec, 'specs/demo', 'the example is the root, so the path is short');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a path that names one specification is the target, with no configured root on disk', async () => {
+  const dir = project();
+  try {
+    write(dir, 'examples/todo-cli/specs/demo/intent.md', INTENT);
+
+    const { code, report } = await check(dir, ['examples/todo-cli/specs/demo', '--fail-on=none']);
+    assert.equal(code, 0);
+    assert.equal(report.checked[0].spec, 'examples/todo-cli/specs/demo');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a path that names a specifications directory is the search', async () => {
+  const dir = project();
+  try {
+    write(dir, 'my-specs/demo/intent.md', INTENT);
+
+    const { code, report } = await check(dir, ['my-specs', '--fail-on=none']);
+    assert.equal(code, 0);
+    assert.equal(report.checked[0].spec, 'my-specs/demo');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a run with no path still demands the configured root: E_NOT_FOUND', async () => {
+  const dir = project();
+  try {
+    // No `specs/` directory at all, and no positional path to resolve.
+    await notFound([], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a configured root named by --specs-dir that does not exist is E_NOT_FOUND', async () => {
+  const dir = project();
+  try {
+    await notFound(['--specs-dir', 'missing'], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a path that does not exist is E_NOT_FOUND', async () => {
+  const dir = project();
+  try {
+    await notFound(['examples/ghost'], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
