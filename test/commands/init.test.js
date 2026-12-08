@@ -50,6 +50,28 @@ const OPENCODE_INTEGRATION = [
   '.opencode/skills/execute-spec/SKILL.md',
   '.opencode/skills/speclevel-review/SKILL.md',
   '.opencode/agents/speclevel-review.md',
+  '.opencode/commands/speclevel.md',
+];
+
+// The slash command is a pointer, not a verb surface: the verb table belongs to the skill, and a
+// second copy in the command file would drift from it. This list is the vocabulary a verb table
+// would enumerate; the body may name at most two of the words in one line and, in practice, none.
+const VERB_WORDS = [
+  'author',
+  'execute',
+  'review',
+  'check',
+  'new',
+  'status',
+  'plan',
+  'baseline',
+  'claim',
+  'done',
+  'release',
+  'ship',
+  'start',
+  'context',
+  'amend',
 ];
 
 // The managed block `init` keeps in the project's ignore file, byte for byte.
@@ -656,6 +678,106 @@ test('a skill that differs only in line endings is repaired without --force', ()
     const skipped = runInit(dir);
     assert.equal(skipped.status, 0, 'a skipped file is a warning, not a fault');
     assert.ok(lines(skipped).includes('skipped .opencode/skills/execute-spec/SKILL.md'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The TUI lists only `.opencode/commands/*.md` in its slash palette, so `init` writes one thin
+// pointer there. The body is a pointer to the skill, never a second verb table: the data-driven
+// command of the later unit replaces this file, and two copies of the verbs would drift apart.
+function commandBody(text) {
+  const close = text.indexOf('\n---', 4);
+  assert.ok(close > 4, 'the command file closes its frontmatter block');
+  return text.slice(close + 4);
+}
+
+test('a fresh init writes the opencode slash command pointer, LF, pointing at the skill', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(
+      lines(result).includes('created .opencode/commands/speclevel.md'),
+      'the pointer is part of the plan',
+    );
+
+    const bytes = readFileSync(path.join(dir, '.opencode', 'commands', 'speclevel.md'));
+    assert.equal(bytes.includes(0x0d), false, 'the command file carries no carriage return');
+    const text = bytes.toString('utf8');
+    assert.ok(text.startsWith('---\n'), 'the file opens with a frontmatter block');
+    assert.match(text, /^description: Use a speclevel verb/m, 'the palette shows a description');
+    assert.ok(text.includes('$ARGUMENTS'), 'the body names the argument placeholder');
+    assert.ok(text.includes('`speclevel`'), 'the body names the skill');
+
+    const body = commandBody(text);
+    assert.ok(body.includes('skill tool'), 'the body tells the agent to load the skill');
+    for (const line of body.split('\n')) {
+      const named = VERB_WORDS.filter((verb) => line.includes(verb));
+      assert.ok(named.length <= 2, `the body line enumerates verbs: ${line}`);
+    }
+    assert.equal(body.includes('|'), false, 'the body carries no table');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--agent=claude writes the claude slash command and no opencode one', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir, ['--agent=claude']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(lines(result).includes('created .claude/commands/speclevel.md'));
+
+    const text = readFileSync(path.join(dir, '.claude', 'commands', 'speclevel.md'), 'utf8');
+    assert.equal(text.includes('\r'), false, 'the command file is LF');
+    assert.match(text, /^description: Use a speclevel verb/m);
+    assert.ok(commandBody(text).includes('`speclevel`'), 'the body names the skill');
+    assert.equal(existsSync(path.join(dir, '.opencode')), false, 'no other convention is installed');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a hand-edited command file is skipped without --force and replaced with it', () => {
+  const dir = project();
+  try {
+    assert.equal(runInit(dir).status, 0);
+    const target = path.join(dir, '.opencode', 'commands', 'speclevel.md');
+    const planned = readFileSync(target);
+    writeFileSync(target, 'hand edit\n');
+
+    const skipped = runInit(dir);
+    assert.equal(skipped.status, 0, 'a skipped file is a warning, not a fault');
+    assert.ok(lines(skipped).includes('skipped .opencode/commands/speclevel.md'));
+    assert.match(skipped.stderr, /^warn: \.opencode\/commands\/speclevel\.md differs; /);
+    assert.equal(readFileSync(target, 'utf8'), 'hand edit\n', 'the hand edit survives without --force');
+
+    const forced = runInit(dir, ['--force']);
+    assert.equal(forced.status, 0, forced.stderr);
+    assert.ok(lines(forced).includes('replaced .opencode/commands/speclevel.md'));
+    assert.deepEqual(readFileSync(target), planned, 'the bundled pointer is back, byte for byte');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--agent=codex writes no command file and prints the invocation form', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir, ['--agent=codex']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      lines(result).some((line) => line.includes('/commands/')),
+      false,
+      'codex has no command directory, so the plan names no command file',
+    );
+    assert.equal(existsSync(path.join(dir, '.codex', 'commands')), false);
+    assert.match(
+      result.stderr,
+      /^note: codex has no slash commands; ask the agent to use the `speclevel` skill, e\.g\. "use the speclevel skill to author a specification"\.$/m,
+      'the invocation form is explained instead',
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

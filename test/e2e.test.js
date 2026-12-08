@@ -183,6 +183,7 @@ test('init --templates writes the workspace, the template copy and the managed b
     '.opencode/skills/execute-spec/SKILL.md',
     '.opencode/skills/speclevel-review/SKILL.md',
     '.opencode/agents/speclevel-review.md',
+    '.opencode/commands/speclevel.md',
   ]) {
     assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
   }
@@ -212,6 +213,7 @@ test('a default init copies no template and leaves the scaffolded project commit
       [
         '.gitignore',
         '.opencode/agents/speclevel-review.md',
+        '.opencode/commands/speclevel.md',
         '.opencode/skills/execute-spec/SKILL.md',
         '.opencode/skills/speclevel-review/SKILL.md',
         '.opencode/skills/speclevel/SKILL.md',

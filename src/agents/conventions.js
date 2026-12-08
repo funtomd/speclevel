@@ -11,24 +11,31 @@ export const MANAGED_END = '<!-- speclevel:end -->';
 
 // The three supported agent integrations. A convention is a row, never a branch: adding one is
 // another entry here, and every function below reads the list.
+//
+// `commandsDir` is the directory whose `*.md` files the agent lists as slash commands. opencode and
+// claude have one; codex has no slash command surface at all, and `null` says so rather than a
+// directory `init` would create for nothing.
 export const AGENTS = Object.freeze([
   Object.freeze({
     id: 'opencode',
     instructionsFile: 'AGENTS.md',
     skillsDir: '.opencode/skills',
     agentsDir: '.opencode/agents',
+    commandsDir: '.opencode/commands',
   }),
   Object.freeze({
     id: 'claude',
     instructionsFile: 'CLAUDE.md',
     skillsDir: '.claude/skills',
     agentsDir: '.claude/agents',
+    commandsDir: '.claude/commands',
   }),
   Object.freeze({
     id: 'codex',
     instructionsFile: 'AGENTS.md',
     skillsDir: '.codex/skills',
     agentsDir: '.codex/agents',
+    commandsDir: null,
   }),
 ]);
 
