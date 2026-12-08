@@ -171,12 +171,15 @@ test('--json returns one result object with an action per created file', () => {
 // The lane flag: the light skeleton is one brief, the heavy skeleton is the five artifacts, and the
 // lane field of the heavy scaffold is written by the intent template itself.
 
-test('--kind light writes the brief and no other artifact', () => {
+test('--kind light writes the brief and its plan, and no other artifact', () => {
   inProject((dir) => {
     const result = cli(dir, ['store-admin', '--kind', 'light']);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, '');
-    assert.equal(result.stdout, 'created specs/store-admin/brief.md\n');
+    assert.equal(
+      result.stdout,
+      'created specs/store-admin/brief.md\ncreated specs/store-admin/tasks.md\n',
+    );
 
     const brief = read(dir, 'specs/store-admin/brief.md');
     assert.match(brief, /^# Brief: NEEDS CLARIFICATION$/m);
@@ -184,7 +187,12 @@ test('--kind light writes the brief and no other artifact', () => {
     assert.match(brief, new RegExp(`^updated: ${today()}$`, 'm'));
     assert.doesNotMatch(brief, /\{\{(name|date)\}\}/);
 
-    for (const relative of ARTIFACTS) {
+    const plan = read(dir, 'specs/store-admin/tasks.md');
+    assert.match(plan, /^# Tasks: store-admin$/m);
+    assert.match(plan, /^- \[ \] 1\. /m, 'the plan carries a task block');
+    assert.match(plan, /## Task Dependency Graph/, 'the plan carries its graph');
+
+    for (const relative of ARTIFACTS.filter((file) => file !== 'tasks.md')) {
       assert.equal(
         existsSync(path.join(dir, 'specs', 'store-admin', relative)),
         false,
@@ -194,7 +202,10 @@ test('--kind light writes the brief and no other artifact', () => {
     assert.equal(existsSync(path.join(dir, 'specs', 'store-admin', 'contracts')), false);
 
     const machine = JSON.parse(cli(dir, ['other-admin', '--kind=light', '--json']).stdout);
-    assert.deepEqual(machine.actions, [{ path: 'specs/other-admin/brief.md', status: 'created' }]);
+    assert.deepEqual(machine.actions, [
+      { path: 'specs/other-admin/brief.md', status: 'created' },
+      { path: 'specs/other-admin/tasks.md', status: 'created' },
+    ]);
   });
 });
 

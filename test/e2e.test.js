@@ -957,6 +957,7 @@ function lightBrief(status = 'draft') {
     '# Brief: keep the query string across a redirect',
     '',
     'State: open',
+    'Questions: none \u2014 the change is two lines of a command and the owner\u2019s table settled both.',
     '',
     '## Behaviour',
     '',
@@ -1009,7 +1010,28 @@ function lightProject(name) {
   return project;
 }
 
-test('a light specification is created, claimed, checked and shipped through its brief', () => {
+function lightPlan() {
+  return block([
+    '# Tasks: demo',
+    '',
+    '- [ ] 1. Carry the query string through the redirect',
+    '  - Files: `src/link.js`',
+    '  - Outputs: `src/link.js`',
+    '  - Inputs: none',
+    '  - The redirect keeps the request query string, once.',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1, 2.1_',
+    '  - _Tests: yes_',
+    '',
+    '## Task Dependency Graph',
+    '',
+    '```json',
+    '{"waves":[{"id":0,"tasks":["1"]}]}',
+    '```',
+  ]);
+}
+
+test('a light specification is created, claimed, checked and shipped through its plan', () => {
   const project = lightProject('light-lane');
   try {
     const initialised = cli(project, ['init']);
@@ -1019,11 +1041,12 @@ test('a light specification is created, claimed, checked and shipped through its
     assert.equal(created.status, 0, created.stderr);
     assert.deepEqual(
       listing(path.join(project, 'specs', 'demo')),
-      ['brief.md'],
-      'the light lane writes one brief and no heavy artifact',
+      ['brief.md', 'tasks.md'],
+      'the light lane writes its brief and its plan and no heavy artifact',
     );
 
     write(project, 'specs/demo/brief.md', lightBrief());
+    write(project, 'specs/demo/tasks.md', lightPlan());
     assert.equal(frontmatterValue(read(project, 'specs/demo/brief.md'), 'kind'), 'light');
 
     const started = cli(project, ['start', 'demo', '--branch', 'feature/demo']);
@@ -1035,42 +1058,51 @@ test('a light specification is created, claimed, checked and shipped through its
 
     git(project, ['add', '-A']);
     git(project, ['commit', '-q', '-m', 'light specification']);
-    const beforeClaim = read(project, 'specs/demo/brief.md');
+    const beforeClaimBrief = read(project, 'specs/demo/brief.md');
 
     const claimed = cli(project, ['claim', 'demo', '1', '--owner', 'e2e']);
     assert.equal(claimed.status, 0, claimed.stderr);
-    assert.equal(claimed.stdout.trim(), 'demo#1: open -> claimed');
-    const afterClaim = read(project, 'specs/demo/brief.md');
-    assert.deepEqual(changedLines(beforeClaim, afterClaim), [{
+    assert.equal(claimed.stdout.trim(), 'demo#1:   -> ~');
+    assert.match(
+      read(project, 'specs/demo/tasks.md'),
+      /^- \[~\] 1\. Carry the query string through the redirect <!-- owner: e2e -->$/m,
+    );
+    // The brief's only change is its state line; the plan's only change is the marker.
+    assert.deepEqual(changedLines(beforeClaimBrief, read(project, 'specs/demo/brief.md')), [{
       before: 'State: open',
-      after: 'State: claimed <!-- owner: e2e -->',
+      after: 'State: claimed',
     }]);
 
     const evidence = JSON.parse(read(project, 'specs/demo/evidence/1.json'));
     assert.equal(evidence.task, '1');
     assert.equal(evidence.owner, 'e2e');
     assert.equal(evidence.doneAt, null);
-    // A marker line never travels alone: the state line and its record are the same commit.
+    // A marker never travels alone: the marker, the state line and the record are one commit.
     const claimedFiles = git(project, ['show', '--name-only', '--pretty=format:', 'HEAD'])
       .split('\n')
       .filter((file) => file !== '')
       .sort();
-    assert.deepEqual(claimedFiles, ['specs/demo/brief.md', 'specs/demo/evidence/1.json']);
+    assert.deepEqual(claimedFiles, [
+      'specs/demo/brief.md',
+      'specs/demo/evidence/1.json',
+      'specs/demo/tasks.md',
+    ]);
     assert.equal(git(project, ['status', '--porcelain']), '', 'the claim leaves a clean tree');
 
     const checked = cli(project, ['check', 'specs']);
     assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
     assert.match(checked.stdout, /^1 specs, 0 critical, \d+ warn, \d+ info$/m);
 
-    const beforeDone = read(project, 'specs/demo/brief.md');
+    const beforeDoneBrief = read(project, 'specs/demo/brief.md');
     const done = cli(project, ['done', 'demo', '1', '--owner', 'e2e']);
     assert.equal(done.status, 0, done.stderr);
-    const afterDone = read(project, 'specs/demo/brief.md');
-    assert.deepEqual(changedLines(beforeDone, afterDone), [{
-      before: 'State: claimed <!-- owner: e2e -->',
+    const afterDoneBrief = read(project, 'specs/demo/brief.md');
+    assert.deepEqual(changedLines(beforeDoneBrief, afterDoneBrief), [{
+      before: 'State: claimed',
       after: 'State: done',
     }]);
-    assert.doesNotMatch(afterDone, /owner:/);
+    assert.match(read(project, 'specs/demo/tasks.md'), /^- \[x\] 1\. Carry the query string through the redirect$/m);
+    assert.doesNotMatch(afterDoneBrief, /owner:/);
 
     const sha = git(project, ['rev-parse', 'HEAD']);
     const beforeShip = read(project, 'specs/demo/brief.md');

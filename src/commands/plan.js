@@ -5,11 +5,18 @@
 // answers — whether every output a task declares already exists — so the command reads and writes
 // nothing else.
 //
-// A light specification has no task plan: its one task is the brief. The lane comes from the
-// primary artifact's frontmatter by the rule the checker uses — a directory holding a `brief.md`
-// whose `kind` is `light` is light, and every other directory keeps the heavy plan — so the two
-// lanes differ in where the task comes from, never in the payload shape: one row with the same
-// keys, in one wave, and `next` while it is open.
+// A light specification is planned from its own task list: `tasks.md` carries the blocks, the graph
+// carries the waves and `next` is the first open task in wave order, exactly as the heavy lane is
+// planned. The lane comes from the primary artifact's frontmatter by the rule the checker uses — a
+// directory holding a `brief.md` whose `kind` is `light` is light — so the two lanes differ in what
+// a row's `state` is read from (the plan's marker for light, the drift and dependency reading for
+// heavy), never in where the tasks come from. The brief is the description and appears in no row.
+//
+// Both lanes take `blockedBy` from the same computation and gate `next` by it: a task is handed out
+// only when every task it waits for is finished. `lightEligible` is that rule for the marker lane
+// and `stateOf` derives `ready` from the same set for the drift lane, so a payload can never carry
+// `blockedBy: [1]` beside `next: 2`. `claim`/`done`/`release` import the same three readers and the
+// same rule (see `src/commands/claim.js`), so the default subject obeys exactly what `next` obeys.
 //
 // Wire shape: `src/schema.js` declares the task `number`, the `wave` and every `blockedBy` entry of
 // the `plan` payload as integers, and `next` and `drifted` as decimal strings. The text form is
@@ -100,32 +107,24 @@ function relativePath(projectRoot, target) {
   return path.relative(projectRoot, target).split(path.sep).join('/');
 }
 
-// The light lane's one task. The brief's frontmatter is the primary artifact of that lane, and its
-// title and state line are read by the brief checker, so the plan reports what the check reports
-// about the same file and a half-written brief still answers. One brief is one task: its number is
-// `1`, its wave `0`, and it waits for nothing. A brief whose state line is absent or names no value
-// is `open` — the state a specification starts in — and `next` names the task only while it is open;
-// a claimed task is work in flight and a done one is finished, so neither is handed out again.
+// The light lane's plan is the plan of its own task list (`contracts/brief.md`, "The state line";
+// intent 4.6): one row per block, its wave from the graph, its state from the marker, and `next`
+// the first open task in wave order. The brief's title is the description and never a task, so it
+// appears in no row. The lane is decided by the primary artifact's frontmatter, exactly as the
+// checker decides it: only a brief whose `kind` is `light` is light.
 const BRIEF = 'brief.md';
-const LIGHT_TASK = '1';
-const LIGHT_WAVE = 0;
-const OPEN_STATE = 'open';
+const MARKER_STATE = Object.freeze({ ' ': 'open', '~': 'claimed', x: 'done' });
 
 function readBrief(specDir) {
   const file = path.join(specDir, BRIEF);
   return existsSync(file) ? parseBrief(readText(file)) : null;
 }
 
-function lightPlan(brief) {
-  const model = brief.model;
-  const state = typeof model.state === 'string' && model.state !== '' ? model.state : OPEN_STATE;
-  const title = typeof model.title === 'string' ? model.title : '';
-  return {
-    waves: [{ id: LIGHT_WAVE, tasks: [LIGHT_TASK] }],
-    rows: [{ number: LIGHT_TASK, title, wave: LIGHT_WAVE, state, blockedBy: [] }],
-    next: state === OPEN_STATE ? LIGHT_TASK : null,
-    drifted: [],
-  };
+// The marker's three values as the plan's own vocabulary: a light row carries `open`, `claimed` or
+// `done`, which the plan schema's closed set already holds. An unknown marker reads `open`, the
+// state a specification starts in.
+function markerState(task) {
+  return MARKER_STATE[task.marker] ?? 'open';
 }
 
 // A wave id is a non-negative integer, written as a number or as its decimal string. Anything else
@@ -141,8 +140,9 @@ function waveId(value) {
 }
 
 // The graph's waves in ascending id order, the first entry of a repeated id winning, each holding
-// its task numbers as strings. A malformed wave entry is skipped, never repaired.
-function readWaves(graph) {
+// its task numbers as strings. A malformed wave entry is skipped, never repaired. Exported because
+// the claim family reads the plan's wave order from the same rule.
+export function readWaves(graph) {
   const waves = [];
   const seen = new Set();
   for (const entry of Array.isArray(graph.waves) ? graph.waves : []) {
@@ -162,7 +162,7 @@ function readWaves(graph) {
 }
 
 // The `after` edges as a map from a task number to the tasks it must follow.
-function readAfter(graph) {
+export function readAfter(graph) {
   const after = new Map();
   const raw = graph.after;
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -187,8 +187,9 @@ function ascending(a, b) {
 // exactly what must keep an agent away from the work that depends on it (`contracts/delegation.md`).
 // Inside one wave only an `after` edge orders tasks, so a manual task of the same wave is a
 // dependency only when an edge names it. The memo doubles as the cycle guard, so a broken graph
-// yields a set rather than a hang.
-function makeBlockedBy(waves, after, items) {
+// yields a set rather than a hang. Exported with `readWaves`/`readAfter`: the claim family takes the
+// plan's `blockedBy` from here, so the two commands can never disagree about what waits for what.
+export function makeBlockedBy(waves, after, items) {
   const waveOf = new Map();
   for (const wave of waves) {
     for (const number of wave.tasks) {
@@ -238,6 +239,18 @@ function makeBlockedBy(waves, after, items) {
   }
 
   return { waveOf, setOf };
+}
+
+// The marker lane's eligibility rule, shared by `next` and the claim family's default subject: a
+// task may be taken only when every task it waits for is finished — `[x]`, or a manual block, which
+// the tool never moves and which therefore never holds the plan back. A task named as a dependency
+// that the plan does not define cannot be finished, so it keeps its dependants out rather than
+// letting a broken graph hand work out early.
+export function lightEligible(items, blockedBy) {
+  return blockedBy.every((number) => {
+    const blocker = items.get(number);
+    return blocker !== undefined && (blocker.marker === DONE || blocker.manual === true);
+  });
 }
 
 // An empty `Outputs:` list proves nothing: `Outputs: none` says the task writes nothing, so it can
@@ -293,6 +306,44 @@ function firstNext(waves, rows, items) {
         continue;
       }
       return number;
+    }
+  }
+  return null;
+}
+
+// The first task a light plan hands out: the first block whose marker is `[ ]`, which is not manual,
+// and whose every dependency is finished, in wave order — waves ascending and, inside a wave, the
+// graph's own order. A task the graph assigns nowhere is still handed out rather than leaving the
+// plan with nothing to offer, because a plan that answers nothing is the defect this rule exists to
+// remove; the `after` edges are the only dependency it can carry. A task whose dependency is still
+// open is never offered, so the payload's `blockedBy` and its `next` cannot contradict each other.
+function firstOpenTask(waves, rows, items) {
+  const byNumber = new Map(rows.map((row) => [row.number, row]));
+  const seen = new Set();
+
+  const takeable = (number) => {
+    const row = byNumber.get(number);
+    if (row === undefined) {
+      return false;
+    }
+    const task = items.get(number);
+    return task !== undefined
+      && task.manual !== true
+      && task.marker === OPEN
+      && lightEligible(items, row.blockedBy);
+  };
+
+  for (const wave of waves) {
+    for (const number of wave.tasks) {
+      seen.add(number);
+      if (takeable(number)) {
+        return number;
+      }
+    }
+  }
+  for (const row of rows) {
+    if (!seen.has(row.number) && takeable(row.number)) {
+      return row.number;
     }
   }
   return null;
@@ -373,10 +424,9 @@ export async function run(name, argv, globals = {}) {
   let next;
   let drifted;
 
-  if (light) {
-    ({ waves, rows, next, drifted } = lightPlan(brief));
-  } else {
-    const text = readText(path.join(specDir, 'tasks.md'));
+  {
+    const tasksFile = path.join(specDir, 'tasks.md');
+    const text = existsSync(tasksFile) ? readText(tasksFile) : '';
     const tasks = parseTasks(text);
     const graph = parseGraph(text);
     waves = readWaves(graph);
@@ -391,13 +441,15 @@ export async function run(name, argv, globals = {}) {
         number,
         title: task.title,
         wave: waveOf.has(number) ? waveOf.get(number) : null,
-        state: stateOf(task, blockedBy, tasks.items, tree),
+        state: light ? markerState(task) : stateOf(task, blockedBy, tasks.items, tree),
         blockedBy,
       };
     });
 
-    drifted = rows.filter((row) => row.state === 'already-implemented').map((row) => row.number);
-    next = firstNext(waves, rows, tasks.items);
+    drifted = light
+      ? []
+      : rows.filter((row) => row.state === 'already-implemented').map((row) => row.number);
+    next = light ? firstOpenTask(waves, rows, tasks.items) : firstNext(waves, rows, tasks.items);
   }
 
   const payload = {

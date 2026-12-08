@@ -338,6 +338,32 @@ export function parseTasks(text) {
 }
 
 /**
+ * The unit state a plan's markers derive (contracts/brief.md, "The state line").
+ *
+ * `claimed` while any block is `[~]`, `done` when every block is `[x]` or manual, and `open`
+ * otherwise — a plan with no block reads `open`, which its own check already reports as
+ * `TASK_NO_TASKS`. Accepts a `Map` of number to task (a `parseTasks().items`) or an array.
+ */
+export function planStateOf(tasks) {
+  const list = tasks instanceof Map
+    ? [...tasks.values()]
+    : Array.isArray(tasks)
+      ? tasks
+      : [];
+  if (list.some((task) => task !== null && typeof task === 'object' && task.marker === '~')) {
+    return 'claimed';
+  }
+  if (
+    list.length > 0
+    && list.every((task) => task !== null && typeof task === 'object'
+      && (task.marker === 'x' || task.manual === true))
+  ) {
+    return 'done';
+  }
+  return 'open';
+}
+
+/**
  * Rewrite one task line, changing exactly what the patch names.
  *
  * - `{ marker }` replaces the character inside the brackets;

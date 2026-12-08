@@ -291,3 +291,62 @@ test('the file option names the file in the model and in every finding', () => {
   assert.equal(model.file, 'specs/demo/brief.md');
   assert.equal(findings[0].file, 'specs/demo/brief.md');
 });
+
+// The no-questions line and the plan-derived state: the light lane's second way to record its
+// grilling, and the state line as the summary of the plan rather than the lifecycle.
+
+const NO_QUESTIONS = 'Questions: none \u2014 the change is two lines of a command and the owner\u2019s table settled both.';
+
+function withQuestions(text, line = NO_QUESTIONS) {
+  const next = text.replace('State: open\n', `State: open\n${line}\n`);
+  assert.notEqual(next, text, 'the fixture carries the state line');
+  return next;
+}
+
+test('GRILL_MISSING: neither grill.md nor the no-questions line, at the state line', () => {
+  const findings = checkBrief({ text: CLEAN, grill: false });
+
+  assert.deepEqual(outline(findings), [['GRILL_MISSING', lineOf(CLEAN, 'State: open')]]);
+  assert.equal(findings[0].severity, 'critical');
+  assert.match(findings[0].message, /grill\.md/);
+  assert.match(findings[0].message, /Questions: none/);
+});
+
+test('the no-questions line satisfies the rule even without grill.md', () => {
+  assert.deepEqual(checkBrief({ text: withQuestions(CLEAN), grill: false }), []);
+});
+
+test('grill.md alone satisfies the rule, with or without the line', () => {
+  assert.deepEqual(checkBrief({ text: CLEAN, grill: true }), []);
+  assert.deepEqual(checkBrief({ text: withQuestions(CLEAN), grill: true }), []);
+});
+
+test('the no-questions line is positional, case-sensitive, em-dashed and stopped', () => {
+  const at = lineOf(CLEAN, 'State: open');
+  const spellings = [
+    'Questions: none - one command, one branch, nothing to ask.',
+    'Questions: None \u2014 one command, one branch, nothing to ask.',
+    'Questions: none \u2014',
+    'Questions: none \u2014 a reason with no full stop',
+  ];
+
+  for (const line of spellings) {
+    const findings = checkBrief({ text: withQuestions(CLEAN, line), grill: false });
+    assert.deepEqual(outline(findings), [['GRILL_MISSING', at]], line);
+  }
+
+  // A blank line between the state line and a correct line is not the form either.
+  const detached = CLEAN.replace('State: open\n', `State: open\n\n${NO_QUESTIONS}\n`);
+  assert.deepEqual(outline(checkBrief({ text: detached, grill: false })), [['GRILL_MISSING', at]]);
+});
+
+test('a written state that disagrees with the plan is BRIEF_STATE_MISMATCH at warn', () => {
+  const stateLine = lineOf(CLEAN, 'State: open');
+
+  const findings = checkBrief({ text: CLEAN, planState: 'claimed' });
+  assert.deepEqual(outline(findings), [['BRIEF_STATE_MISMATCH', stateLine]]);
+  assert.equal(findings[0].severity, 'warn');
+
+  assert.deepEqual(checkBrief({ text: CLEAN, planState: 'open' }), []);
+  assert.deepEqual(checkBrief({ text: CLEAN }), [], 'no measured plan judges nothing');
+});

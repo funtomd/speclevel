@@ -19,23 +19,29 @@ import path from 'node:path';
 
 import { parseAmendment } from '../amend.js';
 import { parseBrief } from '../checker/brief.js';
+import { parseGraph } from '../checker/graph.js';
 import { stateOrdinal } from '../checker/lifecycle.js';
 import { complete, evidencePath, open, read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { changedSince, commitOnly, dirtyPaths, resolveRef, showFileAt } from '../git.js';
-import { BRIEF_STATES, parseStateLine, parseTaskLine, parseTasks, rewriteLine, rewriteState } from '../markers.js';
+import {
+  BRIEF_STATES,
+  parseStateLine,
+  parseTaskLine,
+  parseTasks,
+  planStateOf,
+  rewriteLine,
+  rewriteState,
+} from '../markers.js';
 import { assertValid } from '../schema.js';
+import { lightEligible, makeBlockedBy, readAfter, readWaves } from './plan.js';
 
 const TASKS_FILE = 'tasks.md';
 const BRIEF_FILE = 'brief.md';
 const DEFAULT_SPECS_DIR = 'specs';
 const COMMANDS = new Set(['claim', 'done', 'release']);
-
-// One brief is one task, and its id is always `1` (contracts/brief.md, "The
-// state line"); the heavy lane keeps its own task numbering.
-const LIGHT_TASK = '1';
 
 // The deviation heading and the two fields the done check reads. `src/amend.js`
 // parses the same file for the lane boundary but hands back neither field; the
@@ -87,16 +93,18 @@ function parseArgs(argv) {
   return { positionals, owner, specsDir, noCommit };
 }
 
-// Exactly the specification slug and the task number; a missing or extra
-// positional is a usage error, never a guess.
+// The specification slug, and the task number when one was given. The light lane's family takes
+// its subject from the plan when no number is passed (contracts/brief.md, 4.10); the heavy lane
+// still refuses a missing number, as it always has, because only the light lane's contract gained
+// the default subject.
 function pickSubject(positionals) {
-  if (positionals.length < 2) {
-    throw usage('expected <spec> <task>');
+  if (positionals.length < 1) {
+    throw usage('expected <spec> [<task>]');
   }
   if (positionals.length > 2) {
     throw usage(`unexpected argument '${positionals[2]}'`);
   }
-  return { spec: positionals[0], task: positionals[1] };
+  return { spec: positionals[0], task: positionals.length === 2 ? positionals[1] : null };
 }
 
 // `--owner` wins; otherwise the environment variable. An empty value at either
@@ -236,10 +244,9 @@ function assertClean({ projectRoot, taskFile, recordFile, subjectLine, sameLine 
   throw new CliError('E_DIRTY', `${relative} has an uncommitted change; commit or revert it first`, EXIT_FINDINGS);
 }
 
-// The light lane's one artifact: a `brief.md` whose frontmatter declares
-// `kind: light` (contracts/lanes.md, "the primary artifact"). Returns
-// `{ file, text }`, or null when the directory is not a light specification —
-// an absent or heavy declaration keeps the base `tasks.md` path untouched.
+// The light lane's artifact whose frontmatter declares the lane: a `brief.md` whose `kind` is
+// `light`. The plan (`tasks.md`) is the lane's second artifact and the two commands that read it
+// resolve the lane through this same rule.
 function lightBrief(specDir) {
   const file = path.join(specDir, BRIEF_FILE);
   if (!existsSync(file)) {
@@ -381,25 +388,125 @@ function unchanged({ command, spec, task, marker, owner, json }) {
   return EXIT_OK;
 }
 
-// The light lane's three moves. One brief is one task: the `State:` line is its
-// marker, `open`, `claimed` and `done` take the place of ` `, `~` and `x`, and
-// the evidence record is `evidence/1.json`. Everything else — the owner comment,
-// the dirty guard, the claim commit, the diff that completes the record — is the
-// base family's own rule, so the two lanes differ by the file and the grammar of
-// one line, never by the contract.
-function runLight(name, { spec, task, specDir, brief, projectRoot, options, json }) {
-  if (String(task) !== LIGHT_TASK) {
-    throw new CliError(
-      'E_TASK_NOT_FOUND',
-      `${BRIEF_FILE} defines no task ${task}; the light lane's single task is ${LIGHT_TASK}`,
-      2,
-    );
+// The light lane's plan file and graph, read together: a task's marker lives in `tasks.md`, and
+// the wave order the default subject follows comes from the same file's graph.
+function readLightPlan(specDir) {
+  const file = path.join(specDir, TASKS_FILE);
+  const text = existsSync(file) ? readText(file) : '';
+  return { file, text, tasks: parseTasks(text), graph: parseGraph(text) };
+}
+
+// The plan's task numbers in wave order: waves ascending, then the tasks the graph assigns nowhere
+// in document order, so a plan with a broken graph still hands out its work. The waves come from
+// `plan`'s own reader, so both commands walk the graph the same way.
+function waveOrderedNumbers(waves, tasks) {
+  const order = [];
+  const placed = new Set();
+  for (const wave of waves) {
+    for (const number of wave.tasks) {
+      if (!placed.has(number) && tasks.items.has(number)) {
+        placed.add(number);
+        order.push(number);
+      }
+    }
   }
+  for (const number of tasks.order) {
+    if (!placed.has(number)) {
+      order.push(number);
+    }
+  }
+  return order;
+}
+
+// The subject a light command takes when it is given no number: `claim` takes the first block whose
+// marker is `[ ]` and which is not manual, `done` and `release` the first block whose marker is `[~]`
+// and whose owner comment names the caller, and never an unclaimed block. `claim` holds every
+// candidate to the plan's own eligibility rule — a block whose dependency is not finished is never
+// the subject, exactly as `plan` never hands it out — so a default claim cannot reach dependent work
+// early. `done` and `release` are not filtered by eligibility: a block that is already claimed is
+// already in hand, and the contract says the `[~]` they take is the caller's own (contracts/brief.md,
+// the open task).
+function defaultSubject(name, tasks, graph, owner) {
+  const waves = readWaves(graph);
+  const { setOf } = makeBlockedBy(waves, readAfter(graph), tasks.items);
+  for (const number of waveOrderedNumbers(waves, tasks)) {
+    const task = tasks.items.get(number);
+    if (task === undefined) {
+      continue;
+    }
+    if (name === 'claim') {
+      if (!lightEligible(tasks.items, [...setOf(number)])) {
+        continue;
+      }
+      if (task.marker === ' ' && task.manual !== true) {
+        return number;
+      }
+    } else if (task.marker === '~' && task.owner === owner) {
+      return number;
+    }
+  }
+  return null;
+}
+
+function noSubjectMessage(name) {
+  return name === 'claim'
+    ? 'the plan holds no open [ ] task to claim'
+    : `the plan holds no [~] task claimed by this owner to ${name}`;
+}
+
+// The state the plan derives once `number` carries `marker`.
+function nextPlanState(tasks, number, marker) {
+  const items = new Map(tasks.items);
+  items.set(number, { ...tasks.items.get(number), marker });
+  return planStateOf(items);
+}
+
+// Write the two files a light move owns — the marker in `tasks.md` and the recomputed state line in
+// the brief — then commit them with the evidence record as one change.
+function commitLight({ projectRoot, plan, briefFile, recordFile, message, noCommit }) {
+  if (noCommit) {
+    return null;
+  }
+  const paths = [
+    repositoryPath(projectRoot, plan.file),
+    repositoryPath(projectRoot, briefFile),
+  ];
+  if (existsSync(recordFile)) {
+    paths.push(repositoryPath(projectRoot, recordFile));
+  }
+  return commitOnly(paths, message, projectRoot).sha;
+}
+
+// The light lane's three moves. A light unit carries a plan of its own: `claim`, `done` and
+// `release` move a task marker of `tasks.md` and record the evidence it opens, exactly as the
+// heavy family does. The brief's `State:` line is the plan's summary, recomputed with every move
+// and rewritten in the same commit as the marker, never in a commit of its own. The task number is
+// optional: without one, `claim` takes the first open task and `done`/`release` the first task this
+// owner claimed, and a plan with no such block is `E_NO_SUBJECT_TASK`.
+function runLight(name, { spec, task, specDir, brief, projectRoot, options, json }) {
   const owner = resolveOwner(options.owner);
-  const taskNumber = LIGHT_TASK;
-  const recordFile = evidencePath(specDir, taskNumber);
+  const plan = readLightPlan(specDir);
   const relative = repositoryPath(projectRoot, brief.file);
+
+  const requested = task === null || task === undefined ? null : String(task);
+  let taskNumber = requested;
+  if (taskNumber === null) {
+    taskNumber = defaultSubject(name, plan.tasks, plan.graph, owner);
+    if (taskNumber === null) {
+      throw new CliError('E_NO_SUBJECT_TASK', noSubjectMessage(name), EXIT_FINDINGS);
+    }
+  }
+  const found = plan.tasks.items.get(taskNumber);
+  if (found === undefined) {
+    throw new CliError('E_TASK_NOT_FOUND', `${TASKS_FILE} defines no task ${taskNumber}`, 2);
+  }
+  const marker = found.marker;
+  const recordFile = evidencePath(specDir, taskNumber);
   const base = { command: name, spec, task: taskNumber, owner, json };
+
+  if (found.manual === true) {
+    throw new CliError('E_TASK_MANUAL', `task ${taskNumber} is manual and is not moved by the tool`, EXIT_FINDINGS);
+  }
 
   const { model } = parseBrief(brief.text, { file: relative });
   const state = model.state;
@@ -412,14 +519,17 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
   }
   // The writer locates the same line the reader read, so the two grammars cannot
   // disagree about which line of the brief is the state line.
-  const subjectLine = rewriteState(brief.text, { state }).line;
-  const clean = () => assertClean({
-    projectRoot,
-    taskFile: brief.file,
-    recordFile,
-    subjectLine,
-    sameLine: stateOnlyDiff,
-  });
+  const stateLine = rewriteState(brief.text, { state }).line;
+  const clean = () => {
+    assertClean({ projectRoot, taskFile: plan.file, recordFile, subjectLine: found.line });
+    assertClean({
+      projectRoot,
+      taskFile: brief.file,
+      recordFile,
+      subjectLine: stateLine,
+      sameLine: stateOnlyDiff,
+    });
+  };
 
   if (name === 'claim') {
     // Requirement 5.2: a defect proves itself before the work starts, and a
@@ -440,12 +550,12 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
         EXIT_FINDINGS,
       );
     }
-    if (state === 'done') {
+    if (marker === 'x') {
       throw new CliError('E_TASK_STATE', `task ${taskNumber} is already done`, EXIT_FINDINGS);
     }
-    if (state === 'claimed') {
-      if (model.owner === owner) {
-        return unchanged({ ...base, marker: state });
+    if (marker === '~') {
+      if (found.owner === owner) {
+        return unchanged({ ...base, marker });
       }
       throw new CliError('E_TASK_CLAIMED', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
     }
@@ -466,27 +576,30 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       doneAt: null,
       files: [],
     });
-    writeAtomic(brief.file, rewriteState(brief.text, { state: 'claimed', owner }).text);
+    const nextState = nextPlanState(plan.tasks, taskNumber, '~');
+    writeAtomic(plan.file, patchLine(plan.text, found.line, { marker: '~', owner }));
+    writeAtomic(brief.file, rewriteState(brief.text, { state: nextState, owner: null }).text);
     open(specDir, taskNumber, { owner, claimCommit, claimedAt });
-    const commit = commitChange({
+    const commit = commitLight({
       projectRoot,
-      taskFile: brief.file,
+      plan,
+      briefFile: brief.file,
       recordFile,
       message: `claim ${spec}#${taskNumber}`,
       noCommit: options.noCommit,
     });
-    emit({ ...base, from: state, to: 'claimed', commit });
+    emit({ ...base, from: marker, to: '~', commit });
     return EXIT_OK;
   }
 
   if (name === 'done') {
-    if (state === 'done') {
-      return unchanged({ ...base, marker: state });
+    if (marker === 'x') {
+      return unchanged({ ...base, marker });
     }
-    if (state !== 'claimed') {
+    if (marker !== '~') {
       throw new CliError('E_TASK_STATE', `task ${taskNumber} is not claimed`, EXIT_FINDINGS);
     }
-    if (model.owner !== owner) {
+    if (found.owner !== owner) {
       throw new CliError('E_TASK_FOREIGN', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
     }
     if (amendmentOpen(specDir, taskNumber)) {
@@ -511,40 +624,46 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       doneAt,
       files,
     });
-    writeAtomic(brief.file, rewriteState(brief.text, { state: 'done', owner: null }).text);
+    const nextState = nextPlanState(plan.tasks, taskNumber, 'x');
+    writeAtomic(plan.file, patchLine(plan.text, found.line, { marker: 'x', owner: null }));
+    writeAtomic(brief.file, rewriteState(brief.text, { state: nextState, owner: null }).text);
     complete(specDir, taskNumber, { doneAt, files });
-    const commit = commitChange({
+    const commit = commitLight({
       projectRoot,
-      taskFile: brief.file,
+      plan,
+      briefFile: brief.file,
       recordFile,
       message: `done ${spec}#${taskNumber}`,
       noCommit: options.noCommit,
     });
-    emit({ ...base, from: state, to: 'done', commit });
+    emit({ ...base, from: '~', to: 'x', commit });
     return EXIT_OK;
   }
 
   // release
-  if (state === 'open') {
-    return unchanged({ ...base, marker: state });
+  if (marker === ' ') {
+    return unchanged({ ...base, marker });
   }
-  if (state === 'done') {
+  if (marker === 'x') {
     throw new CliError('E_TASK_STATE', `task ${taskNumber} is done and cannot be released`, EXIT_FINDINGS);
   }
-  if (model.owner !== owner) {
+  if (found.owner !== owner) {
     throw new CliError('E_TASK_FOREIGN', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
   }
 
   clean();
-  writeAtomic(brief.file, rewriteState(brief.text, { state: 'open', owner: null }).text);
-  const commit = commitChange({
+  const nextState = nextPlanState(plan.tasks, taskNumber, ' ');
+  writeAtomic(plan.file, patchLine(plan.text, found.line, { marker: ' ', owner: null }));
+  writeAtomic(brief.file, rewriteState(brief.text, { state: nextState, owner: null }).text);
+  const commit = commitLight({
     projectRoot,
-    taskFile: brief.file,
+    plan,
+    briefFile: brief.file,
     recordFile,
     message: `release ${spec}#${taskNumber}`,
     noCommit: options.noCommit,
   });
-  emit({ ...base, from: state, to: 'open', commit });
+  emit({ ...base, from: '~', to: ' ', commit });
   return EXIT_OK;
 }
 
@@ -568,6 +687,11 @@ export async function run(name, argv, globals = {}) {
       options,
       json: globals.json === true,
     });
+  }
+
+  // The heavy family still names its task: only the light lane's contract gained a default subject.
+  if (task === null) {
+    throw usage('expected <spec> <task>');
   }
 
   const taskFile = path.join(specDir, TASKS_FILE);

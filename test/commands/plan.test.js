@@ -181,16 +181,52 @@ function inProject(options, body) {
   }
 }
 
-// A project holding the light specification, one brief and nothing else, and its own cleanup.
-function briefProject(state = 'open') {
+// A project holding the light specification — one brief and one plan — and its own cleanup. The
+// plan is the work the brief describes: two tasks across two waves, so the plan's waves, its rows
+// and its `next` all come from the graph rather than from the brief's title.
+function lightTasksText(markers = {}) {
+  const marker = (number) => markers[number] ?? ' ';
+  return [
+    '# Tasks: briefed',
+    '',
+    `- [${marker(1)}] 1. Carry the query string`,
+    '  - Files: `src/link.js`',
+    '  - Outputs: `src/link.js`',
+    '  - Inputs: none',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1_',
+    '  - _Tests: yes_',
+    '',
+    `- [${marker(2)}] 2. Keep the target parameter`,
+    '  - Files: `src/query.js`',
+    '  - Outputs: `src/query.js`',
+    '  - Inputs: `src/link.js`',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.2_',
+    '  - _Tests: yes_',
+    '',
+    '## Task Dependency Graph',
+    '',
+    '```json',
+    '{"waves":[{"id":0,"tasks":["1"]},{"id":1,"tasks":["2"],"dependsOn":[0]}]}',
+    '```',
+    '',
+  ].join('\n');
+}
+
+function briefProject({ state = 'open', markers = {}, tasks = null } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-brief-'));
   mkdirSync(path.join(dir, LIGHT_SPEC), { recursive: true });
   writeFileSync(path.join(dir, LIGHT_SPEC, 'brief.md'), briefText(state));
+  writeFileSync(
+    path.join(dir, LIGHT_SPEC, 'tasks.md'),
+    tasks === null ? lightTasksText(markers) : tasks,
+  );
   return dir;
 }
 
-function inBriefProject(state, body) {
-  const dir = briefProject(state);
+function inBriefProject(options, body) {
+  const dir = briefProject(options);
   try {
     body(dir);
   } finally {
@@ -363,16 +399,18 @@ test('the command writes nothing, on a success and on a refusal alike', () => {
   });
 });
 
-// The light lane: one brief, one task, and the heavy plan untouched beside it.
+// The light lane: one brief, one plan, and the heavy plan untouched beside it.
 
-test('a light brief yields one task: number 1, its title, wave 0, its state and nothing blocked', () => {
-  inBriefProject('open', (dir) => {
+test('a light plan is built from its two-task graph, not from the brief title', () => {
+  inBriefProject({}, (dir) => {
     const result = cli(dir, ['plan', 'briefed']);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, '');
     assert.equal(result.stdout, [
       'wave 0',
-      '1 open wave 0 blocked-by none keep the query string across a redirect',
+      '1 open wave 0 blocked-by none Carry the query string',
+      'wave 1',
+      '2 open wave 1 blocked-by 1 Keep the target parameter',
       'next: 1',
       '',
     ].join('\n'));
@@ -381,21 +419,87 @@ test('a light brief yields one task: number 1, its title, wave 0, its state and 
     assert.equal(payload.event, 'result');
     assert.equal(payload.command, 'plan');
     assert.equal(payload.spec, 'specs/briefed');
-    assert.deepEqual(payload.waves, [0]);
-
-    assert.equal(payload.tasks.length, 1);
-    const [task] = payload.tasks;
-    assert.deepEqual(task, {
-      number: 1,
-      title: 'keep the query string across a redirect',
-      wave: 0,
-      state: 'open',
-      blockedBy: [],
-    });
-
+    assert.deepEqual(payload.waves, [0, 1]);
+    assert.deepEqual(payload.tasks.map((task) => task.number), [1, 2]);
+    assert.deepEqual(payload.tasks.map((task) => task.wave), [0, 1]);
+    assert.deepEqual(payload.tasks.map((task) => task.state), ['open', 'open']);
+    assert.deepEqual(payload.tasks.map((task) => task.title), [
+      'Carry the query string',
+      'Keep the target parameter',
+    ]);
+    assert.ok(
+      !payload.tasks.some((task) => task.title.includes('keep the query string across a redirect')),
+      'the brief title is no task',
+    );
     assert.equal(payload.next, '1');
     assert.deepEqual(payload.drifted, []);
     assert.deepEqual(validate('plan', payload), { ok: true });
+  });
+});
+
+test('a light plan carries its marker state and hands out the first open task in wave order', () => {
+  inBriefProject({ markers: { 1: 'x' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.deepEqual(payload.tasks.map((task) => task.state), ['done', 'open']);
+    assert.equal(payload.next, '2');
+  });
+
+  inBriefProject({ markers: { 1: 'x', 2: '~' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.next, null, 'a claimed task is never handed out again');
+  });
+});
+
+test('a light task whose dependency is still open is never next', () => {
+  // Task 2 waits for task 1, so a claimed task 1 must never leave task 2 on offer while the row
+  // itself carries `blockedBy: [1]`: the payload would contradict itself and a dispatcher would
+  // start dependent work early.
+  inBriefProject({ markers: { 1: '~' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+    assert.deepEqual(byNumber.get(2).blockedBy, [1]);
+    assert.equal(payload.next, null);
+  });
+
+  inBriefProject({ markers: { 1: ' ' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.next, '1', 'the first eligible task is the answer');
+  });
+
+  inBriefProject({ markers: { 1: 'x' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.next, '2', 'a finished dependency releases the task that waited for it');
+  });
+
+  // A manual block is never moved by the tool, so it never holds the task that waits for it back.
+  inBriefProject({
+    tasks: lightTasksText().replace('- [ ] 1. Carry', '- [ ] [M] 1. Carry'),
+  }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.next, '2');
+  });
+});
+
+test('a light task the graph assigns nowhere is still handed out', () => {
+  inBriefProject({
+    markers: { 1: 'x', 2: 'x' },
+    tasks: `${lightTasksText({ 1: 'x', 2: 'x' })}
+- [ ] 3. Unassigned work
+  - Files: \`src/extra.js\`
+  - Outputs: \`src/extra.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+`,
+  }, (dir) => {
+    // The payload schema declares `wave` an integer, so a text-form plan is the carrier for a task
+    // the graph assigns nowhere — exactly as the heavy lane documents.
+    const result = cli(dir, ['plan', 'briefed']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^wave none$/m);
+    assert.match(result.stdout, /^3 open wave none blocked-by none Unassigned work$/m);
+    assert.match(result.stdout, /^next: 3$/m);
   });
 });
 
@@ -406,6 +510,7 @@ test('a light task carries the same keys as a heavy task', () => {
     writeFileSync(path.join(dir, SPEC, 'tasks.md'), tasksText());
     mkdirSync(path.join(dir, LIGHT_SPEC), { recursive: true });
     writeFileSync(path.join(dir, LIGHT_SPEC, 'brief.md'), briefText('open'));
+    writeFileSync(path.join(dir, LIGHT_SPEC, 'tasks.md'), lightTasksText());
 
     const heavy = payloadOf(cli(dir, ['plan', 'demo', '--json']));
     const light = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
@@ -416,23 +521,26 @@ test('a light task carries the same keys as a heavy task', () => {
   }
 });
 
-test('a brief with no state line reads open and is still next', () => {
-  inBriefProject(null, (dir) => {
-    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
-    assert.equal(payload.tasks[0].state, 'open');
-    assert.equal(payload.next, '1');
+test('a heavy specification keeps the waves, the order and next of the heavy plan', () => {
+  // The proof that the light branch left the heavy path byte-identical: the same fixture as the
+  // first case, asserted against its whole text form.
+  inProject({ outputs: [OWNER_OUTPUT] }, (dir) => {
+    const result = cli(dir, ['plan', 'demo']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, [
+      'wave 0',
+      '1 ready wave 0 blocked-by none Owner review',
+      '2 ready wave 0 blocked-by none Base loader',
+      'wave 1',
+      '3 blocked wave 1 blocked-by 1,2 Drifted writer',
+      '4 blocked wave 1 blocked-by 1,2 Next step',
+      'wave 2',
+      '5 blocked wave 2 blocked-by 1,2,3,4 Waits for the owner',
+      '6 blocked wave 2 blocked-by 1,2,3,4,5 After the waiter',
+      'next: none',
+      '',
+    ].join('\n'));
   });
-});
-
-test('a claimed or a done brief appears as such and is never next', () => {
-  for (const state of ['claimed', 'done']) {
-    inBriefProject(state, (dir) => {
-      const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
-      assert.equal(payload.tasks[0].state, state);
-      assert.equal(payload.next, null, `a ${state} brief was handed out again`);
-      assert.deepEqual(payload.drifted, []);
-    });
-  }
 });
 
 test('a heavy specification keeps the waves, the order and next of the heavy plan', () => {

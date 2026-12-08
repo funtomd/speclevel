@@ -95,9 +95,12 @@ function taskBlocks(lines, parsed) {
   return blocks;
 }
 
-export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null, tasks } = {}) {
+export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null, tasks, requirementsFile = 'intent.md' } = {}) {
   const source = text === null || text === undefined ? '' : String(text);
   const lines = splitLines(source);
+  const requirementSource = typeof requirementsFile === 'string' && requirementsFile !== ''
+    ? requirementsFile
+    : 'intent.md';
   const parsed =
     tasks !== null && typeof tasks === 'object' && tasks.items instanceof Map
       ? tasks
@@ -183,7 +186,7 @@ export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null,
             'TASK_UNKNOWN_REQUIREMENT',
             file,
             task.line,
-            `task ${task.number} references requirement ${requirementOf(ref)}, which intent.md does not define`,
+            `task ${task.number} references requirement ${requirementOf(ref)}, which ${requirementSource} does not define`,
           ),
         );
       }

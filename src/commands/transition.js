@@ -11,7 +11,6 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { AMENDMENT_DIR, parseAmendment } from '../amend.js';
-import { parseBrief } from '../checker/brief.js';
 import { checkTree } from '../checker/index.js';
 import { SHA_PATTERN } from '../checker/lifecycle.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
@@ -190,19 +189,10 @@ function readPrimary(specAbsolute) {
   return { file: intentFile, text: readText(intentFile), light: false };
 }
 
-// The light lane's single task in the shape the archive guard reads: its state
-// is the brief's `State:` line, and only `done` closes it. A missing or
-// malformed line stays open, so an archive is refused rather than allowed by a
-// task set that does not exist.
-function briefTasks(text) {
-  const { model } = parseBrief(text);
-  const marker = model.state === 'done' ? 'x' : ' ';
-  return {
-    order: ['1'],
-    items: new Map([['1', { number: '1', marker, manual: false }]]),
-    byLine: new Map(),
-  };
-}
+// The light lane's plan is `tasks.md` like the heavy lane's: `claim`, `done` and `release` move
+// its markers and the brief's `State:` line is only the plan's summary, so the archive guard reads
+// the plan and never the summary. A light unit with no plan keeps an empty set, which the archive
+// guard reads as "nothing is open" — the same reading the grandfathered units need.
 
 // Every amendment of the specification, in file-name order. An amendment that
 // does not parse carries a null status, which is not settled, so an archive or a
@@ -297,7 +287,7 @@ export async function run(name, argv, globals = {}) {
   let amendments;
   let mechanical;
   if (wanted.target === 'archived') {
-    tasks = primary.light ? briefTasks(primaryText) : readTasks(spec.absolute);
+    tasks = readTasks(spec.absolute);
     amendments = readAmendments(spec.absolute);
     const { report } = checkTree({
       rootDir,
