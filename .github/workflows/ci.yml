@@ -33,6 +33,7 @@ jobs:
 
       # The repository's own specification is planning text kept outside version control, so a
       # clean checkout has no `specs/` to check. The shipped example is the specification the
-      # checker is proven on in CI.
+      # checker is proven on in CI, and it is checked as its own project root: `check <path>`
+      # still needs the configured `specs/` root to exist, and a clean checkout has none.
       - name: Check the example specification
-        run: node bin/speclevel.js check examples/todo-cli/specs --fail-on=critical
+        run: node bin/speclevel.js check specs --dir examples/todo-cli --fail-on=critical

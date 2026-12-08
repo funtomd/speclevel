@@ -258,15 +258,16 @@ test('the badges point at a workflow, a package and a license that exist', () =>
   );
 });
 
-// The reason the CI badge was red: the workflow checked a path that a clean checkout does not
-// have. Every `bin/speclevel.js check <path>` the workflow runs must name something the repository
-// itself ships.
+// The reason the CI badge was red: the workflow checked a root that a clean checkout does not
+// have. Every `bin/speclevel.js check <path> [--dir <root>]` the workflow runs must name something
+// the repository itself ships, resolved against the project root the command is given.
 test('the CI workflow only checks paths a clean checkout contains', () => {
   const targets = [];
   for (const line of WORKFLOW.split('\n')) {
     const match = /bin\/speclevel\.js\s+check\s+(\S+)/.exec(line);
     if (match !== null) {
-      targets.push(match[1]);
+      const root = /--dir\s+(\S+)/.exec(line);
+      targets.push(root === null ? match[1] : `${root[1]}/${match[1]}`);
     }
   }
   assert.ok(targets.length >= 1, 'the workflow runs no check at all');
