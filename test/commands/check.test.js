@@ -87,21 +87,20 @@ test('a path that names a project root supplies its own specs directory', async 
   }
 });
 
-test('a path that names a project root resolves --specs-dir against that folder', async () => {
+test("a path run ignores --specs-dir and still finds the folder's own specifications", async () => {
   const dir = project();
   try {
     // The subfolder carries its own `specs/` and the project root carries none, exactly as a clean
-    // checkout of this repository has none. `--specs-dir specs` therefore names the subfolder's own
-    // directory: judged against the project root instead, the run would be refused although the path
-    // supplies the search and the configured root is demanded only by a run with none
-    // (`contracts/cli.md`, the errors table).
+    // checkout of this repository has none. A path run does not consult the flag at all — the
+    // configured root "is demanded only by a run that has no `<path>` to resolve"
+    // (`contracts/cli.md`) — so the run still checks the example's own `specs/`.
     write(dir, 'examples/todo-cli/specs/demo/intent.md', INTENT);
 
     const { code, report } = await check(dir, ['examples/todo-cli', '--specs-dir', 'specs', '--fail-on=none']);
     assert.equal(code, 0);
     assert.equal(report.checked.length, 1);
     assert.equal(report.checked[0].spec, 'specs/demo', 'the subfolder is the root, so the path is short');
-    assert.equal(report.summary.specs, 1, 'the specification under the flag-named root was validated');
+    assert.equal(report.summary.specs, 1, 'the specification under the folder root was validated');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -164,39 +163,36 @@ test('a configured root named by --specs-dir that does not exist is E_NOT_FOUND'
   }
 });
 
-test('a path run with --specs-dir naming nothing on disk is E_NOT_FOUND', async () => {
+test('a path run ignores --specs-dir that repeats the path and checks the specifications it names', async () => {
   const dir = project();
   try {
-    // The path supplies a root of its own, so a typo in the flag used to be skipped silently and the
-    // run reported on a tree the user never named. The flag names a root on disk or the run refuses:
-    // "`--specs-dir` naming a missing root stays `E_NOT_FOUND`" (`contracts/cli.md`).
-    write(dir, 'examples/todo-cli/specs/demo/intent.md', INTENT);
-    await notFound(['examples/todo-cli', '--specs-dir', 'missing'], dir);
+    // The reproduction, `check specs --specs-dir specs`. The path names the specifications
+    // directory, so it is the search; the flag adds nothing and must not be judged against the path
+    // (which read `specs/specs` and refused a root that exists). A path run behaves exactly as if
+    // the flag were not given (`contracts/cli.md`: the configured root "is demanded only by a run
+    // that has no `<path>` to resolve").
+    write(dir, 'specs/demo/intent.md', INTENT);
+
+    const { code, report } = await check(dir, ['specs', '--specs-dir', 'specs', '--fail-on=none']);
+    assert.equal(code, 0);
+    assert.equal(report.checked.length, 1);
+    assert.equal(report.checked[0].spec, 'specs/demo');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('a --specs-dir value that names nothing inside the path is E_NOT_FOUND, not a container search', async () => {
+test('a path run ignores --specs-dir naming nothing on disk', async () => {
   const dir = project();
   try {
-    // The reproduction: the flag was written relative to the project root, so judged against the
-    // path it names `sub/sub/specs`, which is not on disk. The run fell through to a container
-    // search and answered `0 specs, 0 critical` — a green report over a tree nobody read. The value
-    // is judged against the path, and a value that names nothing there is the same `E_NOT_FOUND`
-    // a bare run answers for a missing configured root (`contracts/cli.md`, the errors table).
-    write(dir, 'sub/specs/demo/intent.md', INTENT);
-    const lines = [];
-    await assert.rejects(
-      () => run('check', ['sub', '--specs-dir', 'sub/specs'], { dir, json: true, out: (text) => lines.push(text) }),
-      (error) => {
-        assert.ok(error instanceof CliError);
-        assert.equal(error.code, 'E_NOT_FOUND');
-        assert.equal(error.exit, 2);
-        return true;
-      },
-    );
-    assert.deepEqual(lines, [], 'the refusal prints no report');
+    // The flag is not consulted on a path run: it may name something that does not exist and the
+    // run must still check the tree the path supplies. The refusal the errors table states belongs
+    // to a run with no path to resolve (`contracts/cli.md`).
+    write(dir, 'examples/todo-cli/specs/demo/intent.md', INTENT);
+    const { code, report } = await check(dir, ['examples/todo-cli', '--specs-dir', 'missing', '--fail-on=none']);
+    assert.equal(code, 0);
+    assert.equal(report.checked.length, 1);
+    assert.equal(report.checked[0].spec, 'specs/demo');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -214,6 +210,27 @@ test('a path run reads the specs directory from the project config, not only fro
     assert.equal(code, 0);
     assert.equal(report.checked.length, 1, 'the configured root is the tree the path run checks');
     assert.equal(report.checked[0].spec, 'my-specs/demo');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a path that names a project root reads that project's own configured root", async () => {
+  const dir = project();
+  try {
+    // The path is a project of its own, so the root it holds is the one its own config names. The
+    // caller's config is not consulted: reading it would look for `examples/todo-cli/root-specs`,
+    // find nothing, and fall through to a container search that reports a name the project does not
+    // use. A path run resolves "using that project's own configured root" (`contracts/cli.md`).
+    write(dir, '.speclevel/config.json', '{"version":1,"specsDir":"root-specs"}\n');
+    write(dir, 'root-specs/other/intent.md', INTENT);
+    write(dir, 'examples/todo-cli/.speclevel/config.json', '{"version":1,"specsDir":"my-specs"}\n');
+    write(dir, 'examples/todo-cli/my-specs/demo/intent.md', INTENT);
+
+    const { code, report } = await check(dir, ['examples/todo-cli', '--fail-on=none']);
+    assert.equal(code, 0);
+    assert.equal(report.checked.length, 1);
+    assert.equal(report.checked[0].spec, 'my-specs/demo', 'the folder is the root, so the path is short');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
