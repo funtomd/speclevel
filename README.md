@@ -109,19 +109,14 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress, 
 
 The verb surface is one closed table. `speclevel --help` prints it, an unknown verb is a usage error
 that lists it, and every row states its argument, its preconditions, the artifact it writes, the
-skill it dispatches to and its exit codes.
+skill it dispatches to and its exit codes. The table names only verbs whose module ships, so the list
+grows with the tool and never advertises a command that would answer an internal error.
 
 ```sh
 speclevel init
 speclevel new demo --kind heavy
-speclevel spec billing
-speclevel task billing-123
-speclevel fix billing-123
 speclevel check
-speclevel review billing
 speclevel plan billing
-speclevel next billing
-speclevel go billing
 speclevel status
 speclevel start billing --branch feature/billing
 speclevel ship billing --commit <sha>
@@ -131,7 +126,6 @@ speclevel lane billing
 speclevel raise billing --kind heavy
 speclevel add billing task
 speclevel amend apply billing 1
-speclevel resolve "write a spec for billing"
 speclevel claim billing 3
 speclevel done billing 3
 speclevel release billing 3
@@ -181,7 +175,7 @@ speclevel done <spec> <task>
 speclevel release <spec> <task>
 ```
 
-`plan` returns the waves, every task's `blockedBy` set and the single `next` task. `context` prints the
+`plan` returns the waves, every task's `blockedBy` set and the single next task. `context` prints the
 bundle a worker needs: the governing requirements, the architecture sections that touch its files, the
 contracts it names, its task block and its verification commands. `claim` writes `evidence/<task>.json`
 and moves the marker to `~`; `done` fills the evidence from the git diff and moves the marker to `x`;

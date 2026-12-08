@@ -6,8 +6,10 @@
 // project tree, spawns a process or prints.
 //
 // The door is a pure function: a row, the state a command measured, and a refusal or nothing. A
-// refusal names the reason and the verb that fixes it, and the caller decides when to print it and
-// how a command writes nothing after it. The codes are the ones `contracts/cli.md` states.
+// refusal names the reason and the verb that fixes it, and the command that owns the fact decides
+// when to print it and how it writes nothing after it. The codes are the ones `contracts/cli.md`
+// states, and the line a refused command prints is the command's own error line
+// (`R_HEAVY_TRIGGER: <reason> · run: <fix>`), so there is one refusal format and not two.
 
 import { readFileSync } from 'node:fs';
 
@@ -170,7 +172,7 @@ const DOORS = Object.freeze({
  *
  * Returns `null` when the precondition holds, or `{ code, reason, fix }` when it does not. The
  * state carries only measured facts, so a key left out keeps the door open; the command that owns
- * the fact is the one that supplies it.
+ * the fact is the one that supplies it and the one that calls this function.
  */
 export function door(row, state = {}) {
   if (row === null || row === undefined || row.door === null || row.door === undefined) {
@@ -183,12 +185,4 @@ export function door(row, state = {}) {
   const supplied = state !== null && typeof state === 'object' ? state : {};
   const slug = typeof supplied.slug === 'string' ? supplied.slug : '';
   return rule(supplied, slug);
-}
-
-// The line a door refusal prints, in the shape `contracts/cli.md` shows:
-// `go billing: the specification is grilled, not approved · run: speclevel review billing`.
-export function refusalLine(row, slug, refusalResult) {
-  const verb = typeof row?.command === 'string' ? row.command : '';
-  const head = typeof slug === 'string' && slug !== '' ? `${verb} ${slug}` : verb;
-  return `${head}: ${refusalResult.reason} \u00b7 run: ${refusalResult.fix}`;
 }

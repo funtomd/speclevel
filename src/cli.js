@@ -3,9 +3,11 @@
 // yet cannot break the dispatcher.
 //
 // The list of verbs is not here: it is `src/verbs/table.json`, read through `src/verbs.js`. `--help`
-// renders it, the dispatch accepts exactly its rows (and their aliases), a bare call prints its
-// order with the state report, and the door in `src/verbs.js` states the preconditions the table
-// carries. A row added there is accepted without a code change; a row removed answers as unknown.
+// renders it, the dispatch accepts exactly its rows, and a bare call prints its order with the state
+// report. The dispatch decides nothing beyond acceptance: a precondition is a door the command that
+// owns the fact calls with the state it measured (`src/commands/raise.js`), so the boundary passes no
+// invented state and a verb the table does not carry answers as unknown. The table names only verbs
+// whose module ships, because a row for a verb that does not exist yet is a lie.
 
 import { statSync } from 'node:fs';
 import path from 'node:path';
@@ -13,10 +15,10 @@ import path from 'node:path';
 import { readConfig, resolveSpecsDir } from './config.js';
 import { discoverSpecs } from './checker/discover.js';
 import { specLane } from './checker/index.js';
-import { CliError, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK } from './exit.js';
+import { CliError, EXIT_ERROR, EXIT_OK } from './exit.js';
 import { createTree } from './tree.js';
 import { version } from './version.js';
-import { door, findVerb, helpText, refusalLine, verbCommands, verbTable } from './verbs.js';
+import { findVerb, helpText, verbCommands, verbTable } from './verbs.js';
 
 export { helpText };
 
@@ -178,10 +180,12 @@ function isDirectory(absolute) {
 
 // The bare call: the usage line with the table's verbs, then a report of every specification with
 // its lane, its status and nothing else. It decides nothing, reads no request and dispatches no
-// skill; a project with no specification root reports zero rather than a fault.
-function bareReport(dir) {
+// skill; a project with no specification root reports zero rather than a fault. The verb list comes
+// from the same table the dispatch read, injected or shipped, so the usage line and the accepted
+// verbs cannot disagree.
+function bareReport(dir, table) {
   const rootDir = typeof dir === 'string' && dir !== '' ? dir : '.';
-  const lines = ['speclevel <verb> <argument>', `  ${verbCommands().join('  ')}`, ''];
+  const lines = ['speclevel <verb> <argument>', `  ${verbCommands(table).join('  ')}`, ''];
 
   let specs = [];
   const specsDir = resolveSpecsDir({ config: readConfig(rootDir) });
@@ -200,24 +204,6 @@ function bareReport(dir) {
     }
   }
   return `${lines.join('\n')}\n`;
-}
-
-// The first token that is not a flag or a flag's value: the argument a door names in its refusal.
-function firstPositional(argv) {
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (typeof token !== 'string') {
-      continue;
-    }
-    if (!token.startsWith('-')) {
-      return token;
-    }
-    const { name, value } = splitFlag(token);
-    if (name !== null && VALUE_FLAGS.has(name) && value === undefined) {
-      index += 1;
-    }
-  }
-  return '';
 }
 
 // The import is lazy and per invocation. A module a later wave has not written yet degrades to
@@ -262,7 +248,7 @@ export async function main(argv, deps = {}) {
     //   2. the command word and its flags — a typo is a usage error on any Node version;
     //   3. a bare call prints the usage and the report and dispatches nothing;
     //   4. the Node major gate — raised before a single command module is imported;
-    //   5. the door, then dispatch.
+    //   5. dispatch. A precondition is the command's own door, measured where the facts are.
     const early = findEarlyForm(tokens);
     if (early === '--version') {
       io.out(`${version()}\n`);
@@ -277,7 +263,7 @@ export async function main(argv, deps = {}) {
     const commandIndex = findCommand(tokens, globals);
     const name = tokens[commandIndex];
     if (name === undefined) {
-      io.out(bareReport(globals.dir));
+      io.out(bareReport(globals.dir, table));
       return EXIT_OK;
     }
     const row = findVerb(name, table);
@@ -289,14 +275,6 @@ export async function main(argv, deps = {}) {
     if (!(nodeMajor(nodeVersion) >= REQUIRED_NODE_MAJOR)) {
       io.err(`E_NODE_VERSION: Node ${nodeVersion} is not supported; ${REQUIRED_NODE_MAJOR} or newer is required.\n`);
       return EXIT_ERROR;
-    }
-
-    const slug = firstPositional(rest);
-    const state = deps.state !== null && typeof deps.state === 'object' ? deps.state : {};
-    const refused = door(row, { ...state, slug });
-    if (refused !== null) {
-      io.err(`${refusalLine(row, slug, refused)}\n`);
-      return EXIT_FINDINGS;
     }
 
     return await dispatch(row, rest, globals);

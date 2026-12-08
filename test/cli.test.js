@@ -16,10 +16,11 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLI = fileURLToPath(new URL('../bin/speclevel.js', import.meta.url));
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
+// The verbs the shipped table carries, in help order: the seven rows whose module does not exist
+// yet are absent, because the table names only verbs that run.
 const COMMANDS = [
-  'init', 'new', 'spec', 'task', 'fix', 'check', 'review', 'plan', 'next', 'go',
-  'status', 'start', 'ship', 'archive', 'baseline', 'lane', 'raise', 'add', 'amend',
-  'resolve', 'claim', 'done', 'release', 'context',
+  'init', 'new', 'check', 'plan', 'status', 'start', 'ship', 'archive', 'baseline', 'lane',
+  'raise', 'add', 'amend', 'claim', 'done', 'release', 'context',
 ];
 
 // A Node version below the gate, in the exact shape `process.versions.node` uses.
@@ -49,7 +50,7 @@ test('--version prints the manifest version as one semver line', () => {
   assert.equal(result.stdout, `${manifest.version}\n`);
 });
 
-test('--help names the twenty-four command forms and the global flags', () => {
+test('--help names the seventeen command forms and the global flags', () => {
   const result = cli(['--help']);
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
@@ -87,6 +88,22 @@ test('an unknown command is a usage error on stderr', () => {
   assert.equal(result.status, 2);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /^E_USAGE: unknown command 'nope'/);
+});
+
+// A row for a verb whose module does not exist yet is a lie, so those rows are absent: the command
+// answers as unknown, with the list of what actually runs, instead of an internal error.
+test('a verb whose module does not ship yet answers as unknown, with the list', () => {
+  for (const removed of ['spec', 'task', 'fix', 'review', 'next', 'go', 'implement', 'resolve']) {
+    const result = cli([removed, 'demo']);
+    assert.equal(result.status, 2, `${removed} is not in the table`);
+    assert.equal(result.stdout, '', removed);
+    assert.match(
+      result.stderr,
+      new RegExp(`^E_USAGE: unknown command '${removed}'; expected one of `),
+      removed,
+    );
+    assert.ok(result.stderr.includes('check'), `${removed}: the list is missing the built verbs`);
+  }
 });
 
 test('an unknown flag after the command is a usage error on stderr', () => {
@@ -176,6 +193,24 @@ test('a bare call prints the usage and one summary line per specification, and e
     }
     assert.match(captured.out(), /1 specification \u00b7 0 in progress \u00b7 1 approved/);
     assert.match(captured.out(), /^specs\/demo {2}heavy {2}approved$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a bare call lists the injected table\'s verbs, so the usage line cannot disagree with the dispatch', async () => {
+  const { verbTable } = await import('../src/verbs.js');
+  const table = verbTable();
+  const withoutPlan = { ...table, verbs: table.verbs.filter((row) => row.command !== 'plan') };
+  const dir = tmpProject();
+  try {
+    const captured = sink();
+    const code = await main(['--dir', dir], { table: withoutPlan, io: captured.io });
+    assert.equal(code, 0);
+    assert.equal(captured.err(), '');
+    const usage = captured.out().split(/\r?\n/)[1];
+    assert.equal(usage, `  ${withoutPlan.verbs.map((row) => row.command).join('  ')}`);
+    assert.equal(usage.includes('plan'), false, 'the usage line listed a verb the table dropped');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

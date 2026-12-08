@@ -32,51 +32,6 @@
       "door": null
     },
     {
-      "verb": "spec",
-      "command": "spec",
-      "aliases": [],
-      "argument": "slug",
-      "preconditions": "the slug is not covered by an approved or shipped specification",
-      "artifact": "the heavy suite",
-      "skill": "speclevel-author",
-      "exit": [0, 1, 2],
-      "usage": "spec <spec>",
-      "summary": "Author the heavy specification suite",
-      "flags": ["--specs-dir", "--force"],
-      "module": "./commands/spec.js",
-      "door": "spec-exists"
-    },
-    {
-      "verb": "task",
-      "command": "task",
-      "aliases": [],
-      "argument": "slug or ticket id",
-      "preconditions": "the lane verdict is light",
-      "artifact": "the brief, type: change",
-      "skill": "speclevel-author",
-      "exit": [0, 1, 2],
-      "usage": "task <spec|id>",
-      "summary": "Author a task-sized brief for the light lane",
-      "flags": ["--specs-dir"],
-      "module": "./commands/task.js",
-      "door": "heavy-trigger"
-    },
-    {
-      "verb": "fix",
-      "command": "fix",
-      "aliases": [],
-      "argument": "slug or ticket id",
-      "preconditions": "a failing command and its exit code are recorded",
-      "artifact": "the brief, type: bug and its diagnosis",
-      "skill": "speclevel-author",
-      "exit": [0, 1, 2],
-      "usage": "fix <spec|id>",
-      "summary": "Author a bug-fix brief from a recorded failing command",
-      "flags": ["--specs-dir"],
-      "module": "./commands/fix.js",
-      "door": "red-command"
-    },
-    {
       "verb": "check",
       "command": "check",
       "aliases": [],
@@ -95,21 +50,6 @@
       "door": null
     },
     {
-      "verb": "review",
-      "command": "review",
-      "aliases": [],
-      "argument": "slug",
-      "preconditions": "the status is grilled or later, and the primary artifact parses",
-      "artifact": "a round and the three frontmatter fields",
-      "skill": "speclevel-review",
-      "exit": [0, 1, 2],
-      "usage": "review <spec>",
-      "summary": "Run one semantic review round over a specification",
-      "flags": ["--specs-dir"],
-      "module": "./commands/review.js",
-      "door": null
-    },
-    {
       "verb": "plan",
       "command": "plan",
       "aliases": [],
@@ -123,36 +63,6 @@
       "flags": ["--json", "--specs-dir"],
       "module": "./commands/plan.js",
       "door": null
-    },
-    {
-      "verb": "next",
-      "command": "next",
-      "aliases": [],
-      "argument": "slug",
-      "preconditions": "none",
-      "artifact": "the recommended step",
-      "skill": null,
-      "exit": [0, 2],
-      "usage": "next <spec>",
-      "summary": "Print the task the plan would give the executor",
-      "flags": ["--json", "--specs-dir"],
-      "module": "./commands/next.js",
-      "door": null
-    },
-    {
-      "verb": "go",
-      "command": "go",
-      "aliases": ["implement"],
-      "argument": "slug",
-      "preconditions": "the status is approved, and the plan has a ready task",
-      "artifact": "the executed tasks",
-      "skill": "speclevel-execute",
-      "exit": [0, 1, 2],
-      "usage": "go <spec>",
-      "summary": "Execute the ready tasks of an approved specification",
-      "flags": ["--specs-dir"],
-      "module": "./commands/go.js",
-      "door": "go-approved"
     },
     {
       "verb": "status",
@@ -287,21 +197,6 @@
       "summary": "Apply an approved amendment",
       "flags": ["--specs-dir"],
       "module": "./commands/amend.js",
-      "door": null
-    },
-    {
-      "verb": "resolve",
-      "command": "resolve",
-      "aliases": [],
-      "argument": "free text, optional --slug",
-      "preconditions": "none",
-      "artifact": "the resolved line, or one question",
-      "skill": null,
-      "exit": [0, 2],
-      "usage": "resolve <text>",
-      "summary": "Resolve free text to one verb, or ask one question",
-      "flags": ["--slug"],
-      "module": "./commands/resolve.js",
       "door": null
     },
     {
