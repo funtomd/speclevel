@@ -625,7 +625,7 @@ test('claim 2 marks that task in the plan and rewrites the state line in the sam
   });
 });
 
-test('claim without a number takes the first open task in wave order', () => {
+test('claim without a number takes the first open task whose dependency is finished', () => {
   withLightRepo(BRIEF, (dir) => {
     const run = () => cli(dir, ['claim', 'demo', '--owner', 'agent-1']);
     const first = run();
@@ -634,13 +634,32 @@ test('claim without a number takes the first open task in wave order', () => {
     assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
     assert.match(briefText(dir), /^State: claimed$/m);
 
-    // Task 1 is claimed now, so the next claim without a number takes task 2.
+    // Task 2 waits for task 1, which is still in flight: no claim of task 2 may be implied.
+    const blocked = run();
+    assert.equal(blocked.status, 1, blocked.stderr);
+    assert.match(blocked.stderr, /^E_NO_SUBJECT_TASK: /m);
+    assert.match(tasksText(dir), /^- \[ \] 2\. Keep the target parameter$/m, 'task 2 is untouched');
+
+    // Once the dependency is finished, the dependent task is the first open one again.
+    assert.equal(cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']).status, 0);
     const second = run();
     assert.equal(second.status, 0, second.stderr);
     assert.equal(second.stdout, 'demo#2:   -> ~\n');
     assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
     assert.match(briefText(dir), /^State: claimed$/m);
   });
+});
+
+test('claim without a number skips a task whose dependency is still open', () => {
+  const claimed = LIGHT_TASKS.replace('- [ ] 1.', '- [~] 1.');
+  withLightRepo(BRIEF, (dir) => {
+    const before = lightSnapshot(dir, '2');
+    const result = cli(dir, ['claim', 'demo', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^E_NO_SUBJECT_TASK: /m);
+    assert.deepEqual(lightSnapshot(dir, '2'), before, 'a refusal wrote nothing');
+  }, claimed);
 });
 
 test('claim without a number refuses E_NO_SUBJECT_TASK when nothing is open', () => {
@@ -707,17 +726,33 @@ test('done on the last open task writes the state line done', () => {
 
 test('done and release without a number take the first task this owner claimed', () => {
   withLightRepo(BRIEF, (dir) => {
-    assert.equal(claim(dir, '2').status, 0);
+    assert.equal(claim(dir, '1').status, 0);
 
     const done = cli(dir, ['done', 'demo', '--owner', 'agent-1']);
     assert.equal(done.status, 0, done.stderr);
-    assert.equal(done.stdout, 'demo#2: ~ -> x\n');
+    assert.equal(done.stdout, 'demo#1: ~ -> x\n');
 
-    assert.equal(claim(dir, '1').status, 0);
+    assert.equal(claim(dir, '2').status, 0);
     const released = cli(dir, ['release', 'demo', '--owner', 'agent-1']);
     assert.equal(released.status, 0, released.stderr);
-    assert.equal(released.stdout, 'demo#1: ~ ->  \n');
+    assert.equal(released.stdout, 'demo#2: ~ ->  \n');
     assert.match(briefText(dir), /^State: open$/m);
+  });
+});
+
+test('done and release without a number skip a claimed task whose dependency is open', () => {
+  // A block can be named explicitly while its dependency is open; without a number the `[~]`
+  // selector follows the same rule as `claim`, so task 2 is never the subject while task 1 waits.
+  withLightRepo(BRIEF, (dir) => {
+    assert.equal(claim(dir, '2').status, 0);
+    const before = lightSnapshot(dir, '2');
+
+    for (const name of ['done', 'release']) {
+      const result = cli(dir, [name, 'demo', '--owner', 'agent-1']);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /^E_NO_SUBJECT_TASK: /m);
+    }
+    assert.deepEqual(lightSnapshot(dir, '2'), before, 'a refusal wrote nothing');
   });
 });
 

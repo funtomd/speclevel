@@ -444,15 +444,39 @@ test('a light plan carries its marker state and hands out the first open task in
     assert.equal(payload.next, '2');
   });
 
-  inBriefProject({ markers: { 1: '~' } }, (dir) => {
-    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
-    assert.deepEqual(payload.tasks.map((task) => task.state), ['claimed', 'open']);
-    assert.equal(payload.next, '2');
-  });
-
   inBriefProject({ markers: { 1: 'x', 2: '~' } }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
     assert.equal(payload.next, null, 'a claimed task is never handed out again');
+  });
+});
+
+test('a light task whose dependency is still open is never next', () => {
+  // Task 2 waits for task 1, so a claimed task 1 must never leave task 2 on offer while the row
+  // itself carries `blockedBy: [1]`: the payload would contradict itself and a dispatcher would
+  // start dependent work early.
+  inBriefProject({ markers: { 1: '~' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+    assert.deepEqual(byNumber.get(2).blockedBy, [1]);
+    assert.equal(payload.next, null);
+  });
+
+  inBriefProject({ markers: { 1: ' ' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.next, '1', 'the first eligible task is the answer');
+  });
+
+  inBriefProject({ markers: { 1: 'x' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.next, '2', 'a finished dependency releases the task that waited for it');
+  });
+
+  // A manual block is never moved by the tool, so it never holds the task that waits for it back.
+  inBriefProject({
+    tasks: lightTasksText().replace('- [ ] 1. Carry', '- [ ] [M] 1. Carry'),
+  }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.next, '2');
   });
 });
 

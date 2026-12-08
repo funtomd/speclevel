@@ -12,6 +12,12 @@
 // a row's `state` is read from (the plan's marker for light, the drift and dependency reading for
 // heavy), never in where the tasks come from. The brief is the description and appears in no row.
 //
+// Both lanes take `blockedBy` from the same computation and gate `next` by it: a task is handed out
+// only when every task it waits for is finished. `lightEligible` is that rule for the marker lane
+// and `stateOf` derives `ready` from the same set for the drift lane, so a payload can never carry
+// `blockedBy: [1]` beside `next: 2`. `claim`/`done`/`release` import the same three readers and the
+// same rule (see `src/commands/claim.js`), so the default subject obeys exactly what `next` obeys.
+//
 // Wire shape: `src/schema.js` declares the task `number`, the `wave` and every `blockedBy` entry of
 // the `plan` payload as integers, and `next` and `drifted` as decimal strings. The text form is
 // decimal throughout, and the conversion happens once, in `toWire`/`renderText`. A task the graph
@@ -134,8 +140,9 @@ function waveId(value) {
 }
 
 // The graph's waves in ascending id order, the first entry of a repeated id winning, each holding
-// its task numbers as strings. A malformed wave entry is skipped, never repaired.
-function readWaves(graph) {
+// its task numbers as strings. A malformed wave entry is skipped, never repaired. Exported because
+// the claim family reads the plan's wave order from the same rule.
+export function readWaves(graph) {
   const waves = [];
   const seen = new Set();
   for (const entry of Array.isArray(graph.waves) ? graph.waves : []) {
@@ -155,7 +162,7 @@ function readWaves(graph) {
 }
 
 // The `after` edges as a map from a task number to the tasks it must follow.
-function readAfter(graph) {
+export function readAfter(graph) {
   const after = new Map();
   const raw = graph.after;
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -180,8 +187,9 @@ function ascending(a, b) {
 // exactly what must keep an agent away from the work that depends on it (`contracts/delegation.md`).
 // Inside one wave only an `after` edge orders tasks, so a manual task of the same wave is a
 // dependency only when an edge names it. The memo doubles as the cycle guard, so a broken graph
-// yields a set rather than a hang.
-function makeBlockedBy(waves, after, items) {
+// yields a set rather than a hang. Exported with `readWaves`/`readAfter`: the claim family takes the
+// plan's `blockedBy` from here, so the two commands can never disagree about what waits for what.
+export function makeBlockedBy(waves, after, items) {
   const waveOf = new Map();
   for (const wave of waves) {
     for (const number of wave.tasks) {
@@ -231,6 +239,18 @@ function makeBlockedBy(waves, after, items) {
   }
 
   return { waveOf, setOf };
+}
+
+// The marker lane's eligibility rule, shared by `next` and the claim family's default subject: a
+// task may be taken only when every task it waits for is finished — `[x]`, or a manual block, which
+// the tool never moves and which therefore never holds the plan back. A task named as a dependency
+// that the plan does not define cannot be finished, so it keeps its dependants out rather than
+// letting a broken graph hand work out early.
+export function lightEligible(items, blockedBy) {
+  return blockedBy.every((number) => {
+    const blocker = items.get(number);
+    return blocker !== undefined && (blocker.marker === DONE || blocker.manual === true);
+  });
 }
 
 // An empty `Outputs:` list proves nothing: `Outputs: none` says the task writes nothing, so it can
@@ -291,27 +311,38 @@ function firstNext(waves, rows, items) {
   return null;
 }
 
-// The first open task a light plan hands out: the first block whose marker is `[ ]` and which is not
-// manual, in wave order — waves ascending and, inside a wave, the graph's own order. A task the
-// graph assigns nowhere is still handed out rather than leaving the plan with nothing to offer,
-// because a plan that answers nothing is the defect this rule exists to remove.
+// The first task a light plan hands out: the first block whose marker is `[ ]`, which is not manual,
+// and whose every dependency is finished, in wave order — waves ascending and, inside a wave, the
+// graph's own order. A task the graph assigns nowhere is still handed out rather than leaving the
+// plan with nothing to offer, because a plan that answers nothing is the defect this rule exists to
+// remove; the `after` edges are the only dependency it can carry. A task whose dependency is still
+// open is never offered, so the payload's `blockedBy` and its `next` cannot contradict each other.
 function firstOpenTask(waves, rows, items) {
+  const byNumber = new Map(rows.map((row) => [row.number, row]));
   const seen = new Set();
+
+  const takeable = (number) => {
+    const row = byNumber.get(number);
+    if (row === undefined) {
+      return false;
+    }
+    const task = items.get(number);
+    return task !== undefined
+      && task.manual !== true
+      && task.marker === OPEN
+      && lightEligible(items, row.blockedBy);
+  };
+
   for (const wave of waves) {
     for (const number of wave.tasks) {
       seen.add(number);
-      const task = items.get(number);
-      if (task !== undefined && task.manual !== true && task.marker === OPEN) {
+      if (takeable(number)) {
         return number;
       }
     }
   }
   for (const row of rows) {
-    if (seen.has(row.number)) {
-      continue;
-    }
-    const task = items.get(row.number);
-    if (task !== undefined && task.manual !== true && task.marker === OPEN) {
+    if (!seen.has(row.number) && takeable(row.number)) {
       return row.number;
     }
   }

@@ -36,6 +36,7 @@ import {
   rewriteState,
 } from '../markers.js';
 import { assertValid } from '../schema.js';
+import { lightEligible, makeBlockedBy, readAfter, readWaves } from './plan.js';
 
 const TASKS_FILE = 'tasks.md';
 const BRIEF_FILE = 'brief.md';
@@ -395,36 +396,10 @@ function readLightPlan(specDir) {
   return { file, text, tasks: parseTasks(text), graph: parseGraph(text) };
 }
 
-// A wave id as a non-negative integer; a malformed entry is the graph checker's business, not this
-// command's, so it is skipped rather than guessed.
-function waveId(value) {
-  if (typeof value === 'number' && Number.isInteger(value)) {
-    return value;
-  }
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    return Number(value.trim());
-  }
-  return null;
-}
-
 // The plan's task numbers in wave order: waves ascending, then the tasks the graph assigns nowhere
-// in document order, so a plan with a broken graph still hands out its work.
-function waveOrderedNumbers(tasks, graph) {
-  const waves = [];
-  const seen = new Set();
-  for (const entry of Array.isArray(graph.waves) ? graph.waves : []) {
-    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
-      continue;
-    }
-    const id = waveId(entry.id);
-    if (id === null || seen.has(id)) {
-      continue;
-    }
-    seen.add(id);
-    waves.push({ id, tasks: Array.isArray(entry.tasks) ? entry.tasks.map(String) : [] });
-  }
-  waves.sort((a, b) => a.id - b.id);
-
+// in document order, so a plan with a broken graph still hands out its work. The waves come from
+// `plan`'s own reader, so both commands walk the graph the same way.
+function waveOrderedNumbers(waves, tasks) {
   const order = [];
   const placed = new Set();
   for (const wave of waves) {
@@ -445,11 +420,18 @@ function waveOrderedNumbers(tasks, graph) {
 
 // The subject a light command takes when it is given no number: `claim` takes the first block whose
 // marker is `[ ]` and which is not manual, `done` and `release` the first block whose marker is `[~]`
-// and whose owner comment names the caller, and never an unclaimed block.
+// and whose owner comment names the caller, and never an unclaimed block. Every candidate is held to
+// the plan's own eligibility rule — a block whose dependency is not finished is never the subject,
+// exactly as `plan` never hands it out — so a default move cannot reach dependent work early.
 function defaultSubject(name, tasks, graph, owner) {
-  for (const number of waveOrderedNumbers(tasks, graph)) {
+  const waves = readWaves(graph);
+  const { setOf } = makeBlockedBy(waves, readAfter(graph), tasks.items);
+  for (const number of waveOrderedNumbers(waves, tasks)) {
     const task = tasks.items.get(number);
     if (task === undefined) {
+      continue;
+    }
+    if (!lightEligible(tasks.items, [...setOf(number)])) {
       continue;
     }
     if (name === 'claim') {
@@ -497,7 +479,8 @@ function commitLight({ projectRoot, plan, briefFile, recordFile, message, noComm
 // heavy family does. The brief's `State:` line is the plan's summary, recomputed with every move
 // and rewritten in the same commit as the marker, never in a commit of its own. The task number is
 // optional: without one, `claim` takes the first open task and `done`/`release` the first task this
-// owner claimed, and a plan with no such block is `E_NO_SUBJECT_TASK`.
+// owner claimed whose dependencies are finished, and a plan with no such block is
+// `E_NO_SUBJECT_TASK`.
 function runLight(name, { spec, task, specDir, brief, projectRoot, options, json }) {
   const owner = resolveOwner(options.owner);
   const plan = readLightPlan(specDir);
