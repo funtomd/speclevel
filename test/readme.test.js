@@ -1,13 +1,15 @@
-// The README is a contract with the reader: eight sections in a fixed order, no unquantified
-// adjective, every documented command a form the shipped table actually names, and a measured
-// comparison whose numbers can be checked against the artifact that produced them.
+// The README is a contract with the reader: its sections in a fixed order, no unquantified
+// adjective, every documented command a form the shipped table actually names, and badges that
+// point at a workflow, a package and a license that exist.
 //
 // The command check imports `helpText()` from `src/cli.js` on purpose: the test reads the table
 // the binary ships, not a second copy of it, so a renamed command fails here instead of drifting.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { helpText } from '../src/cli.js';
 
@@ -18,20 +20,23 @@ function normalizeEol(text) {
 }
 
 const README = normalizeEol(readFileSync(new URL('../README.md', import.meta.url), 'utf8'));
-const REVIEW = normalizeEol(
-  readFileSync(new URL('../examples/todo-cli/specs/todo-cli/review.md', import.meta.url), 'utf8'),
+const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const WORKFLOW = normalizeEol(
+  readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'),
 );
+const LICENSE = readFileSync(new URL('../LICENSE', import.meta.url), 'utf8');
+const REPO_ROOT = new URL('../', import.meta.url);
 
-// The eight sections, in the order the task fixes.
+// The sections, in the order the README fixes.
 const HEADINGS = [
   'What it is',
+  'Why',
   'Quick start',
   'The specification',
   'Checking',
   'Exit codes',
   'The worked example',
   'Enabling the hook',
-  'Measured',
 ];
 
 // The adjectives the README must not use: each one promises an effect without a number behind it.
@@ -226,22 +231,56 @@ test('the hook is enabled with the documented command', () => {
   );
 });
 
-test('the measured comparison quotes the numbers it recorded', () => {
-  const measured = section('Measured');
-  // The deterministic row: the summary the command prints and the wall-clock of the run.
-  assert.match(measured, /1 specs, 0 critical, 49 warn, 1 info/, 'the deterministic summary line is missing');
-  assert.match(measured, /\b0\.\d+\s*s\b/, 'the deterministic wall-clock is missing');
-  // The two headline numbers: 0 critical for the checker, 1 blocker for the semantic round.
-  assert.match(measured, /0 critical/, 'the checker\'s critical count is missing');
-  assert.match(measured, /Round 1/, 'the semantic round number is missing');
-  assert.match(measured, /CHANGES REQUESTED/, 'the semantic verdict is missing');
-  assert.match(measured, /1 blocker/, 'the semantic blocker count is missing');
+// The GitHub `owner/name` that package.json declares, which every badge URL is built from.
+function repositorySlug() {
+  const declared =
+    typeof PACKAGE.repository === 'string' ? PACKAGE.repository : (PACKAGE.repository?.url ?? '');
+  const match = /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?$/.exec(declared);
+  assert.notEqual(match, null, 'package.json declares no GitHub repository');
+  return match[1];
+}
+
+test('the badges point at a workflow, a package and a license that exist', () => {
+  const slug = repositorySlug();
+  const workflowUrl = `https://github.com/${slug}/actions/workflows/ci.yml`;
+  assert.ok(existsSync(new URL('.github/workflows/ci.yml', REPO_ROOT)), 'the CI workflow file is missing');
+  assert.match(WORKFLOW, /^name: CI$/m, 'the workflow behind the CI badge is not named "CI"');
+  assert.ok(README.includes(`${workflowUrl}/badge.svg`), 'the CI badge image is not the workflow badge');
+  assert.ok(README.includes(`href="${workflowUrl}"`), 'the CI badge does not link to the workflow');
+  assert.ok(README.includes(`https://img.shields.io/npm/v/${PACKAGE.name}`), 'the npm version badge is missing');
+  assert.ok(README.includes(`https://img.shields.io/node/v/${PACKAGE.name}`), 'the node version badge is missing');
+  assert.equal(typeof PACKAGE.engines?.node, 'string', 'package.json declares no engines.node');
+  assert.equal(PACKAGE.license, 'MIT', 'the license badge below says MIT');
+  assert.match(LICENSE, /MIT License/, 'the LICENSE file is not the MIT License');
+  assert.ok(
+    README.includes(`https://img.shields.io/badge/license-${PACKAGE.license}-blue`),
+    'the license badge is missing',
+  );
 });
 
-test('the semantic row is not a drift from the review it cites', () => {
-  // The example's review.md is the artifact the measured semantic row points at; if the round
-  // number, verdict or blocker count moves there, this test fails rather than the README lying.
-  assert.match(REVIEW, /^## Round 1\b/m, 'review.md has no Round 1');
-  assert.match(REVIEW, /\*\*Verdict: CHANGES REQUESTED\*\*/, 'Round 1 is not CHANGES REQUESTED');
-  assert.match(REVIEW, /1 blocker/, 'Round 1 does not record 1 blocker');
+// The reason the CI badge was red: the workflow checked a path that a clean checkout does not
+// have. Every `bin/speclevel.js check <path>` the workflow runs must name something the repository
+// itself ships.
+test('the CI workflow only checks paths a clean checkout contains', () => {
+  const targets = [];
+  for (const line of WORKFLOW.split('\n')) {
+    const match = /bin\/speclevel\.js\s+check\s+(\S+)/.exec(line);
+    if (match !== null) {
+      targets.push(match[1]);
+    }
+  }
+  assert.ok(targets.length >= 1, 'the workflow runs no check at all');
+  for (const target of targets) {
+    // Tracked, not merely present: a local `specs/` that git ignores exists on a developer's disk
+    // and not in the runner's clean checkout, which is exactly the case this test guards.
+    const tracked = execFileSync('git', ['ls-files', '--', target], {
+      cwd: fileURLToPath(REPO_ROOT),
+      encoding: 'utf8',
+    });
+    assert.notEqual(
+      tracked.trim(),
+      '',
+      `the CI workflow checks "${target}", which a clean checkout does not contain`,
+    );
+  }
 });

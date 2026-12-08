@@ -5,15 +5,42 @@
   </picture>
 </h1>
 
+<p align="center">
+  <a href="https://github.com/funtomd/speclevel/actions/workflows/ci.yml"><img src="https://github.com/funtomd/speclevel/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
+  <a href="https://www.npmjs.com/package/speclevel"><img src="https://img.shields.io/npm/v/speclevel" alt="npm"></a>
+  <a href="https://www.npmjs.com/package/speclevel"><img src="https://img.shields.io/node/v/speclevel" alt="node"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+</p>
+
+<p align="center"><strong>Check the plan before an agent writes the code.</strong></p>
+
 ## What it is
 
-`speclevel` is a specification format, a deterministic checker and the commands that carry a
-specification from draft to shipped. The format fixes what a specification contains and how its
-requirements, contracts, tasks and waves are written; the checker reads those files and reports every
-structural defect as `<file>:<line> <CODE> <message>`; the commands move a specification through its
-lifecycle and hand one task at a time to a worker with the context that task needs. The scope is
-deliberately narrow: no model call, no network access and no dependency — the deterministic half of a
-review, and only that half.
+`speclevel` is a specification format and a checker for work that AI coding agents carry out. A
+specification is a small set of text files: the intent, the architecture, one contract per public
+interface, the task plan and the log of questions that shaped it. `speclevel check` reads those files
+and reports every structural defect as `<file>:<line> <CODE> <message>`, with no model call and no
+network access. The same binary hands a worker one task at a time, with the context that task needs,
+and records what the task changed.
+
+## Why
+
+A plan can be wrong in ways a script finds and a model has to be paid to find. `speclevel` moves those
+defects to the cheapest place, which is before any code exists:
+
+- **A plan that contradicts itself is refused.** A task that needs something a later task builds, a
+  count in the text that disagrees with the list, a contract with no error cases: each is a finding
+  with a file and a line, and the answer is the same on every run.
+- **A contract comes before the code.** Every public interface carries its inputs, its outputs and a
+  table of its error codes with the condition that raises each one.
+- **Every task leaves a record.** `claim` and `done` write who took the task, when, and which files it
+  touched, taken from the git diff.
+- **A change after approval is a delta.** A deviation, an amendment or a scope change is its own small
+  artifact with its own review, not a rewrite of the specification.
+- **Some steps stay human.** A task marked `[M]` is manual: no agent may claim, complete or release it.
+
+The binary never starts an agent and never calls a model. The semantic half of a review, the part that
+needs judgement, is a skill your agent runs; the structural half is this tool.
 
 ## Quick start
 
@@ -49,6 +76,17 @@ works through those skills, and the skills call `plan`, `context`, `claim`, `don
 themselves. The binary never starts an agent and never calls a model: run outside an agent session,
 `speclevel` only validates files and moves markers. The command sections below document the commands
 as the skills run them; type one yourself to debug a skill or in a CI job.
+
+In practice you ask the agent in plain words, and the skill runs the commands:
+
+```text
+You:    Execute the specification demo.
+Agent:  speclevel plan demo                    # waves, blocked tasks, the next free task
+        speclevel claim demo 3 --owner agent-1
+        speclevel context demo 3               # requirements, contracts and files of task 3
+        ... edits the files, runs the task's verification commands ...
+        speclevel done demo 3
+```
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
@@ -165,15 +203,3 @@ blocked. Enable it once per clone:
 ```sh
 git config core.hooksPath .githooks
 ```
-
-## Measured
-
-Two measurements, each with the source that produced it, recorded on 2026-12-07.
-
-| Measurement | Source | Result |
-| --- | --- | --- |
-| Deterministic checker | `npx . check specs` | summary line `1 specs, 0 critical, 49 warn, 1 info`, wall-clock 0.8 s |
-| One semantic round | `examples/todo-cli/specs/todo-cli/review.md` | Round 1, verdict `CHANGES REQUESTED`, 1 blocker |
-
-The first row's command is the checkout form, which is what a repository reader can run today; it is
-the same binary that `speclevel check specs` runs once the package is installed.

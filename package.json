@@ -7,6 +7,12 @@
   "files": ["bin", "src", "assets"],
   "engines": { "node": ">=20" },
   "license": "MIT",
-  "scripts": { "test": "node --test --test-concurrency=4" },
+  "scripts": {
+    "test": "node --test --test-concurrency=4",
+    "prepublishOnly": "npm test"
+  },
+  "repository": { "type": "git", "url": "git+https://github.com/funtomd/speclevel.git" },
+  "homepage": "https://github.com/funtomd/speclevel#readme",
+  "bugs": { "url": "https://github.com/funtomd/speclevel/issues" },
   "keywords": ["spec", "specification", "cli"]
 }

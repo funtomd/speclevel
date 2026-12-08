@@ -31,21 +31,8 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Check the specification
-        run: node bin/speclevel.js check specs --fail-on=critical
-
+      # The repository's own specification is planning text kept outside version control, so a
+      # clean checkout has no `specs/` to check. The shipped example is the specification the
+      # checker is proven on in CI.
       - name: Check the example specification
         run: node bin/speclevel.js check examples/todo-cli/specs --fail-on=critical
-
-      # `github.base_ref` is empty on a push, so the default names the branch the gate would
-      # diff against. A ref that does not exist is an environment fact, not a finding: skip the
-      # step rather than fail the job. When the ref does exist its exit code still decides.
-      - name: Gate the specifications touched by the diff
-        env:
-          BASE_REF: ${{ github.base_ref || 'main' }}
-        run: |
-          if git rev-parse --verify --quiet "origin/$BASE_REF" >/dev/null 2>&1; then
-            node bin/speclevel.js check specs --gate --base "origin/$BASE_REF"
-          else
-            echo "ci: origin/$BASE_REF is not available; the gate step needs a base ref, skipping."
-          fi
