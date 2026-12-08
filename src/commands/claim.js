@@ -420,9 +420,12 @@ function waveOrderedNumbers(waves, tasks) {
 
 // The subject a light command takes when it is given no number: `claim` takes the first block whose
 // marker is `[ ]` and which is not manual, `done` and `release` the first block whose marker is `[~]`
-// and whose owner comment names the caller, and never an unclaimed block. Every candidate is held to
-// the plan's own eligibility rule — a block whose dependency is not finished is never the subject,
-// exactly as `plan` never hands it out — so a default move cannot reach dependent work early.
+// and whose owner comment names the caller, and never an unclaimed block. `claim` holds every
+// candidate to the plan's own eligibility rule — a block whose dependency is not finished is never
+// the subject, exactly as `plan` never hands it out — so a default claim cannot reach dependent work
+// early. `done` and `release` are not filtered by eligibility: a block that is already claimed is
+// already in hand, and the contract says the `[~]` they take is the caller's own (contracts/brief.md,
+// the open task).
 function defaultSubject(name, tasks, graph, owner) {
   const waves = readWaves(graph);
   const { setOf } = makeBlockedBy(waves, readAfter(graph), tasks.items);
@@ -431,10 +434,10 @@ function defaultSubject(name, tasks, graph, owner) {
     if (task === undefined) {
       continue;
     }
-    if (!lightEligible(tasks.items, [...setOf(number)])) {
-      continue;
-    }
     if (name === 'claim') {
+      if (!lightEligible(tasks.items, [...setOf(number)])) {
+        continue;
+      }
       if (task.marker === ' ' && task.manual !== true) {
         return number;
       }
@@ -479,8 +482,7 @@ function commitLight({ projectRoot, plan, briefFile, recordFile, message, noComm
 // heavy family does. The brief's `State:` line is the plan's summary, recomputed with every move
 // and rewritten in the same commit as the marker, never in a commit of its own. The task number is
 // optional: without one, `claim` takes the first open task and `done`/`release` the first task this
-// owner claimed whose dependencies are finished, and a plan with no such block is
-// `E_NO_SUBJECT_TASK`.
+// owner claimed, and a plan with no such block is `E_NO_SUBJECT_TASK`.
 function runLight(name, { spec, task, specDir, brief, projectRoot, options, json }) {
   const owner = resolveOwner(options.owner);
   const plan = readLightPlan(specDir);

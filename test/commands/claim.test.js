@@ -740,20 +740,49 @@ test('done and release without a number take the first task this owner claimed',
   });
 });
 
-test('done and release without a number skip a claimed task whose dependency is open', () => {
-  // A block can be named explicitly while its dependency is open; without a number the `[~]`
-  // selector follows the same rule as `claim`, so task 2 is never the subject while task 1 waits.
-  withLightRepo(BRIEF, (dir) => {
-    assert.equal(claim(dir, '2').status, 0);
-    const before = lightSnapshot(dir, '2');
+test('done and release without a number take the claimed block while its dependency is open', () => {
+  // Eligibility is `claim`'s rule alone: a block that is already claimed is already in hand, so the
+  // `[~]` selector is never filtered by the dependency order (contracts/brief.md, the open task).
+  const plan = `# Tasks: demo
 
-    for (const name of ['done', 'release']) {
-      const result = cli(dir, [name, 'demo', '--owner', 'agent-1']);
-      assert.equal(result.status, 1, result.stderr);
-      assert.match(result.stderr, /^E_NO_SUBJECT_TASK: /m);
-    }
-    assert.deepEqual(lightSnapshot(dir, '2'), before, 'a refusal wrote nothing');
-  });
+- [ ] 0. Write the link module
+  - Files: \`src/link.js\`
+  - Outputs: \`src/link.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 1. Carry the query string
+  - Files: \`src/query.js\`
+  - Outputs: \`src/query.js\`
+  - Inputs: \`src/link.js\`
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["0"]},{"id":1,"tasks":["1"],"dependsOn":[0]}]}
+\`\`\`
+`;
+  withLightRepo(BRIEF, (dir) => {
+    // Task 1 is named explicitly while task 0 is still open, so it is claimed, not eligible.
+    assert.equal(claim(dir, '1').status, 0);
+
+    const released = cli(dir, ['release', 'demo', '--owner', 'agent-1']);
+    assert.equal(released.status, 0, released.stderr);
+    assert.equal(released.stdout, 'demo#1: ~ ->  \n');
+    assert.match(tasksText(dir), /^- \[ \] 0\. Write the link module$/m, 'the blocker is untouched');
+
+    assert.equal(claim(dir, '1').status, 0);
+    const done = cli(dir, ['done', 'demo', '--owner', 'agent-1']);
+    assert.equal(done.status, 0, done.stderr);
+    assert.equal(done.stdout, 'demo#1: ~ -> x\n');
+    assert.match(tasksText(dir), /^- \[x\] 1\. Carry the query string$/m);
+    assert.match(tasksText(dir), /^- \[ \] 0\. Write the link module$/m, 'the blocker is untouched');
+  }, plan);
 });
 
 test('done and release without a number refuse when no task of the caller is claimed', () => {

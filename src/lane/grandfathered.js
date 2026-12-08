@@ -6,12 +6,13 @@
 // date and one row per unit, each with the slug, the `started` date the row records and the reason
 // it is excused.
 //
-// A row is valid only while three things hold: the directory exists, the unit's own `started` is
-// not later than the cut-off, and the unit carries no plan. The middle condition is the one that
+// A row is valid only while three things hold: the directory exists, the unit's own `started` is a
+// date not later than the cut-off, and the unit carries no plan. The middle condition is the one that
 // keeps the list from growing: a unit written after the cut-off can never be added, because its
-// own start date would be later than `since`. The third condition makes the list shrink by itself
-// as a unit is rewritten; a row that fails any condition is a dead row, and the grandfather's own
-// test refuses it rather than letting it pass silently.
+// own start date would be later than `since`, and a unit whose start cannot be read at all is not
+// proved to be old enough, so it is not exempt either. The third condition makes the list shrink by
+// itself as a unit is rewritten; a row that fails any condition is a dead row, and the grandfather's
+// own test refuses it rather than letting it pass silently.
 
 import { readFileSync } from 'node:fs';
 
@@ -39,7 +40,8 @@ function isoDate(value) {
  * True when `unit` is exempt from the light lane's `tasks.md` requirement.
  *
  * `unit` is the directory name under the specification root; `started` is the value the unit's
- * own frontmatter carries (an empty value reads as unknown and is excused); `hasTasks` is true
+ * own frontmatter carries: an absent or unparsable value is not a date and excuses nothing, because
+ * a unit whose start cannot be read could have been written after the cut-off; `hasTasks` is true
  * when the unit now carries a plan, in which case no exemption is needed and the row is dead.
  *
  * A row whose own `started` is later than the cut-off is invalid and excuses nothing.
@@ -65,7 +67,7 @@ export function isGrandfathered({ unit, started = null, hasTasks = false } = {})
     return false;
   }
   const unitStarted = isoDate(started);
-  if (unitStarted !== null && unitStarted > since) {
+  if (unitStarted === null || unitStarted > since) {
     return false;
   }
   return true;
