@@ -18,16 +18,24 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { parseAmendment } from '../amend.js';
+import { parseBrief } from '../checker/brief.js';
+import { stateOrdinal } from '../checker/lifecycle.js';
 import { complete, evidencePath, open, read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
+import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { changedSince, commitOnly, dirtyPaths, resolveRef, showFileAt } from '../git.js';
-import { parseTaskLine, parseTasks, rewriteLine } from '../markers.js';
+import { BRIEF_STATES, parseStateLine, parseTaskLine, parseTasks, rewriteLine, rewriteState } from '../markers.js';
 import { assertValid } from '../schema.js';
 
 const TASKS_FILE = 'tasks.md';
+const BRIEF_FILE = 'brief.md';
 const DEFAULT_SPECS_DIR = 'specs';
 const COMMANDS = new Set(['claim', 'done', 'release']);
+
+// One brief is one task, and its id is always `1` (contracts/brief.md, "The
+// state line"); the heavy lane keeps its own task numbering.
+const LIGHT_TASK = '1';
 
 // The deviation heading and the two fields the done check reads. `src/amend.js`
 // parses the same file for the lane boundary but hands back neither field; the
@@ -175,15 +183,46 @@ function markerOnlyDiff(committed, working, subjectLine) {
   return true;
 }
 
-// Refuse a `tasks.md` whose uncommitted difference is more than the subject task's
-// own marker line: the marker commit must never sweep another task's pending marker
-// or an unrelated edit into itself. The evidence record is this command's own
-// output — written and committed here, or left uncommitted by an earlier
+// The brief rule beside the task rule: the working copy must differ from
+// `HEAD` on the state line alone, and only in its state and owner. The proof is
+// the same one `markerOnlyDiff` makes — the committed line rebuilt with the
+// working state must equal the working line byte for byte, so nothing else on
+// it moved.
+function stateOnlyDiff(committed, working, subjectLine) {
+  const before = normalizeEol(committed).split('\n');
+  const now = normalizeEol(working).split('\n');
+  if (before.length !== now.length) {
+    return false;
+  }
+  const subjectIndex = subjectLine - 1;
+  for (let index = 0; index < before.length; index += 1) {
+    if (before[index] === now[index]) {
+      continue;
+    }
+    if (index !== subjectIndex) {
+      return false;
+    }
+    const base = parseStateLine(before[index]);
+    const line = parseStateLine(now[index]);
+    if (base === null || line === null || !BRIEF_STATES.includes(line.state)) {
+      return false;
+    }
+    if (rewriteState(before[index], { state: line.state, owner: line.owner }).text !== now[index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Refuse a file whose uncommitted difference is more than the subject line: the
+// marker commit must never sweep another task's pending marker, another state
+// line or an unrelated edit into itself. The evidence record is this command's
+// own output — written and committed here, or left uncommitted by an earlier
 // `--no-commit` — so it never refuses on its own; the query is scoped to the two
 // paths that commit can carry (this task's file and this task's record), so
 // untracked work elsewhere is irrelevant, and it goes through `git.js`, the only
 // module that spawns a process.
-function assertClean({ projectRoot, taskFile, recordFile, subjectLine }) {
+function assertClean({ projectRoot, taskFile, recordFile, subjectLine, sameLine = markerOnlyDiff }) {
   const relative = repositoryPath(projectRoot, taskFile);
   const record = repositoryPath(projectRoot, recordFile);
   const dirty = dirtyPaths(projectRoot, [relative, record]);
@@ -191,10 +230,27 @@ function assertClean({ projectRoot, taskFile, recordFile, subjectLine }) {
     return;
   }
   const committed = showFileAt(relative, 'HEAD', projectRoot);
-  if (committed !== null && markerOnlyDiff(committed, readText(taskFile), subjectLine)) {
+  if (committed !== null && sameLine(committed, readText(taskFile), subjectLine)) {
     return;
   }
   throw new CliError('E_DIRTY', `${relative} has an uncommitted change; commit or revert it first`, EXIT_FINDINGS);
+}
+
+// The light lane's one artifact: a `brief.md` whose frontmatter declares
+// `kind: light` (contracts/lanes.md, "the primary artifact"). Returns
+// `{ file, text }`, or null when the directory is not a light specification —
+// an absent or heavy declaration keeps the base `tasks.md` path untouched.
+function lightBrief(specDir) {
+  const file = path.join(specDir, BRIEF_FILE);
+  if (!existsSync(file)) {
+    return null;
+  }
+  const text = readText(file);
+  const parsed = parseFrontmatter(text);
+  if (!parsed.ok || parsed.fields.kind !== 'light') {
+    return null;
+  }
+  return { file, text };
 }
 
 // Rewrite exactly one line of the file, every other byte untouched.
@@ -325,6 +381,173 @@ function unchanged({ command, spec, task, marker, owner, json }) {
   return EXIT_OK;
 }
 
+// The light lane's three moves. One brief is one task: the `State:` line is its
+// marker, `open`, `claimed` and `done` take the place of ` `, `~` and `x`, and
+// the evidence record is `evidence/1.json`. Everything else — the owner comment,
+// the dirty guard, the claim commit, the diff that completes the record — is the
+// base family's own rule, so the two lanes differ by the file and the grammar of
+// one line, never by the contract.
+function runLight(name, { spec, task, specDir, brief, projectRoot, options, json }) {
+  if (String(task) !== LIGHT_TASK) {
+    throw new CliError(
+      'E_TASK_NOT_FOUND',
+      `${BRIEF_FILE} defines no task ${task}; the light lane's single task is ${LIGHT_TASK}`,
+      2,
+    );
+  }
+  const owner = resolveOwner(options.owner);
+  const taskNumber = LIGHT_TASK;
+  const recordFile = evidencePath(specDir, taskNumber);
+  const relative = repositoryPath(projectRoot, brief.file);
+  const base = { command: name, spec, task: taskNumber, owner, json };
+
+  const { model } = parseBrief(brief.text, { file: relative });
+  const state = model.state;
+  if (!BRIEF_STATES.includes(state)) {
+    throw new CliError(
+      'E_IO',
+      `${relative} has no "State:" line naming one of open, claimed and done`,
+      2,
+    );
+  }
+  // The writer locates the same line the reader read, so the two grammars cannot
+  // disagree about which line of the brief is the state line.
+  const subjectLine = rewriteState(brief.text, { state }).line;
+  const clean = () => assertClean({
+    projectRoot,
+    taskFile: brief.file,
+    recordFile,
+    subjectLine,
+    sameLine: stateOnlyDiff,
+  });
+
+  if (name === 'claim') {
+    // Requirement 5.2: a defect proves itself before the work starts, and a
+    // specification that was never started has no task to claim.
+    const status = model.lifecycle.status;
+    const ordinal = stateOrdinal(status);
+    if (ordinal === null || ordinal < stateOrdinal('in-progress')) {
+      const described = ordinal === null
+        ? `specification status "${status ?? ''}" is not one of the lifecycle states`
+        : `specification status "${status}" is earlier than in-progress`;
+      throw new CliError('E_NOT_STARTED', described, EXIT_FINDINGS);
+    }
+    const diagnosis = model.diagnosis;
+    if (model.type === 'bug' && (diagnosis === null || diagnosis.command === null || diagnosis.exit === 0)) {
+      throw new CliError(
+        'E_DIAGNOSIS_MISSING',
+        `${relative} is a bug brief with no failing command in its "## Diagnosis" block`,
+        EXIT_FINDINGS,
+      );
+    }
+    if (state === 'done') {
+      throw new CliError('E_TASK_STATE', `task ${taskNumber} is already done`, EXIT_FINDINGS);
+    }
+    if (state === 'claimed') {
+      if (model.owner === owner) {
+        return unchanged({ ...base, marker: state });
+      }
+      throw new CliError('E_TASK_CLAIMED', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
+    }
+
+    clean();
+    const claimCommit = resolveRef('HEAD', projectRoot);
+    if (claimCommit === null) {
+      throw new CliError('E_GIT', 'git could not resolve HEAD to a commit', 2);
+    }
+    // A malformed existing record is reported before anything is written.
+    readEvidence(specDir, taskNumber);
+    const claimedAt = isoNow();
+    assertValid('evidence', {
+      task: taskNumber,
+      owner,
+      claimedAt,
+      claimCommit,
+      doneAt: null,
+      files: [],
+    });
+    writeAtomic(brief.file, rewriteState(brief.text, { state: 'claimed', owner }).text);
+    open(specDir, taskNumber, { owner, claimCommit, claimedAt });
+    const commit = commitChange({
+      projectRoot,
+      taskFile: brief.file,
+      recordFile,
+      message: `claim ${spec}#${taskNumber}`,
+      noCommit: options.noCommit,
+    });
+    emit({ ...base, from: state, to: 'claimed', commit });
+    return EXIT_OK;
+  }
+
+  if (name === 'done') {
+    if (state === 'done') {
+      return unchanged({ ...base, marker: state });
+    }
+    if (state !== 'claimed') {
+      throw new CliError('E_TASK_STATE', `task ${taskNumber} is not claimed`, EXIT_FINDINGS);
+    }
+    if (model.owner !== owner) {
+      throw new CliError('E_TASK_FOREIGN', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
+    }
+    if (amendmentOpen(specDir, taskNumber)) {
+      throw new CliError('E_AMEND_OPEN', `an amendment naming task ${taskNumber} is still open`, EXIT_FINDINGS);
+    }
+    if (deviationOpen(specDir, taskNumber)) {
+      throw new CliError('E_DEVIATION_OPEN', `a deviation naming task ${taskNumber} is still open`, EXIT_FINDINGS);
+    }
+
+    clean();
+    const record = readEvidence(specDir, taskNumber);
+    if (record === null) {
+      throw new CliError('E_IO', `${repositoryPath(projectRoot, recordFile)}: there is no evidence record to complete`, 2);
+    }
+    const files = relativeOnly(changedSince(`${record.claimCommit}..HEAD`, projectRoot));
+    const doneAt = isoNow();
+    assertValid('evidence', {
+      task: record.task,
+      owner: record.owner,
+      claimedAt: record.claimedAt,
+      claimCommit: record.claimCommit,
+      doneAt,
+      files,
+    });
+    writeAtomic(brief.file, rewriteState(brief.text, { state: 'done', owner: null }).text);
+    complete(specDir, taskNumber, { doneAt, files });
+    const commit = commitChange({
+      projectRoot,
+      taskFile: brief.file,
+      recordFile,
+      message: `done ${spec}#${taskNumber}`,
+      noCommit: options.noCommit,
+    });
+    emit({ ...base, from: state, to: 'done', commit });
+    return EXIT_OK;
+  }
+
+  // release
+  if (state === 'open') {
+    return unchanged({ ...base, marker: state });
+  }
+  if (state === 'done') {
+    throw new CliError('E_TASK_STATE', `task ${taskNumber} is done and cannot be released`, EXIT_FINDINGS);
+  }
+  if (model.owner !== owner) {
+    throw new CliError('E_TASK_FOREIGN', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
+  }
+
+  clean();
+  writeAtomic(brief.file, rewriteState(brief.text, { state: 'open', owner: null }).text);
+  const commit = commitChange({
+    projectRoot,
+    taskFile: brief.file,
+    recordFile,
+    message: `release ${spec}#${taskNumber}`,
+    noCommit: options.noCommit,
+  });
+  emit({ ...base, from: state, to: 'open', commit });
+  return EXIT_OK;
+}
+
 export async function run(name, argv, globals = {}) {
   if (!COMMANDS.has(name)) {
     throw usage(`unknown command '${name}'`);
@@ -333,6 +556,20 @@ export async function run(name, argv, globals = {}) {
   const { spec, task } = pickSubject(options.positionals);
   const projectRoot = path.resolve(typeof globals.dir === 'string' && globals.dir !== '' ? globals.dir : '.');
   const specDir = specDirectory(projectRoot, options.specsDir, spec);
+
+  const brief = lightBrief(specDir);
+  if (brief !== null) {
+    return runLight(name, {
+      spec,
+      task,
+      specDir,
+      brief,
+      projectRoot,
+      options,
+      json: globals.json === true,
+    });
+  }
+
   const taskFile = path.join(specDir, TASKS_FILE);
   const text = readText(taskFile);
   const tasks = parseTasks(text);

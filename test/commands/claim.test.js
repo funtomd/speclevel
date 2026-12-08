@@ -462,3 +462,256 @@ test('releasing a done task is E_TASK_STATE and changes nothing', () => {
     assertRefused(dir, cli(dir, ['release', 'demo', '2', '--owner', 'agent-1']), 'E_TASK_STATE', 1, before, '2');
   });
 });
+
+// The light lane: one brief is one task, its state line is its marker, and the
+// evidence record is `evidence/1.json`. The brief below is the whole fixture; a
+// case that needs another status, type or state substitutes exactly that text,
+// so a byte comparison around the moved line is meaningful.
+const BRIEF = `---
+kind: light
+type: change
+status: in-progress
+branch: feature/link
+started: 2026-12-07
+shipped:
+updated: 2026-12-08
+verdict:
+reviewed:
+blockers:
+---
+
+# Brief: keep the query string across a redirect
+
+State: open
+
+## Behaviour
+
+A request to a moved page keeps its query string after the redirect.
+
+## Acceptance
+
+1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the same query string (check: \`test/link.test.js\`).
+
+## Out of Scope
+
+- Redirects between hosts.
+
+## Verification
+
+\`\`\`bash
+npm test
+\`\`\`
+`;
+
+// A copy of the brief with the named fragments substituted. Every other byte is
+// the template's own, which is what makes "only the state line changed" a real
+// assertion rather than a comparison of two renderings of the same builder.
+function briefWith(replacements) {
+  let text = BRIEF;
+  for (const [before, after] of replacements) {
+    assert.ok(text.includes(before), `the brief fixture carries ${before}`);
+    text = text.replace(before, after);
+  }
+  return text;
+}
+
+function withLightRepo(brief, body) {
+  const parent = mkdtempSync(path.join(tmpdir(), 'speclevel-claim-light-'));
+  const dir = path.join(parent, 'repo');
+  mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
+  git(dir, ['init', '-q']);
+  git(dir, ['config', 'core.autocrlf', 'false']);
+  git(dir, ['config', 'commit.gpgsign', 'false']);
+  writeFileSync(path.join(dir, 'specs', 'demo', 'brief.md'), brief);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'initial']);
+  try {
+    body(dir);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+}
+
+function briefText(dir) {
+  return read(dir, 'specs/demo/brief.md');
+}
+
+// The commit, the brief and the evidence record: a light-lane refusal must leave
+// all three as they were, exactly as the heavy-lane `state` proves.
+function lightSnapshot(dir) {
+  const file = recordFile(dir, '1');
+  return {
+    head: head(dir),
+    text: briefText(dir),
+    record: existsSync(file) ? readFileSync(file, 'utf8') : null,
+  };
+}
+
+// Every line that differs, paired. "One line changed, every other byte as it
+// was" is the acceptance of a state move, so the comparison is literal.
+function changedLines(before, after) {
+  const left = before.split('\n');
+  const right = after.split('\n');
+  assert.equal(left.length, right.length, 'the file keeps its line count');
+  const changed = [];
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) {
+      changed.push({ before: left[index], after: right[index] });
+    }
+  }
+  return changed;
+}
+
+test('claim on a light brief marks the state line, adds the owner and opens evidence/1.json', () => {
+  withLightRepo(BRIEF, (dir) => {
+    const initial = head(dir);
+    const before = briefText(dir);
+
+    const result = claim(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1: open -> claimed\n');
+    assert.match(briefText(dir), /^State: claimed <!-- owner: agent-1 -->$/m);
+    assert.deepEqual(changedLines(before, briefText(dir)), [{
+      before: 'State: open',
+      after: 'State: claimed <!-- owner: agent-1 -->',
+    }]);
+
+    const record = evidence(dir, '1');
+    assert.equal(record.task, '1');
+    assert.equal(record.owner, 'agent-1');
+    assert.equal(record.claimCommit, initial);
+    assert.equal(record.doneAt, null);
+    assert.deepEqual(record.files, []);
+
+    assert.notEqual(head(dir), initial, 'claim created a commit');
+    assert.deepEqual(touchedFiles(dir), ['specs/demo/brief.md', 'specs/demo/evidence/1.json']);
+    assert.equal(git(dir, ['status', '--porcelain']), '', 'the tree is clean after the commit');
+  });
+});
+
+test('claiming a light brief twice is unchanged; another owner is E_TASK_CLAIMED', () => {
+  withLightRepo(BRIEF, (dir) => {
+    assert.equal(claim(dir).status, 0);
+    const before = lightSnapshot(dir);
+
+    const second = claim(dir);
+
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(second.stdout, 'demo#1: claimed -> claimed\n');
+    assert.deepEqual(lightSnapshot(dir), before, 'an unchanged answer wrote nothing');
+
+    const foreign = claim(dir, '1', 'agent-2');
+    assert.equal(foreign.status, 1, foreign.stderr);
+    assert.match(foreign.stderr, /^E_TASK_CLAIMED: /m);
+    assert.deepEqual(lightSnapshot(dir), before, 'a refusal wrote nothing');
+  });
+});
+
+test('done on a light brief writes done, drops the owner and fills the record from the diff', () => {
+  withLightRepo(BRIEF, (dir) => {
+    const initial = head(dir);
+    assert.equal(claim(dir).status, 0);
+
+    mkdirSync(path.join(dir, 'src'), { recursive: true });
+    writeFileSync(path.join(dir, 'src', 'a.js'), 'export const a = 1;\n');
+    git(dir, ['add', 'src/a.js']);
+    git(dir, ['commit', '-q', '-m', 'work']);
+    const beforeDone = head(dir);
+    const before = briefText(dir);
+
+    const result = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1: claimed -> done\n');
+    assert.match(briefText(dir), /^State: done$/m);
+    assert.doesNotMatch(briefText(dir), /owner:/);
+    assert.deepEqual(changedLines(before, briefText(dir)), [{
+      before: 'State: claimed <!-- owner: agent-1 -->',
+      after: 'State: done',
+    }]);
+
+    const record = evidence(dir, '1');
+    assert.equal(record.owner, 'agent-1');
+    assert.equal(record.claimCommit, initial);
+    assert.match(record.doneAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+    assert.ok(record.files.includes('src/a.js'), `files: ${JSON.stringify(record.files)}`);
+
+    assert.notEqual(head(dir), beforeDone, 'done created a commit');
+    assert.deepEqual(touchedFiles(dir), ['specs/demo/brief.md', 'specs/demo/evidence/1.json']);
+  });
+});
+
+test('release on a light brief returns the state line to open and keeps the evidence file', () => {
+  withLightRepo(BRIEF, (dir) => {
+    assert.equal(claim(dir).status, 0);
+    const beforeRelease = head(dir);
+    const record = evidence(dir, '1');
+    const before = briefText(dir);
+
+    const result = cli(dir, ['release', 'demo', '1', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1: claimed -> open\n');
+    assert.match(briefText(dir), /^State: open$/m);
+    assert.deepEqual(changedLines(before, briefText(dir)), [{
+      before: 'State: claimed <!-- owner: agent-1 -->',
+      after: 'State: open',
+    }]);
+    assert.deepEqual(evidence(dir, '1'), record, 'release does not rewrite the record');
+    assert.notEqual(head(dir), beforeRelease, 'release created a commit');
+  });
+});
+
+test('claiming a light brief whose status is earlier than in-progress is E_NOT_STARTED', () => {
+  withLightRepo(briefWith([['status: in-progress', 'status: approved']]), (dir) => {
+    const before = lightSnapshot(dir);
+
+    const result = claim(dir);
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^E_NOT_STARTED: /m);
+    assert.deepEqual(lightSnapshot(dir), before, 'a refusal wrote nothing');
+    assert.equal(evidenceExists(dir, '1'), false);
+  });
+});
+
+test('claiming a bug brief whose diagnosis block is missing is E_DIAGNOSIS_MISSING', () => {
+  withLightRepo(briefWith([['type: change', 'type: bug']]), (dir) => {
+    const before = lightSnapshot(dir);
+
+    const result = claim(dir);
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^E_DIAGNOSIS_MISSING: /m);
+    assert.deepEqual(lightSnapshot(dir), before, 'a refusal wrote nothing');
+    assert.equal(evidenceExists(dir, '1'), false);
+  });
+});
+
+test('claiming a bug brief whose diagnosis records Exit: 0 is E_DIAGNOSIS_MISSING', () => {
+  withLightRepo(briefWith([
+    ['type: change', 'type: bug'],
+    ['## Verification', '## Diagnosis\n\n- Command: `npm test -- test/link.test.js`\n- Exit: 0\n- Observed: `not ok 1`\n\n## Verification'],
+  ]), (dir) => {
+    const before = lightSnapshot(dir);
+
+    const result = claim(dir);
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^E_DIAGNOSIS_MISSING: /m);
+    assert.deepEqual(lightSnapshot(dir), before, 'a refusal wrote nothing');
+  });
+});
+
+test('a bug brief whose diagnosis records a failing command is claimable', () => {
+  withLightRepo(briefWith([
+    ['type: change', 'type: bug'],
+    ['## Verification', '## Diagnosis\n\n- Command: `npm test -- test/link.test.js`\n- Exit: 1\n- Observed: `not ok 1`\n\n## Verification'],
+  ]), (dir) => {
+    const result = claim(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(briefText(dir), /^State: claimed <!-- owner: agent-1 -->$/m);
+  });
+});
