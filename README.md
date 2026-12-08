@@ -185,10 +185,12 @@ pull request, the merge gate judges the specifications the diff touched:
 
 ```sh
 speclevel check --gate --base <ref>
+speclevel lane <spec>
 ```
 
 `--gate` reads `git diff --name-only <ref>` and refuses a specification whose review is not `APPROVED`
-or that still carries blockers.
+or that still carries blockers, and whose `light` lane the diff itself raises. `lane` prints the
+declared lane, the facts behind it and the triggers that fired, and exits 0 whatever the verdict.
 
 ## Exit codes
 
