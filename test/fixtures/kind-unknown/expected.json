@@ -1,0 +1,11 @@
+{
+  "only": "kind",
+  "codes": [
+    "KIND_UNKNOWN"
+  ],
+  "lines": {
+    "KIND_UNKNOWN": [
+      null
+    ]
+  }
+}

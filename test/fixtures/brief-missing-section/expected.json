@@ -1,0 +1,11 @@
+{
+  "only": "brief",
+  "codes": [
+    "BRIEF_MISSING_SECTION"
+  ],
+  "lines": {
+    "BRIEF_MISSING_SECTION": [
+      null
+    ]
+  }
+}

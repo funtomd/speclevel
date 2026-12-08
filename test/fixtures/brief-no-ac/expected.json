@@ -1,0 +1,11 @@
+{
+  "only": "brief",
+  "codes": [
+    "BRIEF_NO_AC"
+  ],
+  "lines": {
+    "BRIEF_NO_AC": [
+      23
+    ]
+  }
+}

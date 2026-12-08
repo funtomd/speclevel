@@ -1,0 +1,11 @@
+{
+  "only": "prose",
+  "codes": [
+    "PROSE_CODE"
+  ],
+  "lines": {
+    "PROSE_CODE": [
+      22
+    ]
+  }
+}

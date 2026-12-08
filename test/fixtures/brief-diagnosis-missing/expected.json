@@ -1,0 +1,11 @@
+{
+  "only": "brief",
+  "codes": [
+    "BRIEF_DIAGNOSIS_MISSING"
+  ],
+  "lines": {
+    "BRIEF_DIAGNOSIS_MISSING": [
+      null
+    ]
+  }
+}
