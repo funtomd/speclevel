@@ -351,8 +351,8 @@ export async function run(name, argv, globals) {
     const agents = row.agentsDir.split('/');
     for (const [target, source] of [
       [['speclevel', 'SKILL.md'], ['skills', row.id, 'speclevel', 'SKILL.md']],
-      [['execute-spec', 'SKILL.md'], ['skills', 'execute-spec.md']],
-      [['speclevel-review', 'SKILL.md'], ['skills', 'review-spec.md']],
+      [['execute-spec', 'SKILL.md'], ['skills', 'internal', 'speclevel-execute', 'SKILL.md']],
+      [['speclevel-review', 'SKILL.md'], ['skills', 'internal', 'speclevel-review', 'SKILL.md']],
     ]) {
       add([...skills, ...target], readAsset(...source));
     }

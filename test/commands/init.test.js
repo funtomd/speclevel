@@ -623,6 +623,30 @@ test('init writes LF skill files that name themselves for every convention', () 
   }
 });
 
+// The bare-named copies left the tree, so the two installed skills are read from the namespaced
+// internal assets. Equality of the bytes is what proves the source: a read that still pointed at a
+// removed path would throw, and a read of a second copy would drift from the asset the tests own.
+test('the installed execute and review skills are the namespaced internal assets, byte for byte', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir);
+    assert.equal(result.status, 0, result.stderr);
+    for (const [installed, asset] of [
+      ['.opencode/skills/execute-spec/SKILL.md', 'skills/internal/speclevel-execute/SKILL.md'],
+      ['.opencode/skills/speclevel-review/SKILL.md', 'skills/internal/speclevel-review/SKILL.md'],
+    ]) {
+      const source = readAssetText(fileURLToPath(new URL(`../../assets/${asset}`, import.meta.url)));
+      assert.equal(
+        readFileSync(path.join(dir, ...installed.split('/')), 'utf8'),
+        source,
+        `${installed} carries the text of ${asset}`,
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The instruction file belongs to the project, not to the package: an existing `AGENTS.md` written
 // in CRLF keeps every byte outside the managed block — carriage returns included — and only the
 // block region may change. Normalising the whole file would rewrite bytes the user owns, and the
