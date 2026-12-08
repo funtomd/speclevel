@@ -45,18 +45,21 @@ test('AGENTS holds one row per convention, in order, with all three paths', () =
     instructionsFile: 'AGENTS.md',
     skillsDir: '.opencode/skills',
     agentsDir: '.opencode/agents',
+    commandsDir: '.opencode/commands',
   });
   assert.deepEqual(byId('claude'), {
     id: 'claude',
     instructionsFile: 'CLAUDE.md',
     skillsDir: '.claude/skills',
     agentsDir: '.claude/agents',
+    commandsDir: '.claude/commands',
   });
   assert.deepEqual(byId('codex'), {
     id: 'codex',
     instructionsFile: 'AGENTS.md',
     skillsDir: '.codex/skills',
     agentsDir: '.codex/agents',
+    commandsDir: null,
   });
   assert.equal(byId('emacs'), null);
 });

@@ -22,6 +22,21 @@ const TEMPLATE_ROOT = path.join(ASSET_ROOT, 'templates');
 
 const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all', 'none']);
 
+// The slash command `init` writes where the convention lists one. It is a pointer, never a verb
+// surface: the verb table belongs to the skill, and the data-driven command of a later unit replaces
+// this file, so a copy of the verbs here would be a second source of truth from the day it lands.
+const COMMAND_POINTER = Object.freeze({
+  name: 'speclevel.md',
+  text: [
+    '---',
+    'description: Use a speclevel verb (author, execute, review)',
+    '---',
+    '',
+    'Load the skill named `speclevel` with the skill tool, then run the verb and argument in `$ARGUMENTS` exactly as that skill defines them. If `$ARGUMENTS` is empty, list the verbs from the skill and ask which one.',
+    '',
+  ].join('\n'),
+});
+
 // The run-state ignore block. `init` owns exactly these lines and no other entry of the project's
 // `.gitignore`: the block is created when the file is absent, appended when the file holds no marker,
 // and replaced in place between its markers, so a second run returns the same bytes. An unpaired or
@@ -342,6 +357,12 @@ export async function run(name, argv, globals) {
       add([...skills, ...target], readAsset(...source));
     }
     add([...agents, 'speclevel-review.md'], readAsset('agents', 'review.md'));
+
+    // The TUI lists only the files under the convention's command directory, so a pointer there is
+    // what makes `/speclevel` appear at all. It goes through the same LF normalisation as a skill.
+    if (row.commandsDir !== null) {
+      add([...row.commandsDir.split('/'), COMMAND_POINTER.name], withLf(COMMAND_POINTER.text));
+    }
   }
 
   if (!options.dryRun) {
@@ -371,6 +392,17 @@ export async function run(name, argv, globals) {
     const prefix = options.dryRun ? 'plan: ' : '';
     for (const action of actions) {
       process.stdout.write(`${prefix}${action.status} ${action.path}\n`);
+    }
+  }
+
+  // A convention without a command directory cannot receive the pointer, so its invocation form is
+  // printed instead — the one place the difference between a slash command and a skill request is
+  // visible to the user. stderr keeps stdout the result stream and the exit code untouched.
+  for (const row of conventions) {
+    if (row.commandsDir === null) {
+      process.stderr.write(
+        `note: ${row.id} has no slash commands; ask the agent to use the \`speclevel\` skill, e.g. "use the speclevel skill to author a specification".\n`,
+      );
     }
   }
 
