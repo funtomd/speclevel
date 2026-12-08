@@ -258,6 +258,21 @@
       "flags": ["--out", "--specs-dir"],
       "module": "./commands/context.js",
       "door": null
+    },
+    {
+      "verb": "resolve",
+      "command": "resolve",
+      "aliases": [],
+      "argument": "free text, optional --slug",
+      "preconditions": "none",
+      "artifact": "the resolved line, or one question",
+      "skill": null,
+      "exit": [0, 2],
+      "usage": "resolve <text>",
+      "summary": "Resolve free text to one verb and its line, or ask the one question",
+      "flags": ["--slug", "--specs-dir"],
+      "module": "./commands/resolve.js",
+      "door": null
     }
   ]
 }
