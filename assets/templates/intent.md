@@ -1,4 +1,5 @@
 ---
+kind: heavy
 status: draft
 branch:
 started:
@@ -14,6 +15,7 @@ updated: {{date}}
 `status` is one of the six lifecycle states, forward only: draft, grilled, approved, in-progress,
 shipped, archived. A field is left empty until the state that writes it; `updated` changes on every
 transition, and the review fields (`verdict`, `reviewed`, `blockers`) are written by a review round.
+`kind` names the lane and this template is the heavy one; a light specification has no intent.
 -->
 
 # Intent: {{name}}

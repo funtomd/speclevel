@@ -1,6 +1,7 @@
-// Text-only proof of the eight addable block skeletons: each file carries every element its row in
-// the structure table declares, is deliberately red until an author fills it, and stays inside the
-// repository boundaries. The structure checker from task 23 is not imported: this test reads text.
+// Text-only proof of the block skeletons: the eight addable kinds and the six light-lane section
+// skeletons each carry every element their contract declares, are deliberately red until an author
+// fills them, and stay inside the repository boundaries. The structure checker from task 23 is not
+// imported: this test reads text.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -207,6 +208,42 @@ const KINDS = [
   },
 ];
 
+// The six section skeletons the light lane adds. They are fragments of one brief, not addable
+// kinds, so they carry no structure-table row and no tool slot: only their own required element,
+// the shared placeholder marker and the shared repository boundary.
+const LIGHT = [
+  {
+    file: 'behaviour.md',
+    raw: [/^## Behaviour$/m, /^<!-- .+$/m],
+    filled: [/^## Behaviour$/m, /^<!-- .+$/m],
+  },
+  {
+    file: 'acceptance.md',
+    raw: [/^## Acceptance$/m, /^1\. WHEN .+ THEN THE SYSTEM SHALL .+ \(check: .+\)\.$/m],
+    filled: [/^## Acceptance$/m, /^1\. WHEN .+ THEN THE SYSTEM SHALL .+ \(check: .+\)\.$/m],
+  },
+  {
+    file: 'out-of-scope.md',
+    raw: [/^## Out of Scope$/m, /^- .+$/m],
+    filled: [/^## Out of Scope$/m, /^- .+$/m],
+  },
+  {
+    file: 'verification.md',
+    raw: [/^## Verification$/m, /^```bash$/m, /^```$/m],
+    filled: [/^## Verification$/m, /^```bash$/m, /^```$/m],
+  },
+  {
+    file: 'diagnosis.md',
+    raw: [/^## Diagnosis$/m, /^- Command: .+$/m, /^- Exit: .+$/m, /^- Observed: .+$/m],
+    filled: [/^## Diagnosis$/m, /^- Command: .+$/m, /^- Exit: .+$/m, /^- Observed: .+$/m],
+  },
+  {
+    file: 'brief-state.md',
+    raw: [/^State: .+$/m],
+    filled: [/^State: .+$/m],
+  },
+];
+
 function forbiddenNames() {
   const contract = LIVE_PRINCIPLES.text;
   const block = contract
@@ -247,32 +284,38 @@ function tableRows(heading) {
     .filter((cells) => !cells.every((cell) => /^-+$/.test(cell)));
 }
 
-for (const kind of KINDS) {
-  test(`${kind.file} carries its required elements and is red until filled`, { skip: LIVE_PRINCIPLES.missing || false }, () => {
-    const text = read(path.join(BLOCKS, kind.file));
-    for (const pattern of kind.raw) {
-      assert.match(text, pattern, `${kind.file} carries /${pattern.source}/`);
-    }
-    if (kind.extra) kind.extra(text);
-    assert.ok(hasMarker(text), `${kind.file} carries a placeholder marker`);
-    assert.doesNotMatch(text, /[\u0400-\u04FF]/u, `${kind.file} holds no Cyrillic`);
-    for (const name of forbiddenNames()) {
-      assert.doesNotMatch(text, wholeWord(name), `${kind.file} names "${name}"`);
-    }
+// One skeleton, read as text: its required elements, its marker, the repository boundary, and the
+// same shape once every marker and tool slot is filled.
+function checkKind(kind) {
+  const text = read(path.join(BLOCKS, kind.file));
+  for (const pattern of kind.raw) {
+    assert.match(text, pattern, `${kind.file} carries /${pattern.source}/`);
+  }
+  if (kind.extra) kind.extra(text);
+  assert.ok(hasMarker(text), `${kind.file} carries a placeholder marker`);
+  assert.doesNotMatch(text, /[\u0400-\u04FF]/u, `${kind.file} holds no Cyrillic`);
+  for (const name of forbiddenNames()) {
+    assert.doesNotMatch(text, wholeWord(name), `${kind.file} names "${name}"`);
+  }
 
-    const filled = fill(text);
-    assert.ok(!hasMarker(filled), `${kind.file} holds no placeholder marker once filled`);
-    assert.doesNotMatch(filled, /<[A-Za-z][^>]*>/, `${kind.file} holds no tool slot once filled`);
-    for (const pattern of kind.filled) {
-      assert.match(filled, pattern, `${kind.file} keeps /${pattern.source}/ once filled`);
-    }
-    if (kind.extra) kind.extra(filled);
+  const filled = fill(text);
+  assert.ok(!hasMarker(filled), `${kind.file} holds no placeholder marker once filled`);
+  assert.doesNotMatch(filled, /<[A-Za-z][^>]*>/, `${kind.file} holds no tool slot once filled`);
+  for (const pattern of kind.filled) {
+    assert.match(filled, pattern, `${kind.file} keeps /${pattern.source}/ once filled`);
+  }
+  if (kind.extra) kind.extra(filled);
+}
+
+for (const kind of [...KINDS, ...LIGHT]) {
+  test(`${kind.file} carries its required elements and is red until filled`, { skip: LIVE_PRINCIPLES.missing || false }, () => {
+    checkKind(kind);
   });
 }
 
-test('assets/blocks holds exactly the eight addable block kinds', () => {
+test('assets/blocks holds exactly the eight addable block kinds and the six light-lane skeletons', () => {
   const entries = readdirSync(BLOCKS).sort();
-  assert.deepEqual(entries, KINDS.map((kind) => kind.file).sort());
+  assert.deepEqual(entries, [...KINDS, ...LIGHT].map((kind) => kind.file).sort());
   for (const name of entries) {
     assert.ok(statSync(path.join(BLOCKS, name)).isFile(), `${name} is a file`);
   }

@@ -1,0 +1,245 @@
+// The light lane's template set: one brief template and six section skeletons, each stating what it
+// must hold and carrying a placeholder marker where the author decides, so a fresh brief is red by
+// the two findings its contract names and green only once the author fills it in. Text-only proof:
+// the files are read, and the one code input is the brief checker, whose own tests own its grammar.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { checkBrief } from '../src/checker/brief.js';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const TEMPLATES = path.join(ROOT, 'assets', 'templates');
+const BLOCKS = path.join(ROOT, 'assets', 'blocks');
+const BRIEF_CONTRACT = path.join(ROOT, 'specs', 'light-lane', 'contracts', 'brief.md');
+const PRINCIPLES = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
+
+// The specification is a planning artefact, not source: a checkout cut from master has no specs/,
+// so a test that reads a living contract skips with the missing path instead of failing the suite.
+function liveSpec(file) {
+  try {
+    return { text: read(file), missing: null };
+  } catch {
+    return {
+      text: null,
+      missing: `the live specification is absent: ${path.relative(ROOT, file).split(path.sep).join('/')}`,
+    };
+  }
+}
+
+const LIVE_BRIEF = liveSpec(BRIEF_CONTRACT);
+const LIVE_PRINCIPLES = liveSpec(PRINCIPLES);
+
+// The five markers every template and every block skeleton shares.
+const MARKERS = Object.freeze(['NEEDS CLARIFICATION', 'TBD', 'TODO', 'FIXME', '???']);
+
+// The six section skeletons of the brief contract's "The blocks" table, in contract order, with the
+// row each one is named after. The frontmatter and the title row belong to the template itself.
+const SKELETONS = Object.freeze([
+  { file: 'behaviour.md', row: '## Behaviour' },
+  { file: 'acceptance.md', row: '## Acceptance' },
+  { file: 'out-of-scope.md', row: '## Out of Scope' },
+  { file: 'verification.md', row: '## Verification' },
+  { file: 'diagnosis.md', row: '## Diagnosis' },
+  { file: 'brief-state.md', row: 'State:' },
+]);
+
+// The two rows of that table no skeleton owns: the template carries them as a whole.
+const TEMPLATE_ROWS = Object.freeze(['frontmatter', '# Brief: <title>']);
+
+// Every light-lane file the lane declares, relative to the repository root.
+const DECLARED = Object.freeze([
+  'assets/templates/brief.md',
+  'assets/templates/intent.md',
+  ...SKELETONS.map((skeleton) => `assets/blocks/${skeleton.file}`),
+]);
+
+// The five body sections, in the order the contract lists them.
+const SECTIONS = Object.freeze(['Behaviour', 'Acceptance', 'Out of Scope', 'Verification', 'Diagnosis']);
+
+function read(file) {
+  return readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+}
+
+function at(relative) {
+  return path.join(ROOT, ...relative.split('/'));
+}
+
+function hasMarker(text) {
+  return MARKERS.some((marker) => text.includes(marker));
+}
+
+function forbiddenNames() {
+  const contract = LIVE_PRINCIPLES.text;
+  const block = contract
+    .slice(contract.indexOf('### Forbidden names, as data'))
+    .match(/```[a-z]*\n([\s\S]*?)```/);
+  assert.ok(block, 'the principles contract must carry the closed list in a fenced block');
+  return block[1]
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function wholeWord(name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
+}
+
+// The rows of the first table under `### The blocks`, first cell only, backticks stripped.
+function blockRows() {
+  const lines = LIVE_BRIEF.text.split('\n');
+  const start = lines.findIndex((line) => line.trim() === '### The blocks');
+  assert.notEqual(start, -1, 'the brief contract carries the "### The blocks" section');
+  const rows = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith('|')) {
+      if (rows.length > 0) break;
+      continue;
+    }
+    rows.push(line);
+  }
+  return rows
+    .map((line) =>
+      line
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.trim()),
+    )
+    .filter((cells) => !cells.every((cell) => /^-+$/.test(cell)))
+    .slice(1)
+    .map((cells) => cells[0].replaceAll('`', '').trim());
+}
+
+// Replace every marker with the answer its line asks for, so a filled brief is the one an author
+// submits: a state, a numbered criterion with its check, and a failing command in the diagnosis.
+function filledBrief(text) {
+  const answers = [
+    ['# Brief: NEEDS CLARIFICATION', '# Brief: keep the query string across a redirect'],
+    ['State: NEEDS CLARIFICATION', 'State: open'],
+    [
+      '## Behaviour\n\nNEEDS CLARIFICATION',
+      '## Behaviour\n\nA request to a moved page keeps its query string, so a filtered list stays filtered after the redirect.',
+    ],
+    [
+      '1. NEEDS CLARIFICATION',
+      '1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the same query string (check: test/example.test.js).',
+    ],
+    ['- NEEDS CLARIFICATION', '- Redirects between hosts.'],
+    [
+      '```bash\nNEEDS CLARIFICATION\n```',
+      '```bash\nnpm test\nnode bin/speclevel.js check specs --fail-on=critical\n```',
+    ],
+    ['- Command: NEEDS CLARIFICATION', '- Command: `npm test -- test/example.test.js`'],
+    ['- Exit: NEEDS CLARIFICATION', '- Exit: 1'],
+    ['- Observed: NEEDS CLARIFICATION', '- Observed: `not ok 1 - a redirect keeps the query string`'],
+  ];
+  let filled = text;
+  for (const [marker, answer] of answers) {
+    assert.ok(filled.includes(marker), `the template carries ${JSON.stringify(marker)}`);
+    filled = filled.replace(marker, answer);
+  }
+  return filled;
+}
+
+test('the light lane declares a template and a skeleton for every new kind', () => {
+  for (const relative of DECLARED) {
+    assert.ok(existsSync(at(relative)), `${relative} exists`);
+    assert.ok(statSync(at(relative)).isFile(), `${relative} is a file`);
+  }
+});
+
+test('the brief template is a deliberately red skeleton of the light lane', () => {
+  const text = read(path.join(TEMPLATES, 'brief.md'));
+
+  assert.match(text, /^kind: light$/m, 'the brief declares the light lane');
+  assert.match(text, /^type: change$/m, 'a brief is a change until it says otherwise');
+  for (const field of ['status', 'branch', 'started', 'shipped', 'updated', 'verdict', 'reviewed', 'blockers']) {
+    assert.match(text, new RegExp(`^${field}:`, 'm'), `the frontmatter carries ${field}`);
+  }
+
+  assert.match(text, /^# Brief: NEEDS CLARIFICATION$/m, 'the title is a placeholder');
+  assert.match(
+    text,
+    /^State: NEEDS CLARIFICATION$/m,
+    'the state line is a two-word placeholder, so it reads as absent',
+  );
+
+  const positions = [];
+  for (const section of SECTIONS) {
+    assert.match(text, new RegExp(`^## ${section}$`, 'm'), `the template carries the ${section} section`);
+    positions.push(text.indexOf(`## ${section}`));
+  }
+  assert.deepEqual(
+    positions,
+    [...positions].sort((left, right) => left - right),
+    'the five sections follow the contract order',
+  );
+
+  const acceptance = text.slice(text.indexOf('## Acceptance'), text.indexOf('## Out of Scope'));
+  assert.match(acceptance, /^1\. /m, 'the acceptance item is numbered');
+  assert.doesNotMatch(acceptance, /\(check:/, 'the acceptance item names no check until the author writes one');
+
+  assert.match(text, /^- Command: /m, 'the diagnosis block names its command');
+  assert.match(text, /^- Exit: /m, 'the diagnosis block names its exit');
+  assert.match(text, /^- Observed: /m, 'the diagnosis block names its output');
+  assert.doesNotMatch(text, /^- Exit: 0$/m, 'the diagnosis exit is never a zero');
+
+  const findings = checkBrief({ text, status: null });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.severity]),
+    [
+      ['BRIEF_NO_STATE', 'critical'],
+      ['BRIEF_AC_UNTESTABLE', 'critical'],
+    ],
+    'a fresh brief is red by the two findings its contract names',
+  );
+});
+
+test('the intent template names the heavy lane from birth', () => {
+  const text = read(path.join(TEMPLATES, 'intent.md'));
+  assert.match(text, /^kind: heavy$/m, 'the intent template declares the heavy lane');
+  assert.match(text, /a light specification has no intent/, 'the template says which lane keeps no intent');
+});
+
+test(
+  'every light-lane template and skeleton carries a marker, no Cyrillic and no forbidden name',
+  { skip: LIVE_PRINCIPLES.missing || false },
+  () => {
+    const names = forbiddenNames();
+    for (const relative of DECLARED) {
+      const text = read(at(relative));
+      assert.ok(hasMarker(text), `${relative} carries a placeholder marker`);
+      assert.doesNotMatch(text, /[\u0400-\u04FF]/u, `${relative} holds no Cyrillic`);
+      for (const name of names) {
+        assert.doesNotMatch(text, wholeWord(name), `${relative} names "${name}"`);
+      }
+    }
+  },
+);
+
+test('a filled brief template passes the brief check with zero findings', () => {
+  const filled = filledBrief(read(path.join(TEMPLATES, 'brief.md')));
+  assert.ok(!hasMarker(filled), 'no placeholder marker survives the fill');
+  assert.deepEqual(checkBrief({ text: filled, file: 'brief.md', status: 'grilled' }), []);
+});
+
+test(
+  'the six block names are the rows of the brief contract table',
+  { skip: LIVE_BRIEF.missing || false },
+  () => {
+    const rows = blockRows();
+    const declared = SKELETONS.map((skeleton) => skeleton.row);
+    for (const row of declared) {
+      assert.ok(rows.includes(row), `the contract names the "${row}" row`);
+    }
+    assert.deepEqual(
+      [...declared, ...TEMPLATE_ROWS].sort(),
+      [...rows].sort(),
+      'the six skeletons and the two template-owned rows are exactly the table',
+    );
+  },
+);
