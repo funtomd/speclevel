@@ -121,7 +121,7 @@
       "usage": "archive <spec>",
       "summary": "Move a finished specification to archived",
       "flags": ["--specs-dir"],
-      "module": "./commands/archive.js",
+      "module": "./commands/transition.js",
       "door": null
     },
     {

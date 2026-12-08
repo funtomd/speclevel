@@ -1,4 +1,4 @@
-// `speclevel status`, `start` and `ship`: the three thin wrappers around the
+// `speclevel status`, `start`, `ship` and `archive`: the thin wrappers around the
 // lifecycle guard (contracts/lifecycle.md, contracts/cli.md).
 //
 // This module owns the disk: it resolves the specification, reads `intent.md`,
@@ -132,6 +132,24 @@ function request(name, parsed) {
     };
   }
 
+  // `archive <slug>` is the shipped verb whose row carries no state argument: the archive target is
+  // fixed by the command, and the guard reads the tasks, the amendments and the mechanical check for
+  // it (`contracts/cli.md`, "### The verbs").
+  if (name === 'archive') {
+    const specName = pickName(positional);
+    if (flags['--branch'] !== undefined || flags['--commit'] !== undefined) {
+      throw usage("'archive' takes neither '--branch' nor '--commit'");
+    }
+    return {
+      specName,
+      target: 'archived',
+      specsDir,
+      branch: undefined,
+      commitFlag: undefined,
+      branchRef: undefined,
+    };
+  }
+
   if (name === 'ship') {
     const specName = pickName(positional);
     const commitFlag = flags['--commit'];
@@ -244,9 +262,10 @@ function heldLine(specAbsolute) {
 }
 
 /**
- * The command body. `name` is the typed form (`status`, `start` or `ship`) and
- * `globals` carries `{ dir, json }` from the boundary; `out` is an optional sink
- * a test can capture, defaulting to stdout for the installed binary.
+ * The command body. `name` is the typed form (`status`, `start`, `ship` or
+ * `archive`) and `globals` carries `{ dir, json }` from the boundary; `out` is
+ * an optional sink a test can capture, defaulting to stdout for the installed
+ * binary.
  */
 export async function run(name, argv, globals = {}) {
   const options = globals !== null && typeof globals === 'object' ? globals : {};

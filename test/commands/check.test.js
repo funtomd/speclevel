@@ -131,6 +131,23 @@ test('a configured root named by --specs-dir that does not exist is E_NOT_FOUND'
   }
 });
 
+test('a path run reads the specs directory from the project config, not only from --specs-dir', async () => {
+  const dir = project();
+  try {
+    // The project configures another root; `specs/` does not exist, so a run that read only the flag
+    // would search an empty tree and answer a green report for specifications it never looked at.
+    write(dir, '.speclevel/config.json', '{"version":1,"specsDir":"my-specs"}\n');
+    write(dir, 'my-specs/demo/intent.md', INTENT);
+
+    const { code, report } = await check(dir, ['.', '--fail-on=none']);
+    assert.equal(code, 0);
+    assert.equal(report.checked.length, 1, 'the configured root is the tree the path run checks');
+    assert.equal(report.checked[0].spec, 'my-specs/demo');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a path that does not exist is E_NOT_FOUND', async () => {
   const dir = project();
   try {

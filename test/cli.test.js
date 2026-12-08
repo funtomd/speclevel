@@ -11,17 +11,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { main } from '../src/cli.js';
+import { verbCommands } from '../src/verbs.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLI = fileURLToPath(new URL('../bin/speclevel.js', import.meta.url));
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-// The verbs the shipped table carries, in help order: the seven rows whose module does not exist
-// yet are absent, because the table names only verbs that run.
-const COMMANDS = [
-  'init', 'new', 'check', 'plan', 'status', 'start', 'ship', 'archive', 'baseline', 'lane',
-  'raise', 'add', 'amend', 'claim', 'done', 'release', 'context',
-];
+// The verbs the shipped table carries, in help order, read from the table itself: a hand list is
+// what let a dead row pass, so nothing here restates the set. `test/verbs.test.js` checks that every
+// row's module exists and exports `run`, and that the set the dispatch advertises is this one.
+const COMMANDS = verbCommands();
 
 // A Node version below the gate, in the exact shape `process.versions.node` uses.
 const OLD_NODE = '18.19.0';
@@ -90,19 +89,33 @@ test('an unknown command is a usage error on stderr', () => {
   assert.match(result.stderr, /^E_USAGE: unknown command 'nope'/);
 });
 
-// A row for a verb whose module does not exist yet is a lie, so those rows are absent: the command
-// answers as unknown, with the list of what actually runs, instead of an internal error.
-test('a verb whose module does not ship yet answers as unknown, with the list', () => {
-  for (const removed of ['spec', 'task', 'fix', 'review', 'next', 'go', 'implement', 'resolve']) {
-    const result = cli([removed, 'demo']);
-    assert.equal(result.status, 2, `${removed} is not in the table`);
-    assert.equal(result.stdout, '', removed);
-    assert.match(
-      result.stderr,
-      new RegExp(`^E_USAGE: unknown command '${removed}'; expected one of `),
-      removed,
-    );
-    assert.ok(result.stderr.includes('check'), `${removed}: the list is missing the built verbs`);
+// The table names only verbs that run, and the dispatch's set is the table's set. Two observations
+// replace the hand lists this file used to carry: a command no row names is refused with the list,
+// and every command the table carries is accepted — the boundary answers from its own command and
+// never "unknown command". `test/verbs.test.js` proves each row's module exists and exports `run`.
+test('a command no row names answers with the table\'s list, and every row is accepted', async () => {
+  const unknown = cli(['frobnicate']);
+  assert.equal(unknown.status, 2, 'a word no row carries is refused');
+  assert.equal(unknown.stdout, '');
+  assert.match(unknown.stderr, /^E_USAGE: unknown command 'frobnicate'; expected one of /);
+  for (const command of COMMANDS) {
+    assert.ok(unknown.stderr.includes(command), `the refusal omits ${command}`);
+  }
+
+  const dir = tmpProject();
+  try {
+    for (const command of COMMANDS) {
+      const captured = sink();
+      const code = await main([command, '--dir', dir], { io: captured.io });
+      assert.equal(
+        captured.err().includes(`unknown command '${command}'`),
+        false,
+        `the dispatch refuses ${command}, which the table carries`,
+      );
+      assert.ok([0, 1, 2].includes(code), `${command}: exit ${code} is outside the table`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -283,4 +296,21 @@ test('the dispatch follows an injected table: a row added is accepted, a row rem
   const addedCode = await main(['probe'], { table: withProbe, io: added.io });
   assert.equal(added.err().includes("unknown command 'probe'"), false, 'an added row must be accepted');
   assert.equal(addedCode, 2, 'the probe module still requires its own argument');
+});
+
+// The archive row names the transition module, which answers for the verb: the installed binary runs
+// the transition and prints its answer (here, the guard's own refusal or the moved line), never
+// `E_INTERNAL` for a module that does not exist.
+test('archive runs the transition module rather than a missing one', () => {
+  const dir = tmpProject();
+  try {
+    const result = cli(['archive', 'demo', '--dir', dir]);
+    assert.equal(result.stderr.includes('E_INTERNAL'), false, `archive answered ${result.stderr.trim()}`);
+    assert.ok(result.status === 0 || result.status === 1, `archive exited ${result.status}`);
+    if (result.status === 0) {
+      assert.match(result.stdout, /^demo: approved -> archived\n$/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

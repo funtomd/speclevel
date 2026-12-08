@@ -137,7 +137,7 @@ function directoryOf(absolute) {
 //
 // A path that does not exist stays `E_NOT_FOUND`, and a path outside the project
 // root is refused the same way.
-function resolvePathRoot(projectRoot, userPath, configuredSpecsDir) {
+function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
   const absolute = path.resolve(projectRoot, userPath);
   if (!existsSync(absolute)) {
     throw notFound(`"${userPath}" does not exist`);
@@ -148,7 +148,11 @@ function resolvePathRoot(projectRoot, userPath, configuredSpecsDir) {
     throw notFound(`"${userPath}" lies outside the project root`);
   }
 
-  const specsDir = configuredSpecsDir === undefined || configuredSpecsDir === '' ? 'specs' : configuredSpecsDir;
+  // The configured order is `--specs-dir`, then `.speclevel/config.json`, then
+  // `specs` (`contracts/cli.md`, "`check <path>`: the root the path supplies").
+  // Reading only the flag made a project that configures another directory answer
+  // a green report for a tree it never looked at.
+  const specsDir = resolveSpecsDir({ flag: specsDirFlag, config: readConfig(projectRoot) });
   const tree = createTree(projectRoot);
 
   // 1. The path is one specification: it is the target, and the configured root

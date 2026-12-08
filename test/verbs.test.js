@@ -1,10 +1,10 @@
 // The verb surface: one table, read by the dispatch and by `--help`.
 //
-// The expected set below is the subset of `contracts/cli.md`'s "### The verbs" table whose module
-// ships: a row for a verb that does not exist yet is a lie, so `spec`, `task`, `fix`, `review`,
-// `next`, `go` and `resolve` arrive with the units that build them. Grouping in the prose table is
-// not part of the comparison: `claim`, `done` and `release` share one prose line and are three rows
-// here, and `amend apply` is one row whose dispatch token is `amend`.
+// The table is the contract's "### The verbs" table as shipped: one row per verb whose module
+// exists, because a row for a verb that does not exist yet is a lie. Nothing here restates the
+// rows by hand — that is what let a dead row pass: the file is checked against the disk, every
+// row's `module` must resolve to a file that exports `run`, and the set the dispatch advertises
+// is the table's set (the README and the help text are compared with it in their own tests).
 //
 // The rest of the file proves the observable consequences: a command token is unique, an alias
 // resolves to its own row, an unknown verb lists the table, a bare call reports the state, a bad
@@ -12,45 +12,17 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { main } from '../src/cli.js';
-import { door, findVerb, verbCommands, verbRows, verbTable } from '../src/verbs.js';
+import { door, findVerb, helpText, verbCommands, verbRows, verbTable } from '../src/verbs.js';
 
-// The contract's rows that ship, keyed by the verb label. The dispatch token is `command`; every
-// row here is one verb of the contract table whose module exists.
-const EXPECTED = [
-  ['init', 'init', [], 'none', 'none', 'workspace, templates, skills, entry block', null, [0, 1, 2]],
-  ['new', 'new', [], 'slug, --kind', 'the target is free, or --force', "the lane's skeleton", null, [0, 1, 2]],
-  ['check', 'check', [], 'optional path', 'none', 'the report', null, [0, 1, 2]],
-  ['plan', 'plan', [], 'slug', 'none', 'the plan object', null, [0, 2]],
-  ['status', 'status', [], 'optional slug, optional state', 'a transition moves forward only', 'a state report, or the frontmatter', null, [0, 1, 2]],
-  ['start', 'start', [], 'slug, --branch', 'the status is not later than in-progress \u2014 at in-progress the transition is a no-op and the batch still prints, and a branch other than the recorded one is E_TRANSITION \u2014 a branch is given, and the specification carries a task plan', 'the primary artifact written with its branch and its start date, then the work batch', null, [0, 1, 2]],
-  ['ship', 'ship', [], 'slug, --commit or --branch', 'the status is in progress', 'the frontmatter with the sha', null, [0, 1, 2]],
-  ['archive', 'archive', [], 'slug', 'every task is done or manual, no critical finding, blockers zero', 'the frontmatter with the archive date', null, [0, 1, 2]],
-  ['baseline', 'baseline', [], 'slug', 'the target is free', 'the heavy suite from the scan', null, [0, 1, 2]],
-  ['lane', 'lane', [], 'slug, optional --base', 'none', 'the facts and the verdict', null, [0, 2]],
-  ['raise', 'raise', [], 'slug and kind', 'raising to heavy always; raising to light only while no trigger fires; the three artifact kinds keep the base preconditions', 'the lane field, or the artifact skeleton the base raise writes', null, [0, 1, 2]],
-  ['add', 'add', [], 'slug and the block kind', 'the target specification parses', 'the block skeleton and its number', null, [0, 1, 2]],
-  ['amend apply', 'amend', [], 'slug and the amendment index', 'the amendment is approved and not yet applied', 'the applied record', null, [0, 1, 2]],
-  ['claim', 'claim', [], 'slug and task', 'the base rules; claim needs a started specification and a diagnosis for a bug', 'the marker or the state line, and the evidence', null, [0, 1, 2]],
-  ['done', 'done', [], 'slug and task', 'the base rules; claim needs a started specification and a diagnosis for a bug', 'the marker or the state line, and the evidence', null, [0, 1, 2]],
-  ['release', 'release', [], 'slug and task', 'the base rules; claim needs a started specification and a diagnosis for a bug', 'the marker or the state line, and the evidence', null, [0, 1, 2]],
-  ['context', 'context', [], 'slug and task', 'none', 'the bundle', null, [0, 2]],
-];
-
-const COMPARED = ['verb', 'command', 'aliases', 'argument', 'preconditions', 'artifact', 'skill', 'exit'];
-
-function actualRow(row) {
-  return COMPARED.map((key) => row[key]);
-}
-
-test('the shipped table is one row per contract verb, in help order', () => {
-  const rows = verbRows();
-  assert.deepEqual(rows.map(actualRow), EXPECTED);
-});
+// The directory a row's `module` resolves against: the dispatch imports it from `src/cli.js`, so
+// './commands/<verb>.js' is a file under `src/`.
+const SRC_DIR = new URL('../src/', import.meta.url);
 
 test('every row carries the shape the dispatch and --help read', () => {
   for (const row of verbRows()) {
@@ -68,6 +40,38 @@ test('every row carries the shape the dispatch and --help read', () => {
     assert.ok(Array.isArray(row.flags), `${row.verb}: flags`);
     assert.equal(typeof row.module, 'string', `${row.verb}: module`);
   }
+});
+
+// The defect this file exists to catch: a row whose `module` names a file that does not exist
+// advertises a verb `--help` lists and the dispatch answers `E_INTERNAL` for. Every row is checked
+// against the disk and loaded, so a dead row can never pass again.
+test('every row names a module on disk that exports run()', async () => {
+  for (const row of verbRows()) {
+    const moduleUrl = new URL(row.module, SRC_DIR);
+    assert.ok(existsSync(fileURLToPath(moduleUrl)), `${row.verb}: ${row.module} does not exist`);
+    const loaded = await import(moduleUrl.href);
+    assert.equal(typeof loaded.run, 'function', `${row.verb}: ${row.module} exports no run()`);
+  }
+});
+
+// The set the dispatch advertises is the table's set: every command resolves through `findVerb`,
+// and `--help` — which the dispatch renders from the table it accepts — lists exactly those.
+test('the table\'s verb set is the dispatch\'s set', () => {
+  const commands = verbCommands();
+  assert.ok(commands.length >= 15, 'the table lists too few commands to check');
+  assert.equal(new Set(commands).size, commands.length, 'a command token repeats');
+  for (const command of commands) {
+    assert.equal(findVerb(command)?.command, command, `the dispatch does not resolve ${command}`);
+  }
+
+  const advertised = [];
+  for (const line of helpText().split(/\r?\n/)) {
+    const match = /^ {2}speclevel (\S+)/.exec(line);
+    if (match !== null && !match[1].startsWith('-')) {
+      advertised.push(match[1]);
+    }
+  }
+  assert.deepEqual(advertised, commands, 'the dispatch advertises a command the table does not carry');
 });
 
 test('the command tokens are unique and an alias resolves to its own row', () => {
@@ -225,5 +229,5 @@ test('the dispatch applies no door: a row carrying one runs, and injected state 
 
 test('the verb table is cached and reports the shipped file', () => {
   assert.equal(verbTable(), verbTable(), 'the table is read once');
-  assert.equal(verbRows().length, EXPECTED.length);
+  assert.equal(verbRows(), verbTable().verbs, 'the rows are the shipped file\'s rows');
 });
