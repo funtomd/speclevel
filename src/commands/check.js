@@ -14,7 +14,7 @@ import path from 'node:path';
 
 import { CliError, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
-import { artifactForPath, checkTree, specDirForFile, SUBSET_ARTIFACTS } from '../checker/index.js';
+import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
 import { isSpecDir } from '../checker/discover.js';
 import { checkGate } from '../checker/gate.js';
 import { addSpecResult, createReport, sortReport } from '../findings.js';
@@ -224,6 +224,10 @@ async function runGate({ rootDir, specsDir, base, json, out }) {
   const report = createReport(version());
   for (const entry of entries) {
     addSpecResult(report, entry.dir, entry.findings, { status: entry.status, tasks: 0, validated: true });
+    // The lane is part of the report's shape, so the gate names what it judged.
+    // `addSpecResult` owns the contracted keys; the lane is appended here, from
+    // the one function `checkSpec` resolves it with, exactly as `checkTree` does.
+    report.checked[report.checked.length - 1].lane = specLane({ dir: entry.dir, tree });
   }
   sortReport(report);
 

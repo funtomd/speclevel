@@ -1,4 +1,5 @@
-// Lifecycle checker: the frontmatter block at the top of `intent.md`.
+// Lifecycle checker: the frontmatter block at the top of the primary artifact of
+// the lane — `intent.md` for a heavy specification, `brief.md` for a light one.
 //
 // Pure: text in, findings out. The module touches no filesystem, process or
 // console and never throws on any input. The seven states, their order and the
@@ -90,7 +91,7 @@ export function checkLifecycle(options = {}) {
         'LIFECYCLE_NO_FRONTMATTER',
         file,
         1,
-        'intent.md does not start with a closed frontmatter block',
+        `${file} does not start with a closed frontmatter block`,
       ),
     ];
   }
@@ -111,7 +112,7 @@ export function checkLifecycle(options = {}) {
   if (stateOrdinal(status) === null) {
     const message =
       status === undefined
-        ? 'intent.md has no "status" field'
+        ? `${file} has no "status" field`
         : `status "${status}" is not one of the seven lifecycle states`;
     findings.push(makeFinding('LIFECYCLE_UNKNOWN_STATUS', file, lineOf('status'), message));
   }
@@ -180,7 +181,7 @@ export function checkLifecycle(options = {}) {
     if (!isSet(key)) {
       if (key === 'updated') {
         findings.push(
-          makeFinding('LIFECYCLE_BAD_DATE', file, lineOf(key), 'intent.md has no "updated" field'),
+          makeFinding('LIFECYCLE_BAD_DATE', file, lineOf(key), `${file} has no "updated" field`),
         );
       }
       continue;

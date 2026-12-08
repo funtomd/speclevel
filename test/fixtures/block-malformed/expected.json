@@ -1,11 +1,15 @@
 {
   "codes": [
     "BLOCK_MALFORMED",
+    "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
     "BLOCK_MALFORMED": [
       1
+    ],
+    "KIND_ABSENT": [
+      null
     ],
     "TASK_STATUS": [
       null

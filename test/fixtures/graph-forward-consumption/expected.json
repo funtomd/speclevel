@@ -1,11 +1,15 @@
 {
   "codes": [
     "GRAPH_FORWARD_CONSUMPTION",
+    "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
     "GRAPH_FORWARD_CONSUMPTION": [
       3
+    ],
+    "KIND_ABSENT": [
+      null
     ],
     "TASK_STATUS": [
       null

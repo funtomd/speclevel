@@ -6,6 +6,7 @@
     {
       "spec": "specs/store-admin",
       "status": "grilled",
+      "lane": "heavy",
       "findings": [
         {
           "code": "TASK_DUP_NUMBER",

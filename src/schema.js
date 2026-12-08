@@ -84,6 +84,7 @@ export const SCHEMAS = Object.freeze({
           keys: {
             spec: 'string',
             status: 'string',
+            lane: 'string',
             findings: { type: 'array', items: { type: 'object' } },
           },
           closed: { status: LIFECYCLE_STATES },

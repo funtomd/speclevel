@@ -21,16 +21,16 @@ import { laneFacts, laneVerdict } from '../lanes.js';
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
 
-import { parseBrief } from './brief.js';
+import { briefWords } from './brief.js';
+import { primaryArtifact, readSpecFiles } from './discover.js';
 
 // The two states a merge may land: a shipped specification is already in the
 // base, an approved one has passed its gate.
 export const GATE_STATES = Object.freeze(['approved', 'shipped']);
 
-// The artifact that carries the lifecycle block: the brief in the light lane,
-// the intent in the heavy one (contracts/lanes.md, "## Interface").
+// The light lane's primary artifact; every other specification is read through
+// its intent (contracts/lanes.md, "## Interface").
 const BRIEF_FILE = 'brief.md';
-const INTENT_FILE = 'intent.md';
 
 function join(dir, name) {
   return dir === '' ? name : `${dir}/${name}`;
@@ -41,28 +41,30 @@ function normalize(value) {
   return raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
 }
 
-function readIfPresent(tree, file) {
-  try {
-    const text = tree.read(file);
-    return typeof text === 'string' ? text : null;
-  } catch {
-    return null;
-  }
+// The artifacts of one specification directory. A caller that supplies no Tree
+// port (a pure caller with only a diff) reads no file at all instead of throwing.
+function specFiles(tree, dir) {
+  const usable =
+    tree !== null &&
+    tree !== undefined &&
+    typeof tree.exists === 'function' &&
+    typeof tree.isDir === 'function' &&
+    typeof tree.read === 'function';
+  return usable ? readSpecFiles(tree, dir) : {};
 }
 
-// The primary artifact of a specification: `brief.md` when the directory holds
-// one, `intent.md` otherwise. A specification's lane, lifecycle and behaviour all
-// live in that one file, so the gate reads it once and never guesses a lane from
-// the files that happen to exist.
-export function primaryArtifact(tree, dir) {
-  const brief = readIfPresent(tree, join(dir, BRIEF_FILE));
-  const file = brief === null ? INTENT_FILE : BRIEF_FILE;
-  const text = brief === null ? readIfPresent(tree, join(dir, INTENT_FILE)) ?? '' : brief;
+// The primary artifact of one specification directory, together with the
+// frontmatter fields the gate reads. `primaryArtifact` in `discover.js` decides
+// the file once for discovery, the lane report and this gate, so the file whose
+// status gates a merge is the file the report names the lane from.
+function readPrimary(files) {
+  const primary = primaryArtifact(files);
+  const text = typeof primary.text === 'string' ? primary.text : '';
   const parsed = parseFrontmatter(text);
   const fields = parsed.ok ? parsed.fields : {};
   const declared =
     typeof fields.kind === 'string' && fields.kind.trim() !== '' ? fields.kind.trim() : null;
-  return { file, text, declared, fields };
+  return { file: primary.file, text, declared, fields };
 }
 
 // The number of files directly inside `contracts/`, the fact the `contract`
@@ -78,31 +80,20 @@ function contractCount(tree, dir) {
   return tree.list(contractsDir).filter((name) => !tree.isDir(join(contractsDir, name))).length;
 }
 
-// The words of a brief's behaviour and acceptance text, lowercased,
-// de-duplicated and split into tokens. The trigger table reads these two sections
-// and never `## Out of Scope`, because a boundary stated there is the opposite of
-// a trigger (contracts/lanes.md, "The trigger table, as data").
-export function briefWords(text) {
-  const { model } = parseBrief(typeof text === 'string' ? text : '');
-  const sections = [model.sections.behaviour, ...model.acceptance.map((item) => item.text)];
-  const words = new Set();
-  for (const section of sections) {
-    for (const token of String(section).toLowerCase().split(/[^a-z0-9-]+/)) {
-      if (token !== '') {
-        words.add(token);
-      }
-    }
-  }
-  return [...words];
-}
-
 // The lane facts of one specification directory. The specification-time facts are
 // always measured; the diff facts and the evidence paths are measured only when a
 // source was supplied, so an unmeasured source stays null instead of reading as a
 // zero (contracts/lanes.md, "## Outputs").
-export function measureFacts({ tree, dir, evidence, diff } = {}) {
-  const primary = primaryArtifact(tree, dir);
+export function measureFacts({ tree, dir, evidence, diff, files } = {}) {
+  const source =
+    files !== null && files !== undefined && typeof files === 'object'
+      ? files
+      : specFiles(tree, dir);
+  const primary = readPrimary(source);
   const contracts = contractCount(tree, dir);
+  // The trigger table reads the brief's behaviour and acceptance words through
+  // the brief grammar's own tokenizer (`brief.js`) and never `## Out of Scope`,
+  // where a boundary is the opposite of a trigger.
   const words = primary.file === BRIEF_FILE ? briefWords(primary.text) : null;
   const facts = laneFacts({ contracts, words, evidence, diff });
   return { primary, facts };
@@ -138,8 +129,8 @@ function diffOf(tree, paths) {
 // the block is missing or unparsable, so it is not one of GATE_STATES);
 // `blockers` is a number only when the field is a non-negative integer, because
 // a malformed value is a different defect and gates nothing here.
-function readLifecycle(tree, dir) {
-  const primary = primaryArtifact(tree, dir);
+function readLifecycle(files) {
+  const primary = readPrimary(files);
   const { fields } = primary;
   const status = typeof fields.status === 'string' && fields.status !== '' ? fields.status : null;
   const rawBlockers = typeof fields.blockers === 'string' ? fields.blockers.trim() : '';
@@ -150,8 +141,8 @@ function readLifecycle(tree, dir) {
 // The lane refusal of a gated specification. Only a `light` declaration can be
 // understated, and the message names the trigger that raised it, exactly as the
 // kind checker does (src/checker/kind.js).
-function laneFinding(tree, dir, diff) {
-  const { primary, facts } = measureFacts({ tree, dir, diff });
+function laneFinding(tree, dir, diff, files) {
+  const { primary, facts } = measureFacts({ tree, dir, diff, files });
   const verdict = laneVerdict(primary.declared, facts);
   if (!verdict.understated) {
     return null;
@@ -199,7 +190,10 @@ export function checkGate({ tree, base = 'HEAD', specsDir = 'specs', changed } =
 
   const entries = [];
   for (const dir of [...dirs].sort()) {
-    const { status, blockers, file } = readLifecycle(tree, dir);
+    // One read of the directory decides the primary artifact for both the
+    // lifecycle block and the lane facts, so the two cannot disagree.
+    const files = specFiles(tree, dir);
+    const { status, blockers, file } = readLifecycle(files);
     const findings = [];
     if (!GATE_STATES.includes(status)) {
       findings.push(
@@ -221,7 +215,7 @@ export function checkGate({ tree, base = 'HEAD', specsDir = 'specs', changed } =
         ),
       );
     }
-    const lane = laneFinding(tree, dir, diff);
+    const lane = laneFinding(tree, dir, diff, files);
     if (lane !== null) {
       findings.push(lane);
     }

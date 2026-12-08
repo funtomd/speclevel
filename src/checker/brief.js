@@ -472,3 +472,29 @@ export function checkBrief(options = {}) {
   const opts = options !== null && typeof options === 'object' ? options : {};
   return parseBrief(opts.text, opts).findings;
 }
+
+/**
+ * The word tokens a brief's behaviour and acceptance text is matched with: the
+ * `## Behaviour` section and every numbered acceptance item, lowercased, split on
+ * anything outside a letter, a digit and a hyphen, de-duplicated and sorted.
+ *
+ * This is the brief grammar's own tokenization, exported so the lane checker and
+ * the merge gate read one set of words: a hyphenated word such as `sign-in` stays
+ * whole and a number such as `2` stays a token of its own, so the word a run
+ * reports as a trigger is the word the gate reports.
+ * `## Out of Scope` is never read, because a boundary stated there is the
+ * opposite of a trigger (contracts/lanes.md, "The trigger table, as data").
+ */
+export function briefWords(text) {
+  const { model } = parseBrief(typeof text === 'string' ? text : '');
+  const sections = [model.sections.behaviour, ...model.acceptance.map((item) => item.text)];
+  const words = new Set();
+  for (const section of sections) {
+    for (const token of String(section).toLowerCase().split(/[^a-z0-9-]+/)) {
+      if (token !== '') {
+        words.add(token);
+      }
+    }
+  }
+  return [...words].sort();
+}
