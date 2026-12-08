@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "families": [
+    {
+      "intent": "a specification",
+      "verb": "spec",
+      "lane": "heavy",
+      "slug": true,
+      "phrases": [
+        "write a spec",
+        "make a spec",
+        "turn this into a spec",
+        "spec this out",
+        "\u0434\u0430\u0432\u0430\u0439 \u0441\u0434\u0435\u043b\u0430\u0435\u043c \u0441\u043f\u0435\u043a\u0443",
+        "\u043d\u0430\u043f\u0438\u0448\u0438 \u0441\u043f\u0435\u043a\u0443",
+        "\u0437\u0430\u0441\u043f\u0435\u0446\u0438\u043c"
+      ]
+    },
+    {
+      "intent": "a task-sized change",
+      "verb": "task",
+      "lane": "light",
+      "slug": true,
+      "phrases": [
+        "jira task",
+        "small task",
+        "task from the ticket",
+        "\u0437\u0430\u0434\u0430\u0447\u0430 \u0438\u0437 \u0434\u0436\u0438\u0440\u044b",
+        "\u0441\u0434\u0435\u043b\u0430\u0439 \u043f\u043e \u0442\u0438\u043a\u0435\u0442\u0443"
+      ]
+    },
+    {
+      "intent": "a defect",
+      "verb": "fix",
+      "lane": "light",
+      "slug": true,
+      "phrases": [
+        "fix a bug",
+        "fix this",
+        "bug fix",
+        "\u043f\u043e\u0447\u0438\u043d\u0438 \u0431\u0430\u0433",
+        "\u043f\u043e\u0444\u0438\u043a\u0441\u0438 \u044d\u0442\u043e",
+        "\u0438\u0441\u043f\u0440\u0430\u0432\u044c \u043e\u0448\u0438\u0431\u043a\u0443"
+      ]
+    },
+    {
+      "intent": "continuation",
+      "verb": "go",
+      "lane": "named",
+      "slug": true,
+      "phrases": [
+        "continue",
+        "implement",
+        "carry on",
+        "\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u0439",
+        "\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0438"
+      ]
+    },
+    {
+      "intent": "the state",
+      "verb": "status",
+      "lane": "named",
+      "slug": false,
+      "phrases": [
+        "where are we",
+        "status",
+        "what is next",
+        "\u0433\u0434\u0435 \u043c\u044b",
+        "\u0441\u0442\u0430\u0442\u0443\u0441",
+        "\u0447\u0442\u043e \u0434\u0430\u043b\u044c\u0448\u0435"
+      ]
+    },
+    {
+      "intent": "a review",
+      "verb": "review",
+      "lane": "named",
+      "slug": true,
+      "phrases": [
+        "review it",
+        "review the spec",
+        "\u043f\u0440\u043e\u0432\u0435\u0440\u044c \u0441\u043f\u0435\u043a\u0443"
+      ]
+    }
+  ]
+}
