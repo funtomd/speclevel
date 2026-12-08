@@ -223,7 +223,9 @@ test('raise --kind light on a specification with no brief is E_BRIEF_MISSING and
     const before = read(dir, 'specs/store-admin/intent.md');
 
     const result = cli(dir, ['raise', 'store-admin', '--kind', 'light']);
-    assert.equal(result.status, 2, result.stderr);
+    // The surface contract's errors table fixes this code at exit 1: it is a refusal that reports a
+    // state, not a fault. The code is not in `REFUSAL_CODES`, so the command passes the exit itself.
+    assert.equal(result.status, 1, result.stderr);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /^E_BRIEF_MISSING: /);
     assert.match(result.stderr, /brief/, 'the message says the brief must exist first');

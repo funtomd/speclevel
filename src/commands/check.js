@@ -124,10 +124,10 @@ function directoryOf(absolute) {
   return path.dirname(absolute);
 }
 
-// The root a `<path>` supplies (`contracts/cli.md`, "`check <path>`: the root the
-// path supplies"). An existing path is resolved first and decides where the run
-// searches, so a checkout that carries the example and no configured `specs/`
-// root is still checked. Three cases, in the contract's order:
+// The root a `<path>` supplies: an existing path is resolved first and decides where the run
+// searches, so a checkout that carries the example and no configured `specs/` root is still
+// checked (task 1's block: "`check <path>` resolves the root from an existing path instead of
+// demanding the configured one"; amendment 001, decision 6). Three cases, in the contract's order:
 //
 //   1. the path names one specification -> that directory is the target;
 //   2. the path names a project root that holds the configured specifications
@@ -148,9 +148,10 @@ function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
     throw notFound(`"${userPath}" lies outside the project root`);
   }
 
-  // The configured order is `--specs-dir`, then `.speclevel/config.json`, then
-  // `specs` (`contracts/cli.md`, "`check <path>`: the root the path supplies").
-  // Reading only the flag made a project that configures another directory answer
+  // The configured order is `--specs-dir`, then `.speclevel/config.json`, then `specs`, and the
+  // configured root is demanded only by a run whose path supplies no search of its own (amendment
+  // 001, decision 6: a `<path>` run resolves from the path, a run with no path answers
+  // `E_NOT_FOUND`). Reading only the flag made a project that configures another directory answer
   // a green report for a tree it never looked at.
   const specsDir = resolveSpecsDir({ flag: specsDirFlag, config: readConfig(projectRoot) });
   const tree = createTree(projectRoot);
@@ -168,8 +169,22 @@ function resolvePathRoot(projectRoot, userPath, specsDirFlag) {
   }
 
   // 3. The path is a specs directory, an ancestor of it, or a container to
-  // discover under. The project root stays the one the command was given.
-  return { rootDir: projectRoot, specsDir, target: null, search: rel === '' || rel === '.' ? specsDir : rel };
+  // discover under. The project root stays the one the command was given. A path
+  // that names the project root itself supplies no search of its own, so the run
+  // demands the configured root exactly as a bare call does and answers
+  // `E_NOT_FOUND` when nothing can be resolved (`contracts/cli.md`, the errors
+  // table: the configured root is judged by a run that has no path to resolve).
+  if (rel === '' || rel === '.') {
+    const configured = path.resolve(dirAbsolute, specsDir);
+    if (!existsSync(configured)) {
+      throw notFound(`specification root "${specsDir}" does not exist`);
+    }
+    if (!isDirectory(configured)) {
+      throw notDir(`specification root "${specsDir}" is not a directory`);
+    }
+    return { rootDir: projectRoot, specsDir, target: null, search: specsDir };
+  }
+  return { rootDir: projectRoot, specsDir, target: null, search: rel };
 }
 
 // What a positional path points at: one specification, or a directory whose

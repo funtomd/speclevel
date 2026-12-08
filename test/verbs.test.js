@@ -1,10 +1,12 @@
 // The verb surface: one table, read by the dispatch and by `--help`.
 //
 // The table is the contract's "### The verbs" table as shipped: one row per verb whose module
-// exists, because a row for a verb that does not exist yet is a lie. Nothing here restates the
-// rows by hand — that is what let a dead row pass: the file is checked against the disk, every
-// row's `module` must resolve to a file that exports `run`, and the set the dispatch advertises
-// is the table's set (the README and the help text are compared with it in their own tests).
+// exists, because a row for a verb that does not exist yet is a lie. The comparison below is
+// Requirement 1.1 — every shipped row is compared with the contract's row as a verb and, for that
+// verb, its argument, preconditions, artifact, skill and exit codes, read from the specification
+// tree rather than restated here. The contract names the whole surface, so the verbs it carries
+// and the table does not yet — `spec`, `review`, `go` and their siblings — are compared when their
+// rows arrive with the tasks that can honour them; until then the table is the shipped subset.
 //
 // The rest of the file proves the observable consequences: a command token is unique, an alias
 // resolves to its own row, an unknown verb lists the table, a bare call reports the state, a bad
@@ -12,7 +14,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +25,117 @@ import { door, findVerb, helpText, verbCommands, verbRows, verbTable } from '../
 // The directory a row's `module` resolves against: the dispatch imports it from `src/cli.js`, so
 // './commands/<verb>.js' is a file under `src/`.
 const SRC_DIR = new URL('../src/', import.meta.url);
+
+// The contract's own verb table. The specification is a planning artefact and not source: a
+// checkout cut from master has no `specs/`, so the comparison skips with the missing path exactly
+// as the other contract-reading tests do.
+const CONTRACT = new URL('../specs/verb-surface/contracts/cli.md', import.meta.url);
+const CONTRACT_LIVE = (() => {
+  try {
+    return { text: readFileSync(CONTRACT, 'utf8'), missing: null };
+  } catch {
+    return {
+      text: null,
+      missing: 'the live specification is absent: specs/verb-surface/contracts/cli.md',
+    };
+  }
+})();
+
+// The contract writes its cells in prose and backticks, and `—` where a verb states nothing; the
+// table states the same fact as plain text and `none`. Normalising both sides is what makes the
+// comparison a comparison of facts rather than of punctuation.
+function fact(text) {
+  return String(text ?? '')
+    .replace(/`/g, '')
+    .replace(/\u2014/g, 'none')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// The rows of "### The verbs", keyed by the command word of every verb the line names: a line that
+// groups `claim`, `done` and `release` is three rows, and `go`, alias `implement` is two. Grouping
+// is a reading aid in the prose table and is not part of the comparison (the contract says so).
+function contractRows() {
+  const heading = '### The verbs';
+  const start = CONTRACT_LIVE.text.indexOf(heading);
+  assert.notEqual(start, -1, 'the contract holds the "### The verbs" section');
+  const rest = CONTRACT_LIVE.text.slice(start + heading.length);
+  const end = rest.indexOf('\n### ');
+  const section = end === -1 ? rest : rest.slice(0, end);
+
+  const rows = new Map();
+  for (const line of section.split(/\r?\n/)) {
+    if (!line.startsWith('| `')) {
+      continue;
+    }
+    const [names, argument, preconditions, artifact, dispatch, exit] = line
+      .split('|')
+      .slice(1, -1)
+      .map((cell) => cell.trim());
+    const codes = exit.split(',').map((code) => Number.parseInt(code.trim(), 10));
+    for (const declared of names.matchAll(/`([^`]+)`/g)) {
+      rows.set(declared[1].split(/\s+/)[0], { argument, preconditions, artifact, dispatch, exit: codes });
+    }
+  }
+  return rows;
+}
+
+// The cells where the contract states what a later task adds rather than what ships today. The
+// specification is written before its implementation, so its text runs ahead of the table between
+// the two: the report form of `status` (6.1), the work batch of `start` (10.1), the `principles.md`
+// `init` writes (amendment 003, decision 5), and the attestation, the start lock, the `done` state
+// and the ship lock of amendment 004 are the plan's tasks 3 and 8. Each entry names the criterion
+// that closes it, so the table reads as "everything that ships and nothing that does not". The list
+// is declared rather than computed because a worktree carries a copy of the specification and the
+// copy can lag the canonical text; an entry that no longer diverges is deleted with its task.
+const AHEAD = Object.freeze({
+  init: Object.freeze({
+    artifact: 'amendment 003, decision 5: `init` writes `principles.md` when absent, at task 8',
+  }),
+  status: Object.freeze({
+    argument: '6.1: the bare `status <slug>` report form, at task 3',
+    preconditions: 'amendment 004, decision 1: `approved` requires the attestation, at task 3',
+    artifact: '6.1: the report joins the frontmatter as the artifact, at task 3',
+  }),
+  start: Object.freeze({
+    preconditions: '10.1 with amendment 004, decision 6: the start lock and the plan the batch needs, at task 3',
+    artifact: '10.1: "then the work batch", at task 3',
+  }),
+  ship: Object.freeze({
+    preconditions: 'amendment 004, decision 3: `ship` moves a `done` specification, at task 3',
+  }),
+});
+
+const COMPARED_FIELDS = Object.freeze(['argument', 'preconditions', 'artifact']);
+
+test('every shipped row is the contract\'s row, field by field', {
+  skip: CONTRACT_LIVE.missing || false,
+}, () => {
+  const contract = contractRows();
+  assert.ok(contract.size >= 15, 'the contract\'s verb table was parsed');
+
+  for (const row of verbRows()) {
+    const contractRow = contract.get(row.command);
+    assert.ok(contractRow, `${row.verb}: the contract's table carries no row for "${row.command}"`);
+    assert.deepEqual(row.exit, contractRow.exit, `${row.verb}: exit codes`);
+    assert.equal(
+      fact(row.skill === null ? 'none' : row.skill),
+      fact(contractRow.dispatch),
+      `${row.verb}: the skill the row dispatches to`,
+    );
+    for (const field of COMPARED_FIELDS) {
+      if (fact(row[field]) === fact(contractRow[field])) {
+        continue;
+      }
+      const declared = AHEAD[row.command] === undefined ? undefined : AHEAD[row.command][field];
+      assert.ok(
+        declared,
+        `${row.verb}: the ${field} disagrees with the contract\n`
+          + `  table:    ${row[field]}\n  contract: ${contractRow[field]}`,
+      );
+    }
+  }
+});
 
 test('every row carries the shape the dispatch and --help read', () => {
   for (const row of verbRows()) {

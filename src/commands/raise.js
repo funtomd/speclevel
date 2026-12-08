@@ -324,12 +324,18 @@ function raiseScopeChange(projectRoot, specsDir, specDir, flags) {
 // A light target reads its primary artifact as `brief.md`, and `check` answers `BRIEF_MISSING` for
 // one that is absent. Writing `kind: light` into `intent.md` instead would name a primary artifact
 // the lane cannot read, so the command refuses before it writes a single byte.
+//
+// `E_BRIEF_MISSING` is a row of the surface contract's own errors table, at exit 1, and the exit is
+// passed explicitly below: it is not a member of `REFUSAL_CODES` in `src/exit.js`, which belongs to
+// the base unit, and folding a surface code into that list is the base unit's amendment rather than
+// a silent edit here (amendment 003, Notes). The reading of the code never depends on the list.
 function raiseLane(projectRoot, specDir, spec, kind) {
   const briefFile = path.join(specDir, BRIEF_FILE);
   if (kind === 'light' && !existsSync(briefFile)) {
     throw new CliError(
       'E_BRIEF_MISSING',
       `${display(specDir, projectRoot)} holds no ${BRIEF_FILE}; write the brief first, then raise it to light`,
+      EXIT_FINDINGS,
     );
   }
   const file = existsSync(briefFile)

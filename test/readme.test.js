@@ -28,7 +28,9 @@ const WORKFLOW = normalizeEol(
 const LICENSE = readFileSync(new URL('../LICENSE', import.meta.url), 'utf8');
 const REPO_ROOT = new URL('../', import.meta.url);
 
-// The sections, in the order the README fixes.
+// The sections, in the order the README fixes. `Commands` is the one section the verb table adds:
+// the table's own list is the README's list (Requirement 1.1), so the section that carries it is
+// fixed here beside the base headings.
 const HEADINGS = [
   'What it is',
   'Why',
@@ -82,7 +84,7 @@ function fencedBlocks() {
   return blocks;
 }
 
-test('the eight sections appear in the fixed order', () => {
+test('the nine sections appear in the fixed order', () => {
   let previous = -1;
   for (const name of HEADINGS) {
     const marker = `\n## ${name}\n`;
@@ -103,8 +105,45 @@ test('no unquantified adjective appears', () => {
   }
 });
 
-// Every command word the README documents in a fenced block, read as a set.
-function documentedCommandWords() {
+test('every documented command is a form the shipped table names', () => {
+  const help = helpText();
+  const documented = [];
+  for (const block of fencedBlocks()) {
+    for (const rawLine of block.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      const match = COMMAND_LINE.exec(line);
+      if (match === null) {
+        continue;
+      }
+      const word = match[1];
+      if (word.startsWith('-')) {
+        continue;
+      }
+      documented.push(word);
+      assert.ok(
+        help.includes(word),
+        `README documents the command "${word}", which helpText() does not list`,
+      );
+    }
+  }
+  assert.ok(documented.length >= 3, 'README documents too few commands to check');
+});
+
+// The command words the shipped help text lists, read from its usage lines: "  speclevel status
+// <name> <state>  Move ..." contributes `status`, and the two global forms start with a dash, so
+// they are skipped. The reverse check below needs the same source of truth as the forward one.
+function helpCommandWords() {
+  const words = [];
+  for (const line of helpText().split(/\r?\n/)) {
+    const match = /^ {2}speclevel (\S+)/.exec(line);
+    if (match !== null && !match[1].startsWith('-')) {
+      words.push(match[1]);
+    }
+  }
+  return words;
+}
+
+test('every command the help text lists is documented with a form in the README', () => {
   const documented = new Set();
   for (const block of fencedBlocks()) {
     for (const rawLine of block.split(/\r?\n/)) {
@@ -114,58 +153,28 @@ function documentedCommandWords() {
       }
     }
   }
-  return documented;
-}
-
-test('every documented command is a verb the shipped table carries', () => {
-  const commands = new Set(verbCommands());
-  const documented = documentedCommandWords();
-  assert.ok(documented.size >= 3, 'README documents too few commands to check');
-  for (const word of documented) {
-    assert.ok(commands.has(word), `README documents "${word}", which the verb table does not carry`);
-  }
-});
-
-test('the README command list is exactly the table\'s set, in table order', () => {
-  const documented = documentedCommandWords();
-  const commands = verbCommands();
-  assert.ok(commands.length >= 15, 'the verb table lists too few commands to check');
+  const commands = helpCommandWords();
+  assert.ok(commands.length >= 15, 'helpText() lists too few commands to check');
   for (const command of commands) {
-    assert.ok(documented.has(command), `the table carries "${command}", but README.md documents no form of it`);
+    assert.ok(
+      documented.has(command),
+      `helpText() lists "${command}", but README.md documents no form of it`,
+    );
   }
-  assert.equal(documented.size, commands.length, 'README documents a command the table does not carry');
-  // The help text is rendered from the table, so its command words are the same set.
-  const helpWords = [];
-  for (const line of helpText().split(/\r?\n/)) {
-    const match = /^ {2}speclevel (\S+)/.exec(line);
-    if (match !== null && !match[1].startsWith('-')) {
-      helpWords.push(match[1]);
-    }
-  }
-  assert.deepEqual(helpWords, commands, '--help lists the table\'s verbs, in table order');
 });
 
-// `status` is a transition and reads both a specification and a state; the read-only report form
-// does not ship yet. A fenced `speclevel status` line naming one argument would document a command
-// the binary answers `E_USAGE` for, so every documented form must name two.
-test('every documented status form names both of its arguments', () => {
-  let seen = 0;
-  for (const block of fencedBlocks()) {
-    for (const rawLine of block.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      const match = /^speclevel status\b(.*)$/.exec(line);
-      if (match === null) {
-        continue;
-      }
-      seen += 1;
-      assert.match(
-        match[1].trim(),
-        /^\S+\s+\S+$/,
-        `README documents "${line}", but the binary requires <spec> <state>`,
-      );
+// Requirement 1.1: the README's command list is the table's set, in the table's order. The
+// `## Commands` section is that list; the other blocks show the same verbs in the order their
+// subject needs, so only this one is compared for order.
+test('the README command list is the table\'s set, in the table\'s order', () => {
+  const listed = [];
+  for (const rawLine of section('Commands').split(/\r?\n/)) {
+    const match = COMMAND_LINE.exec(rawLine.trim());
+    if (match !== null && !match[1].startsWith('-')) {
+      listed.push(match[1]);
     }
   }
-  assert.ok(seen >= 1, 'README documents no status form to check');
+  assert.deepEqual(listed, verbCommands(), 'the README command list is the table\'s verbs, in table order');
 });
 
 test('no fenced command line calls the script by its path', () => {

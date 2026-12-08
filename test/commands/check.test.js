@@ -1,9 +1,10 @@
-// `check <path>`: the root the path supplies (`contracts/cli.md`).
+// `check <path>`: the path supplies the root (task 1's block; amendment 001, decision 6).
 //
 // The ordinary case is a checkout that carries the example and no configured `specs/` root. A path
-// that exists resolves the search before the configured root is demanded; a run with no path still
-// answers `E_NOT_FOUND` when the configured root is missing. Every case builds a throwaway project,
-// so the command never reads the repository's own specifications.
+// that exists resolves the search before the configured root is demanded; a run with no path, and a
+// path that supplies no search of its own, still answer `E_NOT_FOUND` when the configured root is
+// missing. Every case builds a throwaway project, so the command never reads the repository's own
+// specifications.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -117,6 +118,18 @@ test('a run with no path still demands the configured root: E_NOT_FOUND', async 
   try {
     // No `specs/` directory at all, and no positional path to resolve.
     await notFound([], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a path that supplies no search still demands the configured root: E_NOT_FOUND', async () => {
+  const dir = project();
+  try {
+    // The path names the project root and no root is configured. The path resolves to nothing of
+    // its own, so the run cannot do without the configured root and refuses exactly as a bare call
+    // does — a green report for a tree it never looked at is the defect this case guards.
+    await notFound(['.'], dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
