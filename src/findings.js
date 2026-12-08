@@ -23,6 +23,7 @@ const ERROR_TABLE = [
   ['LIFECYCLE_BAD_DATE', 'warn'],
   ['LIFECYCLE_UNKNOWN_VERDICT', 'critical'],
   ['LIFECYCLE_BAD_BLOCKERS', 'critical'],
+  ['LIFECYCLE_STATUS_DRIFT', 'warn'],
   ['GATE_NOT_APPROVED', 'critical'],
   ['GATE_OPEN_BLOCKERS', 'critical'],
   ['INTENT_MISSING', 'critical'],
