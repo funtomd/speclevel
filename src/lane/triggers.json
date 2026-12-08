@@ -1,0 +1,11 @@
+{
+  "breadthLimit": 5,
+  "triggers": [
+    { "id": "contract", "reads": ["contracts"] },
+    { "id": "money", "reads": ["paths", "words"], "patterns": ["billing", "payment", "invoice", "price", "pricing", "checkout", "refund", "currency", "ledger", "wallet", "coupon", "discount", "subscription", "amount", "balance", "charge"] },
+    { "id": "auth", "reads": ["paths", "words"], "patterns": ["login", "logout", "signin", "sign-in", "signup", "password", "credential", "permission", "session", "token", "oauth", "jwt", "roles", "secret", "access"] },
+    { "id": "migration", "reads": ["paths", "words"], "patterns": ["migration", "migrate", "schema", "backfill", "seed", "database", "sql"] },
+    { "id": "deletion", "reads": ["deletions", "paths", "words"], "patterns": ["delete", "remove", "purge", "truncate", "destroy", "unlink", "wipe"] },
+    { "id": "breadth", "reads": ["paths"] }
+  ]
+}
