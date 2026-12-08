@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>speclevel mark</title>
+  <desc>One solid, one idea. Two masses are joined on the right and divided on the left by a staircase
+  channel that only climbs: the wave graph, where work moves forward and never back. The channel
+  does not run off the edge. It stops inside the form and ends in a round socket cut clean through
+  the solid, and the level bubble sits in that socket without touching either wall. The socket is
+  the vial, the bubble is the check, centred on the datum at the top of the last step.
+  Construction: 392 squircle, radius 96, three 80-unit steps, channel 30 units, socket r 44,
+  bubble r 28.
+  </desc>
+  <!-- construction notes
+       canvas   512 x 512, drawn here first; mark-24.svg is this construction with a wider
+                channel (40), socket (r 54) and bubble (r 36) so the dot survives at favicon size
+       palette  flare #FF4D2E, ember #B82E12 (shaded #8F2210 / #C8321A / #E03A1C),
+                aqua #58E1D6
+       rules    no text, no raster, no filter, no currentColor; every fill is carried by this file
+       socket   cut with a mask, so it is real empty space and the page shows through it
+       reading  the bubble is the check; at 16 px the socket alone still reads as the dot
+  -->
+  <defs>
+    <linearGradient id="s01a" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="472" y2="472"><stop offset="0" stop-color="#FF4D2E"/><stop offset="1" stop-color="#E03A1C"/></linearGradient>
+    <linearGradient id="s01b" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="472" y2="472"><stop offset="0" stop-color="#C8321A"/><stop offset="1" stop-color="#8F2210"/></linearGradient>
+    <clipPath id="s01c"><rect x="60" y="60" width="392" height="392" rx="96"/></clipPath>
+    <mask id="s01m" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="372" cy="200" r="44" fill="#000"/>
+    </mask>
+  </defs>
+  <g clip-path="url(#s01c)">
+    <g mask="url(#s01m)">
+      <path fill="url(#s01a)" d="M40 40H472V200H372V185H285V265H175V345H40Z"/>
+      <path fill="url(#s01b)" d="M40 375H205V295H315V215H372V200H472V472H40Z"/>
+    </g>
+  </g>
+  <circle cx="372" cy="200" r="28" fill="#58E1D6"/>
+</svg>

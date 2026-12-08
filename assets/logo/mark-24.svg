@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="46 46 420 420" width="24" height="24" role="img">
+  <title>speclevel mark</title>
+  <defs>
+    <linearGradient id="s01a" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="472" y2="472"><stop offset="0" stop-color="#FF4D2E"/><stop offset="1" stop-color="#E03A1C"/></linearGradient>
+    <linearGradient id="s01b" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="472" y2="472"><stop offset="0" stop-color="#C8321A"/><stop offset="1" stop-color="#8F2210"/></linearGradient>
+    <clipPath id="s01c"><rect x="60" y="60" width="392" height="392" rx="96"/></clipPath>
+    <mask id="s01m" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="372" cy="200" r="54" fill="#000"/>
+    </mask>
+  </defs>
+  <g clip-path="url(#s01c)">
+    <g mask="url(#s01m)">
+      <path fill="url(#s01a)" d="M40 40H472V200H372V180H280V260H170V340H40Z"/>
+      <path fill="url(#s01b)" d="M40 380H210V300H320V220H372V200H472V472H40Z"/>
+    </g>
+  </g>
+  <circle cx="372" cy="200" r="36" fill="#58E1D6"/>
+</svg>

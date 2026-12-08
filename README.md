@@ -1,4 +1,9 @@
-# speclevel
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/lockup-dark.svg">
+    <img src="assets/logo/lockup-light.svg" alt="speclevel" height="56">
+  </picture>
+</h1>
 
 ## What it is
 
@@ -36,6 +41,12 @@ block, three skills per agent (`speclevel`, `execute-spec` and `speclevel-review
 `speclevel-review` subagent. After that an agent drives the same workflow through the `speclevel`
 skill, which calls `plan`, `context`, `claim`, `done` and `release`; a human drives it from the
 shell. The skill is the agent's way in, the command line is the human's.
+
+The skills and the managed block name the binary as `speclevel <command>`, never as `npx speclevel`,
+so an agent can run a command only when `speclevel` is on its PATH. `npx speclevel init` alone writes
+the files; run `npm i -g speclevel` once as well, or the skills have no command to call. The binary
+never starts an agent and never calls a model: outside an agent session `speclevel` only validates
+files and moves markers.
 
 ## The specification
 

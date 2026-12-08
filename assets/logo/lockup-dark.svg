@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1070 200" width="1070" height="200" role="img">
+  <title>speclevel — horizontal lockup, for dark grounds</title>
+  <desc>Horizontal lockup: the speclevel mark on the left, the wordmark speclevel on the right. The mark is
+  as tall as the wordmark from ascender to descender, so the two share one top and one bottom line.
+  The wordmark is hand-drawn from paths in a geometric lowercase, with no text and no font: stroke 22,
+  x-height 100, bowl radius 39 on the centreline. The name splits where its meaning splits: spec in
+  the neutral ink, level in flare. Gap between mark and word is 60 units. Below 24 px of height use
+  the mark alone.</desc>
+  <defs>
+    <linearGradient id="lda" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="472" y2="472"><stop offset="0" stop-color="#FF4D2E"/><stop offset="1" stop-color="#E03A1C"/></linearGradient>
+    <linearGradient id="ldb" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="472" y2="472"><stop offset="0" stop-color="#C8321A"/><stop offset="1" stop-color="#8F2210"/></linearGradient>
+    <clipPath id="ldc"><rect x="60" y="60" width="392" height="392" rx="96"/></clipPath>
+    <mask id="ldm" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><circle cx="372" cy="200" r="44" fill="#000"/></mask>
+  </defs>
+  <g transform="translate(-30.612 -30.612) scale(0.51020)">
+    <g clip-path="url(#ldc)"><g mask="url(#ldm)">
+      <path fill="url(#lda)" d="M40 40H472V200H372V185H285V265H175V345H40Z"/>
+      <path fill="url(#ldb)" d="M40 375H205V295H315V215H372V200H472V472H40Z"/>
+    </g></g>
+    <circle cx="372" cy="200" r="28" fill="#58E1D6"/>
+  </g>
+  <g transform="translate(260 0)">
+    <path d="M71 72C61 62 11 56 11 82C11 100 71 98 71 118C71 144 21 140 11 128" fill="none" stroke="#F4EFE7" stroke-width="22" stroke-linejoin="miter"/>
+    <path d="M107 50V200" fill="none" stroke="#F4EFE7" stroke-width="22" stroke-linejoin="miter"/>
+    <circle cx="146" cy="100" r="39" fill="none" stroke="#F4EFE7" stroke-width="22"/>
+    <path d="M221 100H299A39 39 0 1 0 287.6 127.6" fill="none" stroke="#F4EFE7" stroke-width="22" stroke-linejoin="miter"/>
+    <path d="M401.6 72.4A39 39 0 1 0 401.6 127.6" fill="none" stroke="#F4EFE7" stroke-width="22" stroke-linejoin="miter"/>
+    <path d="M445 0V150" fill="none" stroke="#FF4D2E" stroke-width="22" stroke-linejoin="miter"/>
+    <path d="M481 100H559A39 39 0 1 0 547.6 127.6" fill="none" stroke="#FF4D2E" stroke-width="22" stroke-linejoin="miter"/>
+    <path d="M574 50H601L620 108L639 50H666L633 150H607Z" fill="#FF4D2E"/>
+    <path d="M685 100H763A39 39 0 1 0 751.6 127.6" fill="none" stroke="#FF4D2E" stroke-width="22" stroke-linejoin="miter"/>
+    <path d="M799 0V150" fill="none" stroke="#FF4D2E" stroke-width="22" stroke-linejoin="miter"/>
+  </g>
+</svg>
