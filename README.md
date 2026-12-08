@@ -116,9 +116,11 @@ speclevel init
 speclevel new demo --kind heavy
 speclevel check
 speclevel plan billing
+speclevel next billing
 speclevel status billing approved
 speclevel start billing --branch feature/billing
 speclevel ship billing --commit <sha>
+speclevel close billing
 speclevel archive billing
 speclevel baseline billing
 speclevel lane billing
@@ -147,11 +149,11 @@ that raises it. `tasks.md` is the plan: one numbered block per task with its fil
 wave. `grill.md` records the questions that changed the scope. `review.md` logs each semantic round.
 `amendments/` and `deviations.md` record a change to a specification that is already approved.
 
-A specification moves forward through seven states — `draft`, `grilled`, `approved`, `in-progress`,
-`shipped`, `archived` and `superseded` — and its frontmatter is written by `status`, `start` and
-`ship` for the forward transitions, and by `raise --kind scope-change` when a specification is
-superseded; `status` does not take `superseded`, because that state needs `superseded_by`, which only
-that lane supplies.
+A specification moves forward through eight states — `draft`, `grilled`, `approved`, `in-progress`,
+`done`, `shipped`, `archived` and `superseded` — and its frontmatter is written by `status`, `start`,
+`close` and `ship` for the forward transitions, and by `raise --kind scope-change` when a
+specification is superseded; `status` does not take `superseded`, because that state needs
+`superseded_by`, which only that lane supplies.
 
 ```sh
 speclevel status <name> <state>
@@ -160,8 +162,10 @@ speclevel ship <name> --commit <sha>
 speclevel baseline <name>
 ```
 
-`status <name> <state>` moves a specification to one of the six forward states and stamps the date,
-and `status <name> approved` additionally records the human's agreement: who agreed, when, and his own words;
+`status <name> <state>` moves a specification to a state the plain transition owns and stamps the
+date; `in-progress`, `done` and `shipped` are refused there because `start`, `close` and `ship` are
+the verbs that check them, and `status <name> approved` additionally records the human's agreement:
+who agreed, when, and his own words;
 `start <name> --branch <branch>` moves it to `in-progress`, records the branch and prints the wave it has
 opened — every open task of that wave with its files, its bundle and the line that claims it, or one line
 saying nothing is ready; `ship <name> --commit <sha>` (or `--branch <branch>`) moves it to `shipped` and

@@ -1,0 +1,436 @@
+// `close`: the five checks in the contract's order, then `status: done` (Requirement 12.5,
+// contracts/lifecycle.md, "The close lock and the state done").
+//
+// Every refusal is proved before any write, and the success prints the state it wrote plus one line
+// per check, because the report is the evidence of the check rather than a claim that it happened.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { run as closeRun } from '../../src/commands/close.js';
+import { run as statusRun } from '../../src/commands/transition.js';
+import { CliError } from '../../src/exit.js';
+
+const PRINCIPLES = `# Principles
+
+1. **Visible behaviour** - a criterion states what a caller observes.
+   Check: review Does the criterion name an observable effect?
+
+2. **Announced steps** - a blocking step announces itself.
+   Check: review Does the step print its start?
+
+3. **Stated conditions** - every code names its condition.
+   Check: review Does the code carry a condition?
+
+4. **One root** - a specification lives in the specification root.
+   Check: review Does the artifact live outside the root?
+
+5. **One language** - the repository is written in English.
+   Check: review Is the artifact in English?
+`;
+
+const INTENT = `---
+kind: heavy
+status: in-progress
+agreed_by: alex
+agreed_at: 2026-12-08
+agreed_words: I agree with the specification
+branch: feature/demo
+started: 2026-12-08
+shipped:
+archived:
+updated: 2026-12-08
+revision: 1
+---
+
+# Intent: demo
+
+## Scope
+
+One visible behaviour behind one command.
+
+## Non-Goals
+
+Nothing beyond that behaviour.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
+2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).
+`;
+
+const ARCHITECTURE = `# Architecture: demo
+
+## Components
+
+One command module.
+
+## Data Model
+
+No stored data.
+
+## Error Model
+
+One error code.
+
+## CLI Surface
+
+One command.
+
+## Testing
+
+The demo test.
+
+The command is specified in \`contracts/core.md\`.
+
+## Verification
+
+\`\`\`bash
+npm test
+\`\`\`
+`;
+
+const CONTRACT = `# Contract: core
+
+## Interface
+
+One command that prints an answer.
+
+## Inputs
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| \`input\` | string | The text to answer |
+
+## Outputs
+
+One line.
+
+## Errors
+
+| Code | Condition |
+| --- | --- |
+| \`E_EMPTY\` | The input is empty |
+`;
+
+const GRILL = `# Grill: demo
+
+### Q1. What is printed?
+
+**Answer.** The answer line.
+
+**Change.** The command prints one line.
+
+### Q2. What happens on empty input?
+
+**Answer.** The empty-input code is printed.
+
+**Change.** The error table gained the code.
+
+### Q3. Where does the contract live?
+
+**Answer.** Under the contracts directory.
+
+**Change.** The architecture names the path.
+`;
+
+const TASKS_DONE = `# Tasks: demo
+
+- [x] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - The command prints the answer or the empty-input error.
+  - _Type: backend_
+  - _Requirements: 1.1, 1.2_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":1,"tasks":["1"]}]}
+\`\`\`
+`;
+
+function evidence(owner = 'alex') {
+  return `${JSON.stringify({
+    task: '1',
+    owner,
+    claimedAt: '2026-12-08T10:00:00.000Z',
+    claimCommit: 'abcdef1',
+    doneAt: '2026-12-08T11:00:00.000Z',
+    files: ['src/demo.js', 'specs/demo/tasks.md'],
+  }, null, 2)}\n`;
+}
+
+function review(reviewer = 'spec-review', kind = 'close') {
+  return `# Review: demo
+
+## Round 2 — 2026-12-09 — spec-review
+
+- agent: spec-review
+- model: test
+- date: 2026-12-09
+- kind: ${kind}
+- reviewer: ${reviewer}
+- verdict: APPROVED
+
+**Verdict: APPROVED** · 0 blockers
+`;
+}
+
+function write(dir, file, text) {
+  const full = path.join(dir, file);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+function read(dir, file) {
+  return readFileSync(path.join(dir, file), 'utf8');
+}
+
+// A specification that passes every closing check: all artifacts, one closed and evidenced task,
+// and a closing round written by an agent other than the task's owner.
+function cleanProject(options = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-close-'));
+  write(dir, 'principles.md', PRINCIPLES);
+  write(dir, 'specs/demo/intent.md', INTENT);
+  write(dir, 'specs/demo/architecture.md', ARCHITECTURE);
+  write(dir, 'specs/demo/grill.md', GRILL);
+  write(dir, 'specs/demo/contracts/core.md', CONTRACT);
+  write(dir, 'specs/demo/tasks.md', options.tasks ?? TASKS_DONE);
+  write(dir, 'specs/demo/evidence/1.json', options.evidence ?? evidence());
+  write(dir, 'specs/demo/review.md', options.review ?? review());
+  return dir;
+}
+
+function capture() {
+  const lines = [];
+  return { lines, out: (text) => lines.push(text) };
+}
+
+async function command(dir, argv, json = false) {
+  const sink = capture();
+  const code = await closeRun('close', argv, { dir, json, out: sink.out });
+  return { code, stdout: sink.lines.join('') };
+}
+
+async function refusal(dir, argv, code) {
+  const before = read(dir, 'specs/demo/intent.md');
+  const sink = capture();
+  await assert.rejects(closeRun('close', argv, { dir, out: sink.out }), (error) => {
+    assert.ok(error instanceof CliError);
+    assert.equal(error.code, code);
+    assert.equal(error.exit, 1);
+    return true;
+  });
+  assert.deepEqual(sink.lines, [], 'a refusal prints nothing before it');
+  assert.equal(read(dir, 'specs/demo/intent.md'), before, 'a refusal writes nothing');
+}
+
+test('close runs the five checks and writes status done', async () => {
+  const dir = cleanProject();
+  try {
+    const { code, stdout } = await command(dir, ['demo']);
+    assert.equal(code, 0);
+    assert.equal(stdout, [
+      'demo: in-progress -> done',
+      'check 1/5: every task is closed',
+      'check 2/5: every done task has an evidence record',
+      'check 3/5: check reports no critical finding',
+      'check 4/5: a closing review round exists',
+      "check 5/5: the closing review is not the last task's author",
+      '',
+    ].join('\n'));
+    const text = read(dir, 'specs/demo/intent.md');
+    assert.match(text, /^status: done$/m);
+    assert.doesNotMatch(text, /^shipped: /m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close refuses an open task with E_CLOSE_OPEN_TASKS, naming the first one', async () => {
+  const open = cleanProject({ tasks: TASKS_DONE.replace('- [x] 1.', '- [ ] 1.') });
+  try {
+    await refusal(open, ['demo'], 'E_CLOSE_OPEN_TASKS');
+  } finally {
+    rmSync(open, { recursive: true, force: true });
+  }
+
+  const claimed = cleanProject({ tasks: TASKS_DONE.replace('- [x] 1.', '- [~] 1.') });
+  try {
+    const sink = capture();
+    await assert.rejects(closeRun('close', ['demo'], { dir: claimed, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_OPEN_TASKS');
+      assert.match(error.description, /task 1/);
+      return true;
+    });
+  } finally {
+    rmSync(claimed, { recursive: true, force: true });
+  }
+});
+
+test('close refuses a done task with no evidence record with E_CLOSE_NO_EVIDENCE', async () => {
+  const dir = cleanProject();
+  try {
+    rmSync(path.join(dir, 'specs', 'demo', 'evidence', '1.json'), { force: true });
+    const sink = capture();
+    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_NO_EVIDENCE');
+      assert.match(error.description, /task 1/);
+      assert.match(error.description, /evidence\/1\.json/);
+      return true;
+    });
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close refuses a specification its own check reports critical, with E_CLOSE_CHECK', async () => {
+  const dir = cleanProject();
+  try {
+    rmSync(path.join(dir, 'specs', 'demo', 'grill.md'), { force: true });
+    const sink = capture();
+    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_CHECK');
+      assert.match(error.description, /GRILL_MISSING/);
+      return true;
+    });
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close refuses a log with no closing round with E_CLOSE_NO_REVIEW', async () => {
+  for (const log of [null, review('spec-review', 'text')]) {
+    const dir = cleanProject(log === null ? {} : { review: log });
+    try {
+      if (log === null) {
+        rmSync(path.join(dir, 'specs', 'demo', 'review.md'), { force: true });
+      }
+      const sink = capture();
+      await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
+        assert.equal(error.code, 'E_CLOSE_NO_REVIEW');
+        assert.match(error.description, /speclevel review demo --close/);
+        return true;
+      });
+      assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('close refuses a closing review written by the last task\'s own author', async () => {
+  const dir = cleanProject({ review: review('alex') });
+  try {
+    const sink = capture();
+    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_SELF_REVIEW');
+      assert.match(error.description, /alex/);
+      assert.match(error.description, /task 1/);
+      return true;
+    });
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the mechanical checks come before the review checks', async () => {
+  const dir = cleanProject({
+    tasks: TASKS_DONE.replace('- [x] 1.', '- [ ] 1.'),
+    review: review('spec-review', 'text'),
+  });
+  try {
+    const sink = capture();
+    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_OPEN_TASKS', 'the open task is answered before the missing review');
+      return true;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close --json prints the state it wrote and the five checks', async () => {
+  const dir = cleanProject();
+  try {
+    const { code, stdout } = await command(dir, ['demo'], true);
+    assert.equal(code, 0);
+    const payload = JSON.parse(stdout);
+    assert.equal(payload.command, 'close');
+    assert.equal(payload.name, 'demo');
+    assert.equal(payload.from, 'in-progress');
+    assert.equal(payload.to, 'done');
+    assert.equal(payload.checks.length, 5);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close, then ship: the commit is recorded only after the work is closed', async () => {
+  const dir = cleanProject();
+  try {
+    await command(dir, ['demo']);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
+
+    const sink = capture();
+    const code = await statusRun('ship', ['demo', '--commit', 'abcdef1'], { dir, out: sink.out });
+    assert.equal(code, 0);
+    assert.equal(sink.lines.join(''), 'demo: done -> shipped\n');
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: shipped$/m);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^shipped: abcdef1$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close on an unknown specification is E_SPEC_NOT_FOUND and an extra argument is E_USAGE', async () => {
+  const dir = cleanProject();
+  try {
+    await assert.rejects(closeRun('close', ['ghost'], { dir, out: () => {} }), (error) => {
+      assert.equal(error.code, 'E_SPEC_NOT_FOUND');
+      assert.equal(error.exit, 2);
+      return true;
+    });
+    await assert.rejects(closeRun('close', [], { dir, out: () => {} }), (error) => {
+      assert.equal(error.code, 'E_USAGE');
+      return true;
+    });
+    await assert.rejects(closeRun('close', ['demo', 'extra'], { dir, out: () => {} }), (error) => {
+      assert.equal(error.code, 'E_USAGE');
+      return true;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The round parser is the one reading this unit adds to `review.md`: the two fields of a closing
+// round, and the default kind of a round written before the rule.
+test('a round with no kind reads text, and a closing round needs its reviewer', async () => {
+  const { parseClosures } = await import('../../src/commands/close.js');
+  const text = `## Round 1 — 2026-12-08 — spec-review
+
+- verdict: APPROVED
+
+## Round 2 — 2026-12-09 — spec-review
+
+- kind: close
+- reviewer: agent-2
+`;
+  const rounds = parseClosures(text);
+  assert.equal(rounds.length, 2);
+  assert.equal(rounds[0].kind, 'text');
+  assert.equal(rounds[1].kind, 'close');
+  assert.equal(rounds[1].reviewer, 'agent-2');
+});

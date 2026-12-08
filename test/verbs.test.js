@@ -82,27 +82,16 @@ function contractRows() {
 
 // The cells where the contract states what a later task adds rather than what ships today. The
 // specification is written before its implementation, so its text runs ahead of the table between
-// the two: the report form of `status` (6.1), the work batch of `start` (10.1), the `principles.md`
-// `init` writes (amendment 003, decision 5), and the attestation, the start lock, the `done` state
-// and the ship lock of amendment 004 are the plan's tasks 3 and 8. Each entry names the criterion
-// that closes it, so the table reads as "everything that ships and nothing that does not". The list
-// is declared rather than computed because a worktree carries a copy of the specification and the
-// copy can lag the canonical text; an entry that no longer diverges is deleted with its task.
+// the two: the report form of `status`, the work batch of `start`, the `done` state, the start lock
+// and the ship lock of amendment 004 now ship with task 3, so only the `init` row keeps an entry —
+// the `principles.md` it writes (amendment 003, decision 5) is task 8's. Each entry names the
+// criterion that closes it, so the table reads as "everything that ships and nothing that does
+// not". The list is declared rather than computed because a worktree carries a copy of the
+// specification and the copy can lag the canonical text; an entry that no longer diverges is
+// deleted with its task.
 const AHEAD = Object.freeze({
   init: Object.freeze({
     artifact: 'amendment 003, decision 5: `init` writes `principles.md` when absent, at task 8',
-  }),
-  status: Object.freeze({
-    argument: '6.1: the bare `status <slug>` report form, at task 3',
-    preconditions: 'amendment 004, decision 1: `approved` requires the attestation, at task 3',
-    artifact: '6.1: the report joins the frontmatter as the artifact, at task 3',
-  }),
-  start: Object.freeze({
-    preconditions: '10.1 with amendment 004, decision 6: the start lock and the plan the batch needs, at task 3',
-    artifact: '10.1: "then the work batch", at task 3',
-  }),
-  ship: Object.freeze({
-    preconditions: 'amendment 004, decision 3: `ship` moves a `done` specification, at task 3',
   }),
 });
 
@@ -262,28 +251,36 @@ test('a bad argument is a usage error at exit 2, never a question', async () => 
   assert.equal(written.err.includes('?'), false, 'a usage error must not ask');
 });
 
-// The surface promises only what runs: `status` requires a specification and a state, and the
-// bare `status <spec>` the table used to advertise is a usage error at the command, not a report.
-test('the status row documents only the two-argument form the command runs', async () => {
+// The surface promises what task 3 ships: `status` reports without a state, `start` hands out the
+// batch it opens, and the three states a verb owns are named by the rows of the verbs that write
+// them. The table is the contract's own text, so the row comparison above is the proof; these two
+// probe the command surface the rows now describe.
+test('the status row carries the report form and the attestation', () => {
   const row = findVerb('status');
-  assert.equal(row.usage, 'status <spec> <state>');
-  assert.match(row.argument, /state/);
-
-  const written = { out: '', err: '' };
-  const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
-  const code = await main(['status', 'demo'], { io });
-  assert.equal(code, 2, 'one positional is a usage error, not a report');
-  assert.equal(written.out, '');
-  assert.match(written.err, /^E_USAGE: missing <name> or <state>/);
+  assert.equal(row.usage, 'status [<spec> [<state>]]');
+  assert.deepEqual(row.exit, [0, 1, 2]);
+  for (const flag of ['--agreed-by', '--agreed-words']) {
+    assert.ok(row.flags.includes(flag), `status does not accept ${flag}`);
+  }
 });
 
-// The `start` row carries no promise of a printed work batch: the command writes the branch and
-// the date and prints its one `name: from -> to` line. The batch is a later task's emit.
-test('the start row promises only the lifecycle move it prints', () => {
+// The `start` row carries the batch the command prints; the empty form and the JSON object are the
+// same row's artifact.
+test('the start row promises the work batch it prints', () => {
   const row = findVerb('start');
-  for (const field of [row.summary, row.preconditions, row.artifact]) {
-    assert.doesNotMatch(field, /batch|wave/i, `start ${field} declares an output nothing prints`);
-  }
+  assert.match(row.artifact, /work batch/);
+  assert.match(row.preconditions, /task plan/);
+});
+
+test('the next and close rows ship with the commands that honour them', () => {
+  const next = findVerb('next');
+  assert.equal(next.module, './commands/next.js');
+  assert.deepEqual(next.exit, [0, 2]);
+  const close = findVerb('close');
+  assert.equal(close.module, './commands/close.js');
+  assert.deepEqual(close.exit, [0, 1, 2]);
+  assert.match(close.artifact, /status: done/);
+  assert.match(findVerb('ship').usage, /--commit/);
 });
 
 // The door is a pure function of a row and the state a command measured. Only `raise` has both a
