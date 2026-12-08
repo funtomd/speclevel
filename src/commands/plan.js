@@ -5,11 +5,12 @@
 // answers — whether every output a task declares already exists — so the command reads and writes
 // nothing else.
 //
-// A light specification has no task plan: its one task is the brief. The lane comes from the
-// primary artifact's frontmatter by the rule the checker uses — a directory holding a `brief.md`
-// whose `kind` is `light` is light, and every other directory keeps the heavy plan — so the two
-// lanes differ in where the task comes from, never in the payload shape: one row with the same
-// keys, in one wave, and `next` while it is open.
+// A light specification is planned from its own task list: `tasks.md` carries the blocks, the graph
+// carries the waves and `next` is the first open task in wave order, exactly as the heavy lane is
+// planned. The lane comes from the primary artifact's frontmatter by the rule the checker uses — a
+// directory holding a `brief.md` whose `kind` is `light` is light — so the two lanes differ in what
+// a row's `state` is read from (the plan's marker for light, the drift and dependency reading for
+// heavy), never in where the tasks come from. The brief is the description and appears in no row.
 //
 // Wire shape: `src/schema.js` declares the task `number`, the `wave` and every `blockedBy` entry of
 // the `plan` payload as integers, and `next` and `drifted` as decimal strings. The text form is
@@ -100,32 +101,24 @@ function relativePath(projectRoot, target) {
   return path.relative(projectRoot, target).split(path.sep).join('/');
 }
 
-// The light lane's one task. The brief's frontmatter is the primary artifact of that lane, and its
-// title and state line are read by the brief checker, so the plan reports what the check reports
-// about the same file and a half-written brief still answers. One brief is one task: its number is
-// `1`, its wave `0`, and it waits for nothing. A brief whose state line is absent or names no value
-// is `open` — the state a specification starts in — and `next` names the task only while it is open;
-// a claimed task is work in flight and a done one is finished, so neither is handed out again.
+// The light lane's plan is the plan of its own task list (`contracts/brief.md`, "The state line";
+// intent 4.6): one row per block, its wave from the graph, its state from the marker, and `next`
+// the first open task in wave order. The brief's title is the description and never a task, so it
+// appears in no row. The lane is decided by the primary artifact's frontmatter, exactly as the
+// checker decides it: only a brief whose `kind` is `light` is light.
 const BRIEF = 'brief.md';
-const LIGHT_TASK = '1';
-const LIGHT_WAVE = 0;
-const OPEN_STATE = 'open';
+const MARKER_STATE = Object.freeze({ ' ': 'open', '~': 'claimed', x: 'done' });
 
 function readBrief(specDir) {
   const file = path.join(specDir, BRIEF);
   return existsSync(file) ? parseBrief(readText(file)) : null;
 }
 
-function lightPlan(brief) {
-  const model = brief.model;
-  const state = typeof model.state === 'string' && model.state !== '' ? model.state : OPEN_STATE;
-  const title = typeof model.title === 'string' ? model.title : '';
-  return {
-    waves: [{ id: LIGHT_WAVE, tasks: [LIGHT_TASK] }],
-    rows: [{ number: LIGHT_TASK, title, wave: LIGHT_WAVE, state, blockedBy: [] }],
-    next: state === OPEN_STATE ? LIGHT_TASK : null,
-    drifted: [],
-  };
+// The marker's three values as the plan's own vocabulary: a light row carries `open`, `claimed` or
+// `done`, which the plan schema's closed set already holds. An unknown marker reads `open`, the
+// state a specification starts in.
+function markerState(task) {
+  return MARKER_STATE[task.marker] ?? 'open';
 }
 
 // A wave id is a non-negative integer, written as a number or as its decimal string. Anything else
@@ -298,6 +291,33 @@ function firstNext(waves, rows, items) {
   return null;
 }
 
+// The first open task a light plan hands out: the first block whose marker is `[ ]` and which is not
+// manual, in wave order — waves ascending and, inside a wave, the graph's own order. A task the
+// graph assigns nowhere is still handed out rather than leaving the plan with nothing to offer,
+// because a plan that answers nothing is the defect this rule exists to remove.
+function firstOpenTask(waves, rows, items) {
+  const seen = new Set();
+  for (const wave of waves) {
+    for (const number of wave.tasks) {
+      seen.add(number);
+      const task = items.get(number);
+      if (task !== undefined && task.manual !== true && task.marker === OPEN) {
+        return number;
+      }
+    }
+  }
+  for (const row of rows) {
+    if (seen.has(row.number)) {
+      continue;
+    }
+    const task = items.get(row.number);
+    if (task !== undefined && task.manual !== true && task.marker === OPEN) {
+      return row.number;
+    }
+  }
+  return null;
+}
+
 // The payload shape `src/schema.js` declares: integers inside `tasks`, decimal strings beside them.
 function toWire(row) {
   return {
@@ -373,10 +393,9 @@ export async function run(name, argv, globals = {}) {
   let next;
   let drifted;
 
-  if (light) {
-    ({ waves, rows, next, drifted } = lightPlan(brief));
-  } else {
-    const text = readText(path.join(specDir, 'tasks.md'));
+  {
+    const tasksFile = path.join(specDir, 'tasks.md');
+    const text = existsSync(tasksFile) ? readText(tasksFile) : '';
     const tasks = parseTasks(text);
     const graph = parseGraph(text);
     waves = readWaves(graph);
@@ -391,13 +410,15 @@ export async function run(name, argv, globals = {}) {
         number,
         title: task.title,
         wave: waveOf.has(number) ? waveOf.get(number) : null,
-        state: stateOf(task, blockedBy, tasks.items, tree),
+        state: light ? markerState(task) : stateOf(task, blockedBy, tasks.items, tree),
         blockedBy,
       };
     });
 
-    drifted = rows.filter((row) => row.state === 'already-implemented').map((row) => row.number);
-    next = firstNext(waves, rows, tasks.items);
+    drifted = light
+      ? []
+      : rows.filter((row) => row.state === 'already-implemented').map((row) => row.number);
+    next = light ? firstOpenTask(waves, rows, tasks.items) : firstNext(waves, rows, tasks.items);
   }
 
   const payload = {

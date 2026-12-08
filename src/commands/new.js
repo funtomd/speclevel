@@ -6,9 +6,9 @@
 // `{{date}}` are replaced, every other token is left exactly as written, and a `{{name}}` the
 // substitution itself produces is not substituted again.
 //
-// `--kind` chooses the lane's skeleton: the light lane is the one brief and nothing else, the heavy
-// lane is the base five. An absent flag keeps the heavy scaffold and an unknown value is a usage
-// error, so a typo can never write the wrong skeleton.
+// `--kind` chooses the lane's skeleton: the light lane is the brief and its plan, the heavy lane is
+// the base five. An absent flag keeps the heavy scaffold and an unknown value is a usage error, so a
+// typo can never write the wrong skeleton.
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -34,16 +34,17 @@ export const TEMPLATE_FILES = Object.freeze([
   'contracts/example.md',
 ]);
 
-// The two lane values `--kind` takes. The light lane writes its one artifact and nothing else; the
-// heavy lane is the five above, and its intent template already carries `kind: heavy`, so the lane
-// field reaches the file through the template with no extra rewrite.
+// The two lane values `--kind` takes. The light lane writes its brief and its plan — the brief is
+// the description and `tasks.md` is the work, and a light unit with no plan is a change nobody can
+// dispatch; the heavy lane is the five below, and its intent template already carries `kind:
+// heavy`, so the lane field reaches the file through the template with no extra rewrite.
 export const KINDS = Object.freeze(['light', 'heavy']);
-export const LIGHT_TEMPLATE_FILES = Object.freeze(['brief.md']);
+export const LIGHT_TEMPLATE_FILES = Object.freeze(['brief.md', 'tasks.md']);
 const DEFAULT_KIND = 'heavy';
 
 // A directory holds a specification artifact when one of these files or a non-empty `contracts/`
-// or `amendments/` exists — the discovery rule of contracts/spec-format.md. `brief.md` is the light
-// lane's one artifact, so a directory holding only a brief is a specification like any other.
+// or `amendments/` exists — the discovery rule of contracts/spec-format.md. `brief.md` is an
+// artifact of the light lane, so a directory holding only a brief is a specification like any other.
 const ARTIFACT_FILES = Object.freeze([
   'intent.md',
   'architecture.md',

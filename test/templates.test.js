@@ -147,6 +147,7 @@ function filledBrief(text) {
   const answers = [
     ['# Brief: NEEDS CLARIFICATION', '# Brief: keep the query string across a redirect'],
     ['State: NEEDS CLARIFICATION', 'State: open'],
+    ['Questions: NEEDS CLARIFICATION', 'Questions: none \u2014 the change is two lines of a command and the owner\u2019s table settled both.'],
     [
       '## Behaviour\n\nNEEDS CLARIFICATION',
       '## Behaviour\n\nA request to a moved page keeps its query string, so a filtered list stays filtered after the redirect.',
@@ -154,6 +155,10 @@ function filledBrief(text) {
     [
       '1. NEEDS CLARIFICATION',
       '1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the same query string (check: test/example.test.js).',
+    ],
+    [
+      '2. NEEDS CLARIFICATION',
+      '2. WHEN the target page already carries the same parameter THEN THE REDIRECT SHALL keep the request value once (check: test/example.test.js).',
     ],
     ['- NEEDS CLARIFICATION', '- Redirects between hosts.'],
     [
@@ -194,6 +199,11 @@ test('the brief template is a deliberately red skeleton of the light lane', () =
     /^State: NEEDS CLARIFICATION$/m,
     'the state line is a two-word placeholder, so it reads as absent',
   );
+  assert.match(
+    text,
+    /^State: NEEDS CLARIFICATION\nQuestions: NEEDS CLARIFICATION$/m,
+    'the marked no-questions line sits immediately after the state line',
+  );
 
   const positions = [];
   for (const section of SECTIONS) {
@@ -208,6 +218,7 @@ test('the brief template is a deliberately red skeleton of the light lane', () =
 
   const acceptance = text.slice(text.indexOf('## Acceptance'), text.indexOf('## Out of Scope'));
   assert.match(acceptance, /^1\. /m, 'the acceptance item is numbered');
+  assert.match(acceptance, /^2\. /m, 'a second item keeps the plan template resolvable');
   assert.doesNotMatch(acceptance, /\(check:/, 'the acceptance item names no check until the author writes one');
 
   assert.match(text, /^- Command: /m, 'the diagnosis block names its command');
@@ -215,14 +226,16 @@ test('the brief template is a deliberately red skeleton of the light lane', () =
   assert.match(text, /^- Observed: /m, 'the diagnosis block names its output');
   assert.doesNotMatch(text, /^- Exit: 0$/m, 'the diagnosis exit is never a zero');
 
-  const findings = checkBrief({ text, status: null });
+  const findings = checkBrief({ text, status: null, grill: false });
   assert.deepEqual(
     findings.map((finding) => [finding.code, finding.severity]),
     [
       ['BRIEF_NO_STATE', 'critical'],
       ['BRIEF_AC_UNTESTABLE', 'critical'],
+      ['BRIEF_AC_UNTESTABLE', 'critical'],
+      ['GRILL_MISSING', 'critical'],
     ],
-    'a fresh brief is red by the two findings its contract names',
+    'a fresh brief is red by the three findings its contract names, one per acceptance item',
   );
 });
 
@@ -260,7 +273,7 @@ test('every block skeleton names what to fill in a comment before its content', 
 test('a filled brief template passes the brief check with zero findings', () => {
   const filled = filledBrief(read(path.join(TEMPLATES, 'brief.md')));
   assert.ok(!hasMarker(filled), 'no placeholder marker survives the fill');
-  assert.deepEqual(checkBrief({ text: filled, file: 'brief.md', status: 'grilled' }), []);
+  assert.deepEqual(checkBrief({ text: filled, file: 'brief.md', status: 'grilled', grill: false }), []);
 });
 
 test(

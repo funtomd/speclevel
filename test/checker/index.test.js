@@ -199,17 +199,27 @@ test('CHECK_ORDER fixes the pipeline order and the subset names the contract all
 test('the lane tables are the closed set of the lanes contract', () => {
   assert.deepEqual([...LANE_CHECKS.light], [
     'lifecycle',
+    'tasks',
+    'graph',
     'review',
     'principles',
     'derived',
     'kind',
     'brief',
     'prose',
+    'forward',
+    'evidence',
   ]);
   assert.deepEqual(
     [...LANE_CHECKS.heavy].filter((name) => !LANE_CHECKS.light.includes(name)),
-    ['intent', 'architecture', 'contracts', 'tasks', 'graph', 'grill', 'forward', 'evidence', 'structure', 'amendment', 'deviations'],
+    ['intent', 'architecture', 'contracts', 'grill', 'structure', 'amendment', 'deviations'],
   );
+  // The four checkers a light plan needs run in both lanes; the ones that stay behind read the
+  // heavy suite alone.
+  for (const name of ['tasks', 'graph', 'forward', 'evidence']) {
+    assert.ok(LANE_CHECKS.light.includes(name), `${name} runs in the light lane`);
+    assert.ok(LANE_CHECKS.heavy.includes(name), `${name} runs in the heavy lane`);
+  }
   // A checker outside both tables would never run; only `refs` may sit outside,
   // because it is the project-level scan `--refs` asks for.
   for (const name of CHECK_ORDER) {
@@ -411,9 +421,36 @@ Nothing beyond the answer.
 - node --test test/demo.test.js
 `;
 
+const LIGHT_TASKS = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1"]}]}
+\`\`\`
+`;
+
+const LIGHT_GRILL = `# Grill: demo
+
+### Q1. What is printed?
+
+**Answer.** The answer line.
+**Change.** The task writes it.
+`;
+
 const LIGHT = {
   'principles.md': PRINCIPLES,
   'specs/demo/brief.md': BRIEF,
+  'specs/demo/tasks.md': LIGHT_TASKS,
+  'specs/demo/grill.md': LIGHT_GRILL,
 };
 
 const HEAVY_MISSING_INTENT = {
@@ -432,7 +469,9 @@ test('a light specification produces none of the heavy absence findings', () => 
   for (const code of ['INTENT_MISSING', 'ARCH_MISSING', 'CONTRACTS_EMPTY', 'TASK_NO_TASKS', 'GRILL_MISSING']) {
     assert.equal(codes.includes(code), false, `${code} must not fire on a light specification`);
   }
-  assert.deepEqual(entry.findings, [], 'a complete light brief is clean');
+  // The plan is expected in the light lane, so the only informational finding is its own status.
+  assert.deepEqual(entry.findings.filter((finding) => finding.severity !== 'info'), []);
+  assert.deepEqual(codes, ['TASK_STATUS']);
   assert.equal(entry.lane, 'light');
   assert.equal(entry.status, 'in-progress');
   assert.equal(checked[0].lane, 'light');
@@ -447,6 +486,8 @@ test('an intent beside a light brief is read through the brief alone', () => {
     'principles.md': PRINCIPLES,
     'specs/demo/intent.md': INTENT,
     'specs/demo/brief.md': BRIEF,
+    'specs/demo/tasks.md': LIGHT_TASKS,
+    'specs/demo/grill.md': LIGHT_GRILL,
   });
   const entry = entryOf(report, 'specs/demo');
   const codes = entry.findings.map((finding) => finding.code);
@@ -457,7 +498,12 @@ test('an intent beside a light brief is read through the brief alone', () => {
   for (const code of ['INTENT_MISSING', 'ARCH_MISSING', 'CONTRACTS_EMPTY', 'TASK_NO_TASKS', 'GRILL_MISSING']) {
     assert.equal(codes.includes(code), false, `${code} must not fire when the brief decides the lane`);
   }
-  assert.deepEqual(entry.findings, [], "the light lane's checker set and no other judged the directory");
+  assert.deepEqual(
+    entry.findings.filter((finding) => finding.severity !== 'info'),
+    [],
+    "the light lane's checker set and no other judged the directory",
+  );
+  assert.deepEqual(codes, ['TASK_STATUS']);
 });
 
 // The second defect: two tokenizations split a hyphen, so `sign-in` raised a
@@ -471,10 +517,56 @@ test('a light brief naming a hyphenated trigger is understated in the check', ()
   const { report } = check({
     'principles.md': PRINCIPLES,
     'specs/demo/brief.md': brief,
+    'specs/demo/tasks.md': LIGHT_TASKS,
+    'specs/demo/grill.md': LIGHT_GRILL,
+  });
+  const codes = entryOf(report, 'specs/demo').findings
+    .filter((finding) => finding.severity !== 'info')
+    .map((finding) => finding.code);
+
+  assert.deepEqual(codes, ['KIND_UNDERSTATED']);
+});
+
+// The light lane runs the task-family checkers over its plan exactly as the heavy lane does: a
+// malformed checkbox and a graph cycle are found in a light unit too.
+const BROKEN_LIGHT_TASKS = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 2. Keep the answer
+  - Files: \`src/keep.js\`
+  - Outputs: \`src/keep.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [oops] 3. A broken checkbox
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1","2"]}],"after":{"1":["2"],"2":["1"]}}
+\`\`\`
+`;
+
+test('the light lane runs the tasks and graph checkers over its plan', () => {
+  const { report } = check({
+    'principles.md': PRINCIPLES,
+    'specs/demo/brief.md': BRIEF,
+    'specs/demo/tasks.md': BROKEN_LIGHT_TASKS,
+    'specs/demo/grill.md': LIGHT_GRILL,
   });
   const codes = entryOf(report, 'specs/demo').findings.map((finding) => finding.code);
 
-  assert.deepEqual(codes, ['KIND_UNDERSTATED']);
+  assert.ok(codes.includes('TASK_MALFORMED_CHECKBOX'), JSON.stringify(codes));
+  assert.ok(codes.includes('GRAPH_AFTER_CYCLE'), JSON.stringify(codes));
 });
 
 test('a heavy specification produces no BRIEF_MISSING and names the heavy lane', () => {

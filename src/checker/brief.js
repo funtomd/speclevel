@@ -1,4 +1,8 @@
-// `brief.md` checker: the light lane's one artifact.
+// `brief.md` checker: the light lane's description artifact.
+//
+// The brief is the description and `tasks.md` is the work; this module judges the brief's own
+// grammar, its state line against the plan, and its question log (grill.md or the no-questions
+// line).
 //
 // Pure by contract: text in, a model and its findings out. It reads no
 // filesystem, touches no process or console, and never throws on a malformed
@@ -28,6 +32,12 @@ const LIFECYCLE_FIELDS = Object.freeze([
   'blockers',
 ]);
 const TYPES = Object.freeze(['change', 'bug']);
+
+// The no-questions line of a light brief (`contracts/brief.md`, "The no-questions line"). It sits
+// on the line immediately after the `State:` line; the prefix is literal and case-sensitive, the
+// separators are one space, U+2014 EM DASH, one space, the reason holds at least one non-space
+// character and the stripped line ends with a full stop.
+const QUESTIONS_LINE = /^Questions: none \u2014 \S.*\.$/;
 
 function stripCr(line) {
   return line.endsWith('\r') ? line.slice(0, -1) : line;
@@ -282,6 +292,20 @@ function parseDiagnosis(section) {
   return { present: true, headingLine: section.line, command, exit, observed, exitLine, observedLine };
 }
 
+// The line immediately after the `State:` line, stripped of a trailing carriage return and trailing
+// whitespace, or null when the state line is absent or is the body's last line. The form is
+// positional: a blank line, a comment or the same text further down does not satisfy it.
+function questionsLine(lines, startLine, stateLine) {
+  if (stateLine === null || stateLine === undefined) {
+    return null;
+  }
+  const index = stateLine - startLine + 1;
+  if (index < 0 || index >= lines.length) {
+    return null;
+  }
+  return String(lines[index]).replace(/[ \t\r]+$/, '');
+}
+
 function emptyModel(file) {
   return {
     file,
@@ -303,7 +327,14 @@ function emptyModel(file) {
  * `options.file` names the file a finding reports (default `brief.md`);
  * `options.status` is the specification's lifecycle status, used only by
  * `BRIEF_STATE_MISMATCH`, and `null` (the default) means "not known yet" and
- * produces no mismatch. A missing or whitespace-only text is the single
+ * produces no mismatch;
+ * `options.grill` says whether the specification carries `grill.md`: `true` when it does, `false`
+ * when it does not, and `null` (the default) when the caller did not measure it, which judges no
+ * question log at all;
+ * `options.planState` is the unit state the plan's markers derive (`open`, `claimed` or `done`), or
+ * `null` when no plan was measured, and a written state that disagrees with it is
+ * `BRIEF_STATE_MISMATCH` at `warn`.
+ * A missing or whitespace-only text is the single
  * `BRIEF_MISSING` finding; every other malformed file still yields a partial
  * model, so one run reports every defect.
  */
@@ -327,6 +358,9 @@ export function parseBrief(text, options = {}) {
   const typeRaw = typeof fields.type === 'string' ? fields.type.trim() : '';
   const type = typeRaw === '' ? 'change' : typeRaw;
   const status = typeof opts.status === 'string' && opts.status.trim() !== '' ? opts.status.trim() : null;
+  const grill = opts.grill === true ? true : opts.grill === false ? false : null;
+  const planState = typeof opts.planState === 'string' && opts.planState !== '' ? opts.planState : null;
+  const questions = questionsLine(lines, startLine, scanned.stateLine);
 
   const acceptanceSection = sectionOf(sections, 'Acceptance');
   const acceptance = acceptanceItems(acceptanceSection);
@@ -430,6 +464,35 @@ export function parseBrief(text, options = {}) {
         `state "done" but the specification is "${status}", not shipped`,
       ));
     }
+  }
+
+  // The state line is the plan's summary, and a written value that disagrees with the markers of
+  // `tasks.md` is the stale line this rule exists to make visible. The lifecycle comparison above
+  // owns the same code; a line that already failed it is not reported twice.
+  if (
+    planState !== null
+    && BRIEF_STATES.includes(scanned.state)
+    && scanned.state !== planState
+    && !findings.some((finding) => finding.code === 'BRIEF_STATE_MISMATCH')
+  ) {
+    findings.push(makeFinding(
+      'BRIEF_STATE_MISMATCH',
+      file,
+      scanned.stateLine,
+      `state "${scanned.state}" but the plan's markers read "${planState}"`,
+    ));
+  }
+
+  // The question log: `grill.md` or the no-questions line satisfies the rule, and only a caller
+  // that measured both (a light unit's full run) can report the absence.
+  if (grill === false && !QUESTIONS_LINE.test(questions ?? '')) {
+    findings.push(makeFinding(
+      'GRILL_MISSING',
+      file,
+      scanned.stateLine,
+      'a light unit records its grilling as grill.md or as one line after the State: line, '
+        + '"Questions: none \u2014 <reason>."',
+    ));
   }
 
   if (type === 'bug' && (!diagnosis.present || diagnosis.command === null)) {

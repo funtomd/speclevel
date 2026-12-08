@@ -20,7 +20,7 @@
 
 import { CATALOGUE, addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
-import { parseTaskBlock, parseTasks } from '../markers.js';
+import { parseTaskBlock, parseTasks, planStateOf } from '../markers.js';
 import { createTree } from '../tree.js';
 import { version } from '../version.js';
 import { read as readEvidenceFile } from '../evidence.js';
@@ -45,7 +45,7 @@ import { checkStructure } from './structure.js';
 import { checkAmendments } from './amendment.js';
 import { checkDeviations } from './deviations.js';
 import { checkKind } from './kind.js';
-import { briefWords, checkBrief } from './brief.js';
+import { briefWords, checkBrief, parseBrief } from './brief.js';
 import { checkBriefBody, checkTaskBlock } from './prose.js';
 
 // The order in which the checkers run. `refs` closes the list because its
@@ -74,15 +74,29 @@ export const CHECK_ORDER = Object.freeze([
 
 // The checker set each lane runs, in CHECK_ORDER order. The table is the closed
 // one of contracts/lanes.md ("Which checks each lane runs"): the shared set both
-// lanes run, the single light-only checker and the heavy-only set. The base
-// checkers the contract does not name (`forward`, `evidence`, `structure`,
-// `amendment`, `deviations`) read heavy artifacts, so they belong to the heavy
-// lane. `gate` is a command flag and `refs` a project-level scan, so neither is
-// a per-specification checker in these tables. A checker absent from both is a
-// defect of the table, never a silent skip: `runOne` throws on a name it cannot
-// run, and the suite asserts the tables cover every entry of `CHECK_ORDER`.
+// lanes run, the checkers only the light lane runs, and the ones only the heavy
+// lane runs. The task plan, its graph, the forward reading of that graph and the
+// evidence record run in both lanes, because a light specification carries a plan
+// too; a light unit with no plan runs none of the four, so one absence yields one
+// finding (`TASKS_MISSING` from the kind checker). `gate` is a command flag and
+// `refs` a project-level scan, so neither is a per-specification checker in these
+// tables. A checker absent from both is a defect of the table, never a silent
+// skip: `runOne` throws on a name it cannot run, and the suite asserts the tables
+// cover every entry of `CHECK_ORDER`.
 export const LANE_CHECKS = Object.freeze({
-  light: Object.freeze(['lifecycle', 'review', 'principles', 'derived', 'kind', 'brief', 'prose']),
+  light: Object.freeze([
+    'lifecycle',
+    'tasks',
+    'graph',
+    'review',
+    'principles',
+    'derived',
+    'kind',
+    'brief',
+    'prose',
+    'forward',
+    'evidence',
+  ]),
   heavy: Object.freeze([
     'lifecycle',
     'intent',
@@ -269,6 +283,22 @@ function revisionOf(text) {
   return /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : null;
 }
 
+// The `started` value of the primary artifact's frontmatter, or null. The grandfather rule reads it
+// to compare a unit against the cut-off date; an empty field is "unknown", never a date.
+function startedOf(text) {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  const parsed = parseFrontmatter(text);
+  const value = parsed.ok && typeof parsed.fields.started === 'string' ? parsed.fields.started.trim() : '';
+  return value === '' ? null : value;
+}
+
+// The task-family checkers a light unit with no plan does not run. The plan's absence is already
+// the kind checker's `TASKS_MISSING`, so running `tasks`, `graph`, `forward` or `evidence` over an
+// empty text would report the same absence a second time under a different code.
+const TASK_FAMILY_CHECKS = Object.freeze(['tasks', 'graph', 'forward', 'evidence']);
+
 // The paths the specification's evidence records list, or null when no record
 // could be read. An absent measurement must never read as an empty one; a record
 // that exists but lists no path is a real measurement of none.
@@ -399,7 +429,12 @@ function runOne(name, context) {
           : contractEntries.filter((entry) => entry.file === context.contractFile),
       });
     case 'tasks':
-      return checkTasks({ text: files.tasks ?? '', requirementNumbers: requirements, tasks: taskSet });
+      return checkTasks({
+        text: files.tasks ?? '',
+        requirementNumbers: requirements,
+        tasks: taskSet,
+        requirementsFile: context.lane === 'light' ? 'brief.md' : 'intent.md',
+      });
     case 'graph':
       return checkGraph({ text: files.tasks ?? '', tasks: taskSet });
     case 'grill':
@@ -422,7 +457,13 @@ function runOne(name, context) {
     case 'kind':
       return context.kindFindings;
     case 'brief':
-      return checkBrief({ text: files.brief, file: 'brief.md', status: context.status });
+      return checkBrief({
+        text: files.brief,
+        file: 'brief.md',
+        status: context.status,
+        grill: context.briefGrill,
+        planState: context.planState,
+      });
     case 'prose':
       return runProse(context);
     case 'forward':
@@ -471,7 +512,7 @@ function runAll(context) {
     if (PROJECT_LEVEL_CHECKS.includes(name)) {
       continue;
     }
-    if (context.absentCheckers.has(name)) {
+    if (context.absentCheckers.has(name) || context.skipCheckers.has(name)) {
       continue;
     }
     findings.push(...runOne(name, context));
@@ -536,7 +577,11 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   const graph = parseGraph(discovered.tasks ?? '');
   const requirements = Array.isArray(requirementNumbers)
     ? requirementNumbers.map(String)
-    : parseRequirements(discovered.intent ?? '').requirements.map((requirement) => requirement.number);
+    : lane === 'light'
+      // The requirement set of a light plan is the brief's acceptance items: a task block's
+      // `_Requirements:` resolves against the file the lane actually carries.
+      ? parseBrief(discovered.brief ?? '').model.acceptance.map((item) => item.id)
+      : parseRequirements(discovered.intent ?? '').requirements.map((requirement) => requirement.number);
 
   const file = typeof opts.file === 'string' ? opts.file : null;
   const reader = typeof opts.readEvidence === 'function'
@@ -563,7 +608,9 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     words,
     evidence: evidenceFacts(port, specDir, reader),
   });
-  const kindFindings = checkKind({ declared, present, facts, file: primary.file });
+  const unit = String(specDir).split('/').pop() || String(specDir);
+  const started = startedOf(primary.text);
+  const kindFindings = checkKind({ declared, present, facts, file: primary.file, unit, started });
 
   const artifactEntries = [];
   const flat = [
@@ -602,6 +649,15 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     status,
     kindFindings,
     absentCheckers: absentCheckers(kindFindings),
+    skipCheckers: lane === 'light' && !present.tasks
+      ? new Set(TASK_FAMILY_CHECKS)
+      : new Set(),
+    // The question log is a lane requirement, judged on the full run only: an incremental
+    // `--only brief` run validates the brief's own grammar and not the artifact set of the lane.
+    briefGrill: artifact === null ? present.grill : null,
+    // The derived plan state the brief's own state line is compared with; absent when no plan was
+    // measured, so the comparison never judges a unit the lane did not give a plan.
+    planState: lane === 'light' && present.tasks ? planStateOf(taskSet.items) : null,
     contractFile: artifact === 'contracts' ? file : null,
     amendmentFile: artifact === 'amendments' ? file : null,
     specNames: Array.isArray(opts.specNames) ? opts.specNames : null,

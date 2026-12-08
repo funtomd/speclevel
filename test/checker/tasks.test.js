@@ -104,6 +104,18 @@ test('an empty plan reports TASK_NO_TASKS and the zero counters', () => {
   assert.equal(findings[1].message, 'open 0, claimed 0, done 0');
 });
 
+test('the unknown-reference message names the file the lane actually carries', () => {
+  const findings = checkTasks({
+    text: doc(block(1, { refs: ['9.1'] })),
+    requirementNumbers: ['1'],
+    requirementsFile: 'brief.md',
+  });
+
+  const unknown = findings.find((finding) => finding.code === 'TASK_UNKNOWN_REQUIREMENT');
+  assert.ok(unknown, JSON.stringify(findings));
+  assert.match(unknown.message, /brief\.md does not define/);
+});
+
 test('a clean plan reports only its status counters', () => {
   const findings = checkTasks({ text: doc(block(1), block(2)) });
   assert.deepEqual(outline(findings), [['TASK_STATUS', null]]);

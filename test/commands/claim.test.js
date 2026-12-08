@@ -463,10 +463,9 @@ test('releasing a done task is E_TASK_STATE and changes nothing', () => {
   });
 });
 
-// The light lane: one brief is one task, its state line is its marker, and the
-// evidence record is `evidence/1.json`. The brief below is the whole fixture; a
-// case that needs another status, type or state substitutes exactly that text,
-// so a byte comparison around the moved line is meaningful.
+// The light lane: the brief is the description and `tasks.md` is the work. A move changes that
+// task's marker in the plan and rewrites the brief's `State:` line in the same commit, with the
+// evidence record `evidence/<n>.json`. The fixture below is a two-task plan across two waves.
 const BRIEF = `---
 kind: light
 type: change
@@ -503,6 +502,31 @@ npm test
 \`\`\`
 `;
 
+const LIGHT_TASKS = `# Tasks: demo
+
+- [ ] 1. Carry the query string
+  - Files: \`src/link.js\`
+  - Outputs: \`src/link.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 2. Keep the target parameter
+  - Files: \`src/query.js\`
+  - Outputs: \`src/query.js\`
+  - Inputs: \`src/link.js\`
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1"]},{"id":1,"tasks":["2"],"dependsOn":[0]}]}
+\`\`\`
+`;
+
 // A copy of the brief with the named fragments substituted. Every other byte is
 // the template's own, which is what makes "only the state line changed" a real
 // assertion rather than a comparison of two renderings of the same builder.
@@ -515,7 +539,7 @@ function briefWith(replacements) {
   return text;
 }
 
-function withLightRepo(brief, body) {
+function withLightRepo(brief, body, tasks = LIGHT_TASKS) {
   const parent = mkdtempSync(path.join(tmpdir(), 'speclevel-claim-light-'));
   const dir = path.join(parent, 'repo');
   mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
@@ -523,6 +547,7 @@ function withLightRepo(brief, body) {
   git(dir, ['config', 'core.autocrlf', 'false']);
   git(dir, ['config', 'commit.gpgsign', 'false']);
   writeFileSync(path.join(dir, 'specs', 'demo', 'brief.md'), brief);
+  writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'initial']);
   try {
@@ -536,13 +561,14 @@ function briefText(dir) {
   return read(dir, 'specs/demo/brief.md');
 }
 
-// The commit, the brief and the evidence record: a light-lane refusal must leave
-// all three as they were, exactly as the heavy-lane `state` proves.
-function lightSnapshot(dir) {
-  const file = recordFile(dir, '1');
+// The commit, the brief, the plan and the evidence record: a light-lane refusal must leave all four
+// as they were, exactly as the heavy-lane `state` proves.
+function lightSnapshot(dir, task = '1') {
+  const file = recordFile(dir, task);
   return {
     head: head(dir),
-    text: briefText(dir),
+    brief: briefText(dir),
+    tasks: tasksText(dir),
     record: existsSync(file) ? readFileSync(file, 'utf8') : null,
   };
 }
@@ -562,129 +588,219 @@ function changedLines(before, after) {
   return changed;
 }
 
-test('claim on a light brief marks the state line, adds the owner and opens evidence/1.json', () => {
+test('claim 2 marks that task in the plan and rewrites the state line in the same commit', () => {
   withLightRepo(BRIEF, (dir) => {
     const initial = head(dir);
-    const before = briefText(dir);
+    const beforeBrief = briefText(dir);
+    const beforeTasks = tasksText(dir);
 
-    const result = claim(dir);
+    const result = claim(dir, '2');
 
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'demo#1: open -> claimed\n');
-    assert.match(briefText(dir), /^State: claimed <!-- owner: agent-1 -->$/m);
-    assert.deepEqual(changedLines(before, briefText(dir)), [{
+    assert.equal(result.stdout, 'demo#2:   -> ~\n');
+    assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
+    assert.match(tasksText(dir), /^- \[ \] 1\. Carry the query string$/m, 'task 1 is untouched');
+    assert.deepEqual(changedLines(beforeTasks, tasksText(dir)), [{
+      before: '- [ ] 2. Keep the target parameter',
+      after: '- [~] 2. Keep the target parameter <!-- owner: agent-1 -->',
+    }]);
+    assert.deepEqual(changedLines(beforeBrief, briefText(dir)), [{
       before: 'State: open',
-      after: 'State: claimed <!-- owner: agent-1 -->',
+      after: 'State: claimed',
     }]);
 
-    const record = evidence(dir, '1');
-    assert.equal(record.task, '1');
+    const record = evidence(dir, '2');
+    assert.equal(record.task, '2');
     assert.equal(record.owner, 'agent-1');
     assert.equal(record.claimCommit, initial);
     assert.equal(record.doneAt, null);
-    assert.deepEqual(record.files, []);
 
     assert.notEqual(head(dir), initial, 'claim created a commit');
-    assert.deepEqual(touchedFiles(dir), ['specs/demo/brief.md', 'specs/demo/evidence/1.json']);
+    assert.deepEqual(touchedFiles(dir), [
+      'specs/demo/brief.md',
+      'specs/demo/evidence/2.json',
+      'specs/demo/tasks.md',
+    ]);
     assert.equal(git(dir, ['status', '--porcelain']), '', 'the tree is clean after the commit');
   });
 });
 
-test('claiming a light brief twice is unchanged; another owner is E_TASK_CLAIMED', () => {
+test('claim without a number takes the first open task in wave order', () => {
   withLightRepo(BRIEF, (dir) => {
-    assert.equal(claim(dir).status, 0);
-    const before = lightSnapshot(dir);
+    const run = () => cli(dir, ['claim', 'demo', '--owner', 'agent-1']);
+    const first = run();
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(first.stdout, 'demo#1:   -> ~\n');
+    assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
+    assert.match(briefText(dir), /^State: claimed$/m);
 
-    const second = claim(dir);
-
+    // Task 1 is claimed now, so the next claim without a number takes task 2.
+    const second = run();
     assert.equal(second.status, 0, second.stderr);
-    assert.equal(second.stdout, 'demo#1: claimed -> claimed\n');
-    assert.deepEqual(lightSnapshot(dir), before, 'an unchanged answer wrote nothing');
+    assert.equal(second.stdout, 'demo#2:   -> ~\n');
+    assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
+    assert.match(briefText(dir), /^State: claimed$/m);
+  });
+});
+
+test('claim without a number refuses E_NO_SUBJECT_TASK when nothing is open', () => {
+  const done = LIGHT_TASKS.replace('- [ ] 1.', '- [x] 1.').replace('- [ ] 2.', '- [x] 2.');
+  withLightRepo(BRIEF, (dir) => {
+    const before = lightSnapshot(dir, '1');
+    const result = cli(dir, ['claim', 'demo', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^E_NO_SUBJECT_TASK: /m);
+    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
+  }, done);
+});
+
+test('claiming the same task twice is unchanged; another owner is E_TASK_CLAIMED', () => {
+  withLightRepo(BRIEF, (dir) => {
+    assert.equal(claim(dir, '1').status, 0);
+    const before = lightSnapshot(dir, '1');
+
+    const second = claim(dir, '1');
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(second.stdout, 'demo#1: ~ -> ~\n');
+    assert.deepEqual(lightSnapshot(dir, '1'), before, 'an unchanged answer wrote nothing');
 
     const foreign = claim(dir, '1', 'agent-2');
     assert.equal(foreign.status, 1, foreign.stderr);
     assert.match(foreign.stderr, /^E_TASK_CLAIMED: /m);
-    assert.deepEqual(lightSnapshot(dir), before, 'a refusal wrote nothing');
+    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
   });
 });
 
-test('done on a light brief writes done, drops the owner and fills the record from the diff', () => {
+test('done moves the marker to x and recomputes the state line', () => {
   withLightRepo(BRIEF, (dir) => {
     const initial = head(dir);
-    assert.equal(claim(dir).status, 0);
-
-    mkdirSync(path.join(dir, 'src'), { recursive: true });
-    writeFileSync(path.join(dir, 'src', 'a.js'), 'export const a = 1;\n');
-    git(dir, ['add', 'src/a.js']);
-    git(dir, ['commit', '-q', '-m', 'work']);
-    const beforeDone = head(dir);
-    const before = briefText(dir);
+    assert.equal(claim(dir, '1').status, 0);
 
     const result = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
 
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'demo#1: claimed -> done\n');
-    assert.match(briefText(dir), /^State: done$/m);
-    assert.doesNotMatch(briefText(dir), /owner:/);
-    assert.deepEqual(changedLines(before, briefText(dir)), [{
-      before: 'State: claimed <!-- owner: agent-1 -->',
-      after: 'State: done',
-    }]);
+    assert.equal(result.stdout, 'demo#1: ~ -> x\n');
+    assert.match(tasksText(dir), /^- \[x\] 1\. Carry the query string$/m);
+    assert.doesNotMatch(tasksText(dir), /owner:/);
+    // Task 2 is still open, so the plan's summary is open again — not "done".
+    assert.match(briefText(dir), /^State: open$/m);
 
     const record = evidence(dir, '1');
-    assert.equal(record.owner, 'agent-1');
     assert.equal(record.claimCommit, initial);
-    assert.match(record.doneAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
-    assert.ok(record.files.includes('src/a.js'), `files: ${JSON.stringify(record.files)}`);
-
-    assert.notEqual(head(dir), beforeDone, 'done created a commit');
-    assert.deepEqual(touchedFiles(dir), ['specs/demo/brief.md', 'specs/demo/evidence/1.json']);
+    assert.match(record.doneAt, /^\d{4}-\d{2}-\d{2}T/);
   });
 });
 
-test('release on a light brief returns the state line to open and keeps the evidence file', () => {
+test('done on the last open task writes the state line done', () => {
   withLightRepo(BRIEF, (dir) => {
-    assert.equal(claim(dir).status, 0);
-    const beforeRelease = head(dir);
-    const record = evidence(dir, '1');
-    const before = briefText(dir);
+    assert.equal(claim(dir, '1').status, 0);
+    assert.equal(cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']).status, 0);
+    assert.equal(claim(dir, '2').status, 0);
 
-    const result = cli(dir, ['release', 'demo', '1', '--owner', 'agent-1']);
+    const result = cli(dir, ['done', 'demo', '2', '--owner', 'agent-1']);
 
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'demo#1: claimed -> open\n');
+    assert.match(briefText(dir), /^State: done$/m);
+  });
+});
+
+test('done and release without a number take the first task this owner claimed', () => {
+  withLightRepo(BRIEF, (dir) => {
+    assert.equal(claim(dir, '2').status, 0);
+
+    const done = cli(dir, ['done', 'demo', '--owner', 'agent-1']);
+    assert.equal(done.status, 0, done.stderr);
+    assert.equal(done.stdout, 'demo#2: ~ -> x\n');
+
+    assert.equal(claim(dir, '1').status, 0);
+    const released = cli(dir, ['release', 'demo', '--owner', 'agent-1']);
+    assert.equal(released.status, 0, released.stderr);
+    assert.equal(released.stdout, 'demo#1: ~ ->  \n');
     assert.match(briefText(dir), /^State: open$/m);
-    assert.deepEqual(changedLines(before, briefText(dir)), [{
-      before: 'State: claimed <!-- owner: agent-1 -->',
-      after: 'State: open',
-    }]);
-    assert.deepEqual(evidence(dir, '1'), record, 'release does not rewrite the record');
-    assert.notEqual(head(dir), beforeRelease, 'release created a commit');
+  });
+});
+
+test('done and release without a number refuse when no task of the caller is claimed', () => {
+  withLightRepo(BRIEF, (dir) => {
+    const before = lightSnapshot(dir, '1');
+
+    for (const name of ['done', 'release']) {
+      const result = cli(dir, [name, 'demo', '--owner', 'agent-1']);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /^E_NO_SUBJECT_TASK: /m);
+    }
+    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
+  });
+});
+
+test('a number the plan does not define is E_TASK_NOT_FOUND, exit 2', () => {
+  withLightRepo(BRIEF, (dir) => {
+    const before = lightSnapshot(dir, '9');
+    const result = claim(dir, '9');
+
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /^E_TASK_NOT_FOUND: /m);
+    assert.match(result.stderr, /tasks\.md/);
+    assert.deepEqual(lightSnapshot(dir, '9'), before, 'a refusal wrote nothing');
+  });
+});
+
+test('a stale state line over a different plan is recomputed on the first move', () => {
+  withLightRepo(briefWith([['State: open', 'State: done']]), (dir) => {
+    assert.match(briefText(dir), /^State: done$/m);
+
+    const result = claim(dir, '1');
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(briefText(dir), /^State: claimed$/m);
+  });
+});
+
+test('an unrelated edit to the plan or the brief is E_DIRTY', () => {
+  withLightRepo(BRIEF, (dir) => {
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An unrelated note.\n`);
+    const before = lightSnapshot(dir, '1');
+    const result = claim(dir, '1');
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^E_DIRTY: /m);
+    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
+  });
+
+  withLightRepo(BRIEF, (dir) => {
+    writeFileSync(path.join(dir, 'specs', 'demo', 'brief.md'), `${briefText(dir)}An unrelated note.\n`);
+    const before = lightSnapshot(dir, '1');
+    const result = claim(dir, '1');
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^E_DIRTY: /m);
+    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
   });
 });
 
 test('claiming a light brief whose status is earlier than in-progress is E_NOT_STARTED', () => {
   withLightRepo(briefWith([['status: in-progress', 'status: approved']]), (dir) => {
-    const before = lightSnapshot(dir);
+    const before = lightSnapshot(dir, '1');
 
-    const result = claim(dir);
+    const result = claim(dir, '1');
 
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /^E_NOT_STARTED: /m);
-    assert.deepEqual(lightSnapshot(dir), before, 'a refusal wrote nothing');
+    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
     assert.equal(evidenceExists(dir, '1'), false);
   });
 });
 
 test('claiming a bug brief whose diagnosis block is missing is E_DIAGNOSIS_MISSING', () => {
   withLightRepo(briefWith([['type: change', 'type: bug']]), (dir) => {
-    const before = lightSnapshot(dir);
+    const before = lightSnapshot(dir, '1');
 
-    const result = claim(dir);
+    const result = claim(dir, '1');
 
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /^E_DIAGNOSIS_MISSING: /m);
-    assert.deepEqual(lightSnapshot(dir), before, 'a refusal wrote nothing');
+    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
     assert.equal(evidenceExists(dir, '1'), false);
   });
 });
@@ -694,13 +810,13 @@ test('claiming a bug brief whose diagnosis records Exit: 0 is E_DIAGNOSIS_MISSIN
     ['type: change', 'type: bug'],
     ['## Verification', '## Diagnosis\n\n- Command: `npm test -- test/link.test.js`\n- Exit: 0\n- Observed: `not ok 1`\n\n## Verification'],
   ]), (dir) => {
-    const before = lightSnapshot(dir);
+    const before = lightSnapshot(dir, '1');
 
-    const result = claim(dir);
+    const result = claim(dir, '1');
 
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /^E_DIAGNOSIS_MISSING: /m);
-    assert.deepEqual(lightSnapshot(dir), before, 'a refusal wrote nothing');
+    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
   });
 });
 
@@ -709,9 +825,10 @@ test('a bug brief whose diagnosis records a failing command is claimable', () =>
     ['type: change', 'type: bug'],
     ['## Verification', '## Diagnosis\n\n- Command: `npm test -- test/link.test.js`\n- Exit: 1\n- Observed: `not ok 1`\n\n## Verification'],
   ]), (dir) => {
-    const result = claim(dir);
+    const result = claim(dir, '1');
 
     assert.equal(result.status, 0, result.stderr);
-    assert.match(briefText(dir), /^State: claimed <!-- owner: agent-1 -->$/m);
+    assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
+    assert.match(briefText(dir), /^State: claimed$/m);
   });
 });

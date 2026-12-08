@@ -111,6 +111,10 @@ const ERROR_TABLE = [
   ['KIND_ABSENT', 'info'],
   ['KIND_UNKNOWN', 'critical'],
   ['KIND_UNDERSTATED', 'critical'],
+  // The light lane's own plan absence is critical while the heavy twin `TASK_NO_TASKS` is a warn:
+  // a heavy specification without a plan is unfinished, a light one without a plan is a change
+  // nobody can dispatch (specs/light-lane/architecture.md, "the deliberate exception").
+  ['TASKS_MISSING', 'critical'],
   // From specs/light-lane/contracts/brief.md, "## Errors".
   ['BRIEF_MISSING', 'critical'],
   ['BRIEF_NO_TITLE', 'critical'],

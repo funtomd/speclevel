@@ -528,9 +528,48 @@ function brief(status, options = {}) {
   return `${lines.join('\n')}${briefBody(options.state ?? 'open', options.owner ?? null)}`;
 }
 
+// The light lane carries a plan too: the archive guard reads its markers, so every light fixture
+// writes one. The default plan is one manual task, which is closed without an evidence record and
+// leaves the plan's summary at `done`; a case that needs an open or claimed step passes its own.
+const LIGHT_PLAN = `# Tasks: demo
+
+- [ ] 1. [M] Ship the redirect
+  - Files: \`src/link.js\`
+  - Outputs: \`src/link.js\`
+  - Inputs: none
+  - _Type: docs_
+  - _Requirements: 1.1_
+  - _Tests: no_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1"]}]}
+\`\`\`
+`;
+
+const CLAIMED_PLAN = `# Tasks: demo
+
+- [~] 1. Keep the query string <!-- owner: agent-1 -->
+  - Files: \`src/link.js\`
+  - Outputs: \`src/link.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1"]}]}
+\`\`\`
+`;
+
 function lightProject(status, options = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-transition-'));
   write(dir, 'specs/demo/brief.md', brief(status, options));
+  write(dir, 'specs/demo/tasks.md', options.tasks ?? LIGHT_PLAN);
+  write(dir, 'specs/demo/grill.md', '# Grill: demo\n');
   return dir;
 }
 
@@ -612,12 +651,13 @@ test('status archived writes its date in a light brief whose State line is done'
   }
 });
 
-test('archive refuses a light brief whose State line is still claimed', async () => {
+test('archive refuses a light brief whose plan holds a claimed task', async () => {
   const dir = lightProject('shipped', {
     branch: 'feature/store',
     shipped: 'abcdef1',
     state: 'claimed',
     owner: 'agent-1',
+    tasks: CLAIMED_PLAN,
   });
   try {
     const before = read(dir, 'specs/demo/brief.md');

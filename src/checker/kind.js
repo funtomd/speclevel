@@ -14,9 +14,11 @@
 
 import { laneVerdict } from '../lanes.js';
 import { makeFinding } from '../findings.js';
+import { isGrandfathered } from '../lane/grandfathered.js';
 
 const DEFAULT_FILE = 'intent.md';
 const BRIEF_FILE = 'brief.md';
+const TASKS_FILE = 'tasks.md';
 
 // A contract count is a number; a boolean reads as one file, and anything else
 // that is not a finite number reads as none.
@@ -65,6 +67,8 @@ function heavyArtifacts(present) {
  *   present = {},      // { intent, architecture, contracts, tasks, grill, brief }
  *   facts = null,      // LaneFacts from src/lanes.js, or null when no work fact was measured
  *   file = 'intent.md',// the primary artifact, where a lane finding is reported
+ *   unit = null,       // the specification directory's name, for the grandfather data
+ *   started = null,    // the unit's own `started` date, for the grandfather data
  * }
  */
 export function checkKind(options = {}) {
@@ -75,6 +79,8 @@ export function checkKind(options = {}) {
   const facts = supplied.facts === undefined ? null : supplied.facts;
   const file =
     typeof supplied.file === 'string' && supplied.file !== '' ? supplied.file : DEFAULT_FILE;
+  const unit = typeof supplied.unit === 'string' ? supplied.unit : null;
+  const started = typeof supplied.started === 'string' ? supplied.started : null;
 
   const findings = [];
 
@@ -103,12 +109,23 @@ export function checkKind(options = {}) {
     lane = 'heavy';
   }
 
-  // 3-4. The required artifact set of the effective lane. The light lane asks
-  // for its brief and nothing else; the heavy lane reports each absence under
-  // its own base code.
+  // 3-4. The required artifact set of the effective lane. The light lane asks for its brief and its
+  // plan: the brief is the description and the plan is the work, and a brief with no plan is a
+  // change nobody can dispatch, which is why this absence is `critical` and not advice. The
+  // grandfathered units written before the rule are passed over; the task-family checkers that
+  // would read the absent plan are skipped by the caller (`checker/index.js`), so one absence
+  // yields one finding.
   if (lane === 'light') {
     if (!present.brief) {
       findings.push(makeFinding('BRIEF_MISSING', BRIEF_FILE, null, 'the light lane requires brief.md'));
+    }
+    if (!present.tasks && !isGrandfathered({ unit, started, hasTasks: false })) {
+      findings.push(makeFinding(
+        'TASKS_MISSING',
+        TASKS_FILE,
+        null,
+        'the light lane requires tasks.md; a brief with no plan describes a change nobody can dispatch',
+      ));
     }
   } else {
     findings.push(...heavyArtifacts(present));

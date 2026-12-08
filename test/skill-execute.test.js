@@ -63,6 +63,14 @@ test('the plan chooses the task and the skill says it never chooses one itself',
   assert.match(source, /next: null/i);
 });
 
+test('a light unit is walked task by task and its brief is never one task', () => {
+  const source = skill();
+  assert.match(source, /a light specification is planned the same way/i);
+  assert.match(source, /walks that plan one task at a time/i);
+  assert.match(source, /names that\s+task's number in its report/);
+  assert.match(source, /The brief is never treated as a\s+single task/);
+});
+
 test('the manual marker is never claimed, completed or released, and it stops the run', () => {
   const source = skill();
   assert.ok(source.includes('[M]'), 'the manual marker is written literally');

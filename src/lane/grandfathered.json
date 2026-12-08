@@ -1,0 +1,7 @@
+{
+  "since": "2026-12-08",
+  "units": [
+    { "unit": "bugfix-init-runstate", "started": "2026-12-08", "reason": "shipped before the rule, and a plan written now would describe work that already landed" },
+    { "unit": "bugfix-skill-eol", "started": "2026-12-08", "reason": "written and grilled before the rule, and its repair is a unit of its own" }
+  ]
+}
