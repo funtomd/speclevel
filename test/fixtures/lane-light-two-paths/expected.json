@@ -1,0 +1,9 @@
+{
+  "runner": "gate",
+  "changed": [
+    "specs/demo/brief.md",
+    "src/link.js"
+  ],
+  "codes": [],
+  "lines": {}
+}

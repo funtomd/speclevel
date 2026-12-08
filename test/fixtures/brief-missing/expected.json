@@ -1,0 +1,11 @@
+{
+  "only": "kind",
+  "codes": [
+    "BRIEF_MISSING"
+  ],
+  "lines": {
+    "BRIEF_MISSING": [
+      null
+    ]
+  }
+}

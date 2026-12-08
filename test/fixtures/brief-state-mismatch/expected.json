@@ -1,0 +1,11 @@
+{
+  "only": "brief",
+  "codes": [
+    "BRIEF_STATE_MISMATCH"
+  ],
+  "lines": {
+    "BRIEF_STATE_MISMATCH": [
+      16
+    ]
+  }
+}
