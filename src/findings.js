@@ -103,6 +103,27 @@ const ERROR_TABLE = [
   ['DEVIATION_OUT_OF_LANE', 'warn'],
   ['STRUCTURE_UNDECLARED', 'critical'],
   ['BLOCK_MALFORMED', 'critical'],
+  // The light lane's codes, appended after the base catalogue in the order the
+  // contracts state them (specs/light-lane/architecture.md, "Error Model"): the
+  // lane rows first, then the brief and prose rows.
+  // From specs/light-lane/contracts/lanes.md, "## Errors".
+  ['KIND_ABSENT', 'info'],
+  ['KIND_UNKNOWN', 'critical'],
+  ['KIND_UNDERSTATED', 'critical'],
+  // From specs/light-lane/contracts/brief.md, "## Errors".
+  ['BRIEF_MISSING', 'critical'],
+  ['BRIEF_NO_TITLE', 'critical'],
+  ['BRIEF_NO_STATE', 'critical'],
+  ['BRIEF_MISSING_SECTION', 'critical'],
+  ['BRIEF_NO_AC', 'critical'],
+  ['BRIEF_AC_UNTESTABLE', 'critical'],
+  ['BRIEF_TYPE_UNKNOWN', 'critical'],
+  ['BRIEF_STATE_MISMATCH', 'warn'],
+  ['BRIEF_DIAGNOSIS_MISSING', 'critical'],
+  ['BRIEF_DIAGNOSIS_PASSES', 'critical'],
+  ['BRIEF_DIAGNOSIS_NO_OUTPUT', 'warn'],
+  ['PROSE_PATH', 'critical'],
+  ['PROSE_CODE', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(
