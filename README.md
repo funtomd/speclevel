@@ -126,6 +126,7 @@ speclevel show demo
 speclevel review demo
 speclevel plan billing
 speclevel next billing
+speclevel go billing
 speclevel status billing approved
 speclevel start billing --branch feature/billing
 speclevel ship billing --commit <sha>

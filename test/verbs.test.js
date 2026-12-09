@@ -5,9 +5,8 @@
 // Requirement 1.1 — every shipped row is compared with the contract's row as a verb and, for that
 // verb, its argument, preconditions, artifact, skill and exit codes, read from the specification
 // tree rather than restated here. The contract names the whole surface, so the verbs it carries
-// and the table does not yet — `go`, `review`, `list`, `show`, `update` and their siblings — are
-// compared when their rows arrive with the tasks that can honour them; until then the table is the
-// shipped subset.
+// and the table does not yet — `retro` and its siblings — are compared when their rows arrive with
+// the tasks that can honour them; until then the table is the shipped subset.
 //
 // The rest of the file proves the observable consequences: a command token is unique, an alias
 // resolves to its own row, an unknown verb lists the table, a bare call reports the state, a bad
@@ -198,10 +197,10 @@ test('the command tokens are unique and an alias resolves to its own row', () =>
   const commands = rows.map((row) => row.command);
   assert.equal(new Set(commands).size, commands.length, 'a command token repeats');
 
-  // No shipped row carries an alias today: the `go` row that carried `implement` arrives with its
-  // module, so the resolution is proved on a table a caller injects — an alias and its verb are one
-  // row, and a name no row carries resolves to nothing.
-  assert.equal(findVerb('implement'), null, 'the `go` row that carried this alias does not ship yet');
+  // The `go` row carries the surface's one alias: `implement` resolves to that same row, not to a
+  // second one, and a name no row carries resolves to nothing.
+  assert.equal(findVerb('implement'), findVerb('go'), 'the alias and the verb are one row');
+  assert.deepEqual(findVerb('go').aliases, ['implement']);
   assert.equal(findVerb('root'), null);
 
   const alias = 'boot';
@@ -213,9 +212,7 @@ test('the command tokens are unique and an alias resolves to its own row', () =>
 });
 
 // The three authoring rows this block owes: each names the author, and each ships the module that
-// measures its own door before printing the skill line. `go` and `review` are not here: their rows
-// arrive with the modules that honour them, because a row for a verb that does not exist yet is a
-// lie.
+// measures its own door before printing the skill line.
 test('the three authoring rows name the skill each one opens', () => {
   for (const command of ['spec', 'task', 'fix']) {
     const row = findVerb(command);
@@ -288,17 +285,20 @@ test('the authoring commands read --specs-dir instead of ignoring it', () => {
   }
 });
 
-// `tasks.md` records the `go` and `implement` rows as debt for the tasks that ship their command
-// modules, so neither verb is advertised yet and neither alias exists: an unknown verb is a usage
-// error that lists the table, not a line whose skill nobody can load.
-test('go and implement are unknown verbs until their modules ship', async () => {
+// The `go` row ships with its module, so both the verb and its alias are verbs of the table: the
+// dispatch accepts each and answers its own command's usage error, and `implement` resolves to the
+// one `go` row rather than to a line whose skill nobody can load.
+test('go and implement are verbs of the table, and the alias is the same row', async () => {
+  assert.equal(findVerb('implement'), findVerb('go'));
+  assert.equal(findVerb('go').skill, 'speclevel-execute');
+  assert.equal(findVerb('go').module, './commands/go.js');
   for (const command of ['go', 'implement']) {
     const written = { out: '', err: '' };
     const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
     const code = await main([command], { io });
-    assert.equal(code, 2, `${command} is a usage error`);
+    assert.equal(code, 2, `${command} with no argument is a usage error`);
     assert.equal(written.out, '');
-    assert.match(written.err, /^E_USAGE: unknown command '/);
+    assert.match(written.err, /^E_USAGE: missing <spec>$/m);
   }
 });
 
