@@ -170,6 +170,21 @@
       "door": null
     },
     {
+      "verb": "go",
+      "command": "go",
+      "aliases": ["implement"],
+      "argument": "slug",
+      "preconditions": "the status is `approved`, and the plan has a ready task",
+      "artifact": "the executed tasks",
+      "skill": "speclevel-execute",
+      "exit": [0, 1, 2],
+      "usage": "go <spec>",
+      "summary": "Print the line that loads the executing skill for an approved plan's ready task",
+      "flags": ["--specs-dir"],
+      "module": "./commands/go.js",
+      "door": "go-approved"
+    },
+    {
       "verb": "status",
       "command": "status",
       "aliases": [],
