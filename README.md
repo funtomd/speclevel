@@ -175,8 +175,7 @@ speclevel baseline <name>
 
 `status <name> <state>` moves a specification to a state the plain transition owns and stamps the
 date; `in-progress`, `done` and `shipped` are refused there because `start`, `close` and `ship` are
-the verbs that check them, and `status <name> approved` additionally records the human's agreement:
-who agreed, when, and his own words;
+the verbs that check them, and `status <name> approved` records who approved and when;
 `start <name> --branch <branch>` moves it to `in-progress`, records the branch and prints the wave it has
 opened — every open task of that wave with its files, its bundle and the line that claims it, or one line
 saying nothing is ready; `ship <name> --commit <sha>` (or `--branch <branch>`) moves it to `shipped` and
