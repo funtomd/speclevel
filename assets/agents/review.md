@@ -1,3 +1,8 @@
+---
+name: speclevel-review
+description: Rehearse one read-only pass per artifact of a specification and end with one verdict line.
+---
+
 # Reviewing a specification (read-only)
 
 This session is read-only. You may not edit any file, and you may use no editing tool: the only

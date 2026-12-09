@@ -177,7 +177,7 @@ test('init --templates writes the workspace, the template copy and the managed b
     assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
   }
 
-  assert.match(read(dir, 'AGENTS.md'), /<!-- speclevel:start -->/);
+  assert.match(read(dir, 'AGENTS.md'), /<!-- speclevel:entry:start -->/);
   for (const relative of [
     '.opencode/skills/speclevel/SKILL.md',
     '.opencode/skills/speclevel-format/SKILL.md',
@@ -224,9 +224,12 @@ test('a default init copies no template and leaves the scaffolded project commit
         '.opencode/skills/speclevel-review/SKILL.md',
         '.opencode/skills/speclevel/SKILL.md',
         '.speclevel/config.json',
+        '.speclevel/install.json',
         'AGENTS.md',
+        'CLAUDE.md',
+        'principles.md',
       ],
-      'after init alone the untracked set is the config, the agent integration and the ignore block',
+      'after init alone the untracked set is the config, its record, the rules, both instruction files and the agent integration',
     );
 
     const created = cli(project, ['new', 'demo']);

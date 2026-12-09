@@ -393,6 +393,21 @@
       "flags": ["--slug", "--specs-dir"],
       "module": "./commands/resolve.js",
       "door": null
+    },
+    {
+      "verb": "update",
+      "command": "update",
+      "aliases": [],
+      "argument": "optional `--force`",
+      "preconditions": "the project carries an install this tool wrote",
+      "artifact": "the integration files rewritten for the installed version, and the two versions",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "update [--force]",
+      "summary": "Reinstall the integration for the version the binary ships",
+      "flags": ["--force"],
+      "module": "./commands/update.js",
+      "door": null
     }
   ]
 }

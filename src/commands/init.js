@@ -6,19 +6,35 @@
 // its current content and therefore its status — and only a `created` or a `replaced` action
 // writes. The plan is printed one line per file, so a run is readable before and after the write,
 // and `--dry-run` prints the same plan while writing nothing at all.
+//
+// The layout lives in one function, `installTargets`, because `update` reinstalls exactly the same
+// files for the version the binary ships: a second list would be a second installation to keep in
+// step.
 
-import { readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { managedBlock, resolveConventions, upsertManagedBlock } from '../agents/conventions.js';
 import { CONFIG_VERSION, readConfig } from '../config.js';
-import { CliError, EXIT_OK } from '../exit.js';
-import { readText, writeAtomic } from '../fs-utils.js';
+import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
+import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
+import { version } from '../version.js';
 
 // Bundled assets live beside `src/`, not beside the project `init` edits.
 const ASSET_ROOT = fileURLToPath(new URL('../../assets/', import.meta.url));
 const TEMPLATE_ROOT = path.join(ASSET_ROOT, 'templates');
+
+// The file in `assets/templates/` that is not a specification template: `init` writes it at the
+// project root, once, and `--templates` never copies it into `specs/_template/`.
+const PRINCIPLES_ASSET = 'principles.md';
+
+// The record of the install: the version this tool wrote and the hash of every file it owns, so
+// `update` can tell a release from a user's edit. It lives in the configuration directory beside
+// `config.json` and is rewritten by every `init` and `update`.
+const INSTALL_PATH = Object.freeze(['.speclevel', 'install.json']);
+export const INSTALL_FILE = INSTALL_PATH.join('/');
 
 const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all', 'none']);
 
@@ -35,21 +51,6 @@ const INTERNAL_SKILLS = Object.freeze([
   'speclevel-review',
 ]);
 
-// The slash command `init` writes where the convention lists one. It is a pointer, never a verb
-// surface: the verb table belongs to the skill, and the data-driven command of a later unit replaces
-// this file, so a copy of the verbs here would be a second source of truth from the day it lands.
-const COMMAND_POINTER = Object.freeze({
-  name: 'speclevel.md',
-  text: [
-    '---',
-    'description: Use a speclevel verb (author, execute, review)',
-    '---',
-    '',
-    'Load the skill named `speclevel` with the skill tool, then run the verb and argument in `$ARGUMENTS` exactly as that skill defines them. If `$ARGUMENTS` is empty, list the verbs from the skill and ask which one.',
-    '',
-  ].join('\n'),
-});
-
 // The run-state ignore block. `init` owns exactly these lines and no other entry of the project's
 // `.gitignore`: the block is created when the file is absent, appended when the file holds no marker,
 // and replaced in place between its markers, so a second run returns the same bytes. An unpaired or
@@ -57,6 +58,25 @@ const COMMAND_POINTER = Object.freeze({
 const IGNORE_START = '# speclevel: start';
 const IGNORE_END = '# speclevel: end';
 const IGNORE_PATTERNS = Object.freeze(['specs/*/.run.json', 'specs/*/.run.jsonl']);
+
+// The kinds a target can carry, and what each one means for an existing file that differs from the
+// plan. A skill, a command file and an agent are owned: this tool writes them whole, so a different
+// one was not written by this tool, and that is a collision. `derived` is a file whose content comes
+// from the project's own state (the config, the ignore block), so a difference is the run's to
+// repair. `instructions` is the same and is named apart, because `update` reinstalls it while it
+// leaves the config and the ignore block alone. `once` is written only when absent and never
+// afterwards. `template` is the project's copy of the template set, written by the opt-in and
+// skipped when the project edited it.
+const SKILL = 'skill';
+const COMMAND = 'command';
+const AGENT = 'agent';
+const OWNED_KINDS = Object.freeze([SKILL, COMMAND, AGENT]);
+const DERIVED = 'derived';
+const ONCE = 'once';
+const TEMPLATE = 'template';
+const INSTRUCTIONS = 'instructions';
+
+export { INSTRUCTIONS, OWNED_KINDS };
 
 function usage(message) {
   return new CliError('E_USAGE', message);
@@ -107,7 +127,7 @@ function parseArgs(argv) {
 
 // The text of a target, or null when it does not exist. A failure other than absence is E_IO and
 // stops the run before anything is written.
-function readIfPresent(filePath) {
+export function readIfPresent(filePath) {
   try {
     return readText(filePath);
   } catch (error) {
@@ -121,6 +141,8 @@ function readIfPresent(filePath) {
 // Every file under `assets/templates/`, as a forward-slash path relative to that directory. The set
 // is discovered rather than listed: requirement 2.2 names the artifacts the directory must hold, and
 // adding an eighth template must not need a code edit. Sorted so a plan prints in a stable order.
+// `principles.md` is the one file of that directory a specification template is not, and it is not
+// copied into `specs/_template/`.
 function templateFiles() {
   const files = [];
   const walk = (current) => {
@@ -135,7 +157,10 @@ function templateFiles() {
       if (entry.isDirectory()) {
         walk(full);
       } else if (entry.isFile()) {
-        files.push(path.relative(TEMPLATE_ROOT, full).split(path.sep).join('/'));
+        const relative = path.relative(TEMPLATE_ROOT, full).split(path.sep).join('/');
+        if (relative !== PRINCIPLES_ASSET) {
+          files.push(relative);
+        }
       }
     }
   };
@@ -154,29 +179,6 @@ function directoryExists(dirPath) {
     }
     throw new CliError('E_IO', `cannot inspect ${dirPath}: ${error.message}`);
   }
-}
-
-// A plan entry: the path as printed (always forward slashes), the absolute target, the bytes init
-// would write and the status those bytes imply.
-function planEntry(root, segments, content, force) {
-  const relative = segments.join('/');
-  const absolute = path.join(root, ...segments);
-  const current = readIfPresent(absolute);
-  let status;
-  if (current === null) {
-    status = 'created';
-  } else if (current === content) {
-    status = 'unchanged';
-  } else if (sameTextIgnoringLineEndings(current, content)) {
-    // A difference in line endings alone is the defect this command repairs, not the user's edit:
-    // a project installed by the release that shipped carriage returns is repaired by a plain run.
-    status = 'replaced';
-  } else {
-    // A differing file is the user's until --force says otherwise; `skipped` is a warning, not a
-    // fault, so it never changes the exit code.
-    status = force ? 'replaced' : 'skipped';
-  }
-  return { path: relative, absolute, content, status };
 }
 
 // Bundled text is normalised to LF as it is read. A Windows checkout can serve carriage returns to a
@@ -208,6 +210,46 @@ function sameTextIgnoringLineEndings(left, right) {
 
 function configText(specsDir, agents) {
   return `${JSON.stringify({ version: CONFIG_VERSION, specsDir, agents }, null, 2)}\n`;
+}
+
+export function assetHash(text) {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+// The install record's text: the version this tool wrote and the hash of every file it owns whole.
+// The keys are sorted, so a second run writes the same bytes and reports the file unchanged.
+function installRecordText(owned) {
+  const files = {};
+  for (const [relative, content] of [...owned].sort((left, right) => (left[0] < right[0] ? -1 : 1))) {
+    files[relative] = assetHash(content);
+  }
+  return `${JSON.stringify({ version: version(), files }, null, 2)}\n`;
+}
+
+/**
+ * The install record of a project, or null when it carries none.
+ *
+ * `{ version, files }`: the version of the binary that wrote the integration, and the hash of every
+ * file it wrote whole. A record that does not parse is `E_IO`, because a record no one can read
+ * cannot say what the install was.
+ */
+export function readInstallRecord(root) {
+  const file = path.join(root, ...INSTALL_PATH);
+  const text = readIfPresent(file);
+  if (text === null) {
+    return null;
+  }
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new CliError('E_IO', `${INSTALL_FILE} is not valid JSON`);
+  }
+  if (body === null || typeof body !== 'object' || typeof body.version !== 'string') {
+    throw new CliError('E_IO', `${INSTALL_FILE} names no version`);
+  }
+  const files = body.files !== null && typeof body.files === 'object' ? body.files : {};
+  return { version: body.version, files };
 }
 
 // The managed block as it stands in a `.gitignore`, rendered with the file's own line ending.
@@ -295,6 +337,205 @@ function gitignoreText(current) {
 }
 
 /**
+ * Every file `init` installs, with the content it would write, in the order the plan prints them.
+ *
+ * The caller owns the status: a target carries `kind`, and `statusFor` decides from it what an
+ * existing file means. `update` reads this same list, because a second installation of one layout
+ * is a second thing to keep in step.
+ *
+ * The block is one per project: with several conventions installed the first one in the table owns
+ * both instruction files, since the conventions differ only by a path inside the block.
+ */
+export function installTargets(root, options = {}) {
+  const specsDir =
+    typeof options.specsDir === 'string' && options.specsDir !== '' ? options.specsDir : 'specs';
+  const conventions = Array.isArray(options.conventions) ? options.conventions : [];
+  const commandMissing = options.commandMissing === true;
+
+  // The files this tool owns whole: its hash is what the install record holds, and a different
+  // content is a file this tool did not write.
+  const owned = [];
+  for (const row of conventions) {
+    owned.push([`${row.skillsDir}/speclevel/SKILL.md`, readAsset('skills', 'entry', 'SKILL.md'), SKILL]);
+    for (const skill of INTERNAL_SKILLS) {
+      owned.push([
+        `${row.skillsDir}/${skill}/SKILL.md`,
+        readAsset('skills', 'internal', skill, 'SKILL.md'),
+        SKILL,
+      ]);
+    }
+    owned.push([`${row.agentsDir}/speclevel-review.md`, readAsset('agents', 'review.md'), AGENT]);
+    // The command directory is the convention's own shape: codex has none, so it receives none.
+    if (row.commandsDir !== null) {
+      owned.push([
+        `${row.commandsDir}/speclevel.md`,
+        readAsset('commands', row.id, 'speclevel.md'),
+        COMMAND,
+      ]);
+    }
+  }
+
+  const entries = [];
+  const seen = new Set();
+  const add = (relative, content, kind) => {
+    if (seen.has(relative)) {
+      return;
+    }
+    seen.add(relative);
+    entries.push({
+      path: relative,
+      absolute: path.join(root, ...relative.split('/')),
+      content,
+      kind,
+    });
+  };
+
+  add('.speclevel/config.json', configText(specsDir, conventions.map((row) => row.id)), DERIVED);
+  add(INSTALL_FILE, installRecordText(owned), DERIVED);
+
+  const ignoreCurrent = readIfPresent(path.join(root, '.gitignore'));
+  add('.gitignore', gitignoreText(ignoreCurrent), DERIVED);
+
+  // A rule set is the project's: `init` gives it a first copy and leaves every later one alone, so
+  // an existing file is planned as its own current content and reports `unchanged`.
+  const principlesCurrent = readIfPresent(path.join(root, PRINCIPLES_ASSET));
+  add(
+    PRINCIPLES_ASSET,
+    principlesCurrent === null ? readAsset('templates', PRINCIPLES_ASSET) : principlesCurrent,
+    ONCE,
+  );
+
+  // The project copy of the template set: opt-in, and the project's once it exists.
+  if (options.templates === true) {
+    for (const relative of templateFiles()) {
+      add(
+        `${specsDir}/_template/${relative}`,
+        readAsset('templates', ...relative.split('/')),
+        TEMPLATE,
+      );
+    }
+  }
+
+  const blockOwner = conventions[0];
+  if (blockOwner !== undefined) {
+    for (const file of blockOwner.instructionsFiles) {
+      const current = readIfPresent(path.join(root, ...file.split('/')));
+      add(
+        file,
+        upsertManagedBlock(current ?? '', managedBlock(blockOwner.id, { commandMissing })),
+        INSTRUCTIONS,
+      );
+    }
+  }
+
+  for (const [relative, content, kind] of owned) {
+    add(relative, content, kind);
+  }
+
+  return entries;
+}
+
+// What an existing file's difference from the plan means, and therefore whether this run writes it.
+function statusFor(entry, current, force) {
+  if (current === null) {
+    // A skill directory holding other files, with no `SKILL.md` of ours in it, is a directory this
+    // tool did not write: the skill's own name would be shared with another library's files.
+    if (entry.kind === SKILL && isNonEmptyDir(path.dirname(entry.absolute))) {
+      return force ? 'replaced' : 'collision';
+    }
+    return 'created';
+  }
+  if (current === entry.content) {
+    return 'unchanged';
+  }
+  if (sameTextIgnoringLineEndings(current, entry.content)) {
+    // A difference in line endings alone is the defect this command repairs, not the user's edit:
+    // a project installed by the release that shipped carriage returns is repaired by a plain run.
+    return 'replaced';
+  }
+  if (entry.kind === TEMPLATE) {
+    // A differing template is the user's until --force says otherwise; `skipped` is a warning, not
+    // a fault, so it never changes the exit code.
+    return force ? 'replaced' : 'skipped';
+  }
+  if (OWNED_KINDS.includes(entry.kind)) {
+    // A file this tool writes whole, holding other content, was not written by this tool.
+    return force ? 'replaced' : 'collision';
+  }
+  // The config, the ignore block, the install record and an instruction file's block region are
+  // derived from the project's own state, so the run repairs them instead of asking.
+  return 'replaced';
+}
+
+// The `speclevel` command the block's last line is about: a directory on `PATH` that holds an
+// executable of that name. A hit inside npm's temporary `npx` tree or the project's own
+// `node_modules/.bin` does not count, because neither survives into the shell of a later session.
+export function commandOnPath(name, root) {
+  const ownBin = path.resolve(root, 'node_modules', '.bin');
+  const value = typeof process.env.PATH === 'string' ? process.env.PATH : '';
+  for (const dir of value.split(path.delimiter)) {
+    if (dir === '') {
+      continue;
+    }
+    const absolute = path.resolve(dir);
+    if (absolute === ownBin || /(^|[\\/])_npx([\\/]|$)/.test(absolute)) {
+      continue;
+    }
+    for (const candidate of [name, `${name}.cmd`, `${name}.exe`, `${name}.ps1`]) {
+      if (existsSync(path.join(absolute, candidate))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// A `speclevel` binary another package declares belongs to that package: it is a collision, and
+// `--force` never replaces it (`contracts/skills.md`, "Collisions").
+function declaredBinary(manifestText) {
+  let body;
+  try {
+    body = JSON.parse(manifestText);
+  } catch {
+    return null;
+  }
+  if (body === null || typeof body !== 'object') {
+    return null;
+  }
+  if (typeof body.bin === 'string') {
+    return body.name === 'speclevel' ? body.bin : null;
+  }
+  if (body.bin !== null && typeof body.bin === 'object' && typeof body.bin.speclevel === 'string') {
+    return body.bin.speclevel;
+  }
+  return null;
+}
+
+function binaryCollision(root) {
+  const manifest = readIfPresent(path.join(root, 'package.json'));
+  if (manifest === null) {
+    return null;
+  }
+  const target = declaredBinary(manifest);
+  if (target === null || target === 'bin/speclevel.js') {
+    return null;
+  }
+  return new CliError(
+    'E_SKILL_COLLISION',
+    `package.json declares a 'speclevel' binary at '${target}', which belongs to another package`,
+    EXIT_FINDINGS,
+  );
+}
+
+/** The plan `init` would write, with each entry's status; exported so a test reads the plan itself. */
+export function installationPlan(root, { specsDir, conventions, templates = false, commandMissing = false, force = false }) {
+  return installTargets(root, { specsDir, conventions, templates, commandMissing }).map((entry) => ({
+    ...entry,
+    status: statusFor(entry, readIfPresent(entry.absolute), force),
+  }));
+}
+
+/**
  * Run `speclevel init`.
  *
  * Returns the exit code; a usage, configuration or I/O fault is thrown as a `CliError` and reported
@@ -314,65 +555,30 @@ export async function run(name, argv, globals) {
     rootExists: (relativePath) => directoryExists(path.join(root, ...relativePath.split('/'))),
   });
 
-  const actions = [];
-  const planned = new Set();
-
-  function add(segments, content) {
-    const relative = segments.join('/');
-    if (planned.has(relative)) {
-      return;
-    }
-    planned.add(relative);
-    actions.push(planEntry(root, segments, content, options.force));
+  const binary = binaryCollision(root);
+  if (binary !== null) {
+    throw binary;
   }
 
-  add(['.speclevel', 'config.json'], configText(specsDir, conventions.map((row) => row.id)));
+  const commandMissing = !commandOnPath('speclevel', root);
+  const actions = installationPlan(root, {
+    specsDir,
+    conventions,
+    templates: options.templates,
+    commandMissing,
+    force: options.force,
+  });
 
-  // The ignore block belongs to `init` itself, not to `--force`: an appended block is the whole
-  // point of the entry, so a differing file is replaced rather than skipped like a target init owns
-  // outright. Only the lines between the markers change.
-  {
-    const absolute = path.join(root, '.gitignore');
-    const current = readIfPresent(absolute);
-    const content = gitignoreText(current);
-    const status = current === null ? 'created' : current === content ? 'unchanged' : 'replaced';
-    planned.add('.gitignore');
-    actions.push({ path: '.gitignore', absolute, content, status });
-  }
-
-  // The package keeps the template set and `new` scaffolds from it; the project copy is the opt-in.
-  if (options.templates) {
-    for (const relative of templateFiles()) {
-      add(
-        [specsDir, '_template', ...relative.split('/')],
-        readAsset('templates', ...relative.split('/')),
-      );
-    }
-  }
-
-  for (const row of conventions) {
-    // `opencode` and `codex` share `AGENTS.md`. The first convention in AGENTS order owns a shared
-    // instruction file and the later one keeps its skill tree only, so a plan never names one path
-    // twice and the block cannot flip between runs.
-    const instructions = row.instructionsFile;
-    if (!planned.has(instructions)) {
-      const current = readIfPresent(path.join(root, instructions));
-      add([instructions], upsertManagedBlock(current === null ? '' : current, managedBlock(row.id)));
-    }
-
-    const skills = row.skillsDir.split('/');
-    const agents = row.agentsDir.split('/');
-    add([...skills, 'speclevel', 'SKILL.md'], readAsset('skills', row.id, 'speclevel', 'SKILL.md'));
-    for (const skill of INTERNAL_SKILLS) {
-      add([...skills, skill, 'SKILL.md'], readAsset('skills', 'internal', skill, 'SKILL.md'));
-    }
-    add([...agents, 'speclevel-review.md'], readAsset('agents', 'review.md'));
-
-    // The TUI lists only the files under the convention's command directory, so a pointer there is
-    // what makes `/speclevel` appear at all. It goes through the same LF normalisation as a skill.
-    if (row.commandsDir !== null) {
-      add([...row.commandsDir.split('/'), COMMAND_POINTER.name], withLf(COMMAND_POINTER.text));
-    }
+  // A collision is a refusal of the run, before a single byte is written: the file holds content
+  // this tool did not write, and `--force` is the only thing that replaces it. A dry run is a plan
+  // and not a run, so it lists the collision as one of its planned actions and writes nothing.
+  const collision = actions.find((action) => action.status === 'collision');
+  if (collision !== undefined && !options.dryRun) {
+    throw new CliError(
+      'E_SKILL_COLLISION',
+      `${collision.path} was not written by speclevel; rerun with --force to replace it`,
+      EXIT_FINDINGS,
+    );
   }
 
   if (!options.dryRun) {
@@ -405,13 +611,21 @@ export async function run(name, argv, globals) {
     }
   }
 
+  // The block's last line is a fact about the machine, so the report says it too: a skill is
+  // written once and read in the person's own shell, where a missing command is a missing verb.
+  if (commandMissing) {
+    process.stderr.write(
+      'note: the speclevel command is not installed; run `npm i -g speclevel` before the first verb\n',
+    );
+  }
+
   // A convention without a command directory cannot receive the pointer, so its invocation form is
   // printed instead — the one place the difference between a slash command and a skill request is
   // visible to the user. stderr keeps stdout the result stream and the exit code untouched.
   for (const row of conventions) {
     if (row.commandsDir === null) {
       process.stderr.write(
-        `note: ${row.id} has no slash commands; ask the agent to use the \`speclevel\` skill, e.g. "use the speclevel skill to author a specification".\n`,
+        `note: ${row.id} has no slash commands; invoke the entry skill as \`$speclevel\` (or ask the agent to use the \`speclevel\` skill).\n`,
       );
     }
   }
