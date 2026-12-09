@@ -17,9 +17,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { AMENDMENT_DIR, parseAmendment } from '../amend.js';
+import { discoverSpecs } from '../checker/discover.js';
+import { checkGrill } from '../checker/grill.js';
 import { checkTree, specLane } from '../checker/index.js';
 import { SHA_PATTERN } from '../checker/lifecycle.js';
-import { discoverSpecs } from '../checker/discover.js';
+import { parseRounds } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { buildBundle, renderBundle } from '../context.js';
 import { read as readEvidence } from '../evidence.js';
@@ -27,7 +29,7 @@ import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { resolveRef } from '../git.js';
-import { transition } from '../lifecycle.js';
+import { hasBlockers, transition } from '../lifecycle.js';
 import { parseStateLine, parseTasks } from '../markers.js';
 import { RUN_FILE, isLocked } from '../runstate.js';
 import { assertValid } from '../schema.js';
@@ -39,6 +41,8 @@ import { readPlan } from './next.js';
 const VALUE_FLAGS = new Set(['--specs-dir', '--branch', '--commit', '--agreed-by', '--agreed-words']);
 const BRIEF_FILE = 'brief.md';
 const INTENT_FILE = 'intent.md';
+const GRILL_FILE = 'grill.md';
+const REVIEW_FILE = 'review.md';
 const CONTRACT_REF = /^contracts\/[^/\\]+\.md$/;
 
 // The three states a plain `status <slug> <state>` may not write (contracts/lifecycle.md,
@@ -590,6 +594,68 @@ function recordedBranch(text) {
   return parsed.ok ? parsed.fields.branch ?? '' : '';
 }
 
+// The grill lock of `status <slug> grilled` (contracts/lifecycle.md, "The review lock"): the heavy
+// lane's `grill.md` must hold no critical finding before the state is entered. The light lane keeps
+// its round in the brief's changed lines and has no `grill.md` to judge, so it is never refused here.
+// Only the forward entrance is judged: a same-state no-op and a backward move stay the guard's.
+function assertGrillIsGreen({ spec, primary, slug }) {
+  if (primary.light || statusOf(primary.text) !== 'draft') {
+    return;
+  }
+  const relative = `${spec.relative}/${GRILL_FILE}`;
+  const file = path.join(spec.absolute, GRILL_FILE);
+  const findings = checkGrill({ file: relative, text: existsSync(file) ? readText(file) : null });
+  const first = findings.find((finding) => finding.severity === 'critical');
+  if (first === undefined) {
+    return;
+  }
+  throw refusal(
+    'R_GRILL',
+    `status ${slug} grilled: the grill reports a critical finding: ${first.code}: ${first.message}`,
+    `speclevel add ${slug} question`,
+  );
+}
+
+// The three approval locks (contracts/lifecycle.md, "The review lock"): the state is earned by the
+// artifacts behind it — a grill that reached `grilled`, a review round with an `APPROVED` verdict in
+// the frontmatter, and no open blocker. Only the entrance from `grilled` is judged: a same-state
+// no-op, a backward move and an unknown state are the guard's to answer.
+function assertApprovalLocks({ spec, primary, slug }) {
+  const parsed = parseFrontmatter(typeof primary.text === 'string' ? primary.text : '');
+  const fields = parsed.ok ? parsed.fields : {};
+  const status = typeof fields.status === 'string' ? fields.status : null;
+
+  // `draft` is the only state earlier than `grilled`.
+  if (status === 'draft') {
+    throw refusal(
+      'R_NOT_GRILLED',
+      `status ${slug} approved: the status is "draft", earlier than "grilled"`,
+      `speclevel status ${slug} grilled`,
+    );
+  }
+  if (status !== 'grilled') {
+    return;
+  }
+
+  const reviewFile = path.join(spec.absolute, REVIEW_FILE);
+  const rounds = parseRounds(existsSync(reviewFile) ? readText(reviewFile) : '');
+  const verdict = typeof fields.verdict === 'string' ? fields.verdict.trim() : null;
+  if (rounds.length === 0 || verdict !== 'APPROVED') {
+    const what = rounds.length === 0
+      ? 'review.md holds no round'
+      : `the frontmatter verdict is "${verdict ?? ''}", not "APPROVED"`;
+    throw refusal('R_NOT_REVIEWED', `status ${slug} approved: ${what}`, `speclevel review ${slug}`);
+  }
+
+  if (hasBlockers(fields)) {
+    throw refusal(
+      'R_BLOCKERS',
+      `status ${slug} approved: ${fields.blockers} blocker(s) are open`,
+      `speclevel review ${slug}`,
+    );
+  }
+}
+
 // The start locks and the batch. `E_NO_PLAN` comes first, before the transition writes and before
 // anything prints (Requirement 10.6); the approval lock follows (Requirement 12.3), with the
 // grandfather list as its one exemption; a repeated start on the same branch is the no-op the guard
@@ -733,6 +799,11 @@ export async function run(name, argv, globals = {}) {
         `speclevel status ${wanted.specName} approved --agreed-by <you> --agreed-words "<his words>"`,
       );
     }
+    assertApprovalLocks({ spec, primary, slug: wanted.specName });
+  }
+
+  if (wanted.target === 'grilled') {
+    assertGrillIsGreen({ spec, primary, slug: wanted.specName });
   }
 
   // `start` opens the work and answers with the batch it opened.

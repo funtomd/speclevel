@@ -90,6 +90,51 @@ function block(lines) {
   return `${lines.join('\n')}\n`;
 }
 
+// The answering grill a heavy specification needs before it may enter `grilled` (the R_GRILL lock):
+// three questions, each answered with a change, and no placeholder marker left.
+function answerGrill(projectDir, spec) {
+  write(projectDir, `specs/${spec}/grill.md`, block([
+    `# Grill: ${spec}`,
+    '',
+    '### Q1. What is printed?',
+    '',
+    '**Answer.** The answer line.',
+    '',
+    '**Change.** The command prints one line.',
+    '',
+    '### Q2. What happens on empty input?',
+    '',
+    '**Answer.** The empty-input code is printed.',
+    '',
+    '**Change.** The error table gained the code.',
+    '',
+    '### Q3. Where does the contract live?',
+    '',
+    '**Answer.** Under the contracts directory.',
+    '',
+    '**Change.** The architecture names the path.',
+  ]));
+}
+
+// The reviewing flow's two writes (contracts/review.md, "The round"): the round the skill appends
+// and the frontmatter verdict it records beside it — the two facts `status <slug> approved` reads
+// before it writes (contracts/lifecycle.md, "The review lock").
+function reviewRound(projectDir, spec, artifact = 'intent.md', date = '2026-12-07') {
+  write(projectDir, `specs/${spec}/review.md`, block([
+    `## Round 1 \u2014 ${date} \u2014 spec-review`,
+    '',
+    '- agent: spec-review',
+    '- model: test',
+    `- date: ${date}`,
+    '- kind: text',
+    '- verdict: APPROVED',
+    '',
+    '**Verdict: APPROVED** \u00b7 0 blockers',
+  ]));
+  const file = `specs/${spec}/${artifact}`;
+  write(projectDir, file, read(projectDir, file).replace('\nverdict:\n', '\nverdict: APPROVED\n'));
+}
+
 // The value of one key of the leading frontmatter block, or null when the block or the key is absent.
 function frontmatterValue(text, key) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
@@ -377,6 +422,7 @@ test('start demo requires the approval, records the branch and refuses a differe
   assert.match(unapproved.stderr, /^R_APPROVED: /);
   assert.match(unapproved.stderr, /speclevel status demo approved/);
 
+  reviewRound(dir, 'demo');
   const approved = cli(dir, [
     'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
   ]);
@@ -677,6 +723,10 @@ test('check --gate refuses an unapproved spec and passes an approved one', () =>
     JSON.stringify(refused.findings),
   );
 
+  // The same loop a person runs: the grill answered, the state earned, the round written.
+  answerGrill(dir, 'second');
+  assert.equal(cli(dir, ['status', 'second', 'grilled']).status, 0);
+  reviewRound(dir, 'second');
   const approved = cli(dir, [
     'status', 'second', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
   ]);
@@ -1187,6 +1237,7 @@ test('a light specification is created, claimed, checked and shipped through its
     // The light lane's loop is the same one: the human approves, then he says begin.
     const grilled = cli(project, ['status', 'demo', 'grilled']);
     assert.equal(grilled.status, 0, grilled.stderr);
+    reviewRound(project, 'demo', 'brief.md', '2026-12-08');
     const approved = cli(project, [
       'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the brief',
     ]);
@@ -1419,7 +1470,11 @@ test('the three door refusals exit 1, write nothing and name the fixing command'
   try {
     assert.equal(cli(project, ['init']).status, 0);
     assert.equal(cli(project, ['new', 'demo']).status, 0);
+    // The template's grill is red by design (its answers are placeholders), so it is answered here:
+    // a fresh scaffold reaches `grilled` only when the artifact behind the state exists.
+    answerGrill(project, 'demo');
     assert.equal(cli(project, ['status', 'demo', 'grilled']).status, 0);
+    reviewRound(project, 'demo');
     const approved = cli(project, [
       'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
     ]);
