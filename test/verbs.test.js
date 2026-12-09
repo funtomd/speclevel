@@ -262,7 +262,7 @@ test('an authoring verb with no argument is a usage error at exit 2', async () =
 // The door of `spec` (`contracts/cli.md`, "The door"): an approved or a shipped specification
 // already covers the slug, so the verb refuses with `R_SPEC_EXISTS`, exits 1 and writes nothing; a
 // slug no approved specification covers dispatches to the author.
-test('spec refuses an approved specification and dispatches for a free slug', () => {
+test('spec refuses an approved or a shipped specification and dispatches for a free slug', () => {
   const dir = project();
   try {
     const refused = cli(dir, ['spec', 'fix-redirect']);
@@ -271,6 +271,20 @@ test('spec refuses an approved specification and dispatches for a free slug', ()
     assert.match(refused.stderr, /^R_SPEC_EXISTS: /);
     assert.match(refused.stderr, /fix-redirect/);
     assert.match(refused.stderr, /run: speclevel raise fix-redirect /);
+
+    // A shipped specification refuses exactly as an approved one does, so the `task` door reading
+    // its request leaves this one untouched.
+    const shipped = path.join(dir, 'specs', 'fix-done');
+    mkdirSync(shipped, { recursive: true });
+    writeFileSync(
+      path.join(shipped, 'brief.md'),
+      '---\nkind: light\ntype: bug\nstatus: shipped\nupdated: 2026-12-08\n---\n\n# Brief: fix-done\n',
+    );
+    const done = cli(dir, ['spec', 'fix-done']);
+    assert.equal(done.status, 1, 'a shipped specification is a refusal at exit 1');
+    assert.equal(done.stdout, '', 'a refusal writes nothing');
+    assert.match(done.stderr, /^R_SPEC_EXISTS: /);
+    assert.match(done.stderr, /fix-done/);
 
     for (const suite of ['billing', 'fresh']) {
       const printed = cli(dir, ['spec', suite]);
@@ -283,15 +297,32 @@ test('spec refuses an approved specification and dispatches for a free slug', ()
   }
 });
 
-// The door of `task` measures nothing beyond the argument it was given: the lane verdict is a fact
-// about the request, which only the skill reads. The door is still the table's own and stays open,
-// so the verb dispatches.
-test('task dispatches with nothing measured beyond its argument', () => {
+// The door of `task` reads the request it was given (`contracts/cli.md`, "The door"): the request's
+// own words are the fact this command can measure, so a request that names a migration refuses with
+// `R_HEAVY_TRIGGER` at exit 1, naming the trigger and the `spec` verb. The words are the shape
+// `laneFacts` measures, so this door and the door of `raise --kind light` read one trigger table.
+test('task refuses a request whose words fire a heavy trigger', () => {
   const dir = project();
   try {
-    const printed = cli(dir, ['task', 'billing']);
+    const refused = cli(dir, ['task', 'migration of users']);
+    assert.equal(refused.status, 1, 'a migration request is a refusal at exit 1');
+    assert.equal(refused.stdout, '', 'a refusal writes nothing');
+    assert.match(refused.stderr, /^R_HEAVY_TRIGGER: /);
+    assert.match(refused.stderr, /migration/, 'the refusal names the trigger that fired');
+    assert.match(refused.stderr, /run: speclevel spec /, 'the refusal names the spec verb as the fix');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The other side of the same door: a request whose words fire nothing heavy still dispatches, so
+// reading the request did not turn the verb into a wall.
+test('task dispatches a request that names nothing heavy', () => {
+  const dir = project();
+  try {
+    const printed = cli(dir, ['task', 'small change to the copy']);
     assert.equal(printed.status, 0);
-    assert.equal(printed.stdout, 'task billing \u00b7 load speclevel-author\n');
+    assert.equal(printed.stdout, 'task small change to the copy \u00b7 load speclevel-author\n');
     assert.equal(printed.stderr, '');
   } finally {
     rmSync(dir, { recursive: true, force: true });
