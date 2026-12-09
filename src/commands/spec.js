@@ -75,7 +75,7 @@ export async function run(name, argv, globals) {
   const slug = pickSlug(positionals);
   const row = findVerb(name);
 
-  const specsDir = resolveSpecsDir({ flag: flags.specsDir, config: readConfig(globals.dir) });
+  const specsDir = resolveSpecsDir({ flag: flags['specs-dir'], config: readConfig(globals.dir) });
   const coveredBy = coverage(createTree(globals.dir), specsDir, slug);
 
   const refused = door(row, { slug, coveredBy });

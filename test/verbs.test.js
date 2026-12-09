@@ -256,6 +256,38 @@ test('the authoring rows advertise only the flags their commands honour', () => 
   }
 });
 
+// The other half of the same advertisement: a row that lists `--specs-dir` must read it, because a
+// flag the binary accepts and then ignores is the same lie as a flag it never reads. The project
+// keeps every specification under `docs/specs` and none under the default `specs`, so both verbs can
+// only answer from the flag: `spec` refuses the approved specification it finds there and `fix`
+// prints the dispatch line for the brief whose failing command it reads there. Without the flag the
+// same two calls answer the opposite way, which is what proves the flag is what changed the answer.
+test('the authoring commands read --specs-dir instead of ignoring it', () => {
+  const dir = project('docs/specs');
+  try {
+    const covered = cli(dir, ['spec', 'fix-redirect', '--specs-dir', 'docs/specs']);
+    assert.equal(covered.status, 1, 'the approved specification under the custom directory is a refusal');
+    assert.equal(covered.stdout, '', 'a refusal writes nothing');
+    assert.match(covered.stderr, /^R_SPEC_EXISTS: /);
+    assert.match(covered.stderr, /fix-redirect/);
+
+    const dispatched = cli(dir, ['fix', 'redirect-bug', '--specs-dir', 'docs/specs']);
+    assert.equal(dispatched.status, 0, 'the brief under the custom directory dispatches');
+    assert.equal(dispatched.stdout, 'fix redirect-bug \u00b7 load speclevel-author\n');
+    assert.equal(dispatched.stderr, '');
+
+    // The default directory holds no specification, so the same calls without the flag show what
+    // the two answers above would have been had the flag been parsed and dropped.
+    const unrooted = cli(dir, ['spec', 'fix-redirect']);
+    assert.equal(unrooted.status, 0, 'the default directory does not hold the custom specification');
+    const noBrief = cli(dir, ['fix', 'redirect-bug']);
+    assert.equal(noBrief.status, 1, 'the default directory holds no brief to read');
+    assert.match(noBrief.stderr, /^R_NO_RED_COMMAND: /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // `tasks.md` records the `go` and `review` rows as debt for the tasks that ship their command
 // modules, so neither verb is advertised yet and neither alias exists: an unknown verb is a usage
 // error that lists the table, not a line whose skill nobody can load.
@@ -387,23 +419,26 @@ test('the table is the only list the dispatch reads: an unknown verb lists it', 
   }
 });
 
-// A throwaway project, so the bare call has a state of its own and never reads the repository.
-function project() {
+// A throwaway project, so the bare call has a state of its own and never reads the repository. The
+// specification root is a parameter, so a test can place the same three specifications under a
+// custom directory and prove a verb reads `--specs-dir`.
+function project(specsDir = 'specs') {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-verbs-'));
-  const heavy = path.join(dir, 'specs', 'billing');
+  const root = path.join(dir, ...specsDir.split('/'));
+  const heavy = path.join(root, 'billing');
   mkdirSync(heavy, { recursive: true });
   writeFileSync(
     path.join(heavy, 'intent.md'),
     '---\nkind: heavy\nstatus: in-progress\nupdated: 2026-12-08\nrevision: 1\n---\n\n# Intent: billing\n',
   );
-  const light = path.join(dir, 'specs', 'fix-redirect');
+  const light = path.join(root, 'fix-redirect');
   mkdirSync(light, { recursive: true });
   writeFileSync(
     path.join(light, 'brief.md'),
     '---\nkind: light\ntype: bug\nstatus: approved\nupdated: 2026-12-08\n---\n\n# Brief: fix-redirect\n',
   );
   // A defect whose brief records the command that already fails, which is what `fix` measures.
-  const defect = path.join(dir, 'specs', 'redirect-bug');
+  const defect = path.join(root, 'redirect-bug');
   mkdirSync(defect, { recursive: true });
   writeFileSync(
     path.join(defect, 'brief.md'),
