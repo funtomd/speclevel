@@ -47,6 +47,9 @@ const TEMPLATES = [
 
 const OPENCODE_INTEGRATION = [
   '.opencode/skills/speclevel/SKILL.md',
+  '.opencode/skills/speclevel-format/SKILL.md',
+  '.opencode/skills/speclevel-author/SKILL.md',
+  '.opencode/skills/speclevel-grill/SKILL.md',
   '.opencode/skills/speclevel-execute/SKILL.md',
   '.opencode/skills/speclevel-review/SKILL.md',
   '.opencode/agents/speclevel-review.md',
@@ -452,6 +455,9 @@ test('--agent=claude installs the claude convention and writes CLAUDE.md', () =>
     assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: ['claude'] });
     for (const relative of [
       '.claude/skills/speclevel/SKILL.md',
+      '.claude/skills/speclevel-format/SKILL.md',
+      '.claude/skills/speclevel-author/SKILL.md',
+      '.claude/skills/speclevel-grill/SKILL.md',
       '.claude/skills/speclevel-execute/SKILL.md',
       '.claude/skills/speclevel-review/SKILL.md',
       '.claude/agents/speclevel-review.md',
@@ -616,7 +622,7 @@ test('init writes LF skill files that name themselves for every convention', () 
       assert.ok(written.length > 0, `${id} writes files`);
 
       const skills = written.filter((relative) => relative.endsWith('/SKILL.md'));
-      assert.equal(skills.length, 3, `${id} installs three skills`);
+      assert.equal(skills.length, 6, `${id} installs the entry and the five internal skills`);
       for (const relative of skills) {
         const text = readFileSync(path.join(dir, ...relative.split('/')), 'utf8');
         assert.equal(text.includes('\r'), false, `${id}: ${relative} carries a carriage return`);

@@ -1,7 +1,11 @@
-// Text-only proof of the authoring skill: the loop as a rule, the block-to-subset table, the red
-// subset that stops the next block, the template and placeholder starting point, the derived-count
-// rule, one worked sequence and the rationalization table. The skill is an asset, not code, so this
-// test reads it as text and executes nothing it documents.
+// Text-only proof of the authoring skill at its namespaced path: one procedure behind two modes, the
+// loop that runs each block's own subset before the next block, and the prose rule that keeps every
+// path in the file and output lines. The skill is an asset, not code, so this test reads it as text
+// and executes nothing it documents.
+//
+// The bare-named `assets/skills/author-spec.md` this file read before is removed in the same commit:
+// the skill moves into the namespace as an internal reference, and a second copy would be a second
+// door to the same text.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,10 +14,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SKILL = path.join(ROOT, 'assets', 'skills', 'author-spec.md');
+const SKILL = path.join(ROOT, 'assets', 'skills', 'internal', 'speclevel-author', 'SKILL.md');
+const RETIRED = path.join(ROOT, 'assets', 'skills', 'author-spec.md');
 const CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
-const SUBSETS = ['intent', 'contracts', 'tasks', 'graph', 'grill'];
-const MARKERS = ['NEEDS CLARIFICATION', 'TBD', 'TODO', 'FIXME', '???'];
+
+// The subsets the loop runs for each block, read from the checker's own list: the heavy suite's
+// artifacts and the light lane's brief. A subset the checker does not carry would be a command the
+// skill invents, so the names are the ones `check --only` accepts.
+const HEAVY_SUBSETS = ['intent', 'architecture', 'contracts', 'tasks', 'graph', 'grill'];
+const LIGHT_SUBSETS = ['brief', 'tasks', 'graph'];
+
 // A typed count of a list is exactly what the derived-count rule forbids; the skill states the rule
 // and must not break it in its own prose.
 const COUNT_OF_LIST =
@@ -38,29 +48,9 @@ const CONTRACT_LIVE = (() => {
 })();
 
 const skill = (() => {
-  assert.ok(existsSync(SKILL), 'assets/skills/author-spec.md must exist');
+  assert.ok(existsSync(SKILL), 'assets/skills/internal/speclevel-author/SKILL.md must exist');
   return read(SKILL);
 })();
-
-/** The body lines of one level-two section, heading excluded. */
-function section(text, heading) {
-  const lines = text.split('\n');
-  const start = lines.findIndex((line) => line.trim() === heading);
-  assert.notEqual(start, -1, `the skill carries the section "${heading}"`);
-  const body = [];
-  for (const line of lines.slice(start + 1)) {
-    if (line.startsWith('## ')) break;
-    body.push(line);
-  }
-  return body;
-}
-
-function tableRows(text, heading) {
-  return section(text, heading)
-    .filter((line) => line.startsWith('|'))
-    .slice(2)
-    .filter((line) => line.trim() !== '');
-}
 
 /** The contents of every fenced block, fence excluded. */
 function fencedBlocks(text) {
@@ -81,83 +71,75 @@ function wholeWord(name) {
   return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
 }
 
-test('the skill exists, names itself and is long enough to be a skill', () => {
+test('the skill exists at its namespaced path and the bare-named copy is gone', () => {
+  assert.ok(existsSync(SKILL), 'the author skill is installed from the namespace');
+  assert.equal(existsSync(RETIRED), false, 'assets/skills/author-spec.md must not survive as a second copy');
+});
+
+test('the skill declares its name, its description and the internal axis', () => {
+  assert.match(skill, /^---\nname: speclevel-author\ndescription: .+\ninvocation: internal\n---\n/);
+  assert.match(skill, /^# Author a specification or a brief$/m);
   assert.ok(skill.length > 1800, `the skill is ${skill.length} characters`);
-  assert.match(skill, /^---\nname: speclevel-author\ndescription: .+\n---\n/);
-  assert.match(skill, /^# Author a specification$/m);
 });
 
-test('the loop is stated as a rule: one block, its subset, a fix, the next block', () => {
-  assert.match(skill, /Write a block, run its `check --only`, fix, then the next block/);
-  assert.match(skill, /never drafts a whole\s+specification and validates afterwards/);
+test('one procedure, two modes: spec writes the heavy suite and task or fix writes the brief', () => {
+  for (const door of ['spec', 'task', 'fix']) {
+    assert.ok(skill.includes(`\`${door} `), `the skill names the door \`${door} <argument>\``);
+  }
+  assert.match(skill, /One procedure, two modes/);
+  for (const artifact of ['intent', 'architecture', 'contracts']) {
+    assert.ok(skill.includes(artifact), `the heavy mode names the ${artifact} block`);
+  }
+  assert.ok(skill.includes('brief'), 'the light mode names the brief');
+  assert.ok(skill.includes('## Diagnosis'), 'the fix mode names the diagnosis block');
+  assert.match(skill, /brief names no\s+task of its own/, 'the brief owns no task of its own');
 });
 
-test('the block-to-subset table matches every block with its own checker', () => {
-  const rows = tableRows(skill, '## The block-to-subset table');
-  for (const subset of SUBSETS) {
+test('each block runs its own subset, and the two modes name the subsets the checker accepts', () => {
+  for (const subset of [...HEAVY_SUBSETS, ...LIGHT_SUBSETS]) {
     assert.ok(skill.includes(`--only=${subset}`), `the skill names --only=${subset}`);
-    assert.ok(
-      rows.some((row) => row.includes(`--only=${subset}`)),
-      `the table maps a block to --only=${subset}`,
-    );
   }
-  assert.ok(skill.includes('--file <path>'), 'a single artifact is checked with --file <path>');
-  assert.ok(
-    rows.some((row) => row.includes('--file <path>')),
-    'the table carries the --file row',
-  );
+  const loop = fencedBlocks(skill).find((fence) => fence.includes('store-admin'));
+  assert.ok(loop, 'the skill carries a worked loop for the heavy mode');
+  const light = fencedBlocks(skill).find((fence) => fence.includes('fix-redirect'));
+  assert.ok(light, 'the skill carries a worked loop for the light mode');
+  const commands = loop.split('\n').map((line) => line.replace(/#.*$/, '').trim()).filter(Boolean);
+  assert.equal(commands[0], 'speclevel new store-admin', 'the loop opens on the skeleton');
+  assert.ok(commands.some((command) => command.includes('--only=intent')), 'the loop runs the subsets');
+  assert.ok(commands.at(-1).endsWith('--all'), 'the loop ends on one whole-specification run');
 });
 
-test('a red subset stops the next block and a gate finding is a skipped loop', () => {
-  assert.match(skill, /A block may not start while the previous subset is red/);
-  assert.match(skill, /mechanical finding at the\s+whole-spec gate means the loop was skipped/);
+test('the loop is a rule: a block, its subset, a fix, the next block', () => {
+  assert.match(skill, /Write a block, run that block's subset, fix what the subset reports, then open the next block/);
+  assert.match(skill, /never drafts a whole artifact and validates it afterwards/);
+  assert.match(skill, /A block may not open while the previous subset is red/);
+  assert.match(skill, /mechanical finding at\s+that run means the loop was skipped/);
 });
 
-test('the starting point is the template set and every placeholder marker must be replaced', () => {
-  assert.ok(skill.includes('specs/_template/'), 'the skill starts from the template set');
-  for (const marker of MARKERS) {
-    assert.ok(skill.includes(marker), `the placeholder list carries ${marker}`);
-  }
-  assert.match(skill, /Every field the author must decide carries a placeholder marker/);
+test('the prose rule keeps every path to the file and output lines', () => {
+  assert.match(skill, /`Files:`, `Outputs:` and `Inputs:`/, 'the carriers of a path are named');
+  assert.ok(skill.includes('`PROSE_PATH`'), 'the path rule names its finding');
+  assert.ok(skill.includes('`PROSE_CODE`'), 'the fenced-block rule names its finding');
+  assert.ok(skill.includes('(check: <reference>)'), 'an acceptance item carries its own reference');
+  assert.match(skill, /names no file of\s+its own/, 'a task block describes behaviour, not files');
 });
 
 test('the derived-count rule is stated and a disagreement is DERIVED_MISMATCH', () => {
   assert.ok(skill.includes('DERIVED_MISMATCH'), 'the skill names the code');
   assert.match(skill, /A number that describes a list is never typed by hand/);
-  assert.match(skill, /stated total that disagrees with the counted one/);
-});
-
-test('one worked sequence shows the loop in five to eight commands', () => {
-  const block = fencedBlocks(skill).find((fence) => fence.includes('store-admin'));
-  assert.ok(block, 'the skill carries a fenced example for store-admin');
-  const commands = block
-    .split('\n')
-    .map((line) => line.replace(/#.*$/, '').trim())
-    .filter((line) => line.startsWith('speclevel '));
-  assert.ok(
-    commands.length >= 5 && commands.length <= 8,
-    `the sequence has ${commands.length} commands`,
-  );
-  assert.equal(commands[0], 'speclevel new store-admin');
-  assert.ok(
-    commands.some((command) => command.includes('--only=intent')),
-    'the sequence runs a subset, not only the whole spec',
-  );
-  assert.ok(
-    commands.some((command) => command.trim() === 'speclevel check specs/store-admin --all'),
-    'the sequence ends with one whole-spec run',
-  );
-});
-
-test('the rationalization table has four or five rows and the unclear-task rule is carried', () => {
-  const rows = tableRows(skill, '## Rationalization table');
-  assert.ok(rows.length >= 4 && rows.length <= 5, `the table has ${rows.length} rows`);
-  assert.match(skill, /An unclear task is not a task/);
-  assert.match(skill, /make it work/);
+  assert.match(skill, /stated total that\s+disagrees\s+with the counted one/);
 });
 
 test('the skill keeps its own derived-count rule: no count of tasks, waves or contracts', () => {
   assert.doesNotMatch(skill, COUNT_OF_LIST);
+  assert.match(skill, /is referenced and never\s+counted/);
+});
+
+test('the skill is an internal reference reached only through a verb, never an entry', () => {
+  assert.match(skill, /internal reference/);
+  assert.match(skill, /reached only through a verb/);
+  assert.match(skill, /never\s+an\s+entry/);
+  assert.match(skill, /never loads itself/);
 });
 
 test('the skill stays inside the repository boundaries: no Cyrillic, no forbidden name', { skip: CONTRACT_LIVE.missing || false }, () => {

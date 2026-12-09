@@ -207,7 +207,9 @@ function bareReport(dir, table) {
 }
 
 // The import is lazy and per invocation. A module a later wave has not written yet degrades to
-// `E_INTERNAL` and exit 2 inside the boundary instead of a load-time crash.
+// `E_INTERNAL` and exit 2 inside the boundary instead of a load-time crash. A row that names no
+// module is the same fault and not a dispatch: the verb a row advertises always has a command that
+// measures its door, and the skill line is that command's own output (`src/commands/spec.js`).
 async function dispatch(row, argv, globals) {
   const specifier = row.module;
   if (typeof specifier !== 'string' || specifier === '') {

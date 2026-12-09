@@ -180,6 +180,9 @@ test('init --templates writes the workspace, the template copy and the managed b
   assert.match(read(dir, 'AGENTS.md'), /<!-- speclevel:start -->/);
   for (const relative of [
     '.opencode/skills/speclevel/SKILL.md',
+    '.opencode/skills/speclevel-format/SKILL.md',
+    '.opencode/skills/speclevel-author/SKILL.md',
+    '.opencode/skills/speclevel-grill/SKILL.md',
     '.opencode/skills/speclevel-execute/SKILL.md',
     '.opencode/skills/speclevel-review/SKILL.md',
     '.opencode/agents/speclevel-review.md',
@@ -214,7 +217,10 @@ test('a default init copies no template and leaves the scaffolded project commit
         '.gitignore',
         '.opencode/agents/speclevel-review.md',
         '.opencode/commands/speclevel.md',
+        '.opencode/skills/speclevel-author/SKILL.md',
         '.opencode/skills/speclevel-execute/SKILL.md',
+        '.opencode/skills/speclevel-format/SKILL.md',
+        '.opencode/skills/speclevel-grill/SKILL.md',
         '.opencode/skills/speclevel-review/SKILL.md',
         '.opencode/skills/speclevel/SKILL.md',
         '.speclevel/config.json',

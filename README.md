@@ -86,12 +86,14 @@ prints one block per specification and closes with the summary line
 `<n> specs, <c> critical, <w> warn, <i> info`; a fresh `demo` is `draft`, so `check` skips it until
 `status demo grilled` moves it forward, and the process exits 0 when no finding is critical.
 
-The agent integration `init` writes is the managed block, three skills per agent (`speclevel`,
-`execute-spec` and `speclevel-review`) and the `speclevel-review` subagent. From then on the agent
-works through those skills, and the skills call `start`, `plan`, `context`, `claim`, `done` and
-`release` themselves. The binary never starts an agent and never calls a model: run outside an agent
-session, `speclevel` only validates files and moves markers. The command sections below document the
-commands as the skills run them; type one yourself to debug a skill or in a CI job.
+The agent integration `init` writes is the managed block, six skills per agent (the entry `speclevel`
+and the five internal `speclevel-format`, `speclevel-author`, `speclevel-grill`, `speclevel-execute`
+and `speclevel-review`), the `speclevel-review` subagent and, where the convention lists a command
+directory, the `/speclevel` command. From then on the agent works through those skills, and the
+skills call `start`, `plan`, `context`, `claim`, `done` and `release` themselves. The binary never
+starts an agent and never calls a model: run outside an agent session, `speclevel` only validates
+files and moves markers. The command sections below document the commands as the skills run them;
+type one yourself to debug a skill or in a CI job.
 
 In practice you ask the agent in plain words, and the skill runs the commands:
 
@@ -109,11 +111,15 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 The verb surface is one closed table. `speclevel --help` prints it, an unknown verb is a usage error
 that lists it, and every row states its argument, its preconditions, the artifact it writes, the
 skill it dispatches to and its exit codes. The table names only verbs whose module ships, so the list
-grows with the tool and never advertises a command that would answer an internal error.
+grows with the tool and never advertises a command that would answer an internal error; an authoring
+verb measures its own door before it prints the skill line.
 
 ```sh
 speclevel init
 speclevel new demo --kind heavy
+speclevel spec billing
+speclevel task billing
+speclevel fix billing
 speclevel check
 speclevel list
 speclevel show demo

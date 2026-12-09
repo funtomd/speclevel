@@ -148,7 +148,10 @@ test('no internal skill takes the entry\'s name', () => {
 // What `init` installs, read from the installer itself rather than from the asset tree: the dry run
 // prints one `plan: created` line per file, and a skill is the directory whose `SKILL.md` it plans to
 // write. The entry installs under the product name `speclevel` and the internal skills under their
-// namespaced directories, so the directory name is the skill name the installer writes.
+// namespaced directories, so the directory name is the skill name the installer writes. The set is
+// the installer's plan and nothing else: a skill the library ships but no convention installs is a
+// skill nobody gets, and that is a defect for the two rules below to report rather than a name the
+// union with the asset tree can hide.
 let installedNames;
 function installedSkillNames() {
   if (installedNames === undefined) {
@@ -177,6 +180,18 @@ function readInstalledSkillNames() {
   }
 }
 
+// The skills the library ships: the entry, and one directory per internal skill that carries its
+// `SKILL.md`.
+function shippedSkillNames() {
+  const names = new Set(['speclevel']);
+  for (const entry of readdirSync(INTERNAL_ROOT, { withFileTypes: true })) {
+    if (entry.isDirectory() && existsSync(path.join(INTERNAL_ROOT, entry.name, 'SKILL.md'))) {
+      names.add(entry.name);
+    }
+  }
+  return names;
+}
+
 // The rows whose skill the installer never writes. A row with no skill is not judged: a verb that
 // dispatches nothing names nothing, and the clause is about a name that is promised, not about a
 // promise the row does not make.
@@ -187,12 +202,36 @@ function rowsNamingUnknownSkill(rows, installed) {
 test('every skill a verb names is a skill the library installs', () => {
   const installed = installedSkillNames();
   assert.ok(installed.size >= 2, `the installer writes ${installed.size} skills`);
-  assert.ok(installed.has('speclevel-execute'), 'the executor installs under its contracted name');
-  assert.ok(installed.has('speclevel-review'), 'the reviewer installs under its contracted name');
+  for (const name of ['speclevel-author', 'speclevel-execute', 'speclevel-review']) {
+    assert.ok(installed.has(name), `the ${name} skill installs under its contracted name`);
+  }
   assert.deepEqual(
     rowsNamingUnknownSkill(verbRows(), installed).map((row) => `${row.verb}: ${row.skill}`),
     [],
     'a row names a skill the installer never writes',
+  );
+});
+
+// The rule above only bites when a verb names a skill; a skill the library ships and no convention
+// installs is the same defect one step earlier, and it would reach the person as a dispatch line
+// whose skill is absent. So every shipped skill is installed too, and the two sets are one set.
+test('every shipped skill is a skill the library installs', () => {
+  const installed = installedSkillNames();
+  const missing = [...shippedSkillNames()].filter((name) => !installed.has(name));
+  assert.deepEqual(missing, [], 'the library ships a skill no convention installs');
+});
+
+// The author is shipped at the namespaced path the layout contract names, and it is the one skill
+// this block moves: the bare-named file it replaces is gone rather than a second copy.
+test('the author skill ships under its namespace and the bare-named copy is retired', () => {
+  assert.ok(
+    existsSync(path.join(INTERNAL_ROOT, 'speclevel-author', 'SKILL.md')),
+    'assets/skills/internal/speclevel-author/SKILL.md must exist',
+  );
+  assert.equal(
+    existsSync(path.join(SKILLS_ROOT, 'author-spec.md')),
+    false,
+    'assets/skills/author-spec.md must not survive as a second copy',
   );
 });
 
@@ -208,7 +247,7 @@ test('a row naming a skill the installer does not write fails the rule', () => {
     ['ghost'],
     'the rule must reject a skill outside the installed set',
   );
-  assert.deepEqual(rowsNamingUnknownSkill([{ verb: 'go', skill: 'speclevel-execute' }], installed), []);
+  assert.deepEqual(rowsNamingUnknownSkill([{ verb: 'spec', skill: 'speclevel-author' }], installed), []);
   assert.deepEqual(rowsNamingUnknownSkill([{ verb: 'status', skill: null }], installed), []);
 });
 
