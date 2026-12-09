@@ -1,14 +1,17 @@
 // `review <slug>`: the door to the reviewing skill (contracts/review.md; Requirement 12.7 and
 // 12.8 for the two kinds and the two refusals).
 //
-// The verb is a door, not a writer. It checks the two preconditions the contract states and prints
-// the line that names the skill: `review <slug> · <artifact> · load speclevel-review`, and with
-// `--close` the same line for the closing round. The round itself — its verdict, its blockers, the
-// reviewer identifier of a closing round and the three frontmatter fields of a text round — is the
-// skill's: `specs/speclevel-mvp/contracts/review.md` states that the skill is the only thing that
-// may call a model, and `contracts/review.md` says the writer is the reviewing flow `review
-// <slug> --close` dispatches to. A verdict is a judgement, so the deterministic layer never
-// invents one; the command writes no file at all.
+// The text round is a door and nothing more: it checks its precondition and prints the line that
+// names the skill, `review <slug> · <artifact> · load speclevel-review`. The round — its verdict,
+// its blockers and the three frontmatter fields — is the skill's: `specs/speclevel-mvp/contracts/
+// review.md` states that the skill is the only thing that may call a model. A verdict is a
+// judgement, so the deterministic layer never invents one and the text round writes no file at all.
+//
+// The closing round is the one file the command writes, because `close` compares its `reviewer`
+// with the claim family's identifier and no model can supply that: the command appends exactly one
+// round, opened with its kind `close` and the reviewer the caller names, and the reviewing skill
+// appends the verdict under that heading (contracts/review.md, "Append-only, and written by the
+// reviewer"). A second closing round is refused — the finished work is judged once.
 //
 // The text round is the bare call and `--close` is its one kind flag, so a second `--close` is
 // `E_REVIEW_KIND`; a text-kind flag is not a flag this row carries and answers the boundary's
@@ -22,9 +25,12 @@ import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
+import { writeAtomic } from '../fs-utils.js';
 import { createTree } from '../tree.js';
+import { parseClosures } from './close.js';
 
 const SKILL = 'speclevel-review';
+const REVIEW_FILE = 'review.md';
 
 // The eight states of contracts/lifecycle.md, in ordinal order: the text gate opens at `grilled`
 // and later. Declared here rather than imported from the payload layer, which owns the payload
@@ -47,13 +53,14 @@ function refusal(code, description, fix) {
 }
 
 // `--dir` is lifted by the command boundary; what remains here is the slug, this command's
-// `--specs-dir` and its one kind flag, `--close`. The review row of `contracts/cli.md` carries only
-// `--close`, so a text-kind flag or `--json` is not a flag it accepts: the boundary answers `--text`
-// with a usage error, and `--json` — which the boundary lifts for every verb — is refused below
-// rather than silently ignored.
+// `--specs-dir`, its one kind flag `--close` and the `--owner` a closing round records. The review
+// row of `contracts/cli.md` carries only `--close`, so a text-kind flag or `--json` is not a flag it
+// accepts: the boundary answers `--text` with a usage error, and `--json` — which the boundary lifts
+// for every verb — is refused below rather than silently ignored.
 function parseArgs(argv) {
   const positionals = [];
   let specsDir;
+  let owner;
   let kind = null;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
   for (let index = 0; index < tokens.length; index += 1) {
@@ -71,6 +78,19 @@ function parseArgs(argv) {
       specsDir = token.slice('--specs-dir='.length);
       continue;
     }
+    if (token === '--owner') {
+      const value = tokens[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--owner'");
+      }
+      owner = value;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith('--owner=')) {
+      owner = token.slice('--owner='.length);
+      continue;
+    }
     if (token === '--close') {
       if (kind !== null) {
         throw refusal('E_REVIEW_KIND', `review takes one kind, and '${token}' names a second`);
@@ -83,7 +103,7 @@ function parseArgs(argv) {
     }
     positionals.push(token);
   }
-  return { positionals, specsDir, kind: kind ?? KIND_TEXT };
+  return { positionals, specsDir, owner, kind: kind ?? KIND_TEXT };
 }
 
 function pickName(positionals) {
@@ -132,6 +152,45 @@ function textRefusal(slug, status) {
   );
 }
 
+// `--owner` wins; otherwise the environment variable, the same rule the claim family applies, so
+// the round's `reviewer` is an identifier `close` can compare with the evidence `owner`. An empty
+// value at either level is absent.
+function resolveReviewer(flag) {
+  const fromEnv = typeof process.env.SPECLEVEL_OWNER === 'string' ? process.env.SPECLEVEL_OWNER.trim() : '';
+  const fromFlag = typeof flag === 'string' ? flag.trim() : '';
+  const reviewer = fromFlag !== '' ? fromFlag : fromEnv;
+  if (reviewer === '') {
+    throw new CliError('E_NO_OWNER', 'a closing round names its reviewer: pass --owner or set SPECLEVEL_OWNER');
+  }
+  // The identifier lands on one field line of `review.md`; a line break would write a second field.
+  if (/[\r\n]/.test(reviewer)) {
+    throw usage("'--owner' and SPECLEVEL_OWNER name a reviewer on one line");
+  }
+  return reviewer;
+}
+
+// The closing round this command appends: the heading and the date the checker reads, then the two
+// fields the review contract owns for this kind. The verdict is not here — it is the reviewing
+// skill's judgement, appended under this heading.
+function closingRoundText(number, date, reviewer) {
+  return [
+    `## Round ${number} \u2014 ${date} \u2014 ${SKILL}`,
+    '',
+    '- kind: close',
+    `- reviewer: ${reviewer}`,
+    '',
+  ].join('\n');
+}
+
+// Append one block to a review log, leaving every existing byte where it was.
+function appendRound(existing, block) {
+  const text = typeof existing === 'string' ? existing : '';
+  if (text.trim() === '') {
+    return block;
+  }
+  return `${text.endsWith('\n') ? text : `${text}\n`}\n${block}`;
+}
+
 export async function run(name, argv, globals = {}) {
   const options = globals !== null && typeof globals === 'object' ? globals : {};
   const out = typeof options.out === 'function' ? options.out : (text) => process.stdout.write(text);
@@ -145,7 +204,7 @@ export async function run(name, argv, globals = {}) {
     throw usage("unknown flag '--json'");
   }
 
-  const { positionals, specsDir: specsDirFlag, kind } = parseArgs(argv);
+  const { positionals, specsDir: specsDirFlag, owner, kind } = parseArgs(argv);
   const specName = pickName(positionals);
 
   const config = readConfig(rootDir);
@@ -164,6 +223,20 @@ export async function run(name, argv, globals = {}) {
     if (status !== 'in-progress') {
       throw closingRefusal(specName, status);
     }
+    const reviewer = resolveReviewer(owner);
+    const rounds = parseClosures(typeof spec.files.review === 'string' ? spec.files.review : '');
+    const closing = rounds.find((round) => round.kind === 'close');
+    if (closing !== undefined) {
+      throw refusal(
+        'E_REVIEW_STATE',
+        `review ${specName} --close: ${REVIEW_FILE} already carries the closing round ${closing.number}`,
+        `speclevel close ${specName}`,
+      );
+    }
+    const number = rounds.reduce((highest, round) => Math.max(highest, round.number), 0) + 1;
+    const date = new Date().toISOString().slice(0, 10);
+    const reviewFile = path.resolve(projectRoot, spec.dir, REVIEW_FILE);
+    writeAtomic(reviewFile, appendRound(spec.files.review, closingRoundText(number, date, reviewer)));
   } else {
     if (!parsed.ok) {
       throw refusal(
