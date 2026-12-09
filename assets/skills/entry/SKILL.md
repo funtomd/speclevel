@@ -75,8 +75,7 @@ The human never runs a lifecycle command, and the entry never invents his decisi
 recorded, and nothing stands in for either one:
 
 1. "I agree with the specification" - only after this sentence does the entry run the status command
-   that approves, passing his own words in the attestation. Without it the entry does not approve,
-   whatever the review verdict says.
+   that approves. Without it the entry does not approve, whatever the review verdict says.
 2. "begin" - only after this sentence does the entry run `start`. Without it the entry does not
    start, whatever the specification's status says.
 

@@ -28,7 +28,7 @@ import { read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
-import { resolveRef } from '../git.js';
+import { configValue, resolveRef } from '../git.js';
 import { hasBlockers, transition } from '../lifecycle.js';
 import { parseStateLine, parseTasks } from '../markers.js';
 import { RUN_FILE, isLocked } from '../runstate.js';
@@ -38,7 +38,7 @@ import { lightEligible } from './plan.js';
 import { specRow, renderLine } from './list.js';
 import { readPlan } from './next.js';
 
-const VALUE_FLAGS = new Set(['--specs-dir', '--branch', '--commit', '--agreed-by', '--agreed-words']);
+const VALUE_FLAGS = new Set(['--specs-dir', '--branch', '--commit', '--agreed-by']);
 const BRIEF_FILE = 'brief.md';
 const INTENT_FILE = 'intent.md';
 const GRILL_FILE = 'grill.md';
@@ -69,6 +69,16 @@ function notFound(description) {
 function refusal(code, description, fix) {
   const suffix = fix === undefined ? '' : ` · run: ${fix}`;
   return new CliError(code, `${description}${suffix}`, EXIT_FINDINGS);
+}
+
+// The value the approval is recorded against, in the contract's order: the flag when given and
+// non-empty, then `user.name`, then `user.email`. An empty result is no attestor at all.
+function attestorOf(flagValue, cwd) {
+  const flag = typeof flagValue === 'string' ? flagValue.trim() : '';
+  if (flag !== '') {
+    return flag;
+  }
+  return configValue('user.name', cwd) || configValue('user.email', cwd) || '';
 }
 
 function isDirectory(absolute) {
@@ -121,8 +131,7 @@ function request(name, parsed) {
   const { flags, positional } = parsed;
   const specsDir = flags['--specs-dir'];
   const agreedBy = flags['--agreed-by'];
-  const agreedWords = flags['--agreed-words'];
-  const attestation = agreedBy !== undefined || agreedWords !== undefined;
+  const attestation = agreedBy !== undefined;
 
   if (name === 'status') {
     if (positional.length > 2) {
@@ -154,7 +163,6 @@ function request(name, parsed) {
       commitFlag: undefined,
       branchRef: undefined,
       agreedBy,
-      agreedWords,
     };
   }
 
@@ -680,7 +688,7 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out }) {
       'R_APPROVED',
       `start ${wanted.specName}: the status is "${status}", not "approved"`,
       `speclevel review ${wanted.specName}, then speclevel status ${wanted.specName} approved `
-        + '--agreed-by <you> --agreed-words "<his words>"',
+        + '--agreed-by <you> (or set git config user.name)',
     );
   }
 
@@ -781,7 +789,7 @@ export async function run(name, argv, globals = {}) {
   const primary = readPrimary(spec.absolute);
 
   // The three states a verb owns cannot be written by the plain transition, and the approval needs
-  // the human's attestation (contracts/lifecycle.md). Both refusals come before the guard writes.
+  // an attestor (contracts/lifecycle.md). Both refusals come before the guard writes.
   if (name === 'status' && wanted.target !== undefined && Object.hasOwn(STATE_OWNER, wanted.target)) {
     throw refusal(
       'R_STATE_OWNED',
@@ -789,14 +797,14 @@ export async function run(name, argv, globals = {}) {
       STATE_OWNER[wanted.target](wanted.specName),
     );
   }
+  let agreedBy;
   if (wanted.target === 'approved') {
-    const by = typeof wanted.agreedBy === 'string' ? wanted.agreedBy.trim() : '';
-    const words = typeof wanted.agreedWords === 'string' ? wanted.agreedWords.trim() : '';
-    if (by === '' || words === '') {
+    agreedBy = attestorOf(wanted.agreedBy, rootDir);
+    if (agreedBy === '') {
       throw refusal(
         'R_NO_ATTESTATION',
-        `status ${wanted.specName} approved: the human must agree first, and his words are recorded`,
-        `speclevel status ${wanted.specName} approved --agreed-by <you> --agreed-words "<his words>"`,
+        `status ${wanted.specName} approved: no attestor; pass --agreed-by, or set git config user.name`,
+        `speclevel status ${wanted.specName} approved --agreed-by <you>`,
       );
     }
     assertApprovalLocks({ spec, primary, slug: wanted.specName });
@@ -870,8 +878,7 @@ export async function run(name, argv, globals = {}) {
     amendments,
     tasks,
     mechanical,
-    agreedBy: wanted.agreedBy,
-    agreedWords: wanted.agreedWords,
+    agreedBy,
   });
 
   writer(primaryFile, result);

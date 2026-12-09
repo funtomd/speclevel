@@ -37,7 +37,6 @@ kind: heavy
 status: in-progress
 agreed_by: alex
 agreed_at: 2026-12-08
-agreed_words: I agree with the specification
 branch: feature/demo
 started: 2026-12-08
 shipped:

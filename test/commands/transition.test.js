@@ -177,9 +177,7 @@ function intent(status, overrides = {}) {
     verdict: 'APPROVED',
     reviewed: '2026-12-06',
     blockers: 0,
-    ...(ATTESTED.has(status) ? {
-      agreed_by: 'test', agreed_at: '2026-12-06', agreed_words: 'I agree',
-    } : {}),
+    ...(ATTESTED.has(status) ? { agreed_by: 'test', agreed_at: '2026-12-06' } : {}),
     ...overrides,
   };
   const lines = ['---'];
@@ -251,7 +249,7 @@ test('status moves one state forward and prints the arrow line', async () => {
   const dir = project('grilled');
   try {
     const { code, stdout } = await command(dir, 'status', [
-      'demo', 'approved', '--agreed-by', 'alex', '--agreed-words', 'I agree with the specification',
+      'demo', 'approved', '--agreed-by', 'alex',
     ]);
     assert.equal(code, 0);
     assert.equal(stdout, 'demo: grilled -> approved\n');
@@ -362,7 +360,7 @@ test('--json prints the one result payload', async () => {
   const dir = project('grilled');
   try {
     const { lines } = await command(dir, 'status', [
-      'demo', 'approved', '--agreed-by', 'alex', '--agreed-words', 'I agree',
+      'demo', 'approved', '--agreed-by', 'alex',
     ], true);
     assert.deepEqual(JSON.parse(lines[lines.length - 1]), {
       event: 'result',
@@ -488,7 +486,6 @@ test('status archived writes the date when the specification is clean', async ()
     shipped: 'abcdef1',
     agreed_by: 'alex',
     agreed_at: '2026-12-07',
-    agreed_words: 'I agree with the specification',
   }, { marker: 'x' });
   try {
     const { code, stdout } = await command(dir, 'status', ['demo', 'archived']);
@@ -508,7 +505,6 @@ test('archive is the verb form: it writes the date with no state argument', asyn
     shipped: 'abcdef1',
     agreed_by: 'alex',
     agreed_at: '2026-12-07',
-    agreed_words: 'I agree with the specification',
   }, { marker: 'x' });
   try {
     const { code, stdout } = await command(dir, 'archive', ['demo']);
@@ -596,7 +592,6 @@ function brief(status, options = {}) {
     ...(options.agreed_by === undefined ? {} : {
       agreed_by: options.agreed_by,
       agreed_at: options.agreed_at,
-      agreed_words: options.agreed_words,
     }),
   };
   const lines = ['---'];
@@ -647,7 +642,7 @@ const CLAIMED_PLAN = `# Tasks: demo
 function lightProject(status, options = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-transition-'));
   const attestation = ATTESTED.has(status) && options.agreed_by === undefined
-    ? { agreed_by: 'test', agreed_at: '2026-12-08', agreed_words: 'I agree' }
+    ? { agreed_by: 'test', agreed_at: '2026-12-08' }
     : {};
   write(dir, 'specs/demo/brief.md', brief(status, { ...attestation, ...options }));
   write(dir, 'specs/demo/tasks.md', options.tasks ?? LIGHT_PLAN);
@@ -670,7 +665,7 @@ test('status moves a light brief and leaves its body byte-identical', async () =
   try {
     const before = read(dir, 'specs/demo/brief.md');
     const { code, stdout } = await command(dir, 'status', [
-      'demo', 'approved', '--agreed-by', 'alex', '--agreed-words', 'I agree with the brief',
+      'demo', 'approved', '--agreed-by', 'alex',
     ]);
 
     assert.equal(code, 0);
@@ -728,7 +723,6 @@ test('status archived writes its date in a light brief whose State line is done'
     state: 'done',
     agreed_by: 'alex',
     agreed_at: '2026-12-07',
-    agreed_words: 'I agree with the specification',
   });
   try {
     const before = read(dir, 'specs/demo/brief.md');
@@ -772,9 +766,24 @@ test('archive refuses a light brief whose plan holds a claimed task', async () =
 // test/commands/next.test.js beside `next`, the closing verb in test/commands/close.test.js.
 // ---------------------------------------------------------------------------------------------
 
-const ATTESTATION = ['--agreed-by', 'alex', '--agreed-words', 'I agree with the specification'];
+const ATTESTATION = ['--agreed-by', 'alex'];
 
-test('status <slug> approved records who agreed, when and his own words', async () => {
+// A git config file the attestation tests point at as `GIT_CONFIG_GLOBAL`, with the system config
+// off, so the identity the command falls back to is written here and not read from this machine.
+function gitConfig(dir, values) {
+  const lines = ['[user]'];
+  if (values.name !== undefined) lines.push(`\tname = ${values.name}`);
+  if (values.email !== undefined) lines.push(`\temail = ${values.email}`);
+  const file = path.join(dir, 'gitconfig');
+  writeFileSync(file, `${lines.join('\n')}\n`);
+  return file;
+}
+
+function withGitConfig(dir, file) {
+  return { GIT_CONFIG_GLOBAL: file, GIT_CONFIG_NOSYSTEM: '1' };
+}
+
+test('status <slug> approved records who agreed and when, and writes no agreed_words', async () => {
   const dir = project('grilled');
   try {
     const { code, stdout } = await command(dir, 'status', ['demo', 'approved', ...ATTESTATION]);
@@ -783,29 +792,64 @@ test('status <slug> approved records who agreed, when and his own words', async 
     const text = read(dir, 'specs/demo/intent.md');
     assert.match(text, /^agreed_by: alex$/m);
     assert.match(text, /^agreed_at: \d{4}-\d{2}-\d{2}$/m);
-    assert.match(text, /^agreed_words: I agree with the specification$/m);
+    assert.equal(/^agreed_words:/m.test(text), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('status <slug> approved refuses half an attestation with R_NO_ATTESTATION', async () => {
+test('status <slug> approved takes the git user.name when no --agreed-by is given', () => {
+  const dir = project('grilled');
+  try {
+    const env = withGitConfig(dir, gitConfig(dir, { name: 'Rita Reviewer', email: 'rita@example.test' }));
+    const result = binary(dir, ['status', 'demo', 'approved'], env);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo: grilled -> approved\n');
+    const text = read(dir, 'specs/demo/intent.md');
+    assert.match(text, /^agreed_by: Rita Reviewer$/m);
+    assert.match(text, new RegExp(`^agreed_at: ${new Date().toISOString().slice(0, 10)}$`, 'm'));
+    assert.equal(/^agreed_words:/m.test(text), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('status <slug> approved falls back to the git user.email when user.name is empty', () => {
+  const dir = project('grilled');
+  try {
+    const env = withGitConfig(dir, gitConfig(dir, { name: '', email: 'only@example.test' }));
+    const result = binary(dir, ['status', 'demo', 'approved'], env);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^agreed_by: only@example\.test$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('status <slug> approved with no flag and no git identity is R_NO_ATTESTATION', () => {
   const dir = project('grilled');
   try {
     const before = read(dir, 'specs/demo/intent.md');
-    for (const argv of [
-      ['demo', 'approved'],
-      ['demo', 'approved', '--agreed-by', 'alex'],
-      ['demo', 'approved', '--agreed-words', 'I agree'],
-      ['demo', 'approved', '--agreed-by', 'alex', '--agreed-words', '   '],
-    ]) {
-      await assert.rejects(command(dir, 'status', argv), (error) => {
-        assert.equal(error.code, 'R_NO_ATTESTATION');
-        assert.equal(error.exit, 1);
-        return true;
-      });
-    }
+    const env = withGitConfig(dir, gitConfig(dir, { name: '', email: '' }));
+    const result = binary(dir, ['status', 'demo', 'approved'], env);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^R_NO_ATTESTATION: /);
+    assert.match(result.stderr, /--agreed-by/);
+    assert.match(result.stderr, /git config user\.name/);
     assert.equal(read(dir, 'specs/demo/intent.md'), before, 'a refused approval writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--agreed-words is an unknown flag at the boundary and writes nothing', () => {
+  const dir = project('grilled');
+  try {
+    const before = read(dir, 'specs/demo/intent.md');
+    const result = binary(dir, ['status', 'demo', 'approved', '--agreed-words', 'x']);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /^E_USAGE: unknown flag '--agreed-words'/);
+    assert.equal(read(dir, 'specs/demo/intent.md'), before, 'nothing is written');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

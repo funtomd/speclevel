@@ -30,7 +30,6 @@ function doc(...lines) {
 const ATTESTED = [
   'agreed_by: alex',
   'agreed_at: 2026-12-08',
-  'agreed_words: I agree with the specification',
 ];
 
 const codes = (findings) => findings.map((finding) => finding.code);
@@ -57,7 +56,7 @@ function fieldsOf(text) {
   return fields;
 }
 
-test('an approved specification without the three fields is LIFECYCLE_NO_ATTESTATION at critical', () => {
+test('an approved specification without the two fields is LIFECYCLE_NO_ATTESTATION at critical', () => {
   const findings = checkAttestation({ text: doc('status: approved', 'updated: 2026-12-08') });
 
   assert.deepEqual(codes(findings), ['LIFECYCLE_NO_ATTESTATION']);
@@ -65,13 +64,36 @@ test('an approved specification without the three fields is LIFECYCLE_NO_ATTESTA
   assert.equal(findings[0].file, 'intent.md');
   assert.equal(findings[0].line, null);
   assert.match(findings[0].message, /agreed_by/);
+  assert.match(findings[0].message, /agreed_at/);
 });
 
-test('an approved specification with all three fields is clean', () => {
+test('an approved specification with both fields is clean', () => {
   const findings = checkAttestation({
     text: doc('status: approved', 'updated: 2026-12-08', ...ATTESTED),
   });
   assert.deepEqual(findings, []);
+});
+
+test('a legacy agreed_words key is unknown and is not a finding', () => {
+  const findings = checkAttestation({
+    text: doc(
+      'status: approved',
+      'updated: 2026-12-08',
+      ...ATTESTED,
+      'agreed_words: I agree with the specification',
+    ),
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('an approved specification missing agreed_at is LIFECYCLE_NO_ATTESTATION at critical', () => {
+  const findings = checkAttestation({
+    text: doc('status: approved', 'updated: 2026-12-08', 'agreed_by: alex'),
+  });
+
+  assert.deepEqual(codes(findings), ['LIFECYCLE_NO_ATTESTATION']);
+  assert.equal(findings[0].severity, 'critical');
+  assert.match(findings[0].message, /agreed_at/);
 });
 
 test('half an attestation is no attestation', () => {
@@ -84,7 +106,7 @@ test('half an attestation is no attestation', () => {
     );
   }
   // An empty value is unset, the same meaning the transition guard gives it.
-  const empty = ATTESTED.map((line) => (line.startsWith('agreed_words:') ? 'agreed_words:' : line));
+  const empty = ATTESTED.map((line) => (line.startsWith('agreed_at:') ? 'agreed_at:' : line));
   assert.deepEqual(
     codes(checkAttestation({ text: doc('status: approved', 'updated: 2026-12-08', ...empty) })),
     ['LIFECYCLE_NO_ATTESTATION'],

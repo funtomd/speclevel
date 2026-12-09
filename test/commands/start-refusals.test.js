@@ -142,7 +142,7 @@ function intent(status, overrides = {}) {
     updated: '2026-12-06',
     revision: 1,
     ...(status === 'approved' || status === 'in-progress' ? {
-      agreed_by: 'test', agreed_at: '2026-12-06', agreed_words: 'I agree',
+      agreed_by: 'test', agreed_at: '2026-12-06',
     } : {}),
     ...overrides,
   };

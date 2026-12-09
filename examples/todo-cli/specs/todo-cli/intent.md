@@ -10,7 +10,6 @@ reviewed: 2026-12-07
 blockers: 0
 agreed_by: alex
 agreed_at: 2026-12-07
-agreed_words: I agree with the specification
 ---
 
 # Intent: todo-cli

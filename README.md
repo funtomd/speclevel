@@ -175,8 +175,7 @@ speclevel baseline <name>
 
 `status <name> <state>` moves a specification to a state the plain transition owns and stamps the
 date; `in-progress`, `done` and `shipped` are refused there because `start`, `close` and `ship` are
-the verbs that check them, and `status <name> approved` additionally records the human's agreement:
-who agreed, when, and his own words;
+the verbs that check them, and `status <name> approved` records who approved and when;
 `start <name> --branch <branch>` moves it to `in-progress`, records the branch and prints the wave it has
 opened — every open task of that wave with its files, its bundle and the line that claims it, or one line
 saying nothing is ready; `ship <name> --commit <sha>` (or `--branch <branch>`) moves it to `shipped` and
@@ -191,8 +190,8 @@ one specification's line. Both read verbs take `--json`. `review <name>` prints 
 reviewing skill, and with `--close` the closing round's. It also adds `update`, which reinstalls the integration
 files for the version the binary ships, prints both versions and leaves a file the user changed alone until
 `--force` names it, and `close <name>`, which marks a finished specification `done`. `status <name> <state>`
-is still the transition, and it now refuses to record `approved` without the human's own words: the agent runs
-it with `--agreed-by` and `--agreed-words` once the human has said he agrees.
+is still the transition, and `status <name> approved` records who approved: it takes an optional `--agreed-by`
+and otherwise falls back to `git config user.name`, then `git config user.email`.
 
 Five commands carry a single task from free to done:
 
