@@ -131,6 +131,9 @@ export async function run(name, argv, globals = {}) {
   const projectRoot = path.resolve(rootDir);
   const specs = discoverSpecs(createTree(projectRoot), resolveSpecsDir({ flag: specsDir, config }))
     .specs
+    // A directory holding no artifact is a finding, not a specification: `show` and `review`
+    // refuse it and `list` skips it, so the three agree and no row carries its null status.
+    .filter((spec) => spec.empty !== true)
     .slice()
     .sort((left, right) => (left.dir < right.dir ? -1 : left.dir > right.dir ? 1 : 0));
   const rows = specs.map((spec) => rowOf(spec, projectRoot));

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { run as listRun } from '../../src/commands/list.js';
+import { run as showRun } from '../../src/commands/show.js';
 import { validate } from '../../src/schema.js';
 
 function write(dir, file, text) {
@@ -194,6 +195,41 @@ test('an empty tree prints the empty list object, not an error', async () => {
     const { code, stdout } = await list(dir, ['--json']);
     assert.equal(code, 0);
     assert.deepEqual(JSON.parse(stdout), { event: 'result', command: 'list', specs: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A directory under the specs root that holds no artifact is a finding, not a specification: `list`
+// skips it exactly as `show` and `review` refuse it, so no row and no payload carries the empty
+// entry's null status, which the closed status set of `src/schema.js` rejects.
+test('an empty directory is not a specification: list omits it, list --json stays valid, show refuses it', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-list-emptydir-'));
+  try {
+    heavy(dir);
+    mkdirSync(path.join(dir, 'specs', 'hollow'), { recursive: true });
+
+    const text = await list(dir);
+    assert.equal(text.code, 0);
+    assert.equal(
+      text.stdout.split('\n').filter((line) => line !== '').length,
+      1,
+      'the empty directory prints no line',
+    );
+    assert.doesNotMatch(text.stdout, /specs\/hollow/);
+
+    const json = await list(dir, ['--json']);
+    assert.equal(json.code, 0);
+    const payload = JSON.parse(json.stdout);
+    assert.deepEqual(validate('list', payload), { ok: true });
+    assert.deepEqual(payload.specs.map((spec) => spec.spec), ['specs/demo']);
+
+    const sink = capture();
+    await assert.rejects(showRun('show', ['specs/hollow'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_SPEC_NOT_FOUND');
+      return true;
+    });
+    assert.equal(sink.lines.join(''), '', 'a refused show has no partial output');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
