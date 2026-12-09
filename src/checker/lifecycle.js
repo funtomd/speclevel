@@ -2,7 +2,7 @@
 // the lane — `intent.md` for a heavy specification, `brief.md` for a light one.
 //
 // Pure: text in, findings out. The module touches no filesystem, process or
-// console and never throws on any input. The seven states, their order and the
+// console and never throws on any input. The eight states, their order and the
 // per-state field requirements are those of contracts/lifecycle.md.
 //
 // The task set is optional: a caller that has already parsed `tasks.md` (the
@@ -19,12 +19,14 @@ import { readFileSync } from 'node:fs';
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
 
-// Ordinal order: the index IS the ordinal.
+// Ordinal order: the index IS the ordinal. `done` sits between `in-progress` and
+// `shipped`, the state `close` writes.
 export const LIFECYCLE_STATES = Object.freeze([
   'draft',
   'grilled',
   'approved',
   'in-progress',
+  'done',
   'shipped',
   'archived',
   'superseded',
@@ -48,8 +50,8 @@ const GRANDFATHER_URL = new URL('../lifecycle/grandfathered.json', import.meta.u
 let grandfatherData;
 
 /**
- * The ordinal of a lifecycle state, `0..6`, or `null` when the value is not one
- * of the seven.
+ * The ordinal of a lifecycle state, `0..7`, or `null` when the value is not one
+ * of the eight.
  */
 export function stateOrdinal(state) {
   const index = LIFECYCLE_STATES.indexOf(state);
@@ -129,7 +131,7 @@ export function checkLifecycle(options = {}) {
     const message =
       status === undefined
         ? `${file} has no "status" field`
-        : `status "${status}" is not one of the seven lifecycle states`;
+        : `status "${status}" is not one of the eight lifecycle states`;
     findings.push(makeFinding('LIFECYCLE_UNKNOWN_STATUS', file, lineOf('status'), message));
   }
 

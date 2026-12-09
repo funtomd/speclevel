@@ -1,5 +1,5 @@
 ---
-status: done
+status: finished
 updated: 2026-12-07
 revision: 1
 ---
