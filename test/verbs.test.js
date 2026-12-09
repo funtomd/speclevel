@@ -1,21 +1,22 @@
 // The verb surface: one table, read by the dispatch and by `--help`.
 //
-// The table is the contract's "### The verbs" table as shipped: one row per verb that can be
-// honoured — a row either ships the command module that runs the verb, or names the skill the verb
-// dispatches to — because a row for a verb that does not exist yet is a lie. The comparison below is
+// The table is the contract's "### The verbs" table as shipped: one row per verb whose module
+// exists, because a row for a verb that does not exist yet is a lie. The comparison below is
 // Requirement 1.1 — every shipped row is compared with the contract's row as a verb and, for that
 // verb, its argument, preconditions, artifact, skill and exit codes, read from the specification
 // tree rather than restated here. The contract names the whole surface, so the verbs it carries
-// and the table does not yet — `list`, `show`, `update` and their siblings — are compared when their
-// rows arrive with the tasks that can honour them; until then the table is the shipped subset.
+// and the table does not yet — `go`, `review`, `list`, `show`, `update` and their siblings — are
+// compared when their rows arrive with the tasks that can honour them; until then the table is the
+// shipped subset.
 //
 // The rest of the file proves the observable consequences: a command token is unique, an alias
 // resolves to its own row, an unknown verb lists the table, a bare call reports the state, a bad
-// argument is a usage error, a skill door prints its skill line, and the door states a refusal
-// without the dispatch imposing one.
+// argument is a usage error, and each authoring verb measures its door before it prints the skill
+// line.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -27,6 +28,14 @@ import { door, findVerb, helpText, verbCommands, verbRows, verbTable } from '../
 // The directory a row's `module` resolves against: the dispatch imports it from `src/cli.js`, so
 // './commands/<verb>.js' is a file under `src/`.
 const SRC_DIR = new URL('../src/', import.meta.url);
+
+// The installed binary, for the tests that prove a command's own output: a command writes to the
+// process streams, so the run is the real one rather than an injected sink.
+const CLI = fileURLToPath(new URL('../bin/speclevel.js', import.meta.url));
+
+function cli(dir, args) {
+  return spawnSync(process.execPath, [CLI, '--dir', dir, ...args], { encoding: 'utf8' });
+}
 
 // The contract's own verb table. The specification is a planning artefact and not source: a
 // checkout cut from master has no `specs/`, so the comparison skips with the missing path exactly
@@ -145,33 +154,18 @@ test('every row carries the shape the dispatch and --help read', () => {
     assert.equal(typeof row.usage, 'string', `${row.verb}: usage`);
     assert.equal(typeof row.summary, 'string', `${row.verb}: summary`);
     assert.ok(Array.isArray(row.flags), `${row.verb}: flags`);
-    // A row either ships its command module or names the skill it dispatches to; a row with neither
-    // would be advertised by `--help` and answered with `E_INTERNAL`, which is the lie this table
-    // exists to prevent.
-    const dispatches = typeof row.skill === 'string' && row.skill !== '';
-    assert.ok(
-      dispatches || typeof row.module === 'string',
-      `${row.verb}: a row names a command module or the skill it dispatches to`,
-    );
-    if (typeof row.module === 'string') {
-      assert.notEqual(row.module, '', `${row.verb}: module`);
-    }
+    assert.equal(typeof row.module, 'string', `${row.verb}: module`);
+    assert.notEqual(row.module, '', `${row.verb}: module`);
   }
 });
 
 // The defect this file exists to catch: a row whose `module` names a file that does not exist
 // advertises a verb `--help` lists and the dispatch answers `E_INTERNAL` for. Every row is checked
-// against the disk and loaded, so a dead row can never pass again. A row that names no module is the
-// other legal shape — the skill door — and it is proved by the dispatch test below.
-test('every row names a module on disk that exports run(), or names the skill it dispatches to', async () => {
+// against the disk and loaded, so a dead row can never pass again. A verb that dispatches to a skill
+// still ships the module that measures its door and prints the dispatch line, so there is no
+// module-less row: that shape is the fault the dispatch reports.
+test('every row names a module on disk that exports run()', async () => {
   for (const row of verbRows()) {
-    if (typeof row.module !== 'string') {
-      assert.ok(
-        typeof row.skill === 'string' && row.skill !== '',
-        `${row.verb}: a row with no module names the skill it dispatches to`,
-      );
-      continue;
-    }
     const moduleUrl = new URL(row.module, SRC_DIR);
     assert.ok(existsSync(fileURLToPath(moduleUrl)), `${row.verb}: ${row.module} does not exist`);
     const loaded = await import(moduleUrl.href);
@@ -204,9 +198,10 @@ test('the command tokens are unique and an alias resolves to its own row', () =>
   const commands = rows.map((row) => row.command);
   assert.equal(new Set(commands).size, commands.length, 'a command token repeats');
 
-  // `go` is the one row that carries an alias: `implement` resolves to it, never to a second row.
-  assert.equal(findVerb('implement'), findVerb('go'), 'the `implement` alias resolves to the go row');
-  assert.equal(findVerb('implement').command, 'go');
+  // No shipped row carries an alias today: the `go` row that carried `implement` arrives with its
+  // module, so the resolution is proved on a table a caller injects — an alias and its verb are one
+  // row, and a name no row carries resolves to nothing.
+  assert.equal(findVerb('implement'), null, 'the `go` row that carried this alias does not ship yet');
   assert.equal(findVerb('root'), null);
 
   const alias = 'boot';
@@ -217,59 +212,111 @@ test('the command tokens are unique and an alias resolves to its own row', () =>
   assert.equal(findVerb('init', aliased).command, 'init');
 });
 
-// The five rows this block owes: `spec`, `task` and `fix` name the author, `go` names the executor
-// and `review` names the reviewer. A verb is advertised only once something answers it, so each row
-// carries the skill it dispatches to and no module, and the agent loads exactly that skill.
-test('the author, the executor and the reviewer rows name the skill each one opens', () => {
-  const expected = {
-    spec: 'speclevel-author',
-    task: 'speclevel-author',
-    fix: 'speclevel-author',
-    go: 'speclevel-execute',
-    review: 'speclevel-review',
-  };
-  for (const [command, skill] of Object.entries(expected)) {
+// The three authoring rows this block owes: each names the author, and each ships the module that
+// measures its own door before printing the skill line. `go` and `review` are not here: their rows
+// arrive with the modules that honour them, because a row for a verb that does not exist yet is a
+// lie.
+test('the three authoring rows name the skill each one opens', () => {
+  for (const command of ['spec', 'task', 'fix']) {
     const row = findVerb(command);
     assert.ok(row, `the table carries the ${command} row`);
-    assert.equal(row.skill, skill, `${command} names ${skill}`);
-    assert.equal(row.module, undefined, `${command} is a skill door and imports no module`);
+    assert.equal(row.skill, 'speclevel-author', `${command} names the author`);
+    assert.equal(row.module, `./commands/${command}.js`, `${command} ships its own module`);
+    assert.deepEqual(row.exit, [0, 1, 2], `${command} exits 0, 1 or 2`);
   }
-  assert.deepEqual(findVerb('go').aliases, ['implement'], 'implement is the go row\'s own alias');
-  assert.match(findVerb('review').argument, /--close/, 'review takes the closing flag');
+  assert.equal(findVerb('spec').door, 'spec-exists');
+  assert.equal(findVerb('task').door, 'heavy-trigger');
+  assert.equal(findVerb('fix').door, 'red-command');
   assert.match(findVerb('task').preconditions, /lane verdict is light/);
   assert.match(findVerb('fix').artifact, /diagnosis/);
 });
 
-// `contracts/cli.md`, "Dispatch and refusal": a verb that dispatches prints the skill name and its
-// argument, and the agent loads exactly that skill. A row with no module is that door, not an
-// internal error, and it dispatches whatever the tree holds — `implement demo` names no
-// specification and still prints the line.
-test('a skill door prints the skill and its argument and exits 0', async () => {
-  const cases = [
-    [['implement', 'demo'], 'go demo \u00b7 load speclevel-execute'],
-    [['spec', 'billing'], 'spec billing \u00b7 load speclevel-author'],
-    [['fix', 'fix-redirect'], 'fix fix-redirect \u00b7 load speclevel-author'],
-    [['review', 'billing', '--close'], 'review billing --close \u00b7 load speclevel-review'],
-  ];
-  for (const [argv, line] of cases) {
+// `tasks.md` records the `go` and `review` rows as debt for the tasks that ship their command
+// modules, so neither verb is advertised yet and neither alias exists: an unknown verb is a usage
+// error that lists the table, not a line whose skill nobody can load.
+test('go and review are unknown verbs until their modules ship', async () => {
+  for (const command of ['go', 'implement', 'review']) {
     const written = { out: '', err: '' };
     const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
-    const code = await main(argv, { io });
-    assert.equal(code, 0, `${argv.join(' ')} exits 0`);
-    assert.equal(written.out, `${line}\n`, `${argv.join(' ')} prints its skill line`);
-    assert.equal(written.err, '');
+    const code = await main([command], { io });
+    assert.equal(code, 2, `${command} is a usage error`);
+    assert.equal(written.out, '');
+    assert.match(written.err, /^E_USAGE: unknown command '/);
   }
 });
 
-// A skill door validates its argument before it prints, because a command that has begun must not
-// start a conversation and a line with no subject names nothing to load the skill for.
-test('a skill door with no argument is a usage error at exit 2', async () => {
-  const written = { out: '', err: '' };
-  const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
-  const code = await main(['go'], { io });
-  assert.equal(code, 2);
-  assert.equal(written.out, '');
-  assert.match(written.err, /^E_USAGE: missing argument for 'go'/);
+// An authoring verb validates its argument before it measures anything, because a command that has
+// begun must not start a conversation and a line with no subject names nothing to load the skill
+// for. The refusal names the row's own argument.
+test('an authoring verb with no argument is a usage error at exit 2', async () => {
+  for (const [command, argument] of [['spec', '<spec>'], ['task', '<ticket>'], ['fix', '<ticket>']]) {
+    const written = { out: '', err: '' };
+    const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
+    const code = await main([command], { io });
+    assert.equal(code, 2, `${command} with no argument exits 2`);
+    assert.equal(written.out, '');
+    assert.match(written.err, new RegExp(`^E_USAGE: missing ${argument}$`, 'm'));
+  }
+});
+
+// The door of `spec` (`contracts/cli.md`, "The door"): an approved or a shipped specification
+// already covers the slug, so the verb refuses with `R_SPEC_EXISTS`, exits 1 and writes nothing; a
+// slug no approved specification covers dispatches to the author.
+test('spec refuses an approved specification and dispatches for a free slug', () => {
+  const dir = project();
+  try {
+    const refused = cli(dir, ['spec', 'fix-redirect']);
+    assert.equal(refused.status, 1, 'an approved specification is a refusal at exit 1');
+    assert.equal(refused.stdout, '', 'a refusal writes nothing');
+    assert.match(refused.stderr, /^R_SPEC_EXISTS: /);
+    assert.match(refused.stderr, /fix-redirect/);
+    assert.match(refused.stderr, /run: speclevel raise fix-redirect /);
+
+    for (const suite of ['billing', 'fresh']) {
+      const printed = cli(dir, ['spec', suite]);
+      assert.equal(printed.status, 0, `${suite} dispatches at exit 0`);
+      assert.equal(printed.stdout, `spec ${suite} \u00b7 load speclevel-author\n`);
+      assert.equal(printed.stderr, '');
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The door of `task` measures nothing beyond the argument it was given: the lane verdict is a fact
+// about the request, which only the skill reads. The door is still the table's own and stays open,
+// so the verb dispatches.
+test('task dispatches with nothing measured beyond its argument', () => {
+  const dir = project();
+  try {
+    const printed = cli(dir, ['task', 'billing']);
+    assert.equal(printed.status, 0);
+    assert.equal(printed.stdout, 'task billing \u00b7 load speclevel-author\n');
+    assert.equal(printed.stderr, '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The door of `fix` (`contracts/brief.md`, "The diagnostic block"): a defect proves itself first,
+// so a brief that records no failing command is `R_NO_RED_COMMAND` at exit 1, and one that records
+// the command and its non-zero exit dispatches.
+test('fix refuses a brief with no failing command and dispatches when one is recorded', () => {
+  const dir = project();
+  try {
+    const absent = cli(dir, ['fix', 'fix-redirect']);
+    assert.equal(absent.status, 1, 'a brief with no diagnosis is a refusal at exit 1');
+    assert.equal(absent.stdout, '', 'a refusal writes nothing');
+    assert.match(absent.stderr, /^R_NO_RED_COMMAND: /);
+    assert.match(absent.stderr, /run: speclevel task fix-redirect$/m);
+
+    const printed = cli(dir, ['fix', 'redirect-bug']);
+    assert.equal(printed.status, 0, 'a recorded failing command dispatches at exit 0');
+    assert.equal(printed.stdout, 'fix redirect-bug \u00b7 load speclevel-author\n');
+    assert.equal(printed.stderr, '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the table is the only list the dispatch reads: an unknown verb lists it', async () => {
@@ -299,6 +346,49 @@ function project() {
     path.join(light, 'brief.md'),
     '---\nkind: light\ntype: bug\nstatus: approved\nupdated: 2026-12-08\n---\n\n# Brief: fix-redirect\n',
   );
+  // A defect whose brief records the command that already fails, which is what `fix` measures.
+  const defect = path.join(dir, 'specs', 'redirect-bug');
+  mkdirSync(defect, { recursive: true });
+  writeFileSync(
+    path.join(defect, 'brief.md'),
+    [
+      '---',
+      'kind: light',
+      'type: bug',
+      'status: grilled',
+      'updated: 2026-12-08',
+      '---',
+      '',
+      '# Brief: redirect-bug',
+      '',
+      'State: open',
+      '',
+      '## Behaviour',
+      '',
+      'A moved page keeps its query string.',
+      '',
+      '## Acceptance',
+      '',
+      '1. WHEN a redirect follows a move THE REDIRECT SHALL keep the query string (check: test/link.test.js).',
+      '',
+      '## Out of Scope',
+      '',
+      '- Redirects between hosts.',
+      '',
+      '## Verification',
+      '',
+      '```bash',
+      'npm test',
+      '```',
+      '',
+      '## Diagnosis',
+      '',
+      '- Command: npm test -- test/link.test.js',
+      '- Exit: 1',
+      '- Observed: not ok 1 - a redirect keeps the query string',
+      '',
+    ].join('\n'),
+  );
   return dir;
 }
 
@@ -311,9 +401,10 @@ test('a bare call prints the usage and one summary line per specification, and e
     assert.equal(code, 0);
     assert.equal(written.err, '');
     assert.match(written.out, /^speclevel <verb> <argument>\n/);
-    assert.match(written.out, /2 specifications \u00b7 1 in progress \u00b7 1 approved/);
+    assert.match(written.out, /3 specifications \u00b7 1 in progress \u00b7 1 approved/);
     assert.match(written.out, /^specs\/billing {2}heavy {2}in-progress$/m);
     assert.match(written.out, /^specs\/fix-redirect {2}light {2}approved$/m);
+    assert.match(written.out, /^specs\/redirect-bug {2}light {2}grilled$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

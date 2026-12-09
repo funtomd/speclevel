@@ -43,6 +43,7 @@
       "usage": "spec <spec>",
       "summary": "Author the heavy suite a specification is missing",
       "flags": ["--specs-dir", "--force"],
+      "module": "./commands/spec.js",
       "door": "spec-exists"
     },
     {
@@ -57,6 +58,7 @@
       "usage": "task <ticket>",
       "summary": "Author the brief of a light task-sized change",
       "flags": ["--specs-dir"],
+      "module": "./commands/task.js",
       "door": "heavy-trigger"
     },
     {
@@ -71,6 +73,7 @@
       "usage": "fix <ticket>",
       "summary": "Author the brief of a defect, with the command that already fails",
       "flags": ["--specs-dir"],
+      "module": "./commands/fix.js",
       "door": "red-command"
     },
     {
@@ -89,20 +92,6 @@
         "--refs", "--gate", "--base", "--watch", "--no-color"
       ],
       "module": "./commands/check.js",
-      "door": null
-    },
-    {
-      "verb": "review",
-      "command": "review",
-      "aliases": [],
-      "argument": "slug, --close",
-      "preconditions": "the status is grilled or later, and the primary artifact parses; with --close, the status is in-progress",
-      "artifact": "a round and, for a text round, the three frontmatter fields",
-      "skill": "speclevel-review",
-      "exit": [0, 1, 2],
-      "usage": "review <spec>",
-      "summary": "Run a review round, or write the closing round",
-      "flags": ["--close", "--specs-dir"],
       "door": null
     },
     {
@@ -134,20 +123,6 @@
       "flags": ["--json", "--specs-dir"],
       "module": "./commands/next.js",
       "door": null
-    },
-    {
-      "verb": "go",
-      "command": "go",
-      "aliases": ["implement"],
-      "argument": "slug",
-      "preconditions": "the status is approved, and the plan has a ready task",
-      "artifact": "the executed tasks",
-      "skill": "speclevel-execute",
-      "exit": [0, 1, 2],
-      "usage": "go <spec>",
-      "summary": "Execute the ready tasks of an approved plan",
-      "flags": ["--specs-dir"],
-      "door": "go-approved"
     },
     {
       "verb": "status",

@@ -22,6 +22,19 @@ const TEMPLATE_ROOT = path.join(ASSET_ROOT, 'templates');
 
 const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all', 'none']);
 
+// The skills a convention receives: the entry under the product name, and the five internal skills
+// at their namespaced directories (`contracts/skills.md`, "The installed layout"). The set is
+// declared here rather than discovered, because a skill the library ships and no convention installs
+// is a skill nobody gets: a verb that names it would print a line whose skill is absent, and
+// `test/skills-internal.test.js` holds the two sets equal.
+const INTERNAL_SKILLS = Object.freeze([
+  'speclevel-format',
+  'speclevel-author',
+  'speclevel-grill',
+  'speclevel-execute',
+  'speclevel-review',
+]);
+
 // The slash command `init` writes where the convention lists one. It is a pointer, never a verb
 // surface: the verb table belongs to the skill, and the data-driven command of a later unit replaces
 // this file, so a copy of the verbs here would be a second source of truth from the day it lands.
@@ -349,12 +362,9 @@ export async function run(name, argv, globals) {
 
     const skills = row.skillsDir.split('/');
     const agents = row.agentsDir.split('/');
-    for (const [target, source] of [
-      [['speclevel', 'SKILL.md'], ['skills', row.id, 'speclevel', 'SKILL.md']],
-      [['speclevel-execute', 'SKILL.md'], ['skills', 'internal', 'speclevel-execute', 'SKILL.md']],
-      [['speclevel-review', 'SKILL.md'], ['skills', 'internal', 'speclevel-review', 'SKILL.md']],
-    ]) {
-      add([...skills, ...target], readAsset(...source));
+    add([...skills, 'speclevel', 'SKILL.md'], readAsset('skills', row.id, 'speclevel', 'SKILL.md'));
+    for (const skill of INTERNAL_SKILLS) {
+      add([...skills, skill, 'SKILL.md'], readAsset('skills', 'internal', skill, 'SKILL.md'));
     }
     add([...agents, 'speclevel-review.md'], readAsset('agents', 'review.md'));
 
