@@ -407,6 +407,79 @@ test('fix refuses a brief with no failing command and dispatches when one is rec
   }
 });
 
+// `--json` replaces the whole output of a dispatching verb (`contracts/cli.md`: "A verb that
+// dispatches carries `"skill": "speclevel-author"` in its result object, so a caller reads the same
+// fact from either form"). The object is the only thing printed and its keys are the contract's,
+// in the contract's order; the argument is the one the caller gave, not a normalised copy.
+function authoringJson(dir, command, argument) {
+  const printed = cli(dir, [command, argument, '--json']);
+  assert.equal(printed.status, 0, `${command} --json dispatches at exit 0`);
+  assert.equal(printed.stderr, '');
+  assert.equal(printed.stdout, `${JSON.stringify({ event: 'result', command, argument, skill: 'speclevel-author' })}\n`);
+  const payload = JSON.parse(printed.stdout);
+  assert.deepEqual(Object.keys(payload), ['event', 'command', 'argument', 'skill']);
+  assert.equal(payload.skill, 'speclevel-author', `${command} names the skill it dispatches to`);
+  return payload;
+}
+
+test('spec answers --json with the result object and nothing else', () => {
+  const dir = project();
+  try {
+    assert.deepEqual(authoringJson(dir, 'spec', 'billing'), {
+      event: 'result',
+      command: 'spec',
+      argument: 'billing',
+      skill: 'speclevel-author',
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('task answers --json with the result object and nothing else', () => {
+  const dir = project();
+  try {
+    assert.deepEqual(authoringJson(dir, 'task', 'small change to the copy'), {
+      event: 'result',
+      command: 'task',
+      argument: 'small change to the copy',
+      skill: 'speclevel-author',
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('fix answers --json with the result object and nothing else', () => {
+  const dir = project();
+  try {
+    assert.deepEqual(authoringJson(dir, 'fix', 'redirect-bug'), {
+      event: 'result',
+      command: 'fix',
+      argument: 'redirect-bug',
+      skill: 'speclevel-author',
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The door is measured before any output, so a refused call prints the refusal and not the object:
+// a consumer that asks for `--json` must not read a result object for a call the verb did not
+// perform, and the refusal keeps its own line, its own code and its exit 1.
+test('a refused authoring call prints the refusal under --json, not the object', () => {
+  const dir = project();
+  try {
+    const printed = cli(dir, ['spec', 'fix-redirect', '--json']);
+    assert.equal(printed.status, 1, 'a refusal stays at exit 1');
+    assert.equal(printed.stdout, '', 'a refusal writes nothing, the object included');
+    assert.match(printed.stderr, /^R_SPEC_EXISTS: /);
+    assert.equal(printed.stderr.includes('"event":"result"'), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the table is the only list the dispatch reads: an unknown verb lists it', async () => {
   const written = { out: '', err: '' };
   const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };

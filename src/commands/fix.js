@@ -4,7 +4,9 @@
 // code (`contracts/brief.md`, "The diagnostic block"): a fix whose red command is missing has proved
 // nothing, so the command measures the brief's `## Diagnosis` block and hands it to the table's own
 // door. The refusal (`R_NO_RED_COMMAND`, exit 1) names the verb that writes the diagnosis, and a
-// passing call prints the dispatch line and nothing else.
+// passing call prints the dispatch line and nothing else - or, under `--json`, the one result object
+// the contract defines for a dispatching verb, which carries the same skill. The door is measured
+// first either way, so a refused call prints the refusal and never the object.
 
 import { parseBrief } from '../checker/brief.js';
 import { normalizeSpecsDir } from '../checker/discover.js';
@@ -100,6 +102,10 @@ export async function run(name, argv, globals) {
     throw new CliError(refused.code, `${refused.reason} \u00b7 run: ${refused.fix}`, EXIT_FINDINGS);
   }
 
+  if (globals?.json === true) {
+    process.stdout.write(`${JSON.stringify({ event: 'result', command: name, argument: slug, skill: row.skill })}\n`);
+    return EXIT_OK;
+  }
   process.stdout.write(`${name} ${positionals.join(' ')} \u00b7 load ${row.skill}\n`);
   return EXIT_OK;
 }

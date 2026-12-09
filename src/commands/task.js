@@ -7,7 +7,8 @@
 // facts of a specification: one trigger table and one refusal format, so a request that names a
 // migration, money or a deletion cannot reach the light lane through this door. A refused call
 // (`R_HEAVY_TRIGGER`, exit 1) names the fired trigger and the `spec` verb; a passing call prints the
-// dispatch line and nothing else.
+// dispatch line and nothing else, or - under `--json` - the one result object the contract defines
+// for a dispatching verb, which carries the same skill.
 
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { laneFacts, laneVerdict } from '../lanes.js';
@@ -69,7 +70,7 @@ function requestWords(request) {
   return [...new Set(words)];
 }
 
-export async function run(name, argv) {
+export async function run(name, argv, globals) {
   const { positionals } = parseArgs(argv);
   const slug = pickSlug(positionals);
   const row = findVerb(name);
@@ -84,6 +85,10 @@ export async function run(name, argv) {
     throw new CliError(refused.code, `${refused.reason} \u00b7 run: ${refused.fix}`, EXIT_FINDINGS);
   }
 
+  if (globals?.json === true) {
+    process.stdout.write(`${JSON.stringify({ event: 'result', command: name, argument: slug, skill: row.skill })}\n`);
+    return EXIT_OK;
+  }
   process.stdout.write(`${name} ${positionals.join(' ')} \u00b7 load ${row.skill}\n`);
   return EXIT_OK;
 }

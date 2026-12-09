@@ -5,6 +5,8 @@
 // the table's own door and prints the skill the row dispatches to only when the door holds. A
 // refusal names the reason and the verb that fixes it, exits 1 and writes nothing; the line a
 // passing call prints is the dispatch line, and the skill it names is the one the agent loads.
+// `--json` replaces that line with the one result object the contract defines for a dispatching
+// verb, so a caller reads the same skill from either form.
 
 import { discoverSpecs } from '../checker/discover.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
@@ -83,6 +85,10 @@ export async function run(name, argv, globals) {
     throw new CliError(refused.code, `${refused.reason} \u00b7 run: ${refused.fix}`, EXIT_FINDINGS);
   }
 
+  if (globals?.json === true) {
+    process.stdout.write(`${JSON.stringify({ event: 'result', command: name, argument: slug, skill: row.skill })}\n`);
+    return EXIT_OK;
+  }
   process.stdout.write(`${name} ${positionals.join(' ')} \u00b7 load ${row.skill}\n`);
   return EXIT_OK;
 }
