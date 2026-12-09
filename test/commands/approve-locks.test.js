@@ -122,7 +122,7 @@ function capture() {
   return { lines, out: (text) => lines.push(text) };
 }
 
-const ATTESTATION = ['--agreed-by', 'alex', '--agreed-words', 'I agree with the specification'];
+const ATTESTATION = ['--agreed-by', 'alex'];
 
 async function refusal(dir, name, argv, code, pattern) {
   const before = read(dir);
@@ -188,7 +188,7 @@ test('an approved round with no blocker approves and records the attestation', a
     const text = read(dir);
     assert.match(text, /^status: approved$/m);
     assert.match(text, /^agreed_by: alex$/m);
-    assert.match(text, /^agreed_words: I agree with the specification$/m);
+    assert.match(text, /^agreed_at: \d{4}-\d{2}-\d{2}$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

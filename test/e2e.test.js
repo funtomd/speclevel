@@ -424,7 +424,7 @@ test('start demo requires the approval, records the branch and refuses a differe
 
   reviewRound(dir, 'demo');
   const approved = cli(dir, [
-    'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
+    'status', 'demo', 'approved', '--agreed-by', 'e2e',
   ]);
   assert.equal(approved.status, 0, approved.stderr);
 
@@ -529,7 +529,6 @@ test('close and ship finish the specification, and check exits 0', () => {
     'status: in-progress',
     'agreed_by: e2e',
     'agreed_at: 2026-12-07',
-    'agreed_words: I agree with the specification',
     'branch: feature/demo',
     'started: 2026-12-07',
     'shipped:',
@@ -728,7 +727,7 @@ test('check --gate refuses an unapproved spec and passes an approved one', () =>
   assert.equal(cli(dir, ['status', 'second', 'grilled']).status, 0);
   reviewRound(dir, 'second');
   const approved = cli(dir, [
-    'status', 'second', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
+    'status', 'second', 'approved', '--agreed-by', 'e2e',
   ]);
   assert.equal(approved.status, 0, approved.stderr);
   assert.equal(frontmatterValue(read(dir, 'specs/second/intent.md'), 'status'), 'approved');
@@ -1239,7 +1238,7 @@ test('a light specification is created, claimed, checked and shipped through its
     assert.equal(grilled.status, 0, grilled.stderr);
     reviewRound(project, 'demo', 'brief.md', '2026-12-08');
     const approved = cli(project, [
-      'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the brief',
+      'status', 'demo', 'approved', '--agreed-by', 'e2e',
     ]);
     assert.equal(approved.status, 0, approved.stderr);
 
@@ -1476,7 +1475,7 @@ test('the three door refusals exit 1, write nothing and name the fixing command'
     assert.equal(cli(project, ['status', 'demo', 'grilled']).status, 0);
     reviewRound(project, 'demo');
     const approved = cli(project, [
-      'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
+      'status', 'demo', 'approved', '--agreed-by', 'e2e',
     ]);
     assert.equal(approved.status, 0, approved.stderr);
     assert.equal(cli(project, ['new', 'leg', '--kind', 'light']).status, 0);

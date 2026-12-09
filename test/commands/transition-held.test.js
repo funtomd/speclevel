@@ -61,7 +61,7 @@ function project() {
 function status(dir) {
   return spawnSync(
     process.execPath,
-    [CLI, 'status', 'demo', 'approved', '--agreed-by', 'alex', '--agreed-words', 'I agree', '--dir', dir],
+    [CLI, 'status', 'demo', 'approved', '--agreed-by', 'alex', '--dir', dir],
     { cwd: dir, encoding: 'utf8' },
   );
 }

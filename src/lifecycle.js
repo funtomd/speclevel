@@ -134,7 +134,7 @@ function revisionValue(fields) {
  */
 export function transition(intentText, options = {}) {
   const settings = options !== null && typeof options === 'object' ? options : {};
-  const { target, branch, commit, amendments, tasks, mechanical, agreedBy, agreedWords } = settings;
+  const { target, branch, commit, amendments, tasks, mechanical, agreedBy } = settings;
   const today = typeof settings.today === 'string' && settings.today !== '' ? settings.today : isoToday();
   const source = typeof intentText === 'string' ? intentText : '';
 
@@ -176,13 +176,12 @@ export function transition(intentText, options = {}) {
 
   const patch = { status: target, updated: today };
 
-  // The human's attestation (contracts/lifecycle.md, "The attestation"). The command refuses the
-  // approval before it reaches here; the guard's job is to write the three fields in the same
-  // transition that sets the state, so the state and its evidence can never be separated.
-  if (target === 'approved' && agreedBy !== undefined && agreedWords !== undefined) {
+  // The approver (contracts/lifecycle.md, "The approval"). The command refuses an approval with no
+  // attestor before it reaches here; the guard writes the two fields in the same transition that
+  // sets the state, so the state and its record can never be separated.
+  if (target === 'approved' && agreedBy !== undefined) {
     patch.agreed_by = agreedBy;
     patch.agreed_at = today;
-    patch.agreed_words = agreedWords;
   }
 
   if (target === 'in-progress') {

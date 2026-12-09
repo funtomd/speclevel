@@ -60,6 +60,24 @@ export function resolveRef(ref, cwd) {
   }
 }
 
+// One git config value, or '' when it is unset or git is unavailable. A read the caller treats as
+// optional must not turn a machine without git into a failure.
+export function configValue(key, cwd) {
+  if (typeof key !== 'string' || key.trim() === '') {
+    return '';
+  }
+  try {
+    return execFileSync('git', ['config', '--get', key], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
 // `git add -- <paths>` then `git commit -m <message> -- <paths>`; returns the new
 // commit sha. An empty path list is refused before git is spawned.
 export function commitOnly(paths, message, cwd) {

@@ -588,13 +588,12 @@ test('a bad argument is a usage error at exit 2, never a question', async () => 
 // batch it opens, and the three states a verb owns are named by the rows of the verbs that write
 // them. The table is the contract's own text, so the row comparison above is the proof; these two
 // probe the command surface the rows now describe.
-test('the status row carries the report form and the attestation', () => {
+test('the status row carries the report form and the optional approver', () => {
   const row = findVerb('status');
   assert.equal(row.usage, 'status [<spec> [<state>]]');
   assert.deepEqual(row.exit, [0, 1, 2]);
-  for (const flag of ['--agreed-by', '--agreed-words']) {
-    assert.ok(row.flags.includes(flag), `status does not accept ${flag}`);
-  }
+  assert.ok(row.flags.includes('--agreed-by'), 'status does not accept --agreed-by');
+  assert.equal(row.flags.includes('--agreed-words'), false, 'status must not accept --agreed-words');
 });
 
 // The `start` row carries the batch the command prints; the empty form and the JSON object are the

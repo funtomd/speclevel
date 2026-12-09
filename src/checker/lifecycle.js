@@ -38,8 +38,8 @@ export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const STATES_REQUIRING_BRANCH = new Set(['in-progress', 'shipped']);
 const DATE_FIELDS = Object.freeze(['started', 'updated', 'archived']);
 
-// The three fields the human's agreement is recorded in (`contracts/lifecycle.md`, "The attestation").
-export const ATTESTATION_FIELDS = Object.freeze(['agreed_by', 'agreed_at', 'agreed_words']);
+// The two fields the approver is recorded in (`contracts/lifecycle.md`, "The approval").
+export const ATTESTATION_FIELDS = Object.freeze(['agreed_by', 'agreed_at']);
 
 // The shipped grandfather list (`contracts/lifecycle.md`, "The grandfather"). A build without the file
 // exempts nothing rather than refusing to run, exactly as the start lock reads it.
@@ -298,8 +298,8 @@ export function isAttestationGrandfathered({ unit, started = null, attested = fa
 
 /**
  * The attestation rule of the aligned lifecycle: a status of `approved` or later must carry who
- * agreed, the date and the human's own words, and a state that claims that agreement without the
- * record is `LIFECYCLE_NO_ATTESTATION` at `critical` (`contracts/lifecycle.md`, "The attestation").
+ * approved it and the date, and a state that claims an approval without the record is
+ * `LIFECYCLE_NO_ATTESTATION` at `critical` (`contracts/lifecycle.md`, "The approval").
  *
  * This entry point sits beside `checkLifecycle` rather than inside it because the exemption needs the
  * unit's directory name and its `started` date, which the twelve field checks are not given; the
