@@ -1,0 +1,11 @@
+{
+  "codes": [
+    "ASSET_NO_DESCRIPTION"
+  ],
+  "lines": {
+    "ASSET_NO_DESCRIPTION": [
+      null
+    ]
+  },
+  "runner": "assets"
+}

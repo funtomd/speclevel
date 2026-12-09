@@ -33,7 +33,7 @@ import { checkRefs } from './refs.js';
 import { checkPrinciples, parseRules } from './principles.js';
 import { checkIntent, parseRequirements } from './intent.js';
 import { countTotals, checkDerived } from './derived.js';
-import { checkLifecycle } from './lifecycle.js';
+import { checkLifecycle, checkAttestation } from './lifecycle.js';
 import { checkArchitecture } from './architecture.js';
 import { checkContracts } from './contracts.js';
 import { checkTasks } from './tasks.js';
@@ -45,6 +45,7 @@ import { checkStructure } from './structure.js';
 import { checkAmendments } from './amendment.js';
 import { checkDeviations } from './deviations.js';
 import { checkKind } from './kind.js';
+import { checkAssets } from './assets.js';
 import { briefWords, checkBrief, parseBrief } from './brief.js';
 import { checkBriefBody, checkTaskBlock } from './prose.js';
 
@@ -412,12 +413,22 @@ function runOne(name, context) {
 
   switch (name) {
     case 'lifecycle':
-      return checkLifecycle({
-        text: context.primary.text,
-        file: context.primary.file,
-        specNames,
-        tasks: taskSet,
-      });
+      return [
+        ...checkLifecycle({
+          text: context.primary.text,
+          file: context.primary.file,
+          specNames,
+          tasks: taskSet,
+        }),
+        // The attestation rule needs the unit and its start date for the grandfather, so it reads
+        // the same primary artifact through its own entry point and reports beside the field checks.
+        ...checkAttestation({
+          text: context.primary.text,
+          file: context.primary.file,
+          unit: context.unit,
+          started: context.started,
+        }),
+      ];
     case 'intent':
       return checkIntent({ text: files.intent });
     case 'architecture':
@@ -647,6 +658,8 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     primary,
     lane,
     status,
+    unit,
+    started,
     kindFindings,
     absentCheckers: absentCheckers(kindFindings),
     skipCheckers: lane === 'light' && !present.tasks
@@ -760,6 +773,9 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
   } else if (artifact === null) {
     addGlobalFindings(report, scanLocations(tree, { specsDir }));
     addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree }));
+    // The installed surface is the project's, not one specification's: the files an install leaves in
+    // the project root are judged once and land in the project-wide bucket (`contracts/cli.md`).
+    addGlobalFindings(report, checkAssets({ tree }));
     if (opts.refs === true) {
       addGlobalFindings(report, checkRefs({ tree, specs }));
     }

@@ -1,0 +1,184 @@
+// The installed surface: `check` judges the files an install leaves in a project by their own
+// frontmatter (`contracts/cli.md`, "The installed-asset findings"). The paths are the ones the
+// convention rows name, so a project with nothing installed reports nothing and a foreign skill of
+// that project's own is never judged.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { AGENTS } from '../../src/agents/conventions.js';
+import { createMemoryTree } from '../../src/tree.js';
+import { INSTALLED_SKILLS, checkAssets, installedAssets } from '../../src/checker/assets.js';
+
+function skill({ name = '', description = 'One internal reference.' } = {}) {
+  const lines = ['---'];
+  if (name !== '') lines.push(`name: ${name}`);
+  if (description !== '') lines.push(`description: ${description}`);
+  lines.push('---', '', '# A skill', '');
+  return lines.join('\n');
+}
+
+function command({ description = 'Run one verb.' } = {}) {
+  const lines = ['---'];
+  if (description !== '') lines.push(`description: ${description}`);
+  lines.push('---', '', '# /speclevel', '');
+  return lines.join('\n');
+}
+
+// Every file a full install of all three conventions writes, with valid frontmatter.
+function fullInstall() {
+  const files = {};
+  for (const convention of AGENTS) {
+    for (const name of INSTALLED_SKILLS) {
+      files[`${convention.skillsDir}/${name}/SKILL.md`] = skill({ name });
+    }
+    files[`${convention.agentsDir}/speclevel-review.md`] = skill({ name: 'speclevel-review' });
+    if (convention.commandsDir !== null) {
+      files[`${convention.commandsDir}/speclevel.md`] = command();
+    }
+  }
+  return files;
+}
+
+const codes = (findings) => findings.map((finding) => finding.code);
+
+test('the installed set is the six skills, the agent and the command of each convention', () => {
+  const paths = installedAssets();
+  const byKind = {
+    skill: paths.filter((row) => row.path.endsWith('/SKILL.md')).length,
+    agent: paths.filter((row) => row.path.endsWith('speclevel-review.md')).length,
+    command: paths.filter((row) => row.path.endsWith('/commands/speclevel.md')).length,
+  };
+
+  assert.equal(byKind.skill, AGENTS.length * INSTALLED_SKILLS.length);
+  assert.equal(byKind.agent, AGENTS.length);
+  // codex owns no command directory, so only the two conventions that do carry a command file.
+  assert.equal(byKind.command, AGENTS.filter((row) => row.commandsDir !== null).length);
+  assert.deepEqual(
+    paths.map((row) => row.path),
+    [...paths.map((row) => row.path)].sort(),
+    'the paths are read in a stable order',
+  );
+});
+
+test('a full install reports nothing', () => {
+  assert.deepEqual(checkAssets({ tree: createMemoryTree(fullInstall()) }), []);
+});
+
+test('a project with nothing installed reports nothing and does not throw', () => {
+  assert.deepEqual(checkAssets({ tree: createMemoryTree({ 'README.md': '# Nothing\n' }) }), []);
+  assert.deepEqual(checkAssets({ tree: createMemoryTree({}) }), []);
+  assert.deepEqual(checkAssets({}), []);
+});
+
+test('a skill with no frontmatter block is ASSET_NO_FRONTMATTER at line 1 and is not judged twice', () => {
+  for (const convention of AGENTS) {
+    const tree = createMemoryTree({
+      [`${convention.skillsDir}/speclevel-format/SKILL.md`]: '# The format reference\n',
+    });
+    const findings = checkAssets({ tree });
+
+    assert.deepEqual(codes(findings), ['ASSET_NO_FRONTMATTER'], convention.id);
+    assert.equal(findings[0].severity, 'critical');
+    assert.equal(findings[0].file, `${convention.skillsDir}/speclevel-format/SKILL.md`);
+    assert.equal(findings[0].line, 1);
+  }
+});
+
+test('an agent with no frontmatter block is ASSET_NO_FRONTMATTER too', () => {
+  const findings = checkAssets({
+    tree: createMemoryTree({ '.claude/agents/speclevel-review.md': '# Reviewing\n' }),
+  });
+  assert.deepEqual(codes(findings), ['ASSET_NO_FRONTMATTER']);
+  assert.equal(findings[0].file, '.claude/agents/speclevel-review.md');
+});
+
+test("a skill's frontmatter without a name is ASSET_NO_NAME, and its description is still checked", () => {
+  const absent = checkAssets({
+    tree: createMemoryTree({ '.opencode/skills/speclevel/SKILL.md': skill({}) }),
+  });
+  assert.deepEqual(codes(absent), ['ASSET_NO_NAME']);
+  assert.equal(absent[0].severity, 'critical');
+  assert.equal(absent[0].line, null);
+
+  const empty = checkAssets({
+    tree: createMemoryTree({ '.opencode/skills/speclevel/SKILL.md': skill({ name: '   ' }) }),
+  });
+  assert.deepEqual(codes(empty), ['ASSET_NO_NAME'], 'an empty name is no name');
+});
+
+test("an agent's frontmatter is judged for a name, a command's is not", () => {
+  const agent = checkAssets({
+    tree: createMemoryTree({ '.opencode/agents/speclevel-review.md': skill({}) }),
+  });
+  assert.deepEqual(codes(agent), ['ASSET_NO_NAME']);
+
+  const bare = checkAssets({
+    tree: createMemoryTree({ '.opencode/commands/speclevel.md': command() }),
+  });
+  assert.deepEqual(bare, [], 'a command carries no name; its stem is the name');
+});
+
+test('a skill, an agent or a command without a description is ASSET_NO_DESCRIPTION', () => {
+  const paths = [
+    '.opencode/skills/speclevel-author/SKILL.md',
+    '.claude/agents/speclevel-review.md',
+    '.claude/commands/speclevel.md',
+  ];
+  for (const path of paths) {
+    const text = path.endsWith('.md') && path.includes('/commands/')
+      ? command({ description: '' })
+      : skill({ name: 'speclevel-author', description: '' });
+    const findings = checkAssets({ tree: createMemoryTree({ [path]: text }) });
+    assert.deepEqual(codes(findings), ['ASSET_NO_DESCRIPTION'], path);
+    assert.equal(findings[0].severity, 'critical');
+    assert.equal(findings[0].file, path);
+  }
+});
+
+test("the project's own skill of another name is never judged", () => {
+  const findings = checkAssets({
+    tree: createMemoryTree({
+      '.opencode/skills/mine/SKILL.md': '# My own skill\n',
+      '.claude/commands/mine.md': '# Mine\n',
+    }),
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('codex receives no command path, so a file there is not read', () => {
+  const findings = checkAssets({
+    tree: createMemoryTree({ '.codex/commands/speclevel.md': '# No description\n' }),
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('a file the tool cannot read is E_IO, never a finding', () => {
+  const tree = {
+    read() {
+      const error = new Error('permission denied');
+      throw error;
+    },
+  };
+  assert.throws(() => checkAssets({ tree }), (error) => {
+    assert.equal(error.code, 'E_IO');
+    assert.equal(error.exit, 2);
+    assert.match(error.message, /cannot read/);
+    return true;
+  });
+});
+
+test('findings are ordered by file, then code', () => {
+  const findings = checkAssets({
+    tree: createMemoryTree({
+      '.opencode/skills/speclevel/SKILL.md': '# no block\n',
+      '.claude/commands/speclevel.md': command({ description: '' }),
+      '.claude/agents/speclevel-review.md': skill({}),
+    }),
+  });
+  assert.deepEqual(codes(findings), ['ASSET_NO_NAME', 'ASSET_NO_DESCRIPTION', 'ASSET_NO_FRONTMATTER']);
+  assert.deepEqual(
+    findings.map((finding) => finding.file),
+    ['.claude/agents/speclevel-review.md', '.claude/commands/speclevel.md', '.opencode/skills/speclevel/SKILL.md'],
+  );
+});
