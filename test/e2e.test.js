@@ -127,6 +127,17 @@ function listing(root) {
   return found.sort();
 }
 
+// Every path under `root` with its bytes, so "nothing was written" is a byte comparison rather than
+// a listing: a path that appears is a write, and so is a byte that changed under an existing one.
+function treeBytes(root) {
+  return listing(root).map((relative) => [
+    relative,
+    relative.endsWith('/')
+      ? ''
+      : readFileSync(path.join(root, ...relative.split('/'))).toString('base64'),
+  ]);
+}
+
 // The report of a `--json` run: the last non-empty line is the payload.
 function lastReport(result) {
   const lines = result.stdout.split(/\r?\n/).filter((line) => line.trim() !== '');
@@ -1231,6 +1242,177 @@ test('a light brief with a critical defect is reported with a file:line and exit
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stdout, new RegExp(`brief\\.md:${itemLine} BRIEF_AC_UNTESTABLE `));
     assert.match(result.stdout, /^1 specs, 1 critical, \d+ warn, \d+ info$/m);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// The surface end to end (Requirements 2.3, 4.4; task 9). A person has two routes to one verb —
+// typing it, or saying what he wants — and both must name the same verb and the same slug. The
+// sentence route infers both, so it creates nothing until the entry's one question is answered;
+// the alias the shipped phrase table carries must reach the verb it stands for.
+// ---------------------------------------------------------------------------------------------
+
+test('a typed verb and its free-text request print the same resolved line', () => {
+  const project = scratch('surface-routes');
+  try {
+    assert.equal(cli(project, ['init']).status, 0);
+    assert.equal(cli(project, ['new', 'demo']).status, 0);
+
+    // The typed route: the verb the person chose runs and prints its dispatch line.
+    const typed = cli(project, ['spec', 'demo']);
+    assert.equal(typed.status, 0, typed.stderr);
+    assert.equal(typed.stdout, 'spec demo \u00b7 load speclevel-author\n');
+
+    // The sentence route goes through the resolution with the slug the dialogue implies, which is
+    // what `--slug` carries; one row matches, so the line prints and nothing else does.
+    const free = cli(project, ['resolve', 'write a spec for demo', '--slug', 'demo']);
+    assert.equal(free.status, 0, free.stderr);
+    assert.equal(free.stdout, 'spec demo, heavy lane\n');
+
+    // The verb and the slug are one string on both routes; the lane is the resolution's own
+    // addition, because a typed verb prints none.
+    assert.equal(
+      typed.stdout.split(' \u00b7 ')[0],
+      free.stdout.trim().split(', ')[0],
+      'the two routes name one verb and one slug',
+    );
+
+    const payload = JSON.parse(
+      cli(project, ['resolve', 'write a spec for demo', '--slug', 'demo', '--json']).stdout,
+    );
+    assert.equal(payload.verb, 'spec');
+    assert.equal(payload.slug, 'demo');
+    assert.equal(payload.lane, 'heavy');
+    assert.equal(payload.line, free.stdout.trim(), 'the JSON line is the printed line');
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('free text writes nothing until its one question is answered', () => {
+  const project = scratch('surface-question');
+  try {
+    assert.equal(cli(project, ['init']).status, 0);
+    assert.equal(cli(project, ['new', 'demo']).status, 0);
+
+    const before = treeBytes(project);
+    const resolved = cli(project, ['resolve', 'fix a bug', '--slug', 'demo']);
+    assert.equal(resolved.status, 0, resolved.stderr);
+    assert.equal(resolved.stdout, 'fix demo, light lane\n');
+    assert.deepEqual(
+      treeBytes(project),
+      before,
+      'the sentence route wrote before the question it exists to ask was answered',
+    );
+
+    // A text check of the entry skill, not behavioural proof of the question: the question is asked
+    // by the agent that loads the skill, so no process of this binary can print it. Requirement
+    // 3.3's assertion lives in `test/skills.test.js`; what the run above proves is that the sentence
+    // route created nothing before such a question could be answered, and the entry's text is read
+    // here only to show it offers that question over the command the binary printed.
+    const entry = readFileSync(path.join(ROOT, 'assets', 'skills', 'entry', 'SKILL.md'), 'utf8')
+      .replace(/\r\n/g, '\n');
+    assert.match(entry, /print that line and then ask exactly one question/, 'the entry asks once');
+    assert.ok(
+      entry.includes('ok? (or name another verb)'),
+      'the question offers another verb beside the inferred one',
+    );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('the alias the phrase table carries reaches the verb it stands for', () => {
+  const project = scratch('surface-alias');
+  try {
+    assert.equal(cli(project, ['init']).status, 0);
+    assert.equal(cli(project, ['new', 'demo']).status, 0);
+
+    // `implement` is the `go` phrase (Requirement 2.6): it reaches the same line as the canonical
+    // phrase of its family and no other verb's. The typed alias travels with the `go` row, which
+    // lands with its command module (`specs/verb-surface/tasks.md`, task 5's recorded debt), so the
+    // phrase is the alias the shipped surface carries today.
+    const alias = cli(project, ['resolve', 'implement', '--slug', 'demo']);
+    const canonical = cli(project, ['resolve', 'continue', '--slug', 'demo']);
+    assert.equal(alias.status, 0, alias.stderr);
+    assert.equal(canonical.status, 0, canonical.stderr);
+    assert.equal(alias.stdout, 'go demo, heavy lane\n');
+    assert.equal(alias.stdout, canonical.stdout, 'the alias resolves to its verb and to no other line');
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+// The door refuses before it writes (Requirement 4.4; task 9's second criterion): a refused call
+// exits 1, leaves every byte of the project as it was, and its stderr names the verb that fixes the
+// case after `· run: speclevel `, the one refusal format the unit's contract states. `spec` is
+// refused by an approved and by a shipped specification, `task` by a request whose words fire the
+// migration trigger, and `fix` by a brief that records no failing command.
+test('the three door refusals exit 1, write nothing and name the fixing command', () => {
+  const project = scratch('surface-doors');
+  try {
+    assert.equal(cli(project, ['init']).status, 0);
+    assert.equal(cli(project, ['new', 'demo']).status, 0);
+    assert.equal(cli(project, ['status', 'demo', 'grilled']).status, 0);
+    const approved = cli(project, [
+      'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
+    ]);
+    assert.equal(approved.status, 0, approved.stderr);
+    assert.equal(cli(project, ['new', 'leg', '--kind', 'light']).status, 0);
+
+    const refusals = [
+      { args: ['spec', 'demo'], code: /^R_SPEC_EXISTS: /, fix: /· run: speclevel raise demo / },
+      {
+        args: ['task', 'add a migration to the users table'],
+        code: /^R_HEAVY_TRIGGER: /,
+        fix: /· run: speclevel spec add a migration /,
+      },
+      { args: ['fix', 'leg'], code: /^R_NO_RED_COMMAND: /, fix: /· run: speclevel task leg$/m },
+    ];
+    const before = treeBytes(project);
+    for (const { args, code, fix } of refusals) {
+      const result = cli(project, args);
+      assert.equal(result.status, 1, `${args.join(' ')}: ${result.stderr}`);
+      assert.equal(result.stdout, '', `${args.join(' ')} writes nothing to stdout`);
+      assert.match(result.stderr, code);
+      assert.match(result.stderr, fix);
+      assert.deepEqual(treeBytes(project), before, `${args.join(' ')} writes nothing`);
+    }
+
+    // The shipped state is the other half of `spec`'s precondition, and the same door reads it.
+    write(
+      project,
+      'specs/demo/intent.md',
+      read(project, 'specs/demo/intent.md').replace('status: approved', 'status: shipped'),
+    );
+    const shipped = treeBytes(project);
+    const refused = cli(project, ['spec', 'demo']);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.match(refused.stderr, /^R_SPEC_EXISTS: /);
+    assert.match(refused.stderr, /· run: speclevel raise demo /);
+    assert.match(refused.stderr, /shipped/, 'the reason names the state that covers the slug');
+    assert.deepEqual(treeBytes(project), shipped, 'the refusal writes nothing under a shipped specification either');
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+// The bare call decides nothing and reports the project (Requirement 1.3, 2.3; task 9): the usage
+// line with the table's verbs, one summary line for the one specification, and exit 0.
+test('a bare call prints the usage and the summary and exits 0', () => {
+  const project = scratch('surface-bare');
+  try {
+    assert.equal(cli(project, ['init']).status, 0);
+    assert.equal(cli(project, ['new', 'demo']).status, 0);
+
+    const result = cli(project, []);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /^speclevel <verb> <argument>\n/);
+    assert.match(result.stdout, /^1 specification \u00b7 0 in progress \u00b7 0 approved$/m);
+    assert.match(result.stdout, /^specs\/demo {2}heavy {2}draft$/m);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
