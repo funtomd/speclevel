@@ -10,9 +10,11 @@
 // <slug> --close` dispatches to. A verdict is a judgement, so the deterministic layer never
 // invents one; the command writes no file at all.
 //
-// The two kinds never substitute for each other, and `--close` takes no second kind flag: `--text`
-// beside it is `E_REVIEW_KIND`. A closing round of a specification that is not `in-progress` is
-// `E_REVIEW_STATE`, because a closing review of work that never started judges nothing.
+// The text round is the bare call and `--close` is its one kind flag, so a second `--close` is
+// `E_REVIEW_KIND`; a text-kind flag is not a flag this row carries and answers the boundary's
+// `E_USAGE`, and so does `--json`, because the door prints one line and declares no payload. A
+// closing round of a specification that is not `in-progress` is `E_REVIEW_STATE`, because a closing
+// review of work that never started judges nothing.
 
 import path from 'node:path';
 
@@ -44,10 +46,11 @@ function refusal(code, description, fix) {
   return new CliError(code, `${description}${suffix}`, EXIT_FINDINGS);
 }
 
-// `--json` and `--dir` are lifted by the command boundary; what remains here is the slug, this
-// command's `--specs-dir` and its two kind flags. `--close` and `--text` name the same axis, so a
-// second one beside `--close` is `E_REVIEW_KIND`, not a usage fault: the call is well-formed, the
-// kind is contradictory.
+// `--dir` is lifted by the command boundary; what remains here is the slug, this command's
+// `--specs-dir` and its one kind flag, `--close`. The review row of `contracts/cli.md` carries only
+// `--close`, so a text-kind flag or `--json` is not a flag it accepts: the boundary answers `--text`
+// with a usage error, and `--json` — which the boundary lifts for every verb — is refused below
+// rather than silently ignored.
 function parseArgs(argv) {
   const positionals = [];
   let specsDir;
@@ -55,9 +58,6 @@ function parseArgs(argv) {
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
-    if (token === '--json') {
-      continue;
-    }
     if (token === '--specs-dir') {
       const value = tokens[index + 1];
       if (value === undefined) {
@@ -71,13 +71,11 @@ function parseArgs(argv) {
       specsDir = token.slice('--specs-dir='.length);
       continue;
     }
-    if (token === '--close' || token === '--text') {
-      const wanted = token === '--close' ? KIND_CLOSE : KIND_TEXT;
+    if (token === '--close') {
       if (kind !== null) {
-        const first = kind === KIND_CLOSE ? '--close' : '--text';
-        throw refusal('E_REVIEW_KIND', `review takes one kind, and '${first}' and '${token}' name two`);
+        throw refusal('E_REVIEW_KIND', `review takes one kind, and '${token}' names a second`);
       }
-      kind = wanted;
+      kind = KIND_CLOSE;
       continue;
     }
     if (token.startsWith('-') && token !== '-') {
@@ -136,9 +134,16 @@ function textRefusal(slug, status) {
 
 export async function run(name, argv, globals = {}) {
   const options = globals !== null && typeof globals === 'object' ? globals : {};
-  const json = options.json === true;
   const out = typeof options.out === 'function' ? options.out : (text) => process.stdout.write(text);
   const rootDir = typeof options.dir === 'string' && options.dir !== '' ? options.dir : '.';
+
+  // This verb is a door: it prints the one line that loads the reviewing skill and carries no
+  // payload of its own. The row of `contracts/cli.md` therefore does not carry `--json`, and the
+  // boundary lifts that global for every verb before the command sees it, so the refusal belongs
+  // here: a flag the row does not accept is `E_USAGE` (`contracts/cli.md`, the error table).
+  if (options.json === true) {
+    throw usage("unknown flag '--json'");
+  }
 
   const { positionals, specsDir: specsDirFlag, kind } = parseArgs(argv);
   const specName = pickName(positionals);
@@ -171,18 +176,6 @@ export async function run(name, argv, globals = {}) {
     if (at === null || at < ordinalOf(TEXT_GATE_OPENS_AT)) {
       throw textRefusal(specName, status);
     }
-  }
-
-  if (json) {
-    out(`${JSON.stringify({
-      event: 'result',
-      command: 'review',
-      spec: spec.dir,
-      artifact,
-      kind,
-      skill: SKILL,
-    })}\n`);
-    return EXIT_OK;
   }
 
   const typed = kind === KIND_CLOSE ? `${specName} --close` : specName;

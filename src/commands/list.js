@@ -85,8 +85,9 @@ export function nextLabel(next) {
 }
 
 // One row, in the key order the `list` object declares: spec, lane, status, done, tasks, next,
-// branch.
-function rowOf(spec, projectRoot) {
+// branch. Exported because `status <slug>` is the same row, not a second reading of it: the two
+// commands compose their text and their JSON from this one object, so they cannot disagree.
+export function specRow(spec, projectRoot) {
   const plan = readPlan(path.resolve(projectRoot, spec.dir), projectRoot);
   const done = plan.rows.filter((row) => plan.items.get(row.number)?.marker === 'x').length;
   const nextRow = plan.next === null ? undefined : plan.rows.find((row) => row.number === plan.next);
@@ -110,8 +111,8 @@ function column(text, width) {
 
 // The text line: the three padded columns the report form uses, then the progress, the plan's next
 // and the branch. A status the frontmatter cannot yield reads `unknown`, exactly as the bare call
-// prints it.
-function renderLine(row) {
+// prints it. Exported for `status <slug>`, which prints this line byte for byte.
+export function renderLine(row) {
   return `${column(row.spec, 20)}${column(row.lane, 7)}${column(row.status ?? 'unknown', 13)}`
     + `${row.done}/${row.tasks}  next ${nextLabel(row.next)}  branch ${row.branch ?? NONE}`;
 }
@@ -136,7 +137,7 @@ export async function run(name, argv, globals = {}) {
     .filter((spec) => spec.empty !== true)
     .slice()
     .sort((left, right) => (left.dir < right.dir ? -1 : left.dir > right.dir ? 1 : 0));
-  const rows = specs.map((spec) => rowOf(spec, projectRoot));
+  const rows = specs.map((spec) => specRow(spec, projectRoot));
 
   if (json) {
     const payload = { event: 'result', command: 'list', specs: rows };

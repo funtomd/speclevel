@@ -1,9 +1,10 @@
 // The deterministic fallback (Requirement 6) and the read-only `status` report (Requirement 11.3).
 //
-// `status` with no state prints one line per specification — its lane, its status and its done
-// tasks — and writes nothing; `status <slug>` prints that one line; `next <slug>` prints the task
-// the plan would give the executor, with its wave and its open blockers. Both answer from the files
-// alone, which the last test proves against the sources rather than by inspection.
+// `status` with no argument prints one line per specification — its lane, its status and its done
+// tasks — and writes nothing; the one-slug read form, which is `list`'s own line, is
+// `test/commands/status-read.test.js`. `next <slug>` prints the task the plan would give the
+// executor, with its wave and its open blockers. Both answer from the files alone, which the last
+// test proves against the sources rather than by inspection.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,10 +26,6 @@ function write(dir, file, text) {
   const full = path.join(dir, file);
   mkdirSync(path.dirname(full), { recursive: true });
   writeFileSync(full, text);
-}
-
-function read(dir, file) {
-  return readFileSync(path.join(dir, file), 'utf8');
 }
 
 function capture() {
@@ -193,33 +190,6 @@ test('status with no state prints one line per specification with its lane, stat
       'specs/light-lane    heavy  shipped      2/3 done',
       'specs/verb-surface  heavy  grilled      0/3 done',
     ], 'the names are in name order and the columns are the contract\'s');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('status <slug> prints that one line and writes nothing', async () => {
-  const dir = heavyProject();
-  try {
-    const before = read(dir, 'specs/demo/intent.md');
-    const { code, stdout } = await command(statusRun, dir, 'status', ['demo']);
-    assert.equal(code, 0);
-    assert.equal(stdout, 'specs/demo          heavy  in-progress  0/3 done\n');
-    assert.equal(read(dir, 'specs/demo/intent.md'), before, 'the read form is byte-identical afterwards');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('status <slug> with no state is the list line, and --json is the same element', async () => {
-  const dir = heavyProject();
-  try {
-    const { stdout } = await command(statusRun, dir, 'status', ['demo'], true);
-    assert.deepEqual(JSON.parse(stdout), {
-      event: 'result',
-      command: 'status',
-      specs: [{ spec: 'specs/demo', lane: 'heavy', status: 'in-progress', done: 0, tasks: 3 }],
-    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
