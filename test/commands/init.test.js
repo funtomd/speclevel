@@ -1,10 +1,11 @@
-// `init` lays out the workspace config and the agent integration — skills, reviewing instruction and
-// managed block — and maintains the project's `.gitignore` block for run state. The template set
-// stays in the package; `--templates` also writes the project copy (Requirements 2.1-2.6, 12.4,
-// 13.5). Every test spawns the real binary in a fresh project directory, so the exit code and both
-// streams are judged exactly as a user would see them.
+// `init` lays out the workspace config and the agent integration — the entry and the five internal
+// skills, the command file, the reviewing agent, the managed block in both instruction files and the
+// project's first `principles.md` — and maintains the project's `.gitignore` block for run state.
+// The template set stays in the package; `--templates` also writes the project copy (Requirements
+// 2.1-2.6, 5.1-5.6, 9.5, 11.5, 12.4, 13.5). Every test spawns the real binary in a fresh project
+// directory, so the exit code and both streams are judged exactly as a user would see them.
 
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
@@ -27,13 +28,16 @@ import { readAssetText, withLf } from '../../src/commands/init.js';
 
 const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
 const ASSET = (relativePath) => readFileSync(new URL(`../../assets/${relativePath}`, import.meta.url));
-const MANAGED_START = '<!-- speclevel:start -->';
-const MANAGED_END = '<!-- speclevel:end -->';
+const MANAGED_START = '<!-- speclevel:entry:start -->';
+const MANAGED_END = '<!-- speclevel:entry:end -->';
+const LEGACY_START = '<!-- speclevel:start -->';
+const LEGACY_END = '<!-- speclevel:end -->';
 
 // Requirement 2.2's list in full, plus the light lane's brief that the light-lane template set
 // adds. `init --templates` reads the bundled template directory at run time and plans its files
 // sorted, so this is the order the plan prints and the exact set the directory must hold. The
-// default run writes none of them: the package keeps the set.
+// default run writes none of them: the package keeps the set. `principles.md` lives in that
+// directory too and is not part of it: it is the project's rule file, written at the root.
 const TEMPLATES = [
   'specs/_template/amendment.md',
   'specs/_template/architecture.md',
@@ -56,26 +60,12 @@ const OPENCODE_INTEGRATION = [
   '.opencode/commands/speclevel.md',
 ];
 
-// The slash command is a pointer, not a verb surface: the verb table belongs to the skill, and a
-// second copy in the command file would drift from it. This list is the vocabulary a verb table
-// would enumerate; the body may name at most two of the words in one line and, in practice, none.
-const VERB_WORDS = [
-  'author',
-  'execute',
-  'review',
-  'check',
-  'new',
-  'status',
-  'plan',
-  'baseline',
-  'claim',
-  'done',
-  'release',
-  'ship',
-  'start',
-  'context',
-  'amend',
-];
+// The files `init` writes before the integration, in the order it prints them: the config, the
+// record of the install, the ignore block and the project's first rule file.
+const WORKSPACE = ['.speclevel/config.json', '.speclevel/install.json', '.gitignore', 'principles.md'];
+
+// The block is written into both instruction files, whatever convention was installed.
+const INSTRUCTIONS = ['AGENTS.md', 'CLAUDE.md'];
 
 // The managed block `init` keeps in the project's ignore file, byte for byte.
 const IGNORE_BLOCK = [
@@ -85,16 +75,51 @@ const IGNORE_BLOCK = [
   '# speclevel: end',
 ].join('\n');
 
+// The block's last line is about the machine, so every run in this file is given the same machine:
+// a directory holding a `speclevel` executable, first on PATH. The tests about the missing command
+// pass their own PATH instead.
+const BIN = mkdtempSync(path.join(tmpdir(), 'speclevel-bin-'));
+writeFileSync(path.join(BIN, 'speclevel'), '#!/bin/sh\n');
+after(() => rmSync(BIN, { recursive: true, force: true }));
+
+function envWith(directories) {
+  const value = [...directories, process.env.PATH ?? '', process.env.Path ?? '']
+    .filter((dir) => dir !== '')
+    .join(path.delimiter);
+  const env = { ...process.env };
+  delete env.Path;
+  env.PATH = value;
+  env.Path = value;
+  return env;
+}
+
+// PATH and nothing else: the machine a project without the command runs on. The directory holding
+// the fake command is prepended rather than appended, so this host's own install cannot answer.
+function envOnly(directories) {
+  const value = directories.join(path.delimiter);
+  const env = { ...process.env };
+  delete env.Path;
+  env.PATH = value;
+  env.Path = value;
+  return env;
+}
+
+const DEFAULT_ENV = envWith([BIN]);
+
 function project() {
   return mkdtempSync(path.join(tmpdir(), 'speclevel-init-'));
 }
 
-function runInit(dir, args = []) {
-  return spawnSync(process.execPath, [CLI, 'init', ...args], { cwd: dir, encoding: 'utf8' });
+function runInit(dir, args = [], env = DEFAULT_ENV) {
+  return spawnSync(process.execPath, [CLI, 'init', ...args], { cwd: dir, encoding: 'utf8', env });
 }
 
 function lines(result) {
   return result.stdout.split('\n').filter((line) => line !== '');
+}
+
+function planned(result) {
+  return lines(result).map((line) => line.split(' ').slice(1).join(' '));
 }
 
 // Every file under `dir`, keyed by a forward-slash relative path, with its bytes and its mtime.
@@ -129,23 +154,21 @@ function config(dir) {
   return JSON.parse(readFileSync(path.join(dir, '.speclevel', 'config.json'), 'utf8'));
 }
 
-test('the first run creates the config, the ignore block and the opencode integration, and no template', () => {
+test('the first run creates the config, the record, the ignore block, the rules, both instruction files and the opencode integration', () => {
   const dir = project();
   try {
     const result = runInit(dir);
-    assert.equal(result.status, 0);
+    assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, '', 'a clean first run warns about nothing');
 
-    const printed = lines(result);
     assert.deepEqual(
-      printed.map((line) => line.split(' ')[0]),
-      printed.map(() => 'created'),
-      'every planned file is created',
-    );
-    assert.deepEqual(
-      printed.map((line) => line.split(' ').slice(1).join(' ')),
-      ['.speclevel/config.json', '.gitignore', 'AGENTS.md', ...OPENCODE_INTEGRATION],
-      'one line per planned file, config and ignore block first',
+      lines(result),
+      [
+        ...WORKSPACE.map((relative) => `created ${relative}`),
+        ...INSTRUCTIONS.map((relative) => `created ${relative}`),
+        ...OPENCODE_INTEGRATION.map((relative) => `created ${relative}`),
+      ],
+      'one line per planned file, in the order the plan holds them',
     );
 
     assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: ['opencode'] });
@@ -168,13 +191,88 @@ test('the first run creates the config, the ignore block and the opencode integr
       'no execute-spec directory is installed',
     );
 
-    const instructions = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
-    assert.ok(instructions.startsWith(`${MANAGED_START}\n`), 'the managed block opens the new file');
-    assert.ok(instructions.endsWith(`${MANAGED_END}\n`), 'the managed block closes the file');
-    assert.ok(instructions.includes('.opencode/skills/speclevel/SKILL.md'), 'the block names the skill');
-    assert.ok(instructions.includes('speclevel check'), 'the block names the check command');
+    const record = JSON.parse(readFileSync(path.join(dir, '.speclevel', 'install.json'), 'utf8'));
+    assert.equal(typeof record.version, 'string', 'the record names the version that wrote it');
+    assert.deepEqual(
+      Object.keys(record.files).sort(),
+      [...OPENCODE_INTEGRATION].sort(),
+      'the record holds the hash of every file this tool owns',
+    );
+
+    for (const file of INSTRUCTIONS) {
+      const instructions = readFileSync(path.join(dir, file), 'utf8');
+      assert.ok(instructions.startsWith(`${MANAGED_START}\n`), `${file} opens with the managed block`);
+      assert.ok(instructions.endsWith(`${MANAGED_END}\n`), `${file} closes on the managed block`);
+      assert.ok(instructions.includes('.opencode/skills/speclevel/SKILL.md'), `${file} names the skill`);
+      assert.ok(instructions.includes('speclevel check'), `${file} names the check command`);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A candidate command is a file of that name: `init` reads PATH and nothing else.
+function fakeCommand(directory) {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, 'speclevel'), '#!/bin/sh\n');
+  return directory;
+}
+
+test('the block carries the install line only while the command is missing', () => {
+  const dir = project();
+  const empty = mkdtempSync(path.join(tmpdir(), 'speclevel-empty-path-'));
+  try {
+    const missing = runInit(dir, [], envOnly([empty]));
+    assert.equal(missing.status, 0, missing.stderr);
+    const block = () => readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.ok(block().includes('npm i -g speclevel'), 'the block names the missing command');
+    assert.match(missing.stderr, /npm i -g speclevel/, 'the report names the missing command too');
+
+    // The line follows the fact: the same project, run with the command on PATH, loses it.
+    const present = runInit(dir);
+    assert.equal(present.status, 0, present.stderr);
+    assert.ok(planned(present).includes('AGENTS.md'), 'the block is rewritten');
+    assert.equal(block().includes('npm i -g speclevel'), false, 'an installed command needs no advice');
+    assert.equal(present.stderr, '', 'nothing is left to warn about');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test('a hit inside a temporary npx tree or the project node_modules does not count', () => {
+  const npxRoot = mkdtempSync(path.join(tmpdir(), 'speclevel-npx-'));
+  try {
+    const npx = fakeCommand(path.join(npxRoot, '_npx', 'abc123', 'node_modules', '.bin'));
+    {
+      const dir = project();
+      try {
+        const result = runInit(dir, [], envOnly([npx]));
+        assert.equal(result.status, 0, result.stderr);
+        assert.ok(
+          readFileSync(path.join(dir, 'AGENTS.md'), 'utf8').includes('npm i -g speclevel'),
+          'an npx hit leaves the install line in the block',
+        );
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    {
+      const dir = project();
+      try {
+        const own = fakeCommand(path.join(dir, 'node_modules', '.bin'));
+        const result = runInit(dir, [], envOnly([own]));
+        assert.equal(result.status, 0, result.stderr);
+        assert.ok(
+          readFileSync(path.join(dir, 'AGENTS.md'), 'utf8').includes('npm i -g speclevel'),
+          'the project own node_modules/.bin is not the person shell',
+        );
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    rmSync(npxRoot, { recursive: true, force: true });
   }
 });
 
@@ -182,14 +280,18 @@ test('--templates writes the project copy of the eight artifacts, byte for byte'
   const dir = project();
   try {
     const result = runInit(dir, ['--templates']);
-    assert.equal(result.status, 0);
+    assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, '');
 
-    const printed = lines(result).map((line) => line.split(' ').slice(1).join(' '));
     assert.deepEqual(
-      printed,
-      ['.speclevel/config.json', '.gitignore', ...TEMPLATES, 'AGENTS.md', ...OPENCODE_INTEGRATION],
-      'the opt-in plans the project copy between the ignore block and the integration',
+      planned(result),
+      [
+        ...WORKSPACE,
+        ...TEMPLATES,
+        ...INSTRUCTIONS,
+        ...OPENCODE_INTEGRATION,
+      ],
+      'the opt-in plans the project copy between the rules and the integration',
     );
 
     for (const relative of TEMPLATES) {
@@ -205,6 +307,11 @@ test('--templates writes the project copy of the eight artifacts, byte for byte'
       [...snapshot(path.join(dir, 'specs', '_template')).keys()].sort(),
       TEMPLATES.map((relative) => relative.replace('specs/_template/', '')).sort(),
       'the template directory holds exactly the eight artifacts: the base seven and the light brief',
+    );
+    assert.equal(
+      existsSync(path.join(dir, 'specs', '_template', 'principles.md')),
+      false,
+      'the rules file is the project root, not a specification template',
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -228,6 +335,190 @@ test('a second run reports every file unchanged and rewrites none', () => {
     }
     assert.deepEqual(snapshot(dir), before, 'every file keeps its bytes and its modification time');
     assert.deepEqual(readFileSync(path.join(dir, '.gitignore')), ignore, 'the ignore file is byte-identical');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a skill this tool did not write is a collision, and --force replaces it', () => {
+  const dir = project();
+  try {
+    const skill = path.join(dir, '.opencode', 'skills', 'speclevel-review', 'SKILL.md');
+    mkdirSync(path.dirname(skill), { recursive: true });
+    writeFileSync(skill, '---\nname: someone-else\ndescription: their skill\n---\n');
+
+    const refused = runInit(dir);
+    assert.equal(refused.status, 1, 'a collision is a refusal');
+    assert.equal(refused.stdout, '', 'a refusal writes nothing to standard output');
+    assert.match(
+      refused.stderr,
+      /^E_SKILL_COLLISION: \.opencode\/skills\/speclevel-review\/SKILL\.md was not written by speclevel; rerun with --force/,
+    );
+    assert.equal(existsSync(path.join(dir, '.speclevel')), false, 'the refusal comes before every write');
+    assert.equal(readFileSync(skill, 'utf8').includes('someone-else'), true, 'their skill keeps its bytes');
+
+    const forced = runInit(dir, ['--force']);
+    assert.equal(forced.status, 0, forced.stderr);
+    assert.ok(planned(forced).includes('.opencode/skills/speclevel-review/SKILL.md'));
+    assert.ok(lines(forced).includes('replaced .opencode/skills/speclevel-review/SKILL.md'));
+    assert.deepEqual(
+      readFileSync(skill),
+      ASSET('skills/internal/speclevel-review/SKILL.md'),
+      'the bundled skill is back, byte for byte',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a skill directory holding another library files is a collision too', () => {
+  const dir = project();
+  try {
+    const directory = path.join(dir, '.opencode', 'skills', 'speclevel-format');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(path.join(directory, 'notes.md'), 'theirs\n');
+
+    const refused = runInit(dir);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /^E_SKILL_COLLISION: .*speclevel-format\/SKILL\.md was not written/);
+    assert.equal(readFileSync(path.join(directory, 'notes.md'), 'utf8'), 'theirs\n', 'their file survives');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--dry-run lists a collision as a planned action and writes nothing', () => {
+  const dir = project();
+  try {
+    const skill = path.join(dir, '.opencode', 'skills', 'speclevel-review', 'SKILL.md');
+    mkdirSync(path.dirname(skill), { recursive: true });
+    writeFileSync(skill, '---\nname: someone-else\ndescription: their skill\n---\n');
+
+    const dry = runInit(dir, ['--dry-run']);
+    assert.equal(dry.status, 0, 'a plan is a report, not a refusal');
+    const printed = lines(dry);
+    assert.ok(
+      printed.includes('plan: collision .opencode/skills/speclevel-review/SKILL.md'),
+      'the collision is one of the planned actions',
+    );
+    assert.ok(printed.includes('plan: created AGENTS.md'), 'the block is part of the plan too');
+    assert.deepEqual(readdirSync(dir), ['.opencode'], 'a dry run writes nothing');
+    assert.equal(readFileSync(skill, 'utf8').includes('someone-else'), true, 'their skill keeps its bytes');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a speclevel binary another package declares is refused, and --force never replaces it', () => {
+  const dir = project();
+  try {
+    writeFileSync(
+      path.join(dir, 'package.json'),
+      `${JSON.stringify({ name: 'their-package', bin: { speclevel: './their-cli.js' } }, null, 2)}\n`,
+    );
+    const refused = runInit(dir, ['--force']);
+    assert.equal(refused.status, 1, 'a binary entry is another package');
+    assert.equal(refused.stdout, '');
+    assert.match(refused.stderr, /^E_SKILL_COLLISION: package\.json declares a 'speclevel' binary at '\.\/their-cli\.js'/);
+    assert.equal(existsSync(path.join(dir, '.speclevel')), false, 'nothing is written');
+
+    // This tool's own entry is not a collision: it is the package that owns the binary.
+    writeFileSync(
+      path.join(dir, 'package.json'),
+      `${JSON.stringify({ name: 'speclevel', bin: { speclevel: 'bin/speclevel.js' } }, null, 2)}\n`,
+    );
+    assert.equal(runInit(dir).status, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the project rules file is written once and never touched again, --force included', () => {
+  const dir = project();
+  try {
+    const target = path.join(dir, 'principles.md');
+    assert.equal(runInit(dir).status, 0);
+    assert.deepEqual(
+      readFileSync(target),
+      ASSET('templates/principles.md'),
+      'the first copy is the bundled skeleton',
+    );
+
+    writeFileSync(target, '# Principles\n\n1. **Ours** — our own rule.\n   Check: review Does it hold?\n');
+    const ours = readFileSync(target);
+
+    const second = runInit(dir);
+    assert.equal(second.status, 0, second.stderr);
+    assert.ok(planned(second).includes('principles.md'), 'the file is part of the plan');
+    assert.ok(lines(second).includes('unchanged principles.md'), 'and it is reported as untouched');
+    assert.deepEqual(readFileSync(target), ours, 'a rule set is the project own');
+
+    const forced = runInit(dir, ['--force']);
+    assert.equal(forced.status, 0, forced.stderr);
+    assert.deepEqual(readFileSync(target), ours, '--force does not reach the rules file');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a project initialised this way reports no PRINCIPLES_MISSING', () => {
+  const dir = project();
+  try {
+    assert.equal(runInit(dir).status, 0);
+    mkdirSync(path.join(dir, 'specs'));
+
+    const checked = spawnSync(process.execPath, [CLI, 'check', 'specs', '--json'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: DEFAULT_ENV,
+    });
+    assert.equal(checked.status, 0, checked.stderr);
+    const report = JSON.parse(checked.stdout).report;
+    assert.deepEqual(
+      report.global.map((finding) => finding.code),
+      [],
+      'the skeleton satisfies the rule grammar it is checked against',
+    );
+
+    // The same run reports the finding when the file is gone, so the assertion above has a subject.
+    rmSync(path.join(dir, 'principles.md'));
+    const without = spawnSync(process.execPath, [CLI, 'check', 'specs', '--json'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: DEFAULT_ENV,
+    });
+    const missing = JSON.parse(without.stdout).report;
+    assert.ok(
+      missing.global.some((finding) => finding.code === 'PRINCIPLES_MISSING'),
+      'a project without the file still receives the finding',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The base release delimited its block with `speclevel:start` and `speclevel:end`. A project it set
+// up ends this run with one block, this tool's markers, and its own bytes around the block.
+test('a block the base release wrote is replaced in place, its markers rewritten', () => {
+  const dir = project();
+  try {
+    const house = '# House rules\n\nBe brief.\n\n';
+    const after = '\n## Later section\n\nKept.\n';
+    writeFileSync(
+      path.join(dir, 'AGENTS.md'),
+      [house, `${LEGACY_START}\n`, '## Specifications with speclevel\n', '\nold advice\n', `${LEGACY_END}\n`, after].join(''),
+    );
+
+    const result = runInit(dir);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(lines(result).includes('replaced AGENTS.md'), 'the file is rewritten in place');
+
+    const text = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.ok(text.startsWith(house), 'every byte before the block survives');
+    assert.ok(text.endsWith(after), 'every byte after the block survives');
+    assert.equal(text.includes(LEGACY_START), false, 'the old marker is gone');
+    assert.equal(text.includes('old advice'), false, 'the old body is gone');
+    assert.equal(text.split(MANAGED_START).length - 1, 1, 'exactly one block remains');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -382,7 +673,7 @@ test('a line that only mentions the marker text is not a marker', () => {
   }
 });
 
-test('a hand-edited file is skipped without --force and replaced with it', () => {
+test('a hand-edited template is skipped without --force and replaced with it', () => {
   const dir = project();
   try {
     assert.equal(runInit(dir, ['--templates']).status, 0);
@@ -423,6 +714,7 @@ test('--dry-run prints the plan, including the ignore block, and leaves the proj
       assert.match(line, /^plan: created \S+$/, `the plan line is ${line}`);
     }
     assert.ok(printed.includes('plan: created .gitignore'), 'the ignore block is part of the plan');
+    assert.ok(printed.includes('plan: created principles.md'), 'the rules file is part of the plan');
     assert.deepEqual(readdirSync(dir), [], 'a dry run writes nothing at all');
 
     assert.equal(runInit(dir).status, 0, 'the planned run still finds every target absent');
@@ -446,14 +738,16 @@ test('--dry-run leaves an existing ignore file byte-identical', () => {
   }
 });
 
-test('--agent=claude installs the claude convention and writes CLAUDE.md', () => {
+test('--agent=claude installs the claude convention and writes both instruction files', () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=claude']);
-    assert.equal(result.status, 0);
+    assert.equal(result.status, 0, result.stderr);
 
     assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: ['claude'] });
-    for (const relative of [
+    assert.deepEqual(planned(result), [
+      ...WORKSPACE,
+      ...INSTRUCTIONS,
       '.claude/skills/speclevel/SKILL.md',
       '.claude/skills/speclevel-format/SKILL.md',
       '.claude/skills/speclevel-author/SKILL.md',
@@ -461,12 +755,15 @@ test('--agent=claude installs the claude convention and writes CLAUDE.md', () =>
       '.claude/skills/speclevel-execute/SKILL.md',
       '.claude/skills/speclevel-review/SKILL.md',
       '.claude/agents/speclevel-review.md',
-    ]) {
-      assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} exists`);
+      '.claude/commands/speclevel.md',
+    ]);
+    // The rule is one per project, so the block names the installed convention's skill in both files.
+    for (const file of INSTRUCTIONS) {
+      assert.ok(
+        readFileSync(path.join(dir, file), 'utf8').includes('.claude/skills/speclevel/SKILL.md'),
+        `${file} names the installed convention's skill`,
+      );
     }
-    const instructions = readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8');
-    assert.ok(instructions.includes('.claude/skills/speclevel/SKILL.md'));
-    assert.equal(existsSync(path.join(dir, 'AGENTS.md')), false, 'no other convention is installed');
     assert.equal(existsSync(path.join(dir, '.opencode')), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -482,7 +779,9 @@ test('--agent=none writes the workspace and no agent file at all', () => {
     assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: [] });
     assert.equal(existsSync(path.join(dir, 'specs')), false, 'the template set is not copied');
     assert.equal(readFileSync(path.join(dir, '.gitignore'), 'utf8'), `${IGNORE_BLOCK}\n`);
-    assert.equal(existsSync(path.join(dir, 'AGENTS.md')), false);
+    for (const file of INSTRUCTIONS) {
+      assert.equal(existsSync(path.join(dir, file)), false, `${file} holds no rule without a convention`);
+    }
     assert.equal(existsSync(path.join(dir, '.opencode')), false);
     for (const line of lines(result)) {
       assert.equal(line.includes('.opencode'), false, `${line} installs no agent file`);
@@ -501,28 +800,30 @@ test('auto follows the one agent directory that exists', () => {
 
     assert.deepEqual(config(dir).agents, ['claude']);
     assert.ok(existsSync(path.join(dir, '.claude', 'skills', 'speclevel', 'SKILL.md')));
-    assert.equal(existsSync(path.join(dir, 'AGENTS.md')), false, 'opencode is not added beside claude');
+    assert.equal(existsSync(path.join(dir, '.opencode')), false, 'opencode is not added beside claude');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('--agent=all plans the shared AGENTS.md once, for the first convention', () => {
+test('--agent=all plans each shared path once, and one convention owns the block', () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=all']);
-    assert.equal(result.status, 0);
+    assert.equal(result.status, 0, result.stderr);
 
     assert.deepEqual(config(dir).agents, ['opencode', 'claude', 'codex']);
-    const paths = lines(result).map((line) => line.split(' ').slice(1).join(' '));
+    const paths = planned(result);
     assert.equal(new Set(paths).size, paths.length, 'no path is planned twice');
-    assert.equal(paths.filter((relative) => relative === 'AGENTS.md').length, 1);
-
-    const instructions = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
-    assert.equal(instructions.split(MANAGED_START).length - 1, 1, 'one managed block');
-    assert.ok(instructions.includes('.opencode/skills/speclevel/SKILL.md'), 'the first convention owns the file');
-    assert.ok(readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8').includes('.claude/skills/speclevel/SKILL.md'));
+    for (const file of INSTRUCTIONS) {
+      assert.equal(paths.filter((relative) => relative === file).length, 1, `${file} is planned once`);
+      const text = readFileSync(path.join(dir, file), 'utf8');
+      assert.equal(text.split(MANAGED_START).length - 1, 1, `${file} holds one managed block`);
+      assert.ok(text.includes('.opencode/skills/speclevel/SKILL.md'), 'the first convention owns the block');
+    }
+    assert.ok(existsSync(path.join(dir, '.claude', 'skills', 'speclevel-review', 'SKILL.md')));
     assert.ok(existsSync(path.join(dir, '.codex', 'skills', 'speclevel-review', 'SKILL.md')));
+    assert.equal(existsSync(path.join(dir, '.codex', 'commands')), false, 'codex owns no command directory');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -541,7 +842,7 @@ test('--json prints one result object carrying the same plan', () => {
     assert.equal(payload.command, 'init');
     assert.deepEqual(
       payload.actions.map((action) => action.path),
-      ['.speclevel/config.json', '.gitignore', 'AGENTS.md', ...OPENCODE_INTEGRATION],
+      [...WORKSPACE, ...INSTRUCTIONS, ...OPENCODE_INTEGRATION],
     );
     for (const action of payload.actions) {
       assert.equal(action.status, 'created');
@@ -618,7 +919,7 @@ test('init writes LF skill files that name themselves for every convention', () 
     try {
       const result = runInit(dir, [`--agent=${id}`]);
       assert.equal(result.status, 0, result.stderr);
-      const written = lines(result).map((line) => line.split(' ').slice(1).join(' '));
+      const written = planned(result);
       assert.ok(written.length > 0, `${id} writes files`);
 
       const skills = written.filter((relative) => relative.endsWith('/SKILL.md'));
@@ -630,6 +931,11 @@ test('init writes LF skill files that name themselves for every convention', () 
         assert.match(text, /^name: \S+$/m, `${id}: ${relative} names the skill`);
         assert.match(text, /^description: \S+/m, `${id}: ${relative} describes the skill`);
       }
+      assert.equal(
+        readFileSync(path.join(dir, ...skills[0].split('/')), 'utf8'),
+        readFileSync(new URL('../../assets/skills/entry/SKILL.md', import.meta.url), 'utf8'),
+        `${id} installs the one entry asset as its skill`,
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -669,9 +975,9 @@ test('an existing CRLF instruction file keeps its own bytes outside the managed 
   try {
     assert.equal(runInit(dir, ['--agent=opencode']).status, 0);
     const file = path.join(dir, 'AGENTS.md');
-    const planned = readFileSync(file, 'utf8');
+    const plannedText = readFileSync(file, 'utf8');
     const userText = '# House rules\r\n\r\nBe brief.\r\n\r\n';
-    const crlf = () => `${userText}${planned.replaceAll('\n', '\r\n')}`;
+    const crlf = () => `${userText}${plannedText.replaceAll('\n', '\r\n')}`;
 
     // A CRLF copy of exactly the planned text: the block is already right, so nothing may be
     // rewritten — and in particular the file must not be "repaired" into LF bytes.
@@ -681,12 +987,12 @@ test('an existing CRLF instruction file keeps its own bytes outside the managed 
     assert.ok(lines(unchanged).includes('unchanged AGENTS.md'), 'CRLF text with the right block is left alone');
     assert.equal(readFileSync(file, 'utf8'), crlf());
 
-    // A stale block inside a CRLF file: without --force the user's file is skipped, with --force
-    // only the block region is replaced and every byte around it — and every CRLF — survives.
+    // A stale block inside a CRLF file: the block region is replaced and every byte around it — and
+    // every CRLF outside it — survives.
     writeFileSync(file, crlf().replace('.opencode/skills/speclevel/SKILL.md', '.opencode/skills/spec-level/SKILL.md'));
-    const forced = runInit(dir, ['--agent=opencode', '--force']);
-    assert.equal(forced.status, 0, forced.stderr);
-    assert.ok(lines(forced).includes('replaced AGENTS.md'), 'the block is replaced in place');
+    const repaired = runInit(dir, ['--agent=opencode']);
+    assert.equal(repaired.status, 0, repaired.stderr);
+    assert.ok(lines(repaired).includes('replaced AGENTS.md'), 'the block is replaced in place');
     assert.equal(readFileSync(file, 'utf8'), crlf(), 'only the block region changed');
     assert.equal(readFileSync(file, 'utf8').replaceAll('\r\n', '').includes('\n'), false, 'the file stays CRLF');
   } finally {
@@ -695,63 +1001,62 @@ test('an existing CRLF instruction file keeps its own bytes outside the managed 
 });
 
 // The release that shipped carriage returns left projects whose installed skill holds the planned
-// text with CRLF and nothing else: a plain run repairs that, while every other difference still
-// waits for --force.
-test('a skill that differs only in line endings is repaired without --force', () => {
+// text with CRLF and nothing else: a plain run repairs that, while every other difference is a
+// collision the plain run refuses.
+test('a skill that differs only in line endings is repaired, and a hand edit is a collision', () => {
   const dir = project();
   try {
     assert.equal(runInit(dir).status, 0);
     const skill = path.join(dir, '.opencode', 'skills', 'speclevel-execute', 'SKILL.md');
-    const planned = readFileSync(skill, 'utf8');
-    writeFileSync(skill, planned.replace(/\n/g, '\r\n'));
+    const plannedSkill = readFileSync(skill, 'utf8');
+    writeFileSync(skill, plannedSkill.replace(/\n/g, '\r\n'));
 
     const repaired = runInit(dir);
     assert.equal(repaired.status, 0);
     assert.equal(repaired.stderr, '', 'a repair is not a warning');
     assert.ok(lines(repaired).includes('replaced .opencode/skills/speclevel-execute/SKILL.md'));
-    assert.equal(readFileSync(skill, 'utf8'), planned, 'the file is back to the planned LF text');
+    assert.equal(readFileSync(skill, 'utf8'), plannedSkill, 'the file is back to the planned LF text');
 
     appendFileSync(skill, 'hand edit\n');
-    const skipped = runInit(dir);
-    assert.equal(skipped.status, 0, 'a skipped file is a warning, not a fault');
-    assert.ok(lines(skipped).includes('skipped .opencode/skills/speclevel-execute/SKILL.md'));
+    const refused = runInit(dir);
+    assert.equal(refused.status, 1, 'a skill holding other content is not this tool and is a collision');
+    assert.match(refused.stderr, /^E_SKILL_COLLISION: \.opencode\/skills\/speclevel-execute\/SKILL\.md /);
+    assert.equal(readFileSync(skill, 'utf8').endsWith('hand edit\n'), true, 'the hand edit is untouched');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-// The TUI lists only `.opencode/commands/*.md` in its slash palette, so `init` writes one thin
-// pointer there. The body is a pointer to the skill, never a second verb table: the data-driven
-// command of the later unit replaces this file, and two copies of the verbs would drift apart.
+// The TUI lists only `.opencode/commands/*.md` in its slash palette, so `init` writes the command
+// asset there: the entry's typed form in the convention's own shape, never a second verb table.
 function commandBody(text) {
   const close = text.indexOf('\n---', 4);
   assert.ok(close > 4, 'the command file closes its frontmatter block');
   return text.slice(close + 4);
 }
 
-test('a fresh init writes the opencode slash command pointer, LF, pointing at the skill', () => {
+test('a fresh init writes the opencode command asset, LF, pointing at the entry', () => {
   const dir = project();
   try {
     const result = runInit(dir);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(
       lines(result).includes('created .opencode/commands/speclevel.md'),
-      'the pointer is part of the plan',
+      'the command file is part of the plan',
     );
 
     const bytes = readFileSync(path.join(dir, '.opencode', 'commands', 'speclevel.md'));
     assert.equal(bytes.includes(0x0d), false, 'the command file carries no carriage return');
+    assert.deepEqual(bytes, ASSET('commands/opencode/speclevel.md'), 'the installed text is the shipped asset');
+
     const text = bytes.toString('utf8');
     assert.ok(text.startsWith('---\n'), 'the file opens with a frontmatter block');
-    assert.match(text, /^description: Use a speclevel verb/m, 'the palette shows a description');
+    assert.match(text, /^description: \S/m, 'the palette shows a description');
     assert.ok(text.includes('$ARGUMENTS'), 'the body names the argument placeholder');
-    assert.ok(text.includes('`speclevel`'), 'the body names the skill');
-
     const body = commandBody(text);
-    assert.ok(body.includes('skill tool'), 'the body tells the agent to load the skill');
     for (const line of body.split('\n')) {
-      const named = VERB_WORDS.filter((verb) => line.includes(verb));
-      assert.ok(named.length <= 2, `the body line enumerates verbs: ${line}`);
+      const named = (line.match(/\bspeclevel\s+([a-z][a-z0-9-]*)/g) ?? []).length;
+      assert.ok(named <= 1, `the body line carries one command: ${line}`);
     }
     assert.equal(body.includes('|'), false, 'the body carries no table');
   } finally {
@@ -759,47 +1064,45 @@ test('a fresh init writes the opencode slash command pointer, LF, pointing at th
   }
 });
 
-test('--agent=claude writes the claude slash command and no opencode one', () => {
+test('--agent=claude writes the claude command asset and no opencode one', () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=claude']);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(lines(result).includes('created .claude/commands/speclevel.md'));
 
-    const text = readFileSync(path.join(dir, '.claude', 'commands', 'speclevel.md'), 'utf8');
-    assert.equal(text.includes('\r'), false, 'the command file is LF');
-    assert.match(text, /^description: Use a speclevel verb/m);
-    assert.ok(commandBody(text).includes('`speclevel`'), 'the body names the skill');
+    const target = path.join(dir, '.claude', 'commands', 'speclevel.md');
+    assert.deepEqual(readFileSync(target), ASSET('commands/claude/speclevel.md'), 'the shipped text');
+    assert.equal(readFileSync(target, 'utf8').includes('\r'), false, 'the command file is LF');
     assert.equal(existsSync(path.join(dir, '.opencode')), false, 'no other convention is installed');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('a hand-edited command file is skipped without --force and replaced with it', () => {
+test('a hand-edited command file is a collision, and --force replaces it', () => {
   const dir = project();
   try {
     assert.equal(runInit(dir).status, 0);
     const target = path.join(dir, '.opencode', 'commands', 'speclevel.md');
-    const planned = readFileSync(target);
+    const plannedCommand = readFileSync(target);
     writeFileSync(target, 'hand edit\n');
 
-    const skipped = runInit(dir);
-    assert.equal(skipped.status, 0, 'a skipped file is a warning, not a fault');
-    assert.ok(lines(skipped).includes('skipped .opencode/commands/speclevel.md'));
-    assert.match(skipped.stderr, /^warn: \.opencode\/commands\/speclevel\.md differs; /);
+    const refused = runInit(dir);
+    assert.equal(refused.status, 1, 'the command file obeys the skill collision rule');
+    assert.match(refused.stderr, /^E_SKILL_COLLISION: \.opencode\/commands\/speclevel\.md /);
     assert.equal(readFileSync(target, 'utf8'), 'hand edit\n', 'the hand edit survives without --force');
 
     const forced = runInit(dir, ['--force']);
     assert.equal(forced.status, 0, forced.stderr);
     assert.ok(lines(forced).includes('replaced .opencode/commands/speclevel.md'));
-    assert.deepEqual(readFileSync(target), planned, 'the bundled pointer is back, byte for byte');
+    assert.deepEqual(readFileSync(target), plannedCommand, 'the bundled command is back, byte for byte');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('--agent=codex writes no command file and prints the invocation form', () => {
+test('--agent=codex writes no command file and prints the $speclevel form', () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=codex']);
@@ -812,7 +1115,7 @@ test('--agent=codex writes no command file and prints the invocation form', () =
     assert.equal(existsSync(path.join(dir, '.codex', 'commands')), false);
     assert.match(
       result.stderr,
-      /^note: codex has no slash commands; ask the agent to use the `speclevel` skill, e\.g\. "use the speclevel skill to author a specification"\.$/m,
+      /^note: codex has no slash commands; invoke the entry skill as `\$speclevel`/m,
       'the invocation form is explained instead',
     );
   } finally {

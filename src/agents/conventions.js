@@ -6,8 +6,13 @@
 
 import { CliError } from '../exit.js';
 
-export const MANAGED_START = '<!-- speclevel:start -->';
-export const MANAGED_END = '<!-- speclevel:end -->';
+// The block's own pair. A project that carries the base release's pair is one block, not two: the
+// old region is replaced in place and its markers rewritten (`contracts/skills.md`, "A block a
+// previous install wrote").
+export const MANAGED_START = '<!-- speclevel:entry:start -->';
+export const MANAGED_END = '<!-- speclevel:entry:end -->';
+export const LEGACY_START = '<!-- speclevel:start -->';
+export const LEGACY_END = '<!-- speclevel:end -->';
 
 // The three supported agent integrations. A convention is a row, never a branch: adding one is
 // another entry here, and every function below reads the list.
@@ -15,24 +20,27 @@ export const MANAGED_END = '<!-- speclevel:end -->';
 // `commandsDir` is the directory whose `*.md` files the agent lists as slash commands. opencode and
 // claude have one; codex has no slash command surface at all, and `null` says so rather than a
 // directory `init` would create for nothing.
+//
+// `instructionsFiles` is both files every convention writes, in this order: the agent may be any of
+// the three, so a rule that depends on a detected directory is a rule deleting a directory can lose.
 export const AGENTS = Object.freeze([
   Object.freeze({
     id: 'opencode',
-    instructionsFile: 'AGENTS.md',
+    instructionsFiles: Object.freeze(['AGENTS.md', 'CLAUDE.md']),
     skillsDir: '.opencode/skills',
     agentsDir: '.opencode/agents',
     commandsDir: '.opencode/commands',
   }),
   Object.freeze({
     id: 'claude',
-    instructionsFile: 'CLAUDE.md',
+    instructionsFiles: Object.freeze(['AGENTS.md', 'CLAUDE.md']),
     skillsDir: '.claude/skills',
     agentsDir: '.claude/agents',
     commandsDir: '.claude/commands',
   }),
   Object.freeze({
     id: 'codex',
-    instructionsFile: 'AGENTS.md',
+    instructionsFiles: Object.freeze(['AGENTS.md', 'CLAUDE.md']),
     skillsDir: '.codex/skills',
     agentsDir: '.codex/agents',
     commandsDir: null,
@@ -42,15 +50,19 @@ export const AGENTS = Object.freeze([
 const BY_ID = new Map(AGENTS.map((row) => [row.id, row]));
 
 // The instruction the managed block carries. Every convention receives the same text; the only
-// difference is the skill path, so the block cannot drift between agents.
+// difference is the skill path, so the block cannot drift between agents. The last line is a fact
+// about the machine, so the caller adds it only while the command is missing.
 const MANAGED_BLOCK_LINES = Object.freeze([
-  '## Specifications with speclevel',
+  '## Specifications',
   '',
-  '- Specifications live under `specs/`: `intent.md`, `architecture.md`, `contracts/`, `tasks.md`, `grill.md` and `review.md`. Never copy a specification file into this directory.',
-  '- Read the skill at `{skill}` before authoring, executing or reviewing a specification.',
+  'Specification work goes through the verbs of `speclevel`: `spec`, `task`, `fix`, `go`, `review`, `plan`, `next`, `status`. The entry skill is installed at `{skill}`; run the verb, and when it names a skill, load that skill and no other. The `speclevel-*` skills are internal and are never loaded without a verb naming them. Writing a specification, a brief or a task plan by hand is not allowed.',
+  '',
   '- Run `speclevel check` before handing work back; every finding prints as `file:line CODE message`.',
-  '- Claim a task with `speclevel claim <spec> <task>` and close it with `speclevel done <spec> <task>`. A task whose title begins with `[M]` is manual: no agent may claim, complete or release it.',
+  '- A task whose title begins with `[M]` is manual: no agent may claim, complete or release it.',
 ]);
+
+export const MISSING_COMMAND_LINE =
+  '- The `speclevel` command is not installed: run `npm i -g speclevel` before the first verb.';
 
 /** The convention row of an id, or null when the id names no convention. */
 export function byId(id) {
@@ -96,14 +108,36 @@ export function resolveConventions({ requested = 'auto', rootExists } = {}) {
   return [row];
 }
 
-/** The instruction text of a convention's managed block; identical apart from the skill path. */
-export function managedBlock(conventionId) {
+// The conventions a config's `agents` list names, in its order; an id this release does not know is
+// dropped rather than guessed at, so a config written by a newer release installs what it can.
+export function conventionsOf(ids) {
+  const rows = [];
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const row = byId(id);
+    if (row !== null && !rows.includes(row)) {
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
+/**
+ * The instruction text of a convention's managed block; identical apart from the skill path.
+ *
+ * `commandMissing` adds the install line, because that line is a fact about the machine and the
+ * block is rewritten on every run, so it appears and disappears with the fact.
+ */
+export function managedBlock(conventionId, { commandMissing = false } = {}) {
   const row = byId(conventionId);
   if (row === null) {
     throw new CliError('E_USAGE', `unknown agent convention '${conventionId}'`);
   }
   const skill = `${row.skillsDir}/speclevel/SKILL.md`;
-  return MANAGED_BLOCK_LINES.map((line) => line.replaceAll('{skill}', skill)).join('\n');
+  const lines = MANAGED_BLOCK_LINES.map((line) => line.replaceAll('{skill}', skill));
+  if (commandMissing === true) {
+    lines.push(MISSING_COMMAND_LINE);
+  }
+  return lines.join('\n');
 }
 
 // A block argument is instruction text, not markers: trailing newlines are dropped so the rendered
@@ -114,38 +148,54 @@ function blockBody(block) {
   return text.replace(/\r\n/g, '\n').replace(/^\n+/, '').replace(/\n+$/, '');
 }
 
-// Complete blocks after the one that was just replaced are dropped: the text carries exactly one
-// managed block, and no byte outside a block is touched.
+// The block a text carries: the earliest pair it holds, this tool's or the base release's, so a file
+// with both ends with one block however they are ordered.
+function locateBlock(text) {
+  const candidates = [];
+  const start = text.indexOf(MANAGED_START);
+  const end = start === -1 ? -1 : text.indexOf(MANAGED_END, start + MANAGED_START.length);
+  if (start !== -1 && end !== -1) {
+    candidates.push({ start, end: end + MANAGED_END.length });
+  }
+  const legacyStart = text.indexOf(LEGACY_START);
+  const legacyEnd =
+    legacyStart === -1 ? -1 : text.indexOf(LEGACY_END, legacyStart + LEGACY_START.length);
+  if (legacyStart !== -1 && legacyEnd !== -1) {
+    candidates.push({ start: legacyStart, end: legacyEnd + LEGACY_END.length });
+  }
+  if (candidates.length === 0) {
+    return null;
+  }
+  return candidates.reduce((first, candidate) => (candidate.start < first.start ? candidate : first));
+}
+
+// Complete blocks after the one that was just replaced are dropped, whichever pair they carry: the
+// text carries exactly one managed block, and no byte outside a block is touched.
 function dropExtraBlocks(text) {
   let rest = text;
-  let search = 0;
   for (;;) {
-    const start = rest.indexOf(MANAGED_START, search);
-    if (start === -1) {
+    const block = locateBlock(rest);
+    if (block === null) {
       return rest;
     }
-    const end = rest.indexOf(MANAGED_END, start + MANAGED_START.length);
-    if (end === -1) {
-      return rest;
-    }
-    let cut = end + MANAGED_END.length;
+    let cut = block.end;
     if (rest[cut] === '\r') {
       cut += 1;
     }
     if (rest[cut] === '\n') {
       cut += 1;
     }
-    rest = rest.slice(0, start) + rest.slice(cut);
-    search = start;
+    rest = rest.slice(0, block.start) + rest.slice(cut);
   }
 }
 
 /**
  * `text` with exactly one managed block.
  *
- * An existing block is replaced in place, between its markers, so every byte outside it is
- * preserved; a text without a block receives one, separated by a blank line. The markers always
- * stand on their own lines, and the same block applied twice leaves the text unchanged.
+ * An existing block is replaced in place, between its markers — the base release's pair included,
+ * whose markers are rewritten to this pair — so every byte outside it is preserved; a text without
+ * a block receives one, separated by a blank line. The markers always stand on their own lines, and
+ * the same block applied twice leaves the text unchanged.
  */
 export function upsertManagedBlock(text, block) {
   const source = typeof text === 'string' ? text : '';
@@ -153,10 +203,8 @@ export function upsertManagedBlock(text, block) {
   const lines = blockBody(block).split('\n');
   const rendered = [MANAGED_START, ...lines, MANAGED_END].join(eol);
 
-  const start = source.indexOf(MANAGED_START);
-  const end = start === -1 ? -1 : source.indexOf(MANAGED_END, start + MANAGED_START.length);
-
-  if (start === -1 || end === -1) {
+  const existing = locateBlock(source);
+  if (existing === null) {
     if (source === '') {
       return `${rendered}${eol}`;
     }
@@ -164,7 +212,7 @@ export function upsertManagedBlock(text, block) {
     return `${source}${separator}${rendered}${eol}`;
   }
 
-  const before = source.slice(0, start);
-  const after = dropExtraBlocks(source.slice(end + MANAGED_END.length));
+  const before = source.slice(0, existing.start);
+  const after = dropExtraBlocks(source.slice(existing.end));
   return `${before}${rendered}${after}`;
 }

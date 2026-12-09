@@ -141,6 +141,7 @@ speclevel done billing 3
 speclevel release billing 3
 speclevel context billing 3
 speclevel resolve "write a spec for billing"
+speclevel update
 ```
 
 A bare `speclevel` prints the usage and one summary line per specification and decides nothing. An
