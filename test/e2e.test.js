@@ -1307,9 +1307,11 @@ test('free text writes nothing until its one question is answered', () => {
       'the sentence route wrote before the question it exists to ask was answered',
     );
 
-    // The question belongs to the entry, and the entry is the asset that asks it: it prints the
-    // resolved line and then asks once, offering another verb. The binary's line is that line, so
-    // the question names the resolved command the run above printed.
+    // A text check of the entry skill, not behavioural proof of the question: the question is asked
+    // by the agent that loads the skill, so no process of this binary can print it. Requirement
+    // 3.3's assertion lives in `test/skills.test.js`; what the run above proves is that the sentence
+    // route created nothing before such a question could be answered, and the entry's text is read
+    // here only to show it offers that question over the command the binary printed.
     const entry = readFileSync(path.join(ROOT, 'assets', 'skills', 'entry', 'SKILL.md'), 'utf8')
       .replace(/\r\n/g, '\n');
     assert.match(entry, /print that line and then ask exactly one question/, 'the entry asks once');
@@ -1338,6 +1340,79 @@ test('the alias the phrase table carries reaches the verb it stands for', () => 
     assert.equal(canonical.status, 0, canonical.stderr);
     assert.equal(alias.stdout, 'go demo, heavy lane\n');
     assert.equal(alias.stdout, canonical.stdout, 'the alias resolves to its verb and to no other line');
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+// The door refuses before it writes (Requirement 4.4; task 9's second criterion): a refused call
+// exits 1, leaves every byte of the project as it was, and its stderr names the verb that fixes the
+// case after `· run: speclevel `, the one refusal format the unit's contract states. `spec` is
+// refused by an approved and by a shipped specification, `task` by a request whose words fire the
+// migration trigger, and `fix` by a brief that records no failing command.
+test('the three door refusals exit 1, write nothing and name the fixing command', () => {
+  const project = scratch('surface-doors');
+  try {
+    assert.equal(cli(project, ['init']).status, 0);
+    assert.equal(cli(project, ['new', 'demo']).status, 0);
+    assert.equal(cli(project, ['status', 'demo', 'grilled']).status, 0);
+    const approved = cli(project, [
+      'status', 'demo', 'approved', '--agreed-by', 'e2e', '--agreed-words', 'I agree with the specification',
+    ]);
+    assert.equal(approved.status, 0, approved.stderr);
+    assert.equal(cli(project, ['new', 'leg', '--kind', 'light']).status, 0);
+
+    const refusals = [
+      { args: ['spec', 'demo'], code: /^R_SPEC_EXISTS: /, fix: /· run: speclevel raise demo / },
+      {
+        args: ['task', 'add a migration to the users table'],
+        code: /^R_HEAVY_TRIGGER: /,
+        fix: /· run: speclevel spec add a migration /,
+      },
+      { args: ['fix', 'leg'], code: /^R_NO_RED_COMMAND: /, fix: /· run: speclevel task leg$/m },
+    ];
+    const before = treeBytes(project);
+    for (const { args, code, fix } of refusals) {
+      const result = cli(project, args);
+      assert.equal(result.status, 1, `${args.join(' ')}: ${result.stderr}`);
+      assert.equal(result.stdout, '', `${args.join(' ')} writes nothing to stdout`);
+      assert.match(result.stderr, code);
+      assert.match(result.stderr, fix);
+      assert.deepEqual(treeBytes(project), before, `${args.join(' ')} writes nothing`);
+    }
+
+    // The shipped state is the other half of `spec`'s precondition, and the same door reads it.
+    write(
+      project,
+      'specs/demo/intent.md',
+      read(project, 'specs/demo/intent.md').replace('status: approved', 'status: shipped'),
+    );
+    const shipped = treeBytes(project);
+    const refused = cli(project, ['spec', 'demo']);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.match(refused.stderr, /^R_SPEC_EXISTS: /);
+    assert.match(refused.stderr, /· run: speclevel raise demo /);
+    assert.match(refused.stderr, /shipped/, 'the reason names the state that covers the slug');
+    assert.deepEqual(treeBytes(project), shipped, 'the refusal writes nothing under a shipped specification either');
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+// The bare call decides nothing and reports the project (Requirement 1.3, 2.3; task 9): the usage
+// line with the table's verbs, one summary line for the one specification, and exit 0.
+test('a bare call prints the usage and the summary and exits 0', () => {
+  const project = scratch('surface-bare');
+  try {
+    assert.equal(cli(project, ['init']).status, 0);
+    assert.equal(cli(project, ['new', 'demo']).status, 0);
+
+    const result = cli(project, []);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /^speclevel <verb> <argument>\n/);
+    assert.match(result.stdout, /^1 specification \u00b7 0 in progress \u00b7 0 approved$/m);
+    assert.match(result.stdout, /^specs\/demo {2}heavy {2}draft$/m);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
