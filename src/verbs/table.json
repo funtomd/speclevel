@@ -42,7 +42,7 @@
       "exit": [0, 1, 2],
       "usage": "spec <spec>",
       "summary": "Author the heavy suite a specification is missing",
-      "flags": ["--specs-dir", "--force"],
+      "flags": ["--specs-dir"],
       "module": "./commands/spec.js",
       "door": "spec-exists"
     },
@@ -57,7 +57,7 @@
       "exit": [0, 1, 2],
       "usage": "task <ticket>",
       "summary": "Author the brief of a light task-sized change",
-      "flags": ["--specs-dir"],
+      "flags": [],
       "module": "./commands/task.js",
       "door": "heavy-trigger"
     },

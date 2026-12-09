@@ -231,6 +231,31 @@ test('the three authoring rows name the skill each one opens', () => {
   assert.match(findVerb('fix').artifact, /diagnosis/);
 });
 
+// A row advertises the flags its command reads and nothing else: `src/cli.js` takes a row's `flags`
+// as the set it accepts, so a flag listed here and read nowhere is an advertisement the binary
+// accepts and then ignores. `spec` never read `--force`, and `task` reads no file at all, so neither
+// is carried; the boundary answers each with a usage error instead of passing it to a command that
+// would drop it.
+test('the authoring rows advertise only the flags their commands honour', () => {
+  assert.deepEqual(findVerb('spec').flags, ['--specs-dir'], 'spec reads its own --specs-dir');
+  assert.deepEqual(findVerb('task').flags, [], 'task reads no flag of its own');
+
+  const dir = project();
+  try {
+    const forced = cli(dir, ['spec', 'billing', '--force']);
+    assert.equal(forced.status, 2, '--force is a usage error, not a silent no-op');
+    assert.equal(forced.stdout, '');
+    assert.match(forced.stderr, /^E_USAGE: unknown flag '--force'$/m);
+
+    const specsDir = cli(dir, ['task', 'small change', '--specs-dir', 'specs']);
+    assert.equal(specsDir.status, 2, '--specs-dir is a usage error on task');
+    assert.equal(specsDir.stdout, '');
+    assert.match(specsDir.stderr, /^E_USAGE: unknown flag '--specs-dir'$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // `tasks.md` records the `go` and `review` rows as debt for the tasks that ship their command
 // modules, so neither verb is advertised yet and neither alias exists: an unknown verb is a usage
 // error that lists the table, not a line whose skill nobody can load.

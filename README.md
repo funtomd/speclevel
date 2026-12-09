@@ -86,12 +86,14 @@ prints one block per specification and closes with the summary line
 `<n> specs, <c> critical, <w> warn, <i> info`; a fresh `demo` is `draft`, so `check` skips it until
 `status demo grilled` moves it forward, and the process exits 0 when no finding is critical.
 
-The agent integration `init` writes is the managed block, three skills per agent (`speclevel`,
-`execute-spec` and `speclevel-review`) and the `speclevel-review` subagent. From then on the agent
-works through those skills, and the skills call `start`, `plan`, `context`, `claim`, `done` and
-`release` themselves. The binary never starts an agent and never calls a model: run outside an agent
-session, `speclevel` only validates files and moves markers. The command sections below document the
-commands as the skills run them; type one yourself to debug a skill or in a CI job.
+The agent integration `init` writes is the managed block, six skills per agent (the entry `speclevel`
+and the five internal `speclevel-format`, `speclevel-author`, `speclevel-grill`, `speclevel-execute`
+and `speclevel-review`), the `speclevel-review` subagent and, where the convention lists a command
+directory, the `/speclevel` command. From then on the agent works through those skills, and the
+skills call `start`, `plan`, `context`, `claim`, `done` and `release` themselves. The binary never
+starts an agent and never calls a model: run outside an agent session, `speclevel` only validates
+files and moves markers. The command sections below document the commands as the skills run them;
+type one yourself to debug a skill or in a CI job.
 
 In practice you ask the agent in plain words, and the skill runs the commands:
 
