@@ -108,15 +108,21 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 
 The verb surface is one closed table. `speclevel --help` prints it, an unknown verb is a usage error
 that lists it, and every row states its argument, its preconditions, the artifact it writes, the
-skill it dispatches to and its exit codes. The table names only verbs whose module ships, so the list
-grows with the tool and never advertises a command that would answer an internal error.
+skill it dispatches to and its exit codes. The table names only verbs that can be honoured: a row
+either ships the command module that runs it, or names the skill the verb dispatches to and prints
+that skill's line, so the list never advertises a command that would answer an internal error.
 
 ```sh
 speclevel init
 speclevel new demo --kind heavy
+speclevel spec billing
+speclevel task billing
+speclevel fix billing
 speclevel check
+speclevel review billing
 speclevel plan billing
 speclevel next billing
+speclevel go billing
 speclevel status billing approved
 speclevel start billing --branch feature/billing
 speclevel ship billing --commit <sha>

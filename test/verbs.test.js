@@ -1,16 +1,18 @@
 // The verb surface: one table, read by the dispatch and by `--help`.
 //
-// The table is the contract's "### The verbs" table as shipped: one row per verb whose module
-// exists, because a row for a verb that does not exist yet is a lie. The comparison below is
+// The table is the contract's "### The verbs" table as shipped: one row per verb that can be
+// honoured — a row either ships the command module that runs the verb, or names the skill the verb
+// dispatches to — because a row for a verb that does not exist yet is a lie. The comparison below is
 // Requirement 1.1 — every shipped row is compared with the contract's row as a verb and, for that
 // verb, its argument, preconditions, artifact, skill and exit codes, read from the specification
 // tree rather than restated here. The contract names the whole surface, so the verbs it carries
-// and the table does not yet — `spec`, `review`, `go` and their siblings — are compared when their
+// and the table does not yet — `list`, `show`, `update` and their siblings — are compared when their
 // rows arrive with the tasks that can honour them; until then the table is the shipped subset.
 //
 // The rest of the file proves the observable consequences: a command token is unique, an alias
 // resolves to its own row, an unknown verb lists the table, a bare call reports the state, a bad
-// argument is a usage error, and the door states a refusal without the dispatch imposing one.
+// argument is a usage error, a skill door prints its skill line, and the door states a refusal
+// without the dispatch imposing one.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,6 +48,7 @@ const CONTRACT_LIVE = (() => {
 // comparison a comparison of facts rather than of punctuation.
 function fact(text) {
   return String(text ?? '')
+    .replace(/\\\|/g, '|')
     .replace(/`/g, '')
     .replace(/\u2014/g, 'none')
     .replace(/\s+/g, ' ')
@@ -54,7 +57,9 @@ function fact(text) {
 
 // The rows of "### The verbs", keyed by the command word of every verb the line names: a line that
 // groups `claim`, `done` and `release` is three rows, and `go`, alias `implement` is two. Grouping
-// is a reading aid in the prose table and is not part of the comparison (the contract says so).
+// is a reading aid in the prose table and is not part of the comparison (the contract says so). The
+// cells are split on an unescaped pipe, because an argument written `<slug\|ID>` carries one inside
+// its backticks and a plain split would cut the row in the wrong place.
 function contractRows() {
   const heading = '### The verbs';
   const start = CONTRACT_LIVE.text.indexOf(heading);
@@ -69,7 +74,7 @@ function contractRows() {
       continue;
     }
     const [names, argument, preconditions, artifact, dispatch, exit] = line
-      .split('|')
+      .split(/(?<!\\)\|/)
       .slice(1, -1)
       .map((cell) => cell.trim());
     const codes = exit.split(',').map((code) => Number.parseInt(code.trim(), 10));
@@ -140,15 +145,33 @@ test('every row carries the shape the dispatch and --help read', () => {
     assert.equal(typeof row.usage, 'string', `${row.verb}: usage`);
     assert.equal(typeof row.summary, 'string', `${row.verb}: summary`);
     assert.ok(Array.isArray(row.flags), `${row.verb}: flags`);
-    assert.equal(typeof row.module, 'string', `${row.verb}: module`);
+    // A row either ships its command module or names the skill it dispatches to; a row with neither
+    // would be advertised by `--help` and answered with `E_INTERNAL`, which is the lie this table
+    // exists to prevent.
+    const dispatches = typeof row.skill === 'string' && row.skill !== '';
+    assert.ok(
+      dispatches || typeof row.module === 'string',
+      `${row.verb}: a row names a command module or the skill it dispatches to`,
+    );
+    if (typeof row.module === 'string') {
+      assert.notEqual(row.module, '', `${row.verb}: module`);
+    }
   }
 });
 
 // The defect this file exists to catch: a row whose `module` names a file that does not exist
 // advertises a verb `--help` lists and the dispatch answers `E_INTERNAL` for. Every row is checked
-// against the disk and loaded, so a dead row can never pass again.
-test('every row names a module on disk that exports run()', async () => {
+// against the disk and loaded, so a dead row can never pass again. A row that names no module is the
+// other legal shape — the skill door — and it is proved by the dispatch test below.
+test('every row names a module on disk that exports run(), or names the skill it dispatches to', async () => {
   for (const row of verbRows()) {
+    if (typeof row.module !== 'string') {
+      assert.ok(
+        typeof row.skill === 'string' && row.skill !== '',
+        `${row.verb}: a row with no module names the skill it dispatches to`,
+      );
+      continue;
+    }
     const moduleUrl = new URL(row.module, SRC_DIR);
     assert.ok(existsSync(fileURLToPath(moduleUrl)), `${row.verb}: ${row.module} does not exist`);
     const loaded = await import(moduleUrl.href);
@@ -181,9 +204,9 @@ test('the command tokens are unique and an alias resolves to its own row', () =>
   const commands = rows.map((row) => row.command);
   assert.equal(new Set(commands).size, commands.length, 'a command token repeats');
 
-  // No shipped row carries an alias today, so `findVerb` proves the resolution on a table a caller
-  // injects: an alias and its verb are one row, and a name no row carries resolves to nothing.
-  assert.equal(findVerb('implement'), null, 'the `go` row that carried this alias does not ship yet');
+  // `go` is the one row that carries an alias: `implement` resolves to it, never to a second row.
+  assert.equal(findVerb('implement'), findVerb('go'), 'the `implement` alias resolves to the go row');
+  assert.equal(findVerb('implement').command, 'go');
   assert.equal(findVerb('root'), null);
 
   const alias = 'boot';
@@ -192,6 +215,61 @@ test('the command tokens are unique and an alias resolves to its own row', () =>
   };
   assert.equal(findVerb(alias, aliased), findVerb('init', aliased), 'the alias and the verb are one row');
   assert.equal(findVerb('init', aliased).command, 'init');
+});
+
+// The five rows this block owes: `spec`, `task` and `fix` name the author, `go` names the executor
+// and `review` names the reviewer. A verb is advertised only once something answers it, so each row
+// carries the skill it dispatches to and no module, and the agent loads exactly that skill.
+test('the author, the executor and the reviewer rows name the skill each one opens', () => {
+  const expected = {
+    spec: 'speclevel-author',
+    task: 'speclevel-author',
+    fix: 'speclevel-author',
+    go: 'speclevel-execute',
+    review: 'speclevel-review',
+  };
+  for (const [command, skill] of Object.entries(expected)) {
+    const row = findVerb(command);
+    assert.ok(row, `the table carries the ${command} row`);
+    assert.equal(row.skill, skill, `${command} names ${skill}`);
+    assert.equal(row.module, undefined, `${command} is a skill door and imports no module`);
+  }
+  assert.deepEqual(findVerb('go').aliases, ['implement'], 'implement is the go row\'s own alias');
+  assert.match(findVerb('review').argument, /--close/, 'review takes the closing flag');
+  assert.match(findVerb('task').preconditions, /lane verdict is light/);
+  assert.match(findVerb('fix').artifact, /diagnosis/);
+});
+
+// `contracts/cli.md`, "Dispatch and refusal": a verb that dispatches prints the skill name and its
+// argument, and the agent loads exactly that skill. A row with no module is that door, not an
+// internal error, and it dispatches whatever the tree holds — `implement demo` names no
+// specification and still prints the line.
+test('a skill door prints the skill and its argument and exits 0', async () => {
+  const cases = [
+    [['implement', 'demo'], 'go demo \u00b7 load speclevel-execute'],
+    [['spec', 'billing'], 'spec billing \u00b7 load speclevel-author'],
+    [['fix', 'fix-redirect'], 'fix fix-redirect \u00b7 load speclevel-author'],
+    [['review', 'billing', '--close'], 'review billing --close \u00b7 load speclevel-review'],
+  ];
+  for (const [argv, line] of cases) {
+    const written = { out: '', err: '' };
+    const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
+    const code = await main(argv, { io });
+    assert.equal(code, 0, `${argv.join(' ')} exits 0`);
+    assert.equal(written.out, `${line}\n`, `${argv.join(' ')} prints its skill line`);
+    assert.equal(written.err, '');
+  }
+});
+
+// A skill door validates its argument before it prints, because a command that has begun must not
+// start a conversation and a line with no subject names nothing to load the skill for.
+test('a skill door with no argument is a usage error at exit 2', async () => {
+  const written = { out: '', err: '' };
+  const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
+  const code = await main(['go'], { io });
+  assert.equal(code, 2);
+  assert.equal(written.out, '');
+  assert.match(written.err, /^E_USAGE: missing argument for 'go'/);
 });
 
 test('the table is the only list the dispatch reads: an unknown verb lists it', async () => {

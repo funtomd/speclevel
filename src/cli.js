@@ -208,9 +208,22 @@ function bareReport(dir, table) {
 
 // The import is lazy and per invocation. A module a later wave has not written yet degrades to
 // `E_INTERNAL` and exit 2 inside the boundary instead of a load-time crash.
-async function dispatch(row, argv, globals) {
+async function dispatch(row, argv, globals, io) {
   const specifier = row.module;
   if (typeof specifier !== 'string' || specifier === '') {
+    // A row that names a skill and no module is a door, not a fault: the verb prints the skill it
+    // dispatches to and the argument it was given, and the agent loads exactly that skill
+    // (`contracts/cli.md`, "Dispatch and refusal"). Nothing is imported and nothing is measured, so
+    // the line carries no tree read: a slug that names no specification still dispatches, because
+    // the skill is what decides whether the work can be opened.
+    if (typeof row.skill === 'string' && row.skill !== '') {
+      const argument = argv[0];
+      if (typeof argument !== 'string' || argument.startsWith('-')) {
+        throw usage(`missing argument for '${row.command}'`);
+      }
+      io.out(`${row.command} ${argv.join(' ')} \u00b7 load ${row.skill}\n`);
+      return EXIT_OK;
+    }
     throw new CliError('E_INTERNAL', `verb '${row.command}' names no module`, EXIT_ERROR);
   }
   let loaded;
@@ -277,7 +290,7 @@ export async function main(argv, deps = {}) {
       return EXIT_ERROR;
     }
 
-    return await dispatch(row, rest, globals);
+    return await dispatch(row, rest, globals, io);
   } catch (error) {
     return report(error, io);
   }
