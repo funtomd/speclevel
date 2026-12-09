@@ -22,14 +22,6 @@ const MEASUREMENT = path.join(
   ROOT, 'specs', 'verb-surface', 'measurements', 'claude-command-form.md',
 );
 
-// The vendor's frontmatter table for a skill, minus `name` and `paths` - the two fields the page says
-// a `.claude/commands/` file does not accept. Recorded in the measurement before the asset existed.
-const DOCUMENTED = [
-  'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation',
-  'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent',
-  'background', 'hooks', 'shell', 'metadata', 'license', 'compatibility',
-];
-
 const VERBS = new Set(verbCommands());
 
 /** Read the asset as text with one normalised line ending, so a CRLF checkout reads like an LF one. */
@@ -48,18 +40,12 @@ const opencode = load(OPENCODE, 'the opencode command file');
 const claude = load(CLAUDE, 'the claude command file');
 const assets = [opencode, claude];
 
-// The specification is a planning artefact: a checkout cut from master has no specs/, so the one test
-// that reads the measurement skips with the missing path instead of failing the suite.
-const MEASURED = (() => {
-  try {
-    return { text: read(MEASUREMENT), missing: null };
-  } catch {
-    return {
-      text: null,
-      missing: 'the measurement is absent: specs/verb-surface/measurements/claude-command-form.md',
-    };
-  }
-})();
+// The specification is a planning artefact: a checkout cut from master carries no `specs/` at all, so
+// a test that reads the corpus skips with that path, exactly as the other corpus tests do. A checkout
+// that does carry the corpus must carry the measurement too: the form was verified before the asset
+// was written, and a document absent from the corpus is the defect the rule exists to catch.
+const CORPUS = path.join(ROOT, 'specs');
+const CORPUS_MISSING = existsSync(CORPUS) ? false : 'the specification corpus is absent: specs/';
 
 /** Every word the body tells the reader to run as a `speclevel <verb>` command. */
 function namedVerbs(body) {
@@ -122,17 +108,32 @@ test('the opencode file carries the description field only', () => {
 });
 
 test('the claude file carries exactly the documented set the measurement records', {
-  skip: MEASURED.missing || false,
+  skip: CORPUS_MISSING,
 }, () => {
-  const measured = MEASURED.text;
+  assert.ok(
+    existsSync(MEASUREMENT),
+    'the measurement is missing: specs/verb-surface/measurements/claude-command-form.md',
+  );
+  const measured = read(MEASUREMENT);
+
+  // The page's own table records every frontmatter field and whether a `.claude/commands/` file
+  // accepts it: the rows marked `yes` are the set the asset may carry. A field the table marks `no`
+  // (`name`, `paths`) or does not print at all is not a field this command can have.
+  const documented = [...measured.matchAll(/^\|\s*`([a-z][a-z0-9_-]*)`\s*\|\s*(yes|no)\b/gm)]
+    .filter((match) => match[2] === 'yes')
+    .map((match) => match[1]);
+  assert.ok(documented.length > 0, 'the measurement carries the page table of command fields');
+
   const carried = measured.match(/^carried:\s*(.+)$/m);
   assert.ok(carried, 'the measurement states the set the asset carries on a "carried:" line');
   const expected = carried[1].split(',').map((name) => name.trim()).filter(Boolean).sort();
   const actual = Object.keys(claude.front.fields).sort();
   assert.deepEqual(actual, expected, 'the asset keys equal the recorded set and no more');
   for (const key of actual) {
-    assert.ok(DOCUMENTED.includes(key), `"${key}" is in the documented command-file field set`);
-    assert.ok(measured.includes(key), `the measurement names the carried field "${key}"`);
+    assert.ok(
+      documented.includes(key),
+      `the asset carries "${key}", which the measurement does not name as a command field`,
+    );
   }
   assert.ok(!actual.includes('name'), 'a command file takes no name field');
   assert.ok(!actual.includes('paths'), 'a command file takes no paths field');
