@@ -12,13 +12,16 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { verbRows } from '../src/verbs.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const CLI = path.join(ROOT, 'bin', 'speclevel.js');
 const SKILLS_ROOT = path.join(ROOT, 'assets', 'skills');
 const ENTRY = path.join(SKILLS_ROOT, 'entry', 'SKILL.md');
 const INTERNAL_ROOT = path.join(SKILLS_ROOT, 'internal');
@@ -142,14 +145,71 @@ test('no internal skill takes the entry\'s name', () => {
   }
 });
 
-test('every skill a verb names is a skill the library installs', () => {
-  const names = new Set(SKILLS.map((skill) => splitSkill(skill.file).fields.get('name')));
-  for (const row of verbRows()) {
-    if (row.skill === null || row.skill === undefined) {
-      continue;
-    }
-    assert.ok(names.has(row.skill), `the ${row.verb} row names the unknown skill ${row.skill}`);
+// What `init` installs, read from the installer itself rather than from the asset tree: the dry run
+// prints one `plan: created` line per file, and a skill is the directory whose `SKILL.md` it plans to
+// write. The entry installs under the product name `speclevel` and the internal skills under their
+// namespaced directories, so the directory name is the skill name the installer writes.
+let installedNames;
+function installedSkillNames() {
+  if (installedNames === undefined) {
+    installedNames = readInstalledSkillNames();
   }
+  return installedNames;
+}
+
+function readInstalledSkillNames() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-install-'));
+  try {
+    const dry = spawnSync(process.execPath, [CLI, '--dir', dir, 'init', '--dry-run'], {
+      encoding: 'utf8',
+    });
+    assert.equal(dry.status, 0, `init --dry-run failed: ${(dry.stderr ?? '').trim()}`);
+    const names = new Set();
+    for (const line of dry.stdout.split(/\r?\n/)) {
+      const match = /^plan: created .*\/skills\/([^/]+)\/SKILL\.md$/.exec(line);
+      if (match !== null) {
+        names.add(match[1]);
+      }
+    }
+    return names;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// The rows whose skill the installer never writes. A row with no skill is not judged: a verb that
+// dispatches nothing names nothing, and the clause is about a name that is promised, not about a
+// promise the row does not make.
+function rowsNamingUnknownSkill(rows, installed) {
+  return rows.filter((row) => typeof row.skill === 'string' && !installed.has(row.skill));
+}
+
+test('every skill a verb names is a skill the library installs', () => {
+  const installed = installedSkillNames();
+  assert.ok(installed.size >= 2, `the installer writes ${installed.size} skills`);
+  assert.ok(installed.has('speclevel-execute'), 'the executor installs under its contracted name');
+  assert.ok(installed.has('speclevel-review'), 'the reviewer installs under its contracted name');
+  assert.deepEqual(
+    rowsNamingUnknownSkill(verbRows(), installed).map((row) => `${row.verb}: ${row.skill}`),
+    [],
+    'a row names a skill the installer never writes',
+  );
+});
+
+// The rule above is only a rule if the membership test rejects a name outside the set, so it is
+// proved on a name no install writes: a row carrying one is a row that fails, and a row carrying an
+// installed name or none passes. Without this the assertion is a restatement of whatever the table
+// happens to hold, which is how it passed while every row carried `skill: null`.
+test('a row naming a skill the installer does not write fails the rule', () => {
+  const installed = installedSkillNames();
+  assert.deepEqual(
+    rowsNamingUnknownSkill([{ verb: 'ghost', skill: 'speclevel-ghost' }], installed)
+      .map((row) => row.verb),
+    ['ghost'],
+    'the rule must reject a skill outside the installed set',
+  );
+  assert.deepEqual(rowsNamingUnknownSkill([{ verb: 'go', skill: 'speclevel-execute' }], installed), []);
+  assert.deepEqual(rowsNamingUnknownSkill([{ verb: 'status', skill: null }], installed), []);
 });
 
 test('the format skill holds the artifact set, the markers and the evidence writers', () => {
