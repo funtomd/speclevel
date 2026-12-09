@@ -297,8 +297,72 @@ test('new second writes a skeleton and a repeat is refused', () => {
   assert.match(again.stderr, /E_SPEC_EXISTS/);
 });
 
-// Step 4: `status` moves the frontmatter forward and prints the documented one-line result.
+// Step 4: `status` moves the frontmatter forward and prints the documented one-line result. The
+// authoring artifacts are filled first, because `start` refuses a specification whose own check is
+// red and a `new` skeleton is red by design (its placeholders are critical findings).
 test('status demo grilled moves the frontmatter', () => {
+  write(dir, 'specs/demo/intent.md', block([
+    '---',
+    'kind: heavy',
+    'status: draft',
+    'branch:',
+    'started:',
+    'shipped:',
+    'archived:',
+    'verdict:',
+    'reviewed:',
+    'blockers:',
+    'updated: 2026-12-07',
+    'revision: 1',
+    '---',
+    '',
+    '# Intent: demo',
+    '',
+    '## Scope',
+    '',
+    'One visible behaviour behind one command.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing beyond that behaviour.',
+    '',
+    '### Requirement 1: A visible answer',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).',
+    '2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).',
+    '',
+    '### Requirement 2: The external account is recorded',
+    '',
+    'As a maintainer, I want the account identifier recorded, so that the next task can read it.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the account is created THEN THE NOTE SHALL carry its identifier (check: test/demo.test.js).',
+  ]));
+  write(dir, 'specs/demo/grill.md', block([
+    '# Grill: demo',
+    '',
+    '### Q1. What is printed?',
+    '',
+    '**Answer.** The answer line.',
+    '',
+    '**Change.** The command prints one line.',
+    '',
+    '### Q2. What happens on empty input?',
+    '',
+    '**Answer.** The empty-input code is printed.',
+    '',
+    '**Change.** The error table gained the code.',
+    '',
+    '### Q3. Where does the contract live?',
+    '',
+    '**Answer.** Under the contracts directory.',
+    '',
+    '**Change.** The architecture names the path.',
+  ]));
+
   const result = cli(dir, ['status', 'demo', 'grilled']);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), 'demo: draft -> grilled');

@@ -558,12 +558,46 @@ function startPayload({ slug, branch, wave, rows, tasks, bundles, next }) {
   return payload;
 }
 
+// The specification's own mechanical check, refused when it reports a critical finding. `start`
+// opens the work, so a red specification must hand out no task: the message carries the first
+// critical and the command that shows the whole report (contracts/cli.md, the `R_CHECK` row).
+// The grandfather list exempts a unit from the attestation finding and the start lock only — a
+// critical from any other checker still refuses, and from the check itself nothing is exempt.
+function assertCheckIsGreen({ rootDir, specsDir, spec, slug }) {
+  const { report } = checkTree({
+    rootDir,
+    specsDir,
+    options: { target: spec.relative, specPathOf: (dir) => path.resolve(rootDir, dir) },
+  });
+  if (!(report.summary.critical > 0)) {
+    return;
+  }
+  const first = [...report.checked.flatMap((entry) => entry.findings), ...report.global]
+    .find((finding) => finding.severity === 'critical');
+  const where = first.line === null || first.line === undefined
+    ? String(first.file)
+    : `${first.file}:${first.line}`;
+  throw refusal(
+    'R_CHECK',
+    `start ${slug}: check reports a critical finding: ${where} ${first.code}: ${first.message}`,
+    `speclevel check ${spec.relative}`,
+  );
+}
+
+// The recorded branch of the primary artifact, read the way the guard reads it.
+function recordedBranch(text) {
+  const parsed = parseFrontmatter(typeof text === 'string' ? text : '');
+  return parsed.ok ? parsed.fields.branch ?? '' : '';
+}
+
 // The start locks and the batch. `E_NO_PLAN` comes first, before the transition writes and before
 // anything prints (Requirement 10.6); the approval lock follows (Requirement 12.3), with the
 // grandfather list as its one exemption; a repeated start on the same branch is the no-op the guard
-// already defines and still prints, and a different branch is the guard's `E_TRANSITION` with no
-// output at all.
-function startBatch({ rootDir, spec, primary, wanted, json, out }) {
+// already defines and still prints, and a different branch is the base `E_TRANSITION` with no
+// output at all. On an `approved` specification the in-process check runs next and a critical
+// finding refuses with `R_CHECK` before the write; a same-state no-op skips it, because a gate
+// never turns the repeat into a refusal (contracts/lifecycle.md, "The start lock").
+function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out }) {
   const tasksFile = path.join(spec.absolute, 'tasks.md');
   const plan = readPlan(spec.absolute, path.resolve(rootDir));
   if (plan.items.size === 0) {
@@ -582,6 +616,18 @@ function startBatch({ rootDir, spec, primary, wanted, json, out }) {
       `speclevel review ${wanted.specName}, then speclevel status ${wanted.specName} approved `
         + '--agreed-by <you> --agreed-words "<his words>"',
     );
+  }
+
+  // A repeated start: the same branch is the guard's no-op and still prints the batch; another
+  // branch is the base `E_TRANSITION` before the write and with nothing on stdout.
+  if (status === 'in-progress') {
+    const recorded = recordedBranch(primary.text);
+    if (wanted.branch !== recorded) {
+      throw new CliError('E_TRANSITION',
+        `"in-progress" is current and the recorded branch differs: "${wanted.branch}"`);
+    }
+  } else if (status === 'approved') {
+    assertCheckIsGreen({ rootDir, specsDir, spec, slug: wanted.specName });
   }
 
   const result = transition(primary.text, {
@@ -691,7 +737,7 @@ export async function run(name, argv, globals = {}) {
 
   // `start` opens the work and answers with the batch it opened.
   if (name === 'start') {
-    return startBatch({ rootDir, spec, primary, wanted, json, out });
+    return startBatch({ rootDir, specsDir, spec, primary, wanted, json, out });
   }
 
   // `ship` records the commit of a specification that was closed, never of one that merely ran

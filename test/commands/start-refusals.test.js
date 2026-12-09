@@ -1,0 +1,258 @@
+// The three `start` paths the converge pass found missing from the batch: the same-branch no-op
+// that still prints, the foreign branch's base `E_TRANSITION` with no output, and `R_CHECK` when
+// the specification's own check reports a critical finding (contracts/cli.md, contracts/lifecycle.md).
+// Every refusal is asserted twice: the error it raises and the file it leaves untouched.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { run } from '../../src/commands/transition.js';
+
+const PRINCIPLES = `# Principles
+
+1. **Visible behaviour** - a criterion states what a caller observes.
+   Check: review Does the criterion name an observable effect?
+
+2. **Announced steps** - a blocking step announces itself.
+   Check: review Does the step print its start?
+
+3. **Stated conditions** - every code names its condition.
+   Check: review Does the code carry a condition?
+
+4. **One root** - a specification lives in the specification root.
+   Check: review Does the artifact live outside the root?
+
+5. **One language** - the repository is written in English.
+   Check: review Is the artifact in English?
+`;
+
+const INTENT_BODY = `# Intent: demo
+
+## Scope
+
+One visible behaviour behind one command.
+
+## Non-Goals
+
+Nothing beyond that behaviour.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
+2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).
+`;
+
+const TASKS = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - The command prints the answer or the empty-input error.
+  - _Type: backend_
+  - _Requirements: 1.1, 1.2_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":1,"tasks":[1]}]}
+\`\`\`
+`;
+
+const GRILL = `# Grill: demo
+
+### Q1. What is printed?
+
+**Answer.** The answer line.
+**Change.** The command prints one line.
+
+### Q2. What happens on empty input?
+
+**Answer.** The empty-input code is printed.
+**Change.** The error table gained the code.
+
+### Q3. Where does the contract live?
+
+**Answer.** Under the contracts directory.
+**Change.** The architecture names the path.
+`;
+
+const ARCHITECTURE = `# Architecture: demo
+
+## Components
+
+One command module.
+
+## Data Model
+
+No stored data.
+
+## Error Model
+
+One error code.
+
+## CLI Surface
+
+One command.
+
+## Testing
+
+The demo test.
+
+The command is specified in \`contracts/core.md\`.
+`;
+
+const CONTRACT = `# Contract: core
+
+## Interface
+
+One command that prints an answer.
+
+## Inputs
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| \`input\` | string | The text to answer |
+
+## Outputs
+
+The answer as one line.
+
+## Errors
+
+| Code | Condition |
+| --- | --- |
+| \`E_EMPTY\` | The input is empty |
+`;
+
+function intent(status, overrides = {}) {
+  const fields = {
+    status,
+    branch: '',
+    started: '',
+    shipped: '',
+    archived: '',
+    updated: '2026-12-06',
+    revision: 1,
+    ...(status === 'approved' || status === 'in-progress' ? {
+      agreed_by: 'test', agreed_at: '2026-12-06', agreed_words: 'I agree',
+    } : {}),
+    ...overrides,
+  };
+  const lines = ['---'];
+  for (const [key, value] of Object.entries(fields)) {
+    lines.push(value === '' ? `${key}:` : `${key}: ${value}`);
+  }
+  lines.push('---', '');
+  return `${lines.join('\n')}${INTENT_BODY}`;
+}
+
+function write(dir, file, text) {
+  const full = path.join(dir, file);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+// A green heavy specification: every artifact the checkers require is present, so the only
+// critical a case can see is the one it plants.
+function project(status, overrides = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-start-refusals-'));
+  write(dir, 'principles.md', PRINCIPLES);
+  write(dir, 'specs/demo/intent.md', intent(status, overrides));
+  write(dir, 'specs/demo/tasks.md', TASKS);
+  write(dir, 'specs/demo/architecture.md', ARCHITECTURE);
+  write(dir, 'specs/demo/contracts/core.md', CONTRACT);
+  write(dir, 'specs/demo/grill.md', GRILL);
+  return dir;
+}
+
+function capture() {
+  const lines = [];
+  return { lines, out: (text) => lines.push(text) };
+}
+
+test('a repeated start on the same branch is a no-op that still prints the batch', async () => {
+  const dir = project('in-progress', { branch: 'feature/store', started: '2026-12-06' });
+  try {
+    const before = readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8');
+    const sink = capture();
+    const code = await run('start', ['demo', '--branch', 'feature/store'], { dir, out: sink.out });
+
+    assert.equal(code, 0);
+    const stdout = sink.lines.join('');
+    assert.match(stdout, /^demo: in-progress -> in-progress$/m);
+    assert.match(stdout, /^wave 1 \u00b7 1 open$/m);
+    assert.match(stdout, /^  claim: speclevel claim demo 1$/m);
+    assert.equal(readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8'), before,
+      'the no-op writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a start on a foreign branch is E_TRANSITION with nothing on stdout and no write', async () => {
+  const dir = project('in-progress', { branch: 'feature/store', started: '2026-12-06' });
+  try {
+    const before = readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8');
+    const sink = capture();
+    await assert.rejects(
+      run('start', ['demo', '--branch', 'feature/other'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'E_TRANSITION');
+        assert.equal(error.exit, 1);
+        return true;
+      },
+    );
+    assert.deepEqual(sink.lines, [], 'the refusal comes before any output');
+    assert.equal(readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('start refuses with R_CHECK when the check reports a critical finding, and writes nothing', async () => {
+  const dir = project('approved');
+  // The heavy lane requires architecture.md; its absence is a critical finding.
+  rmSync(path.join(dir, 'specs/demo/architecture.md'));
+  try {
+    const before = readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8');
+    const sink = capture();
+    await assert.rejects(
+      run('start', ['demo', '--branch', 'feature/store'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'R_CHECK');
+        assert.equal(error.exit, 1);
+        assert.match(error.description, /ARCH_MISSING/);
+        assert.match(error.description, /speclevel check specs\/demo/);
+        return true;
+      },
+    );
+    assert.deepEqual(sink.lines, [], 'the refusal comes before any output');
+    assert.equal(readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8'), before,
+      'a red specification is not started');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a start on an approved specification whose check is green opens the batch', async () => {
+  const dir = project('approved');
+  try {
+    const sink = capture();
+    const code = await run('start', ['demo', '--branch', 'feature/store'], { dir, out: sink.out });
+
+    assert.equal(code, 0);
+    assert.match(sink.lines.join(''), /^demo: approved -> in-progress$/m);
+    assert.match(readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8'),
+      /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -144,6 +144,10 @@ function tasks(marker) {
 ${GRAPH}`;
 }
 
+// The states at or after `approved` carry the attestation fields the lifecycle checker requires;
+// a start on them runs the in-process check, so a fixture without those fields is red.
+const ATTESTED = new Set(['approved', 'in-progress', 'done', 'shipped', 'archived']);
+
 function intent(status, overrides = {}) {
   const fields = {
     status,
@@ -153,6 +157,9 @@ function intent(status, overrides = {}) {
     archived: '',
     updated: '2026-12-06',
     revision: 1,
+    ...(ATTESTED.has(status) ? {
+      agreed_by: 'test', agreed_at: '2026-12-06', agreed_words: 'I agree',
+    } : {}),
     ...overrides,
   };
   const lines = ['---'];
@@ -169,18 +176,17 @@ function write(dir, file, text) {
   writeFileSync(full, text);
 }
 
-// A project with one specification whose `intent.md` and `tasks.md` are written;
-// the other artifacts are present only where a case needs a clean check.
+// A project with one specification whose `intent.md` and `tasks.md` are written. The four other
+// artifacts are always present: `start` runs the in-process check, so a fixture that skipped them
+// would refuse every start with `R_CHECK` instead of exercising the transition.
 function project(status, overrides = {}, options = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-transition-'));
   write(dir, 'specs/demo/intent.md', intent(status, overrides));
   write(dir, 'specs/demo/tasks.md', tasks(options.marker ?? ' '));
-  if (options.clean === true) {
-    write(dir, 'principles.md', PRINCIPLES);
-    write(dir, 'specs/demo/architecture.md', ARCHITECTURE);
-    write(dir, 'specs/demo/contracts/core.md', CONTRACT);
-    write(dir, 'specs/demo/grill.md', GRILL);
-  }
+  write(dir, 'principles.md', PRINCIPLES);
+  write(dir, 'specs/demo/architecture.md', ARCHITECTURE);
+  write(dir, 'specs/demo/contracts/core.md', CONTRACT);
+  write(dir, 'specs/demo/grill.md', GRILL);
   return dir;
 }
 
@@ -462,7 +468,7 @@ test('status archived writes the date when the specification is clean', async ()
     agreed_by: 'alex',
     agreed_at: '2026-12-07',
     agreed_words: 'I agree with the specification',
-  }, { marker: 'x', clean: true });
+  }, { marker: 'x' });
   try {
     const { code, stdout } = await command(dir, 'status', ['demo', 'archived']);
     assert.equal(code, 0);
@@ -482,7 +488,7 @@ test('archive is the verb form: it writes the date with no state argument', asyn
     agreed_by: 'alex',
     agreed_at: '2026-12-07',
     agreed_words: 'I agree with the specification',
-  }, { marker: 'x', clean: true });
+  }, { marker: 'x' });
   try {
     const { code, stdout } = await command(dir, 'archive', ['demo']);
     assert.equal(code, 0);
@@ -619,7 +625,10 @@ const CLAIMED_PLAN = `# Tasks: demo
 
 function lightProject(status, options = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-transition-'));
-  write(dir, 'specs/demo/brief.md', brief(status, options));
+  const attestation = ATTESTED.has(status) && options.agreed_by === undefined
+    ? { agreed_by: 'test', agreed_at: '2026-12-08', agreed_words: 'I agree' }
+    : {};
+  write(dir, 'specs/demo/brief.md', brief(status, { ...attestation, ...options }));
   write(dir, 'specs/demo/tasks.md', options.tasks ?? LIGHT_PLAN);
   write(dir, 'specs/demo/grill.md', '# Grill: demo\n');
   return dir;
@@ -839,7 +848,7 @@ test('start refuses a specification that is not approved with R_APPROVED', async
 });
 
 test('start prints the wave it opens, with the bundle context prints and the claim line', async () => {
-  const dir = project('approved', {}, { clean: true });
+  const dir = project('approved');
   try {
     git(dir, ['init', '-q']);
     git(dir, ['add', '-A']);
