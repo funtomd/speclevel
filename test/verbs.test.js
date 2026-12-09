@@ -288,11 +288,11 @@ test('the authoring commands read --specs-dir instead of ignoring it', () => {
   }
 });
 
-// `tasks.md` records the `go` and `review` rows as debt for the tasks that ship their command
+// `tasks.md` records the `go` and `implement` rows as debt for the tasks that ship their command
 // modules, so neither verb is advertised yet and neither alias exists: an unknown verb is a usage
 // error that lists the table, not a line whose skill nobody can load.
-test('go and review are unknown verbs until their modules ship', async () => {
-  for (const command of ['go', 'implement', 'review']) {
+test('go and implement are unknown verbs until their modules ship', async () => {
+  for (const command of ['go', 'implement']) {
     const written = { out: '', err: '' };
     const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
     const code = await main([command], { io });
