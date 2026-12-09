@@ -83,17 +83,9 @@ test('the text round prints the dispatch line, names the skill and writes nothin
   }
 });
 
-test('--close opens the closing round on an in-progress specification and writes nothing', async () => {
-  const dir = project();
-  try {
-    const { code, stdout } = await review(dir, ['started', '--close']);
-    assert.equal(code, 0);
-    assert.equal(stdout, 'review started --close \u00b7 specs/started/intent.md \u00b7 load speclevel-review\n');
-    assert.equal(existsSync(path.join(dir, 'specs', 'started', 'review.md')), false);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+// The closing round and its refusals are `test/commands/review-close.test.js`'s: the command now
+// writes the round it used to only announce, so the old "writes nothing" case moved with the
+// behaviour instead of being left here as a second owner.
 
 test('a closing round of a specification that is not in-progress is E_REVIEW_STATE at exit 1', async () => {
   const dir = project();
@@ -191,7 +183,7 @@ test('an unknown name answers E_SPEC_NOT_FOUND at exit 2', async () => {
 test('review refuses --text and --json as unknown flags and advertises neither', async () => {
   const dir = project();
   try {
-    assert.deepEqual(findVerb('review').flags, ['--close', '--specs-dir']);
+    assert.deepEqual(findVerb('review').flags, ['--close', '--specs-dir', '--owner']);
 
     for (const [argv, globals] of [
       [['demo', '--text'], {}],

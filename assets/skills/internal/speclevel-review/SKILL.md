@@ -135,6 +135,25 @@ Non-blockers: `grill.md:18` repeats an answer already given at line 9.
 Missing context: `contracts/review.md` cites a table that does not exist in the file.
 ```
 
+### The closing round
+
+The closing kind is reached through `review <name> --close`, and that command has already opened
+the round before it printed this line: it appended the heading with its date, `- kind: close` and
+the `- reviewer` identifier the claim family uses. The verdict is yours, so for this kind append
+the verdict line and its findings under that heading — one round, never a second one, and no
+frontmatter field of the specification: the state a closing round enables is written by `close`,
+not by a review. A round without a verdict is a closing review nobody judged, and `close` refuses
+it.
+
+```markdown
+## Round 3 — 2026-12-09 — speclevel-review
+
+- kind: close
+- reviewer: agent-3
+
+**Verdict: APPROVED** · 0 blockers · 4.0 min
+```
+
 ## Step 5 — Return one line
 
 Return exactly one line and nothing else. The calling agent needs no file hunt:
