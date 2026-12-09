@@ -1,6 +1,7 @@
 ---
 name: speclevel-review
-description: Review a speclevel specification read-only, append one round to review.md and return the verdict in one line.
+description: Review a speclevel specification read-only, append one round to review.md and return the verdict in one line - reached only through the `review` verb and never an entry.
+invocation: internal
 ---
 
 # Review a specification
@@ -8,6 +9,10 @@ description: Review a speclevel specification read-only, append one round to rev
 This skill turns `specs/<name>/` into a verdict. The CLI stays deterministic; this skill is the
 semantic layer and the only part that reads with a model. It takes one argument — the spec name —
 and runs five steps in the order written here.
+
+It is an internal reference, reached only through the `review` verb and never an entry: a person never
+loads it by name, and the verb is the only door. A review a person did not ask for through the verb is
+a review of nothing the lifecycle records.
 
 **A review that edits what it reviews is not a review.** The skill may not edit any artifact:
 `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, every file under `contracts/`, and every

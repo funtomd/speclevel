@@ -1,15 +1,20 @@
 ---
-name: execute-spec
-description: Execute a specification's tasks.md as verified work, reading the specification and calling the CLI, never keeping a plan of its own.
+name: speclevel-execute
+description: Execute a specification's tasks.md as verified work, reading the specification, calling the CLI and never keeping a plan of its own - reached only through the `go` verb and never an entry.
+invocation: internal
 ---
 
-# execute-spec
+# Execute a specification
 
 The execution skill: it turns a specification's `tasks.md` into verified work. It takes one
-argument, the specification name, and it is an agent asset — a file the agent loads — not a CLI
+argument, the specification name, and it is an agent asset - a file the agent loads - not a CLI
 command. It reads the specification, calls the CLI, and never keeps a plan of its own.
 
-Argument: `<spec>` — the directory name under `specs/`.
+It is an internal reference, reached only through the `go` verb and never an entry: a person never
+loads it by name, and the verb is the only door. A run that was not named by a verb has no task to
+execute, because the plan the verb read is the run's whole premise.
+
+Argument: `<spec>` - the directory name under `specs/`.
 
 ## The rule that outranks the rest
 
@@ -34,7 +39,7 @@ single task.
 
 ## 2. Preflight, before the first claim
 
-Preflight runs once per run, before any claim, and prints one line per condition it checked — the
+Preflight runs once per run, before any claim, and prints one line per condition it checked - the
 path and its result, the date and its age, so the reader can tell that the check happened.
 
 - every file named in the selected task's `Files:` line exists. A missing file stops the run and
@@ -61,7 +66,7 @@ speclevel claim <spec> <task> --owner <id>
 ```
 
 The claim moves the task to `[~]`, records the owner and opens the evidence file
-`specs/<spec>/evidence/<task>.json`. The owner is the agent id of this run — the exact identity
+`specs/<spec>/evidence/<task>.json`. The owner is the agent id of this run - the exact identity
 the report will print, not an alias. Code is read after the claim, never before: the claim is
 what tells every other agent that the task is taken.
 
@@ -79,11 +84,11 @@ task's `Files:` line, because evidence is what the task really touched.
 
 ## 5. Delegate, or work in place
 
-The delegation interface is optional and the skill is neutral about it: three operations —
-`spawn`, `wait`, `collect` — and a binding that a caller injects. With a binding, the skill sends
+The delegation interface is optional and the skill is neutral about it: three operations -
+`spawn`, `wait`, `collect` - and a binding that a caller injects. With a binding, the skill sends
 the task envelope (spec, task, bundle, files, owner, working directory) through `spawn`, waits for
 the result and normalises it with `collect`. With no binding the skill does the work itself, in
-the current session, and records `D_NO_BINDING` as a note — not as a failure. A plain agent loses
+the current session, and records `D_NO_BINDING` as a note - not as a failure. A plain agent loses
 only parallelism, nothing else. The skill names no runtime, imports no binding and requires none.
 
 ## 6. Verify, then close or release
@@ -103,9 +108,33 @@ When a verification command fails, do not close the task:
 speclevel release <spec> <task>
 ```
 
-Report the failing command verbatim — the command line, its exit code and its output. A claim is
+Report the failing command verbatim - the command line, its exit code and its output. A claim is
 not evidence, a worker's word is not evidence, and "it should work" is not evidence: only a green
 verification closes a task, and a red one releases it.
+
+### The report a task returns
+
+Every task ends with one report to the orchestrator, in this shape and no other:
+
+```text
+task: 4
+changed: src/store/admin.js, test/store/admin.test.js
+verification: npm test -- test/store/admin.test.js · exit 0
+review: conforms — the diff touches only the files the block declares
+```
+
+Four lines, one fact each:
+
+1. the first line is the task number, and nothing else on it;
+2. the second is what changed, as the files the diff touched;
+3. the third is the verification command the run executed and that command's exit code;
+4. the fourth is one review line, answered by reading the task's own diff against the block's
+   `Files:` and `Outputs:`: it says either that it conforms or the gaps it found.
+
+The review line is written after the verification passes and before `done`: the third line says the
+commands pass, and only the fourth says the change is the change the block asked for. A task whose
+review line names a gap is reported as a gap; the skill does not close it with `done` and does not
+rewrite the task to fit the diff.
 
 For a bug task the report also carries the diagnosis it started from, on its own line:
 `Diagnosis: <command> (exit <code>)`. A run that claimed without one cannot produce the line, so
