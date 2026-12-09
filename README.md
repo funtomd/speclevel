@@ -115,6 +115,9 @@ grows with the tool and never advertises a command that would answer an internal
 speclevel init
 speclevel new demo --kind heavy
 speclevel check
+speclevel list
+speclevel show demo
+speclevel review demo
 speclevel plan billing
 speclevel next billing
 speclevel status billing approved
@@ -176,7 +179,8 @@ exported symbols and schema files.
 This unit adds three read-only commands that answer where the work stands and write nothing: `list` prints one
 line per specification with its lane, its status, its done and total tasks, the plan's next task and its branch;
 `show <name>` prints the primary artifact, the contract paths and the task state; `status <name>` prints that
-one specification's line. Both read verbs take `--json`. It also adds `update`, which reinstalls the integration
+one specification's line. Both read verbs take `--json`. `review <name>` prints the line that loads the
+reviewing skill, and with `--close` the closing round's. It also adds `update`, which reinstalls the integration
 files for the version the binary ships, prints both versions and leaves a file the user changed alone until
 `--force` names it, and `close <name>`, which marks a finished specification `done`. `status <name> <state>`
 is still the transition, and it now refuses to record `approved` without the human's own words: the agent runs
