@@ -9,6 +9,9 @@ updated: 2026-12-08
 verdict: APPROVED
 reviewed: 2026-12-08
 blockers: 0
+agreed_by: alex
+agreed_at: 2026-12-08
+agreed_words: I agree with the specification
 ---
 
 # Brief: keep the query string across a redirect

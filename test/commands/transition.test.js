@@ -456,7 +456,13 @@ test('status archived is E_ARCHIVE_BLOCKED while a task is open', async () => {
 });
 
 test('status archived writes the date when the specification is clean', async () => {
-  const dir = project('shipped', { branch: 'feature/store', shipped: 'abcdef1' }, { marker: 'x', clean: true });
+  const dir = project('shipped', {
+    branch: 'feature/store',
+    shipped: 'abcdef1',
+    agreed_by: 'alex',
+    agreed_at: '2026-12-07',
+    agreed_words: 'I agree with the specification',
+  }, { marker: 'x', clean: true });
   try {
     const { code, stdout } = await command(dir, 'status', ['demo', 'archived']);
     assert.equal(code, 0);
@@ -470,7 +476,13 @@ test('status archived writes the date when the specification is clean', async ()
 });
 
 test('archive is the verb form: it writes the date with no state argument', async () => {
-  const dir = project('shipped', { branch: 'feature/store', shipped: 'abcdef1' }, { marker: 'x', clean: true });
+  const dir = project('shipped', {
+    branch: 'feature/store',
+    shipped: 'abcdef1',
+    agreed_by: 'alex',
+    agreed_at: '2026-12-07',
+    agreed_words: 'I agree with the specification',
+  }, { marker: 'x', clean: true });
   try {
     const { code, stdout } = await command(dir, 'archive', ['demo']);
     assert.equal(code, 0);
@@ -554,6 +566,11 @@ function brief(status, options = {}) {
     verdict: '',
     reviewed: '',
     blockers: options.blockers ?? '',
+    ...(options.agreed_by === undefined ? {} : {
+      agreed_by: options.agreed_by,
+      agreed_at: options.agreed_at,
+      agreed_words: options.agreed_words,
+    }),
   };
   const lines = ['---'];
   for (const [key, value] of Object.entries(fields)) {
@@ -674,7 +691,14 @@ test('ship --commit records the sha in a light brief', async () => {
 });
 
 test('status archived writes its date in a light brief whose State line is done', async () => {
-  const dir = lightProject('shipped', { branch: 'feature/store', shipped: 'abcdef1', state: 'done' });
+  const dir = lightProject('shipped', {
+    branch: 'feature/store',
+    shipped: 'abcdef1',
+    state: 'done',
+    agreed_by: 'alex',
+    agreed_at: '2026-12-07',
+    agreed_words: 'I agree with the specification',
+  });
   try {
     const before = read(dir, 'specs/demo/brief.md');
     const { code, stdout } = await command(dir, 'status', ['demo', 'archived']);

@@ -42,8 +42,22 @@ function readTable(table) {
   }
 }
 
+// The installed-asset findings of the verb-surface contract: four rows, appended to the catalogue
+// after the base and lane tables. The contract's own `## Errors` table carries `LIFECYCLE_NO_ATTESTATION`
+// a second time, so the rows are read from the section that owns the asset codes and nowhere else.
+const ASSET_TABLE = {
+  label: 'specs/verb-surface/contracts/cli.md',
+  url: new URL('../specs/verb-surface/contracts/cli.md', import.meta.url),
+};
+
+function assetRows(text) {
+  const section = /###\s+The installed-asset findings[^\n]*\n([\s\S]*)$/.exec(String(text ?? ''));
+  return section === null ? [] : contractRows(section[1]);
+}
+
 const LIVE_TABLES = TABLES.map(readTable);
-const LIVE_MISSING = LIVE_TABLES.map((table) => table.missing).filter(Boolean);
+const LIVE_ASSETS = readTable(ASSET_TABLE);
+const LIVE_MISSING = [...LIVE_TABLES.map((table) => table.missing), LIVE_ASSETS.missing].filter(Boolean);
 
 // The two `| `CODE` | severity |` columns of a contract's Errors table, in file
 // order (the contract defines the catalogue order).
@@ -73,8 +87,11 @@ test('catalogue matches the union of the contract tables exactly, in order', {
     baseRows.map((row) => row.severity),
   );
 
-  // The expected rows are the concatenation of the three tables, in order.
-  const rows = LIVE_TABLES.flatMap((table) => contractRows(table.text));
+  // The expected rows are the concatenation of the three tables and, after them, the four
+  // installed-asset rows of the verb-surface contract.
+  const assets = assetRows(LIVE_ASSETS.text);
+  assert.equal(assets.length, 4, 'the installed-asset table carries the four codes this unit appends');
+  const rows = [...LIVE_TABLES.flatMap((table) => contractRows(table.text)), ...assets];
   assert.ok(rows.length > baseRows.length, 'the lane and brief tables added rows');
 
   const codes = rows.map((row) => row.code);

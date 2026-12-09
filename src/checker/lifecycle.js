@@ -14,6 +14,8 @@
 // same meaning `parseFrontmatter` gives it and the same meaning the transition
 // guard gives it: the state is present, the value is null.
 
+import { readFileSync } from 'node:fs';
+
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
 
@@ -35,6 +37,15 @@ export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const STATES_REQUIRING_BRANCH = new Set(['in-progress', 'shipped']);
 const DATE_FIELDS = Object.freeze(['started', 'updated', 'archived']);
+
+// The three fields the human's agreement is recorded in (`contracts/lifecycle.md`, "The attestation").
+export const ATTESTATION_FIELDS = Object.freeze(['agreed_by', 'agreed_at', 'agreed_words']);
+
+// The shipped grandfather list (`contracts/lifecycle.md`, "The grandfather"). A build without the file
+// exempts nothing rather than refusing to run, exactly as the start lock reads it.
+const GRANDFATHER_URL = new URL('../lifecycle/grandfathered.json', import.meta.url);
+
+let grandfatherData;
 
 /**
  * The ordinal of a lifecycle state, `0..6`, or `null` when the value is not one
@@ -239,6 +250,91 @@ export function checkLifecycle(options = {}) {
 
   findings.sort(compareFindings);
   return findings;
+}
+
+// The shipped grandfather table, read once and cached. `null` for a build that ships no file.
+export function attestationGrandfather() {
+  if (grandfatherData === undefined) {
+    try {
+      grandfatherData = JSON.parse(readFileSync(GRANDFATHER_URL, 'utf8'));
+    } catch {
+      grandfatherData = null;
+    }
+  }
+  return grandfatherData;
+}
+
+function isoDate(value) {
+  return typeof value === 'string' && DATE_PATTERN.test(value.trim()) ? value.trim() : null;
+}
+
+/**
+ * True when `unit` is exempt from the attestation finding.
+ *
+ * A row excuses a unit only while it is valid: the unit is named in the list, its own `started`
+ * matches the row's and is not later than the cut-off, and the unit carries no attestation field. A
+ * unit rewritten with its record is a dead row, which is what makes the list shrink by itself and
+ * never grow to excuse a unit written after the rule.
+ */
+export function isAttestationGrandfathered({ unit, started = null, attested = false } = {}) {
+  if (typeof unit !== 'string' || unit.trim() === '' || attested === true) {
+    return false;
+  }
+  const table = attestationGrandfather();
+  const since = isoDate(table === null || table === undefined ? null : table.since);
+  if (since === null || !Array.isArray(table.units)) {
+    return false;
+  }
+  const row = table.units.find((entry) => entry !== null && typeof entry === 'object' && entry.unit === unit);
+  if (row === undefined) {
+    return false;
+  }
+  const rowStarted = isoDate(row.started);
+  if (rowStarted === null || rowStarted > since) {
+    return false;
+  }
+  return isoDate(started) === rowStarted;
+}
+
+/**
+ * The attestation rule of the aligned lifecycle: a status of `approved` or later must carry who
+ * agreed, the date and the human's own words, and a state that claims that agreement without the
+ * record is `LIFECYCLE_NO_ATTESTATION` at `critical` (`contracts/lifecycle.md`, "The attestation").
+ *
+ * This entry point sits beside `checkLifecycle` rather than inside it because the exemption needs the
+ * unit's directory name and its `started` date, which the twelve field checks are not given; the
+ * pipeline passes both. A file without a closed block is the frontmatter checker's finding alone.
+ */
+export function checkAttestation({ text, file = 'intent.md', unit = null, started = null } = {}) {
+  const parsed = parseFrontmatter(typeof text === 'string' ? text : '');
+  if (!parsed.ok) {
+    return [];
+  }
+
+  const fields = parsed.fields;
+  const status = fields.status;
+  const ordinal = stateOrdinal(status);
+  if (ordinal === null || ordinal < stateOrdinal('approved')) {
+    return [];
+  }
+
+  const isSet = (key) => typeof fields[key] === 'string' && fields[key].trim() !== '';
+  const missing = ATTESTATION_FIELDS.filter((key) => !isSet(key));
+  if (missing.length === 0) {
+    return [];
+  }
+  if (isAttestationGrandfathered({ unit, started, attested: ATTESTATION_FIELDS.some(isSet) })) {
+    return [];
+  }
+
+  return [
+    makeFinding(
+      'LIFECYCLE_NO_ATTESTATION',
+      file,
+      null,
+      `status "${status}" requires ${ATTESTATION_FIELDS.join(', ')}; missing ${missing.join(', ')}`,
+    ),
+  ];
 }
 
 /**

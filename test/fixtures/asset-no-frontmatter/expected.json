@@ -1,0 +1,11 @@
+{
+  "codes": [
+    "ASSET_NO_FRONTMATTER"
+  ],
+  "lines": {
+    "ASSET_NO_FRONTMATTER": [
+      1
+    ]
+  },
+  "runner": "assets"
+}

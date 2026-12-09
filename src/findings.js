@@ -129,6 +129,12 @@ const ERROR_TABLE = [
   ['BRIEF_DIAGNOSIS_NO_OUTPUT', 'warn'],
   ['PROSE_PATH', 'critical'],
   ['PROSE_CODE', 'critical'],
+  // From specs/verb-surface/contracts/cli.md, "The installed-asset findings": the four codes this
+  // unit appends after the base and lane rows, in the contract's own order.
+  ['ASSET_NO_FRONTMATTER', 'critical'],
+  ['ASSET_NO_NAME', 'critical'],
+  ['ASSET_NO_DESCRIPTION', 'critical'],
+  ['LIFECYCLE_NO_ATTESTATION', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(

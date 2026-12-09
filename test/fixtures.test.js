@@ -11,12 +11,14 @@
 // `expected.json` is one object:
 //
 //   { "codes": [...], "lines": { "CODE": [line, ...] },
-//     "only": "tasks", "runner": "gate|discover|location|refs", "changed": [...] }
+//     "only": "tasks", "runner": "gate|discover|location|refs|assets|lifecycle", "changed": [...] }
 //
 //   - `only` narrows the run to one checker, the same way `check --only` does; the
 //     cases that name it hold one defect and no cross-checker echo;
 //   - `runner` picks a project-level entry point instead of `checkTree`: the merge
-//     gate, discovery, the outside-root scan or the source-reference scan;
+//     gate, discovery, the outside-root scan, the source-reference scan, the
+//     installed assets (whose fixture is the project root alone) or one
+//     specification's frontmatter (whose fixture carries `intent.md` at its root);
 //   - without either key the fixture is checked by the whole pipeline.
 //
 // The last test walks the catalogue: a code no fixture produces fails the suite,
@@ -31,6 +33,8 @@ import { fileURLToPath } from 'node:url';
 import { CATALOGUE } from '../src/findings.js';
 import { createMemoryTree } from '../src/tree.js';
 import { checkTree } from '../src/checker/index.js';
+import { checkAssets } from '../src/checker/assets.js';
+import { checkAttestation } from '../src/checker/lifecycle.js';
 import { checkGate } from '../src/checker/gate.js';
 import { discoverSpecs } from '../src/checker/discover.js';
 import { scanLocations } from '../src/checker/location.js';
@@ -80,6 +84,10 @@ function findingsFor(files, expected) {
       return scanLocations(tree, { specsDir: 'specs' });
     case 'refs':
       return checkRefs({ tree, specs: discoverSpecs(tree, 'specs') });
+    case 'assets':
+      return checkAssets({ tree });
+    case 'lifecycle':
+      return checkAttestation({ text: files['intent.md'] ?? '', file: 'intent.md' });
     default: {
       const { report } = checkTree({
         rootDir: '.',

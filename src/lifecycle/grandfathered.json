@@ -1,0 +1,25 @@
+{
+  "since": "2026-12-08",
+  "units": [
+    {
+      "unit": "speclevel-mvp",
+      "started": "2026-12-08",
+      "reason": "shipped before the rule, when approval carried no record"
+    },
+    {
+      "unit": "light-lane",
+      "started": "2026-12-08",
+      "reason": "shipped before the rule, when approval carried no record"
+    },
+    {
+      "unit": "bugfix-init-runstate",
+      "started": "2026-12-08",
+      "reason": "shipped before the rule, when approval carried no record"
+    },
+    {
+      "unit": "bugfix-skill-eol",
+      "started": "2026-12-08",
+      "reason": "shipped before the rule, when approval carried no record"
+    }
+  ]
+}
