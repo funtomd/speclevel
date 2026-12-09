@@ -33,6 +33,7 @@ import { RUN_FILE, isLocked } from '../runstate.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
 import { lightEligible } from './plan.js';
+import { specRow, renderLine } from './list.js';
 import { readPlan } from './next.js';
 
 const VALUE_FLAGS = new Set(['--specs-dir', '--branch', '--commit', '--agreed-by', '--agreed-words']);
@@ -354,8 +355,9 @@ function progressOf(spec) {
   return { done, tasks: total, text: '0/0 done' };
 }
 
-// The line `list` prints for one specification, in the column layout contracts/cli.md fixes: the
-// relative directory, the lane, the lifecycle status, then the progress column.
+// The line `status` prints for one specification when the whole report is asked for: the padded
+// columns and the progress word of its own lane (`12/14 done`, or `brief open`). The one-slug read
+// form prints `list`'s line instead (`renderLine`), which is where Requirement 11.3 puts it.
 function specLine(spec) {
   const lane = specLane({ files: spec.files });
   const status = spec.status ?? 'unknown';
@@ -363,33 +365,27 @@ function specLine(spec) {
   return `${spec.dir.padEnd(20)}${lane.padEnd(7)}${status.padEnd(13)}${progress.text}`.trimEnd();
 }
 
-// The `status` payload's own array: one element per specification, the numbers the `list` object
-// declares for the same row.
-function specPayload(spec) {
-  const progress = progressOf(spec);
-  return {
-    spec: spec.dir,
-    lane: specLane({ files: spec.files }),
-    status: spec.status ?? null,
-    done: progress.done,
-    tasks: progress.tasks,
-  };
-}
-
-// The whole tree, in name order, from the one discovery every reader uses.
+// The whole tree, in name order, from the one discovery every reader uses. A directory holding no
+// artifact is a finding, not a specification (`list`, `show` and `review` all read it that way), so
+// it never becomes a row whose null status the `list` schema would refuse.
 function discover(rootDir, specsDir) {
   const specsDirPath = path.resolve(rootDir, specsDir);
   if (!isDirectory(specsDirPath)) {
     return [];
   }
   return discoverSpecs(createTree(rootDir), specsDir).specs
+    .filter((spec) => spec.empty !== true)
     .slice()
     .sort((left, right) => (left.dir < right.dir ? -1 : left.dir > right.dir ? 1 : 0));
 }
 
 // The `status` command's read-only forms: the whole report, or one specification's line, which is
-// byte-identical to what `list` will print for it.
+// byte-identical to what `list` will print for it. The one-slug text and JSON are composed from the
+// same builder `list` uses (`specRow`/`renderLine`), so the two verbs cannot disagree about a row;
+// the JSON element is the `list` row, so it is validated against that schema, while the envelope
+// keeps the base `status` payload's own `command`.
 function reportStatus({ rootDir, specsDir, specName, json, out }) {
+  const projectRoot = path.resolve(rootDir);
   const specs = discover(rootDir, specsDir);
   const selected = specName === null
     ? specs
@@ -399,19 +395,23 @@ function reportStatus({ rootDir, specsDir, specName, json, out }) {
     throw notFound(`no specification named "${specName}" under "${specsDir}"`);
   }
 
+  const rows = selected.map((spec) => specRow(spec, projectRoot));
+
   if (json) {
-    out(`${JSON.stringify({
-      event: 'result',
-      command: 'status',
-      specs: selected.map(specPayload),
-    })}\n`);
+    assertValid('list', { event: 'result', command: 'list', specs: rows });
+    out(`${JSON.stringify({ event: 'result', command: 'status', specs: rows })}\n`);
     return EXIT_OK;
   }
 
-  if (selected.length === 0) {
+  if (specName !== null) {
+    out(`${renderLine(rows[0])}\n`);
     return EXIT_OK;
   }
-  out(`${selected.map(specLine).join('\n')}\n`);
+
+  if (specs.length === 0) {
+    return EXIT_OK;
+  }
+  out(`${specs.map(specLine).join('\n')}\n`);
   return EXIT_OK;
 }
 

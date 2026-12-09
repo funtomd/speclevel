@@ -1,8 +1,9 @@
 // `review` (Requirements 12.7 and 12.8, contracts/review.md): the door to the reviewing skill. It
 // checks the two preconditions the contract states and prints the line that loads
 // `speclevel-review`; the round itself — its verdict, its blockers and the frontmatter fields of a
-// text round — is the skill's, so the command writes no file at all. `--close` selects the closing
-// round and requires the status `in-progress`; a second kind flag beside it is `E_REVIEW_KIND`.
+// text round — is the skill's, so the command writes no file at all. The text round is the bare
+// call and `--close` selects the closing round, which requires the status `in-progress`; the row
+// carries no other kind flag, so `--text` and the global `--json` are refused as usage errors.
 //
 // Every case builds a throwaway project in an OS temp directory and calls the command module.
 
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { run as reviewRun } from '../../src/commands/review.js';
+import { findVerb } from '../../src/verbs.js';
 
 function write(dir, file, text) {
   const full = path.join(dir, file);
@@ -141,11 +143,11 @@ test('an artifact that does not parse is E_REVIEW_STATE, never a guess', async (
   }
 });
 
-test('a second kind flag beside --close is E_REVIEW_KIND at exit 1', async () => {
+test('a repeated --close is E_REVIEW_KIND at exit 1', async () => {
   const dir = project();
   try {
     const sink = capture();
-    await assert.rejects(reviewRun('review', ['started', '--close', '--text'], { dir, out: sink.out }), (error) => {
+    await assert.rejects(reviewRun('review', ['started', '--close', '--close'], { dir, out: sink.out }), (error) => {
       assert.equal(error.code, 'E_REVIEW_KIND');
       assert.equal(error.exit, 1);
       assert.match(error.description, /--close/);
@@ -183,19 +185,26 @@ test('an unknown name answers E_SPEC_NOT_FOUND at exit 2', async () => {
   }
 });
 
-test('--json prints the dispatch as one object naming the skill', async () => {
+// The review row of `contracts/cli.md` carries `--close` and nothing else on the kind axis, and the
+// door prints one line with no payload of its own: `--text` and the global `--json` are not flags
+// the row accepts, so both are refused as usage errors rather than accepted and ignored.
+test('review refuses --text and --json as unknown flags and advertises neither', async () => {
   const dir = project();
   try {
-    const { code, stdout } = await review(dir, ['started', '--close', '--json']);
-    assert.equal(code, 0);
-    assert.deepEqual(JSON.parse(stdout), {
-      event: 'result',
-      command: 'review',
-      spec: 'specs/started',
-      artifact: 'specs/started/intent.md',
-      kind: 'close',
-      skill: 'speclevel-review',
-    });
+    assert.deepEqual(findVerb('review').flags, ['--close', '--specs-dir']);
+
+    for (const [argv, globals] of [
+      [['demo', '--text'], {}],
+      [['demo'], { json: true }],
+    ]) {
+      const sink = capture();
+      await assert.rejects(reviewRun('review', argv, { dir, ...globals, out: sink.out }), (error) => {
+        assert.equal(error.code, 'E_USAGE');
+        assert.equal(error.exit, 2);
+        return true;
+      });
+      assert.equal(sink.lines.join(''), '', 'a refused call prints nothing');
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

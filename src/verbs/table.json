@@ -135,7 +135,7 @@
       "exit": [0, 1, 2],
       "usage": "review <spec> [--close]",
       "summary": "Print the line that loads the reviewing skill, or its closing round with --close",
-      "flags": ["--close", "--text", "--specs-dir"],
+      "flags": ["--close", "--specs-dir"],
       "module": "./commands/review.js",
       "door": null
     },
