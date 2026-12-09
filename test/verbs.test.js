@@ -272,6 +272,27 @@ test('the start row promises the work batch it prints', () => {
   assert.match(row.preconditions, /task plan/);
 });
 
+// The three read verbs of amendment 003: each row names the module that honours it, the exits its
+// contract states, and the skill only `review` dispatches to.
+test('the list, show and review rows ship with the commands that honour them', () => {
+  const list = findVerb('list');
+  assert.equal(list.module, './commands/list.js');
+  assert.deepEqual(list.exit, [0, 2]);
+  assert.match(list.artifact, /one line per specification/);
+
+  const show = findVerb('show');
+  assert.equal(show.module, './commands/show.js');
+  assert.deepEqual(show.exit, [0, 2]);
+  assert.match(show.preconditions, /specification exists/);
+
+  const review = findVerb('review');
+  assert.equal(review.module, './commands/review.js');
+  assert.equal(review.skill, 'speclevel-review');
+  assert.deepEqual(review.exit, [0, 1, 2]);
+  assert.match(review.preconditions, /grilled/);
+  assert.match(review.preconditions, /in-progress/);
+});
+
 test('the next and close rows ship with the commands that honour them', () => {
   const next = findVerb('next');
   assert.equal(next.module, './commands/next.js');

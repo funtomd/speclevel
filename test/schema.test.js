@@ -31,9 +31,10 @@ const INVALID = {
   amendment: { path: 'affects', says: 'must hold at least 1 item' },
 };
 
-test('SCHEMA_NAMES lists the eight payloads, the start row beside the plan', () => {
+test('SCHEMA_NAMES lists the ten payloads, the three verb-surface rows beside the plan', () => {
   assert.deepEqual([...SCHEMA_NAMES], [
-    'report', 'plan', 'start', 'bundle', 'evidence', 'runstate', 'lifecycle', 'amendment',
+    'report', 'plan', 'start', 'list', 'show',
+    'bundle', 'evidence', 'runstate', 'lifecycle', 'amendment',
   ]);
   assert.ok(Object.isFrozen(SCHEMA_NAMES), 'the name list cannot be edited');
   for (const name of SCHEMA_NAMES) {
@@ -99,6 +100,71 @@ const START = {
   tasks: [START_TASK],
   next: '2',
 };
+
+// The `list` and `show` objects of the same contract, proved inline beside the `start` row for the
+// same reason: their fixtures would be files outside this task's list. The `next` field is the same
+// `{ number, title }` in both, or null when the plan hands out nothing.
+const LIST = {
+  event: 'result',
+  command: 'list',
+  specs: [{
+    spec: 'verb-surface',
+    lane: 'heavy',
+    status: 'in-progress',
+    done: 3,
+    tasks: 11,
+    next: { number: '2', title: 'Store the admin flag' },
+    branch: 'work/verb-surface',
+  }],
+};
+
+const SHOW = {
+  event: 'result',
+  command: 'show',
+  spec: 'verb-surface',
+  artifact: 'specs/verb-surface/intent.md',
+  text: '---\nstatus: in-progress\n---\n',
+  contracts: ['contracts/cli.md', 'contracts/schemas.md'],
+  tasks: { done: 3, claimed: 1, open: 7, total: 11 },
+  next: { number: '2', title: 'Store the admin flag' },
+};
+
+test('list: the object passes, and a tree with no specification is the empty array', () => {
+  assert.deepEqual(validate('list', LIST), { ok: true });
+  assert.deepEqual(validate('list', { ...LIST, specs: [] }), { ok: true });
+  assert.deepEqual(validate('list', {
+    ...LIST,
+    specs: [{ ...LIST.specs[0], next: null, branch: null }],
+  }), { ok: true });
+  assert.deepEqual(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], lane: 'light' }] }), { ok: true });
+});
+
+test('list: a lane, a status, a count and a next outside its declared type name their path', () => {
+  assert.equal(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], lane: 'medium' }] }).path, 'specs[0].lane');
+  assert.equal(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], status: 'reviewed' }] }).path, 'specs[0].status');
+  assert.equal(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], done: '3' }] }).path, 'specs[0].done');
+  assert.equal(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], branch: 7 }] }).path, 'specs[0].branch');
+  const wrongNext = { ...LIST, specs: [{ ...LIST.specs[0], next: { number: '2a', title: 'Store' } }] };
+  assert.equal(validate('list', wrongNext).path, 'specs[0].next.number');
+  assert.match(validate('list', wrongNext).reason, /is not a decimal string/);
+  const numberNext = { ...LIST, specs: [{ ...LIST.specs[0], next: { number: 2, title: 'Store' } }] };
+  assert.equal(validate('list', numberNext).path, 'specs[0].next.number');
+  assert.equal(validate('list', { ...LIST, command: 'show' }).path, 'command');
+});
+
+test('show: the object passes, its contract list may be empty and its next may be null', () => {
+  assert.deepEqual(validate('show', SHOW), { ok: true });
+  assert.deepEqual(validate('show', { ...SHOW, contracts: [], next: null }), { ok: true });
+});
+
+test('show: a missing count, a non-string text and an unmapped command name their path', () => {
+  const { claimed, ...withoutClaimed } = SHOW.tasks;
+  assert.equal(validate('show', { ...SHOW, tasks: withoutClaimed }).path, 'tasks.claimed');
+  assert.equal(validate('show', { ...SHOW, text: 7 }).path, 'text');
+  assert.equal(validate('show', { ...SHOW, contracts: ['contracts/cli.md', 7] }).path, 'contracts[1]');
+  assert.equal(validate('show', { ...SHOW, event: 'progress' }).path, 'event');
+  assert.equal(claimed, 1);
+});
 
 test('start: the batch object and its empty form pass', () => {
   assert.deepEqual(validate('start', START), { ok: true });

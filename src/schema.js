@@ -1,17 +1,19 @@
 // Payload schemas and the validator every emitter calls.
 //
 // The contract is specs/speclevel-mvp/contracts/schemas.md for the seven base
-// payloads, and specs/verb-surface/contracts/schemas.md for the `start` payload
-// this unit adds beside the plan's: one row, eight payloads, the keys each one
-// where a value is a closed set. Validation never coerces — a number where a
-// string is declared is a mismatch, not a repaired payload — and an undeclared
-// key is allowed, because forward compatibility is cheap.
+// payloads, and specs/verb-surface/contracts/schemas.md for the `start`, `list` and
+// `show` payloads this unit adds beside the plan's: three rows, ten payloads, the
+// keys each one where a value is a closed set. Validation never coerces — a number
+// where a string is declared is a mismatch, not a repaired payload — and an
+// undeclared key is allowed, because forward compatibility is cheap.
 //
 // A rule is one of the type names ('string', 'number', 'boolean', 'integer',
 // 'object', 'array', 'null'), 'string[]', a `/` union such as 'string/null', a
 // nested descriptor (the same object shape as a schema) or an array descriptor
-// ({ type: 'array', items, minItems }). A typed string rule may carry a
-// `pattern` and a `format` name for the reason text; the contract names two
+// ({ type: 'array', items, minItems }). A nested descriptor may carry
+// `nullable: true`, which accepts null beside its own shape — the `next` field of
+// `list` and `show` is `{ number, title }` or null. A typed string rule may carry
+// a `pattern` and a `format` name for the reason text; the contract names two
 // such formats, a decimal string and an ISO date. `closed` on an object rule
 // names the allowed values of its keys.
 //
@@ -47,6 +49,7 @@ const PLAN_STATES = Object.freeze([
 ]);
 const RUNSTATE_EVENT_STATES = Object.freeze(['started', 'finished']);
 const AMENDMENT_STATES = Object.freeze(['draft', 'approved', 'applied', 'rejected']);
+const LANES = Object.freeze(['heavy', 'light']);
 
 // `evidence.task` is a decimal string, and `lifecycle.updated` is an ISO date:
 // both are allowed-value rules the contract states outside the plain types.
@@ -84,10 +87,24 @@ const BUNDLE_SCHEMA = Object.freeze({
   },
 });
 
+// The `next` field `list` and `show` print: the plan's task as `{ number, title }`, or null when
+// the plan hands out none. A task identifier is a decimal string, the same rule `start` follows.
+const NEXT_TASK_SCHEMA = Object.freeze({
+  type: 'object',
+  nullable: true,
+  required: ['number', 'title'],
+  keys: {
+    number: DECIMAL_STRING,
+    title: 'string',
+  },
+});
+
 export const SCHEMA_NAMES = Object.freeze([
   'report',
   'plan',
   'start',
+  'list',
+  'show',
   'bundle',
   'evidence',
   'runstate',
@@ -200,6 +217,68 @@ export const SCHEMAS = Object.freeze({
     },
   },
 
+  // `list --json`: one element per specification, in name order, with the lane discovery reads, the
+  // lifecycle status, the two counts, the plan's `next` and the recorded branch.
+  list: {
+    type: 'object',
+    required: ['event', 'command', 'specs'],
+    keys: {
+      event: 'string',
+      command: 'string',
+      specs: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['spec', 'lane', 'status', 'done', 'tasks', 'next', 'branch'],
+          keys: {
+            spec: 'string',
+            lane: 'string',
+            status: 'string',
+            done: 'integer',
+            tasks: 'integer',
+            next: NEXT_TASK_SCHEMA,
+            branch: 'string/null',
+          },
+          closed: { lane: LANES, status: LIFECYCLE_STATES },
+        },
+      },
+    },
+    closed: {
+      event: ['result'],
+      command: ['list'],
+    },
+  },
+
+  // `show <slug> --json`: the primary artifact's path and text byte for byte, the contract paths in
+  // name order, the four marker counts and the same `next` the `list` object prints.
+  show: {
+    type: 'object',
+    required: ['event', 'command', 'spec', 'artifact', 'text', 'contracts', 'tasks', 'next'],
+    keys: {
+      event: 'string',
+      command: 'string',
+      spec: 'string',
+      artifact: 'string',
+      text: 'string',
+      contracts: 'string[]',
+      tasks: {
+        type: 'object',
+        required: ['done', 'claimed', 'open', 'total'],
+        keys: {
+          done: 'integer',
+          claimed: 'integer',
+          open: 'integer',
+          total: 'integer',
+        },
+      },
+      next: NEXT_TASK_SCHEMA,
+    },
+    closed: {
+      event: ['result'],
+      command: ['show'],
+    },
+  },
+
   bundle: BUNDLE_SCHEMA,
 
   evidence: {
@@ -308,6 +387,11 @@ function check(value, rule, at) {
   }
   if (rule === null || typeof rule !== 'object') {
     throw new Error(`unknown schema rule: ${String(rule)}`);
+  }
+  // A nested descriptor may accept null beside its own shape: `list` and `show` declare `next` as
+  // `{ number, title }` or null.
+  if (rule.nullable === true && value === null) {
+    return null;
   }
   if (rule.type === 'object') {
     return checkObject(value, rule, at);

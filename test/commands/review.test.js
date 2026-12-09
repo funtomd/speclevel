@@ -1,0 +1,202 @@
+// `review` (Requirements 12.7 and 12.8, contracts/review.md): the door to the reviewing skill. It
+// checks the two preconditions the contract states and prints the line that loads
+// `speclevel-review`; the round itself — its verdict, its blockers and the frontmatter fields of a
+// text round — is the skill's, so the command writes no file at all. `--close` selects the closing
+// round and requires the status `in-progress`; a second kind flag beside it is `E_REVIEW_KIND`.
+//
+// Every case builds a throwaway project in an OS temp directory and calls the command module.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { run as reviewRun } from '../../src/commands/review.js';
+
+function write(dir, file, text) {
+  const full = path.join(dir, file);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+function capture() {
+  const lines = [];
+  return { lines, out: (text) => lines.push(text) };
+}
+
+async function review(dir, argv) {
+  const sink = capture();
+  const json = argv.includes('--json');
+  const code = await reviewRun('review', argv, { dir, json, out: sink.out });
+  return { code, stdout: sink.lines.join('') };
+}
+
+function intent(status) {
+  return `---
+kind: heavy
+status: ${status}
+branch: feature/demo
+started: 2026-12-08
+updated: 2026-12-08
+revision: 1
+---
+
+# Intent: demo
+`;
+}
+
+function project() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-review-'));
+  write(dir, 'specs/demo/intent.md', intent('grilled'));
+  write(dir, 'specs/started/intent.md', intent('in-progress'));
+  write(dir, 'specs/draft/intent.md', intent('draft'));
+  write(dir, 'specs/broken/intent.md', 'no frontmatter block at all\n');
+  write(dir, 'specs/briefed/brief.md', `---
+kind: light
+type: change
+status: approved
+branch:
+updated: 2026-12-08
+---
+
+# Brief: briefed
+
+State: open
+`);
+  return dir;
+}
+
+test('the text round prints the dispatch line, names the skill and writes nothing', async () => {
+  const dir = project();
+  try {
+    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    const { code, stdout } = await review(dir, ['demo']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'review demo \u00b7 specs/demo/intent.md \u00b7 load speclevel-review\n');
+    assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before);
+    assert.equal(existsSync(path.join(dir, 'specs', 'demo', 'review.md')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--close opens the closing round on an in-progress specification and writes nothing', async () => {
+  const dir = project();
+  try {
+    const { code, stdout } = await review(dir, ['started', '--close']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'review started --close \u00b7 specs/started/intent.md \u00b7 load speclevel-review\n');
+    assert.equal(existsSync(path.join(dir, 'specs', 'started', 'review.md')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a closing round of a specification that is not in-progress is E_REVIEW_STATE at exit 1', async () => {
+  const dir = project();
+  try {
+    const sink = capture();
+    await assert.rejects(reviewRun('review', ['demo', '--close'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_REVIEW_STATE');
+      assert.equal(error.exit, 1);
+      assert.match(error.description, /in-progress/);
+      return true;
+    });
+    assert.equal(sink.lines.join(''), '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a text round before grilled is E_REVIEW_STATE and names the verb that moves it', async () => {
+  const dir = project();
+  try {
+    const sink = capture();
+    await assert.rejects(reviewRun('review', ['draft'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_REVIEW_STATE');
+      assert.equal(error.exit, 1);
+      assert.match(error.description, /speclevel status draft grilled/);
+      return true;
+    });
+    assert.equal(sink.lines.join(''), '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an artifact that does not parse is E_REVIEW_STATE, never a guess', async () => {
+  const dir = project();
+  try {
+    const sink = capture();
+    await assert.rejects(reviewRun('review', ['broken'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_REVIEW_STATE');
+      assert.equal(error.exit, 1);
+      assert.match(error.description, /does not parse/);
+      return true;
+    });
+    assert.equal(sink.lines.join(''), '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a second kind flag beside --close is E_REVIEW_KIND at exit 1', async () => {
+  const dir = project();
+  try {
+    const sink = capture();
+    await assert.rejects(reviewRun('review', ['started', '--close', '--text'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_REVIEW_KIND');
+      assert.equal(error.exit, 1);
+      assert.match(error.description, /--close/);
+      return true;
+    });
+    assert.equal(sink.lines.join(''), '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a light specification is reviewed through its brief, the primary artifact of its lane', async () => {
+  const dir = project();
+  try {
+    const { code, stdout } = await review(dir, ['briefed']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'review briefed \u00b7 specs/briefed/brief.md \u00b7 load speclevel-review\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unknown name answers E_SPEC_NOT_FOUND at exit 2', async () => {
+  const dir = project();
+  try {
+    const sink = capture();
+    await assert.rejects(reviewRun('review', ['nope'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_SPEC_NOT_FOUND');
+      assert.equal(error.exit, 2);
+      return true;
+    });
+    assert.equal(sink.lines.join(''), '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--json prints the dispatch as one object naming the skill', async () => {
+  const dir = project();
+  try {
+    const { code, stdout } = await review(dir, ['started', '--close', '--json']);
+    assert.equal(code, 0);
+    assert.deepEqual(JSON.parse(stdout), {
+      event: 'result',
+      command: 'review',
+      spec: 'specs/started',
+      artifact: 'specs/started/intent.md',
+      kind: 'close',
+      skill: 'speclevel-review',
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
