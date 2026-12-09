@@ -1,11 +1,12 @@
 // `close`: the specification-level counterpart of `done` (contracts/lifecycle.md, "The close lock
 // and the state done").
 //
-// The command runs three mechanical checks and then two review checks, in this order, each refusing
+// The command runs three mechanical checks and then three review checks, in this order, each refusing
 // with its own code before anything is written: every task is `[x]`, every done task has an evidence
-// record, `check` reports no critical finding, a review round of kind `close` exists, and that round
-// was written by someone other than the owner of the highest-numbered done task. Only then does it
-// write `status: done` — never `shipped`, which records the commit and belongs to `ship`.
+// record, `check` reports no critical finding, a review round of kind `close` exists, that round's
+// verdict is `APPROVED`, and that round was written by someone other than the owner of the
+// highest-numbered done task. Only then does it write `status: done` — never `shipped`, which records
+// the commit and belongs to `ship`.
 //
 // The report is the evidence of the check rather than a claim that it happened: the state line the
 // transition wrote, then one line per check. Both forms answer from the files alone.
@@ -30,6 +31,9 @@ const DONE = 'x';
 const ROUND_HEADING = /^##\s+Round\s+(\d+)\b/;
 const LEVEL_TWO = /^##(?:\s|$)/;
 const FIELD_LINE = /^\s*(?:-\s*)?([A-Za-z_]+):\s*(.*)$/;
+// The round's verdict line is the base contract's `**Verdict: <V>**` (contracts/review.md, "The round",
+// and the checker that reads it), so it is read here the same way; the field form is the same value.
+const VERDICT_LINE = /^\*\*Verdict:\s*([A-Z ]+)\*\*/;
 
 // The five checks, in the contract's order. Each line names what was proved, so a reader sees the
 // claim and its evidence together.
@@ -133,10 +137,10 @@ function readPrimary(specAbsolute) {
 }
 
 /**
- * The review rounds of a `review.md` text, each carrying the two fields this unit adds: `kind`
- * (`text` when absent) and `reviewer` (the claim family's identifier, null when absent). The base
- * round grammar is read only for those two fields; the verdict and the heading belong to the
- * checker.
+ * The review rounds of a `review.md` text, each carrying the three fields this unit adds: `kind`
+ * (`text` when absent), `reviewer` (the claim family's identifier, null when absent) and `verdict`
+ * (the first verdict line or field of the round, null when it carries neither). The base round
+ * grammar is read only for those fields; the heading belongs to the checker.
  */
 export function parseClosures(text) {
   const rounds = [];
@@ -145,13 +149,22 @@ export function parseClosures(text) {
     const line = raw.replace(/\r$/, '');
     if (LEVEL_TWO.test(line)) {
       const match = ROUND_HEADING.exec(line);
-      current = match === null ? null : { number: Number(match[1]), kind: 'text', reviewer: null };
+      current = match === null
+        ? null
+        : { number: Number(match[1]), kind: 'text', reviewer: null, verdict: null };
       if (current !== null) {
         rounds.push(current);
       }
       continue;
     }
     if (current === null) {
+      continue;
+    }
+    const bold = VERDICT_LINE.exec(line);
+    if (bold !== null) {
+      if (current.verdict === null) {
+        current.verdict = bold[1].trim();
+      }
       continue;
     }
     const field = FIELD_LINE.exec(line);
@@ -164,6 +177,8 @@ export function parseClosures(text) {
       current.kind = value === '' ? 'text' : value;
     } else if (key === 'reviewer') {
       current.reviewer = value === '' ? null : value;
+    } else if (key === 'verdict' && value !== '' && current.verdict === null) {
+      current.verdict = value;
     }
   }
   return rounds;
@@ -291,6 +306,17 @@ export async function run(name, argv, globals = {}) {
     throw refusal(
       'E_CLOSE_NO_REVIEW',
       `close ${specName}: review.md holds no closing round of kind "close" with a reviewer`,
+      `speclevel review ${specName} --close`,
+    );
+  }
+
+  // The contract's sixth check: a closing round whose verdict is not `APPROVED` — `CHANGES REQUESTED`,
+  // `BLOCKED` or unrecorded — is a review that closed nothing, so it cannot unlock the state `done`.
+  if (closing.verdict !== 'APPROVED') {
+    const found = closing.verdict === null ? 'unrecorded' : `"${closing.verdict}"`;
+    throw refusal(
+      'E_CLOSE_VERDICT',
+      `close ${specName}: the closing review's verdict is ${found}, not APPROVED`,
       `speclevel review ${specName} --close`,
     );
   }
