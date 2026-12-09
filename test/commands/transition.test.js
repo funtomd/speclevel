@@ -148,6 +148,23 @@ ${GRAPH}`;
 // a start on them runs the in-process check, so a fixture without those fields is red.
 const ATTESTED = new Set(['approved', 'in-progress', 'done', 'shipped', 'archived']);
 
+// The review round every fixture carries: an approval is earned by it (contracts/lifecycle.md,
+// "The review lock"), so a fixture that could not be approved would test the lock instead of the
+// transition it names. The `verdict` field below is the same reviewed fact; the heading carries the
+// date and the agent, so the round adds no finding.
+const REVIEW = `# Review: demo
+
+## Round 1 \u2014 2026-12-06 \u2014 spec-review
+
+- agent: spec-review
+- model: test
+- date: 2026-12-06
+- kind: text
+- verdict: APPROVED
+
+**Verdict: APPROVED** \u00b7 0 blockers
+`;
+
 function intent(status, overrides = {}) {
   const fields = {
     status,
@@ -157,6 +174,9 @@ function intent(status, overrides = {}) {
     archived: '',
     updated: '2026-12-06',
     revision: 1,
+    verdict: 'APPROVED',
+    reviewed: '2026-12-06',
+    blockers: 0,
     ...(ATTESTED.has(status) ? {
       agreed_by: 'test', agreed_at: '2026-12-06', agreed_words: 'I agree',
     } : {}),
@@ -187,6 +207,7 @@ function project(status, overrides = {}, options = {}) {
   write(dir, 'specs/demo/architecture.md', ARCHITECTURE);
   write(dir, 'specs/demo/contracts/core.md', CONTRACT);
   write(dir, 'specs/demo/grill.md', GRILL);
+  write(dir, 'specs/demo/review.md', REVIEW);
   return dir;
 }
 
@@ -569,8 +590,8 @@ function brief(status, options = {}) {
     started: options.started ?? '',
     shipped: options.shipped ?? '',
     updated: '2026-12-08',
-    verdict: '',
-    reviewed: '',
+    verdict: options.verdict ?? 'APPROVED',
+    reviewed: '2026-12-08',
     blockers: options.blockers ?? '',
     ...(options.agreed_by === undefined ? {} : {
       agreed_by: options.agreed_by,
@@ -631,6 +652,7 @@ function lightProject(status, options = {}) {
   write(dir, 'specs/demo/brief.md', brief(status, { ...attestation, ...options }));
   write(dir, 'specs/demo/tasks.md', options.tasks ?? LIGHT_PLAN);
   write(dir, 'specs/demo/grill.md', '# Grill: demo\n');
+  write(dir, 'specs/demo/review.md', REVIEW);
   return dir;
 }
 

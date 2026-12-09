@@ -97,7 +97,7 @@ function openAmendmentRefusal(amendment) {
   );
 }
 
-function hasBlockers(fields) {
+export function hasBlockers(fields) {
   if (!Object.hasOwn(fields, 'blockers')) {
     return false;
   }

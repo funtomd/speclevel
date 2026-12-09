@@ -25,6 +25,9 @@ shipped:
 archived:
 updated: 2026-12-06
 revision: 1
+verdict: APPROVED
+reviewed: 2026-12-06
+blockers: 0
 ---
 
 # Intent: demo
@@ -48,6 +51,10 @@ function project() {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-transition-held-'));
   mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
   writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), INTENT);
+  // The round an approval is earned by (contracts/lifecycle.md, "The review lock").
+  writeFileSync(path.join(dir, 'specs', 'demo', 'review.md'),
+    '## Round 1 \u2014 2026-12-06 \u2014 spec-review\n\n- verdict: APPROVED\n\n'
+    + '**Verdict: APPROVED** \u00b7 0 blockers\n');
   return dir;
 }
 
