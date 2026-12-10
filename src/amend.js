@@ -349,10 +349,16 @@ export function parseAmendment(text, file, options = {}) {
     );
   }
 
+  // A record is checked for currency only while it is still going to be applied:
+  // `applied` and `rejected` name a transition that already happened or never
+  // will, so neither can hold the revision the specification has since reached.
+  // The status decides what the number means and never whether the field holds
+  // one, which is why the not-an-integer limb above is status-blind.
   const currentRevision = integerOption(settings.revision);
+  const closed = status === 'applied' || status === 'rejected';
   if (revision === null) {
     push('AMENDMENT_UNKNOWN_REVISION', lineOf('revision'), 'the revision is not an integer');
-  } else if (currentRevision !== null && revision !== currentRevision) {
+  } else if (!closed && currentRevision !== null && revision !== currentRevision) {
     push(
       'AMENDMENT_UNKNOWN_REVISION',
       lineOf('revision'),
