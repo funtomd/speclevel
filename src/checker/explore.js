@@ -44,8 +44,36 @@ const PLACEHOLDER_PATTERNS = PLACEHOLDER_MARKERS.map((marker) => ({
   pattern: marker === '???' ? null : new RegExp(`(?<!${WORD_CHAR})${escapeRegExp(marker)}(?!${WORD_CHAR})`, 'iu'),
 }));
 
+// A fenced block: three or more backticks or tildes, at most three leading spaces.
+// The rule is the amend parser's (src/amend.js:51-53), implemented here so the
+// checker stays free of that command module's `node:fs`.
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
 function splitLines(text) {
   return text.split('\n');
+}
+
+// The line indexes a fenced block covers, delimiters included. A fence closes on
+// the character that opened it with at least the same length; an unclosed fence
+// runs to the end of the text.
+function fencedLines(lines) {
+  const inside = new Array(lines.length).fill(false);
+  let fence = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = FENCE.exec(lines[index].replace(/\r$/, ''));
+    if (fence !== null) {
+      inside[index] = true;
+      if (match !== null && match[1][0] === fence.char && match[1].length >= fence.length) {
+        fence = null;
+      }
+      continue;
+    }
+    if (match !== null) {
+      fence = { char: match[1][0], length: match[1].length };
+      inside[index] = true;
+    }
+  }
+  return inside;
 }
 
 function readText(tree, path) {
@@ -80,7 +108,11 @@ function headingTitle(line) {
 function headingLines(lines) {
   const at = new Map();
   let optionsAt = null;
+  const fenced = fencedLines(lines);
   for (let index = 0; index < lines.length; index += 1) {
+    if (fenced[index]) {
+      continue;
+    }
     const title = headingTitle(lines[index].replace(/\r$/, ''));
     if (title === null) {
       continue;
@@ -156,7 +188,11 @@ function checkGrammar(file, text, findings) {
 
 function checkPlaceholders(file, text, findings) {
   const lines = splitLines(text);
+  const fenced = fencedLines(lines);
   for (let index = 0; index < lines.length; index += 1) {
+    if (fenced[index]) {
+      continue;
+    }
     const marker = findPlaceholder(lines[index].replace(/\r$/, ''));
     if (marker !== null) {
       findings.push(

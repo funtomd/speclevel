@@ -149,6 +149,28 @@ test('a specification file carrying three headings reports nothing', () => {
   );
 });
 
+test('fenced headings carry nothing: the scan ignores a grammar quote, the link check misses them', () => {
+  const quoted = ['# Grammar', '', '```markdown', GOOD, '```', ''].join('\n');
+  const unquoted = GOOD;
+
+  assert.deepEqual(scanMisplacedExplore({ tree: createMemoryTree({ 'specs/demo/contracts/exploration.md': quoted }) }), []);
+  assert.deepEqual(
+    codes(scanMisplacedExplore({ tree: createMemoryTree({ 'specs/demo/contracts/exploration.md': unquoted }) })),
+    ['EXPLORE_INSIDE_SPECS'],
+  );
+
+  const findings = check({ [FILE]: quoted });
+  assert.deepEqual(codes(findings), ['EXPLORE_BAD_SECTION']);
+  assert.match(findings[0].message, /missing "## Question", "## Options", "## Recommendation", "## Read"/);
+});
+
+test('a placeholder inside a fence is not a placeholder', () => {
+  const quoted = `${GOOD}\`\`\`markdown\nWrite TODO here.\n\`\`\`\n`;
+
+  assert.deepEqual(check({ [FILE]: quoted }), []);
+  assert.deepEqual(codes(check({ [FILE]: `${GOOD}Write TODO here.\n` })), ['EXPLORE_PLACEHOLDER']);
+});
+
 test('the scan reads only the specification tree', () => {
   assert.deepEqual(scanMisplacedExplore({ tree: createMemoryTree({ 'explore.md': GOOD }) }), []);
   assert.deepEqual(scanMisplacedExplore({ tree: createMemoryTree({ 'specs/demo/intent.md': '# Intent\n' }) }), []);
