@@ -13,9 +13,16 @@ export const CONFIG_DEFAULTS = Object.freeze({
   version: 1,
   specsDir: 'specs',
   agents: ['opencode'],
+  // The two optional names have no default of their own: when they are absent they
+  // stay out of the returned object, so "not configured" is not "configured as default".
+  profile: undefined,
+  defaultWorkflow: undefined,
 });
 
 const CONFIG_PATH = ['.speclevel', 'config.json'];
+
+// A profile or lane name: a lowercase lead, then lowercase letters, digits and dashes.
+const NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
 function configError(description) {
   return new CliError('E_CONFIG', description, EXIT_ERROR);
@@ -51,7 +58,17 @@ function validate(body, file) {
     throw configError(`${file} declares an agents value that is not an array of strings`);
   }
 
-  return { version: CONFIG_VERSION, specsDir, agents };
+  const config = { version: CONFIG_VERSION, specsDir, agents };
+  for (const key of ['profile', 'defaultWorkflow']) {
+    if (body[key] === undefined) {
+      continue;
+    }
+    if (typeof body[key] !== 'string' || !NAME_PATTERN.test(body[key])) {
+      throw configError(`${file} declares a ${key} that is not a valid name`);
+    }
+    config[key] = body[key];
+  }
+  return config;
 }
 
 // Read `<rootDir>/.speclevel/config.json`, falling back to the defaults when the
