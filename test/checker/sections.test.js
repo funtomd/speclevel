@@ -5,13 +5,16 @@ import { checkSections } from '../../src/checker/sections.js';
 
 const ARTIFACT = Object.freeze({ id: 'exploration', file: 'exploration.md', kind: 'file' });
 
+function check(overrides) {
+  return checkSections({ ...ARTIFACT, ...overrides });
+}
+
 function codes(findings) {
   return findings.map((finding) => finding.code);
 }
 
 test('all declared sections present yields no findings', () => {
-  const findings = checkSections({
-    ...ARTIFACT,
+  const findings = check({
     sections: ['Goal', 'Decisions'],
     text: '# Title\n\n## Decisions\n\nbody\n\n## Goal\n\nbody\n',
   });
@@ -20,11 +23,7 @@ test('all declared sections present yields no findings', () => {
 });
 
 test('a missing declared section is one warn naming it', () => {
-  const findings = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal', 'Risks'],
-    text: '# Title\n\n## Goal\n\nbody\n',
-  });
+  const findings = check({ sections: ['Goal', 'Risks'], text: '# Title\n\n## Goal\n\nbody\n' });
 
   assert.deepEqual(codes(findings), ['SECTION_MISSING']);
   const [finding] = findings;
@@ -34,39 +33,16 @@ test('a missing declared section is one warn naming it', () => {
   assert.match(finding.message, /## Risks/);
 });
 
-test('a ### heading does not satisfy a declared section', () => {
-  const findings = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal'],
-    text: '# Title\n\n### Goal\n\nbody\n',
-  });
+test('only an exact level-two heading satisfies a declared section', () => {
+  for (const heading of ['### Goal', '# Goal', '## The Goal']) {
+    const findings = check({ sections: ['Goal'], text: `# Title\n\n${heading}\n\nbody\n` });
 
-  assert.deepEqual(codes(findings), ['SECTION_MISSING']);
-});
-
-test('a # heading does not satisfy a declared section', () => {
-  const findings = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal'],
-    text: '# Title\n\n# Goal\n\nbody\n',
-  });
-
-  assert.deepEqual(codes(findings), ['SECTION_MISSING']);
-});
-
-test('a heading with extra wording does not satisfy a declared section', () => {
-  const findings = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal'],
-    text: '# Title\n\n## The Goal\n\nbody\n',
-  });
-
-  assert.deepEqual(codes(findings), ['SECTION_MISSING']);
+    assert.deepEqual(codes(findings), ['SECTION_MISSING'], heading);
+  }
 });
 
 test('a placeholder line is one critical at its line', () => {
-  const findings = checkSections({
-    ...ARTIFACT,
+  const findings = check({
     sections: ['Goal'],
     text: '# Title\n\n## Goal\n\ngood\n\nTODO: decide\n',
   });
@@ -91,81 +67,47 @@ test('a built-in id produces nothing', () => {
 });
 
 test('a dir artifact produces nothing', () => {
-  const findings = checkSections({
-    id: 'notes',
-    file: 'notes',
-    kind: 'dir',
-    sections: ['Overview'],
-    text: 'TODO anywhere',
-  });
+  const findings = check({ id: 'notes', file: 'notes', kind: 'dir', sections: ['Overview'], text: 'TODO anywhere' });
 
   assert.deepEqual(findings, []);
 });
 
 test('an empty sections list produces nothing', () => {
-  const findings = checkSections({
-    ...ARTIFACT,
-    sections: [],
-    text: 'TODO anywhere',
-  });
+  const findings = check({ sections: [], text: 'TODO anywhere' });
 
   assert.deepEqual(findings, []);
 });
 
 test('a repeated heading is not reported extra', () => {
-  const findings = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal'],
-    text: '# Title\n\n## Goal\n\nbody\n\n## Goal\n\nmore body\n',
-  });
+  const findings = check({ sections: ['Goal'], text: '# Title\n\n## Goal\n\nbody\n\n## Goal\n\nmore body\n' });
 
   assert.deepEqual(findings, []);
 });
 
-test('a heading inside a fence does not satisfy the section, and does outside one', () => {
-  const fenced = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal'],
-    text: '# Title\n\n```\n## Goal\n```\n\nbody\n',
-  });
+test('a heading inside a fence does not satisfy the section', () => {
+  const findings = check({ sections: ['Goal'], text: '# Title\n\n```\n## Goal\n```\n\nbody\n' });
 
-  assert.deepEqual(codes(fenced), ['SECTION_MISSING']);
-  assert.match(fenced[0].message, /## Goal/);
-
-  const plain = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal'],
-    text: '# Title\n\n## Goal\n\nbody\n',
-  });
-
-  assert.deepEqual(plain, []);
+  assert.deepEqual(codes(findings), ['SECTION_MISSING']);
+  assert.match(findings[0].message, /## Goal/);
 });
 
-test('a placeholder inside a fence is not reported, and is outside one', () => {
-  const fenced = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal'],
-    text: '# Title\n\n## Goal\n\n```\nTODO: example\n```\n',
-  });
+test('a placeholder inside a fence is not reported', () => {
+  const findings = check({ sections: ['Goal'], text: '# Title\n\n## Goal\n\n```\nTODO: example\n```\n' });
 
-  assert.deepEqual(fenced, []);
-
-  const plain = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal'],
-    text: '# Title\n\n## Goal\n\nTODO: example\n',
-  });
-
-  assert.deepEqual(codes(plain), ['SECTION_PLACEHOLDER']);
-  assert.equal(plain[0].line, 5);
+  assert.deepEqual(findings, []);
 });
 
 test('an unclosed fence runs to the end of the text', () => {
-  const findings = checkSections({
-    ...ARTIFACT,
-    sections: ['Goal'],
-    text: '# Title\n\n## Goal\n\nbody\n\n```js\nTODO: example\n',
-  });
+  const findings = check({ sections: ['Goal'], text: '# Title\n\n## Goal\n\nbody\n\n```js\nTODO: example\n' });
 
   assert.deepEqual(findings, []);
+});
+
+test('a fenced line with info text does not close the fence', () => {
+  const findings = check({
+    sections: ['Goal'],
+    text: '# Title\n\n```\n## Goal\n```js\n## Goal\n```\n\nTODO: example\n',
+  });
+
+  assert.deepEqual(codes(findings), ['SECTION_MISSING', 'SECTION_PLACEHOLDER']);
 });

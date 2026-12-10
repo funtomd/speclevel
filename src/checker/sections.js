@@ -20,7 +20,7 @@ const H2_TITLE = /^##\s+(.*?)\s*$/;
 
 // A fenced block: three or more backticks or tildes, at most three leading
 // spaces, the rule the task parser applies (src/amend.js:51-53).
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*(.*)$/;
 
 // 1-based line numbers inside a fence: a quoted example is neither the
 // artifact's own heading nor its own placeholder. An unclosed fence runs to
@@ -39,7 +39,12 @@ function fencedLines(lines) {
       continue;
     }
     inside.add(index + 1);
-    if (match !== null && match[1][0] === fence.char && match[1].length >= fence.length) {
+    if (
+      match !== null &&
+      match[2].trim() === '' &&
+      match[1][0] === fence.char &&
+      match[1].length >= fence.length
+    ) {
       fence = null;
     }
   }
