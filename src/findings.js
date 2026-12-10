@@ -135,6 +135,37 @@ const ERROR_TABLE = [
   ['ASSET_NO_NAME', 'critical'],
   ['ASSET_NO_DESCRIPTION', 'critical'],
   ['LIFECYCLE_NO_ATTESTATION', 'critical'],
+  // From specs/schema-profiles-explore, in the order its two contracts state the rows:
+  // contracts/data-files.md "## Errors" (the lane schema rows, then the profile rows) and
+  // contracts/exploration.md "## Errors" (the exploration rows). A row whose table has no
+  // severity column - the lane's execution exits and the exploration refusals - is not a
+  // finding and does not enter.
+  ['SCHEMA_INVALID', 'critical'],
+  ['SCHEMA_VERSION', 'critical'],
+  ['SCHEMA_BAD_NAME', 'critical'],
+  ['SCHEMA_UNKNOWN_KIND', 'critical'],
+  ['SCHEMA_DUP_ARTIFACT', 'critical'],
+  ['SCHEMA_REQUIRES_UNKNOWN', 'critical'],
+  ['SCHEMA_REQUIRES_SELF', 'critical'],
+  ['SCHEMA_REQUIRES_CYCLE', 'critical'],
+  ['SCHEMA_HEAVY_INCOMPLETE', 'critical'],
+  ['SCHEMA_PATH_OUTSIDE', 'critical'],
+  ['SCHEMA_NO_SECTIONS', 'warn'],
+  ['SCHEMA_UNKNOWN_LANE', 'critical'],
+  ['SCHEMA_ARTIFACT_MISSING', 'critical'],
+  ['SECTION_MISSING', 'warn'],
+  ['SECTION_PLACEHOLDER', 'critical'],
+  ['PROFILE_INVALID', 'critical'],
+  ['PROFILE_VERSION', 'critical'],
+  ['PROFILE_UNKNOWN_VERB', 'critical'],
+  ['PROFILE_UNREACHABLE_VERB', 'critical'],
+  ['PROFILE_MISSING_DEFAULT', 'critical'],
+  ['PROFILE_DUP_VERB', 'warn'],
+  ['EXPLORE_BAD_SECTION', 'warn'],
+  ['EXPLORE_PLACEHOLDER', 'critical'],
+  ['EXPLORE_LINK_UNKNOWN', 'critical'],
+  ['EXPLORE_BAD_SLUG', 'critical'],
+  ['EXPLORE_INSIDE_SPECS', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(
