@@ -20,6 +20,7 @@
 // Pure: no filesystem, no process, no console.
 
 import { CliError } from './exit.js';
+import { parseDocument } from './yaml.js';
 
 // The eight states of contracts/lifecycle.md, in ordinal order: the base seven keep their order
 // around the `done` state this unit adds between `in-progress` and `shipped`. Declared here rather
@@ -510,4 +511,291 @@ export function assertValid(name, value) {
   }
   const where = result.path === '' ? '<root>' : result.path;
   throw new CliError('E_INTERNAL', `${result.reason} at ${where}`);
+}
+
+// ---------------------------------------------------------------------------
+// Lane loader: the schema a data file declares, and the lane a run uses.
+//
+// The contract is specs/schema-profiles-explore/contracts/data-files.md. `parseLane` reads the text a
+// reader already read; `resolveLane` picks one of the already-parsed lanes. Neither touches a file, a
+// process or the console: text in, objects out, and every failure is a value carrying the line and,
+// where the contract distinguishes them, the reason the checker maps to its own finding.
+// ---------------------------------------------------------------------------
+
+// The six artifact ids every specification owns, in the order the frame is declared. A constant in
+// code, never a value read from a data file, so editing a lane cannot weaken the guarantee.
+export const FRAME = Object.freeze(['intent', 'architecture', 'contracts', 'tasks', 'grill', 'review']);
+
+const LANE_VERSION = '1';
+const LANE_NAME = /^[a-z][a-z0-9-]{0,31}$/;
+const LANE_KINDS = Object.freeze(['file', 'dir']);
+const RECORD_KEYS = Object.freeze(['id', 'path', 'kind', 'required', 'requires', 'sections']);
+const RECORD_REQUIRED = Object.freeze(['id', 'path', 'kind', 'required', 'requires']);
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// The name a file promises to carry: its base name without `.yaml`.
+function laneBaseName(file) {
+  const parts = String(file).split(/[\\/]/);
+  const name = parts[parts.length - 1];
+  return name.endsWith('.yaml') ? name.slice(0, -'.yaml'.length) : name;
+}
+
+function laneFailure(line, message, reason) {
+  return { ok: false, error: { line, message, reason: reason ?? null } };
+}
+
+// Where each field sits. The parser returns values without positions, and a finding must name a line,
+// so this scan reads indentation and keys only - a document that parsed under the subset is regular
+// enough for that.
+function positions(text) {
+  const top = {};
+  const records = [];
+  let record = null;
+  const lines = String(text).split(/\r\n|\r|\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index];
+    const content = raw.trim();
+    if (content === '' || content.startsWith('#')) continue;
+    const depth = (raw.length - raw.trimStart().length) / 2;
+    const at = index + 1;
+    if (depth === 0) {
+      record = null;
+      const colon = content.indexOf(':');
+      if (colon !== -1) top[content.slice(0, colon).trim()] = at;
+    } else if (depth === 1 && content.startsWith('- ')) {
+      record = { at, fields: {} };
+      records.push(record);
+      const rest = content.slice(2);
+      const colon = rest.indexOf(':');
+      if (colon !== -1) record.fields[rest.slice(0, colon).trim()] = at;
+    } else if (depth === 2 && record !== null) {
+      const colon = content.indexOf(':');
+      if (colon !== -1) record.fields[content.slice(0, colon).trim()] = at;
+    }
+  }
+  return { top, records };
+}
+
+function fieldLine(spots, index, field) {
+  const record = spots.records[index];
+  if (record === undefined) return 1;
+  return record.fields[field] ?? record.at;
+}
+
+// The first record whose edge closes a requires cycle, or null. A self-edge is skipped on purpose:
+// `requires-self` owns it and reports it once, so a one-record cycle is never reported twice.
+function cycleRecord(artifacts) {
+  const index = new Map(artifacts.map((artifact, at) => [artifact.id, at]));
+  const open = new Set();
+  const done = new Set();
+
+  function visit(at) {
+    open.add(artifacts[at].id);
+    for (const id of artifacts[at].requires) {
+      if (id === artifacts[at].id || !index.has(id)) continue;
+      const next = index.get(id);
+      if (open.has(id)) return at;
+      if (!done.has(id)) {
+        const hit = visit(next);
+        if (hit !== null) return hit;
+      }
+    }
+    open.delete(artifacts[at].id);
+    done.add(artifacts[at].id);
+    return null;
+  }
+
+  for (let at = 0; at < artifacts.length; at += 1) {
+    if (done.has(artifacts[at].id)) continue;
+    const hit = visit(at);
+    if (hit !== null) return hit;
+  }
+  return null;
+}
+
+/**
+ * The lane a file's text declares, or `{ ok: false, error: { line, message, reason } }`.
+ *
+ * The text must be the restricted YAML map of the contract: `version: 1`, `lane` equal to the file's
+ * base name, and a list of closed records. `reason` is `version`, `name`, `kind`, `duplicate`,
+ * `requires-unknown`, `requires-self`, `requires-cycle` or `path-outside` where the contract
+ * distinguishes the case, and null otherwise.
+ */
+export function parseLane(text, file) {
+  const where = file === undefined || file === null ? '<lane>' : String(file);
+
+  const parsed = parseDocument(text);
+  if (!parsed.ok) {
+    return laneFailure(parsed.error.line, parsed.error.message);
+  }
+  const spots = positions(text);
+  const doc = parsed.value;
+  if (!isObject(doc)) {
+    return laneFailure(1, `${where} must contain a map`);
+  }
+
+  if (doc.version !== LANE_VERSION) {
+    return laneFailure(spots.top.version ?? 1, `${where} must declare version 1`, 'version');
+  }
+  if (typeof doc.lane !== 'string' || !LANE_NAME.test(doc.lane)) {
+    return laneFailure(spots.top.lane ?? 1, `${where} declares a lane that is not a lane id`, 'name');
+  }
+  const base = laneBaseName(where);
+  if (!LANE_NAME.test(base)) {
+    return laneFailure(spots.top.lane ?? 1, `${where} carries a base name that is not a lane id`, 'name');
+  }
+  if (doc.lane !== base) {
+    return laneFailure(
+      spots.top.lane ?? 1,
+      `${where} declares the lane ${doc.lane}, which is not its own base name`,
+      'name',
+    );
+  }
+  if (!Array.isArray(doc.artifacts)) {
+    return laneFailure(spots.top.artifacts ?? 1, `${where} carries no artifacts list`);
+  }
+
+  const artifacts = [];
+  const ids = new Map();
+  const paths = new Map();
+
+  for (let at = 0; at < doc.artifacts.length; at += 1) {
+    const record = doc.artifacts[at];
+    if (!isObject(record)) {
+      return laneFailure(fieldLine(spots, at, 'id'), `${where} carries a record that is not a map`);
+    }
+    for (const key of Object.keys(record)) {
+      if (!RECORD_KEYS.includes(key)) {
+        return laneFailure(fieldLine(spots, at, key), `${where} carries the unknown field ${key}`);
+      }
+    }
+    for (const key of RECORD_REQUIRED) {
+      if (!Object.hasOwn(record, key)) {
+        return laneFailure(fieldLine(spots, at, 'id'), `${where} record ${at} is missing ${key}`);
+      }
+    }
+    if (typeof record.id !== 'string' || !LANE_NAME.test(record.id)) {
+      return laneFailure(fieldLine(spots, at, 'id'), `${where} declares an artifact id that is not a lane id`);
+    }
+    if (ids.has(record.id)) {
+      return laneFailure(
+        fieldLine(spots, at, 'id'),
+        `${where} declares the artifact ${record.id} twice`,
+        'duplicate',
+      );
+    }
+    if (typeof record.path !== 'string') {
+      return laneFailure(fieldLine(spots, at, 'path'), `${where} declares a non-string path`);
+    }
+    if (record.path.startsWith('/') || record.path.includes('\\') || record.path.split('/').includes('..')) {
+      return laneFailure(
+        fieldLine(spots, at, 'path'),
+        `${where} declares the path ${record.path}, which leaves the specification directory`,
+        'path-outside',
+      );
+    }
+    if (paths.has(record.path)) {
+      return laneFailure(
+        fieldLine(spots, at, 'path'),
+        `${where} declares the path ${record.path} twice`,
+        'duplicate',
+      );
+    }
+    if (!LANE_KINDS.includes(record.kind)) {
+      return laneFailure(
+        fieldLine(spots, at, 'kind'),
+        `${where} declares the kind ${record.kind}, which is neither file nor dir`,
+        'kind',
+      );
+    }
+    if (record.required !== 'true' && record.required !== 'false') {
+      return laneFailure(
+        fieldLine(spots, at, 'required'),
+        `${where} declares a required value that is not a boolean`,
+      );
+    }
+    if (!Array.isArray(record.requires) || record.requires.some((id) => typeof id !== 'string')) {
+      return laneFailure(
+        fieldLine(spots, at, 'requires'),
+        `${where} declares requires that is not a list of ids`,
+      );
+    }
+    const sections = record.sections === undefined ? [] : record.sections;
+    if (!Array.isArray(sections) || sections.some((title) => typeof title !== 'string')) {
+      return laneFailure(
+        fieldLine(spots, at, 'sections'),
+        `${where} declares sections that is not a list of strings`,
+      );
+    }
+
+    ids.set(record.id, at);
+    paths.set(record.path, at);
+    artifacts.push({
+      id: record.id,
+      path: record.path,
+      kind: record.kind,
+      required: record.required === 'true',
+      requires: [...record.requires],
+      sections: [...sections],
+    });
+  }
+
+  for (let at = 0; at < artifacts.length; at += 1) {
+    for (const id of artifacts[at].requires) {
+      if (id === artifacts[at].id) {
+        return laneFailure(
+          fieldLine(spots, at, 'requires'),
+          `${where} artifact ${id} requires itself`,
+          'requires-self',
+        );
+      }
+      if (!ids.has(id)) {
+        return laneFailure(
+          fieldLine(spots, at, 'requires'),
+          `${where} artifact ${artifacts[at].id} requires the undeclared ${id}`,
+          'requires-unknown',
+        );
+      }
+    }
+  }
+
+  const closed = cycleRecord(artifacts);
+  if (closed !== null) {
+    return laneFailure(
+      fieldLine(spots, closed, 'requires'),
+      `${where} has a requires cycle through ${artifacts[closed].id}`,
+      'requires-cycle',
+    );
+  }
+
+  return { ok: true, lane: { lane: doc.lane, file: where, artifacts } };
+}
+
+/**
+ * The lane in force: the `workflow` frontmatter field, then `defaultWorkflow`, then `heavy`.
+ *
+ * `files` is the already-parsed lanes, keyed by lane name, and is never read from disk: a name
+ * matching none of them answers `lane: null`, which is the report of an unresolved lane rather than
+ * an attempt to create one. The answer names the chosen `name` and the `source` that decided it
+ * (`frontmatter`, `config` or `default`); an empty string counts as absent at either level.
+ */
+export function resolveLane({ workflow, defaultWorkflow, files } = {}) {
+  const parsed = isObject(files) ? files : {};
+
+  let source = 'default';
+  let name = 'heavy';
+  if (typeof defaultWorkflow === 'string' && defaultWorkflow !== '') {
+    source = 'config';
+    name = defaultWorkflow;
+  }
+  if (typeof workflow === 'string' && workflow !== '') {
+    source = 'frontmatter';
+    name = workflow;
+  }
+
+  const lane = parsed[name];
+  return { name, source, lane: lane === undefined ? null : lane };
 }
