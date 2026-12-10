@@ -112,6 +112,17 @@ test('a revision other than the current one is AMENDMENT_UNKNOWN_REVISION', () =
   assert.deepEqual(lines(notAnInteger), [3]);
 });
 
+test('an applied or rejected amendment is exempt from the revision equality', () => {
+  for (const status of ['applied', 'rejected']) {
+    assert.deepEqual(check([`status: ${status}`, 'revision: 1', 'affects: 12', CLEAN[3]]), [], status);
+
+    const notAnInteger = check([`status: ${status}`, 'revision: next', 'affects: 12', CLEAN[3]]);
+    assert.deepEqual(codes(notAnInteger), ['AMENDMENT_UNKNOWN_REVISION'], status);
+    assert.deepEqual(lines(notAnInteger), [3], status);
+    assert.equal(notAnInteger[0].severity, 'critical', status);
+  }
+});
+
 test('without a current revision the comparison is skipped', () => {
   const fields = ['status: draft', 'revision: 9', 'affects: 12', CLEAN[3]];
   assert.deepEqual(check(fields, { currentRevision: null }), []);
