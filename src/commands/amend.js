@@ -1,4 +1,5 @@
-// `amend apply` applies an approved amendment in one commit (Requirement 39).
+// `amend apply` applies an approved amendment: it writes the three artifacts and commits the ones
+// git's index holds (Requirement 39).
 //
 // The amendment is a delta against a specification that has already been reviewed, so applying it
 // means editing three artifacts at once and recording them together: `intent.md` moves to the next
@@ -8,8 +9,10 @@
 // `appendWave` instead of keeping a second counter (Requirement 39.3-39.4).
 //
 // Every refusal is decided before the first write, so a refused amendment leaves the tree exactly as
-// it was (Requirement 39.5). The three files are written and then committed through `commitOnly`, so
-// a reader sees either the whole amendment or none of it.
+// it was (Requirement 39.5). The three files are written first, and the subset git's index holds is
+// then committed through `commitOnly`; an index that holds none of them leaves the tree applied with
+// no commit and one notice on standard error, because the tree is the operation and the commit is
+// only what git can record of it.
 
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -19,7 +22,7 @@ import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
 import { parseFrontmatter, setFields } from '../frontmatter.js';
-import { commitOnly } from '../git.js';
+import { commitOnly, trackedPaths } from '../git.js';
 import { parseTasks, rewriteLine } from '../markers.js';
 import { assertValid } from '../schema.js';
 import { appendWave } from './add.js';
@@ -355,15 +358,19 @@ export async function run(name, argv, globals) {
   writeAtomic(tasksFile, appended.text);
   writeAtomic(amendmentFile, amendmentOut);
 
-  commitOnly(
-    [
-      display(intentFile, projectRoot),
-      display(tasksFile, projectRoot),
-      display(amendmentFile, projectRoot),
-    ],
-    `amend apply ${spec} ${number}: revision ${from} -> ${to}`,
-    projectRoot,
-  );
+  const written = [
+    display(intentFile, projectRoot),
+    display(tasksFile, projectRoot),
+    display(amendmentFile, projectRoot),
+  ];
+  const tracked = trackedPaths(written, projectRoot);
+  if (tracked.length === 0) {
+    process.stderr.write(
+      `amend apply ${spec} ${number}: applied, no commit (none of the three files is tracked)\n`,
+    );
+  } else {
+    commitOnly(tracked, `amend apply ${spec} ${number}: revision ${from} -> ${to}`, projectRoot);
+  }
 
   emit(
     spec,

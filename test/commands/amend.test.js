@@ -183,6 +183,14 @@ function commitCount(dir) {
   return Number(git(dir, ['rev-list', '--count', 'HEAD']).trim());
 }
 
+// The repository-relative paths the commit at HEAD carries, sorted.
+function commitPaths(dir) {
+  return git(dir, ['show', '--name-only', '--format=', 'HEAD'])
+    .trim()
+    .split('\n')
+    .sort();
+}
+
 // Everything a reader can see, `.git/` excluded: the whole tree, so "untouched" is a byte comparison
 // and not a spot check.
 function snapshot(dir) {
@@ -234,6 +242,11 @@ test('amend apply moves revision and updated, reopens the done task and appends 
     assert.equal(result.stdout, 'amend apply demo 001: revision 3 -> 4, reopened 1, added 2\n');
 
     assert.equal(commitCount(dir), before + 1, 'exactly one commit carries the change');
+    assert.deepEqual(commitPaths(dir), [
+      'specs/demo/amendments/001-demo.md',
+      'specs/demo/intent.md',
+      'specs/demo/tasks.md',
+    ]);
 
     const intent = read(dir, SPEC, 'intent.md');
     assert.match(intent, /^revision: 4$/m);
@@ -281,6 +294,42 @@ test('amend apply prints the contract payload with --json and only it', () => {
       reopened: [7],
       added: [9, 10],
     });
+  });
+});
+
+test('amend apply commits only the tracked subset and leaves an untracked path out', () => {
+  inRepository((dir) => {
+    // 005 exists on disk but was never added, so the index holds two of the three files.
+    writeSpec(dir, path.join('amendments', '005-some.md'), AMENDMENT);
+    const before = commitCount(dir);
+
+    const result = cli(dir, ['amend', 'apply', 'demo', '005']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.equal(commitCount(dir), before + 1, 'exactly one commit carries the change');
+    assert.deepEqual(commitPaths(dir), ['specs/demo/intent.md', 'specs/demo/tasks.md']);
+    assert.equal(git(dir, ['ls-files', '--', 'specs/demo/amendments/005-some.md']), '');
+    assert.match(read(dir, SPEC, 'amendments', '005-some.md'), /^status: applied$/m);
+  });
+});
+
+test('amend apply with nothing tracked writes the tree, makes no commit and prints one notice', () => {
+  inRepository((dir) => {
+    git(dir, ['rm', '-r', '-q', '--cached', '--', SPEC]);
+    const commits = commitCount(dir);
+
+    const result = cli(dir, ['amend', 'apply', 'demo', '001']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'amend apply demo 001: revision 3 -> 4, reopened 1, added 2\n');
+    assert.equal(
+      result.stderr,
+      'amend apply demo 001: applied, no commit (none of the three files is tracked)\n',
+    );
+    assert.equal(commitCount(dir), commits, 'no commit is made');
+
+    assert.match(read(dir, SPEC, 'intent.md'), /^revision: 4$/m);
+    assert.match(read(dir, SPEC, 'tasks.md'), /^- \[ \] 9\. Add the first new module$/m);
+    assert.match(read(dir, SPEC, 'amendments', '001-demo.md'), /^status: applied$/m);
   });
 });
 

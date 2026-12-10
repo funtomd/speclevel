@@ -78,6 +78,17 @@ export function configValue(key, cwd) {
   }
 }
 
+// The subset of `paths` that git's index holds: `git ls-files -- <path>` lists a path exactly when
+// it is staged, so a file the repository does not ignore but has never added is left out. The answer
+// asks the index, never the ignore rules. An empty list asks about nothing and spawns nothing.
+export function trackedPaths(paths, cwd) {
+  if (!Array.isArray(paths) || paths.length === 0) {
+    return [];
+  }
+  const held = new Set(toLines(run(['ls-files', '--', ...paths], cwd)));
+  return paths.filter((file) => held.has(file));
+}
+
 // `git add -- <paths>` then `git commit -m <message> -- <paths>`; returns the new
 // commit sha. An empty path list is refused before git is spawned.
 export function commitOnly(paths, message, cwd) {
