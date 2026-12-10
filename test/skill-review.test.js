@@ -142,7 +142,7 @@ test('the three verdict words, the frontmatter write and the status rule are sta
     assert.ok(skill.includes(`\`${field}\``), `the skill writes the ${field} field`);
   }
   const frontmatter = section(skill, '## The frontmatter of intent.md').join('\n');
-  assert.match(frontmatter, /moves to `approved`/);
+  assert.match(frontmatter, /the approval itself is the command/);
   assert.match(frontmatter, /status the review found is restored/);
 });
 test('a blocker that touches a rule cites violates principle <n>', () => {

@@ -1,0 +1,144 @@
+# 7. Reading the state, checking, and the merge gate
+
+Sources: `src/commands/list.js`, `src/commands/show.js`, `src/commands/transition.js` (the report
+forms), `src/commands/plan.js`, `src/commands/next.js`, `src/commands/lane.js`,
+`src/commands/context.js`, `src/commands/check.js`, `src/checker/gate.js`, `src/runstate.js`,
+`src/render/text.js`, `src/render/json.js`.
+
+## 7.1 The reading surface
+
+Every verb below writes nothing, takes `--specs-dir` where it needs a root, and takes `--json` where
+the schema has a payload. The JSON payload is validated against `src/schema.js` before a byte is
+printed.
+
+| Verb | What it answers |
+| --- | --- |
+| `list` | one line per specification: the directory, the lane, the status, `done/total`, the plan's `next`, the branch |
+| `show spec` | the primary artifact path and its text unchanged, the contract paths, the marker counts (`done`, `claimed`, `open`, `total`), `next` |
+| `status` | one line per specification, or for one: the directory, the lane, the status, the progress (`3/7 done`, or the brief's state when a light unit has no plan) |
+| `plan spec` | the waves, every task's `blockedBy` and state, the single `next` |
+| `next spec` | the one task the plan would hand out, with its wave and open blockers |
+| `lane spec` | the declared lane, the measured facts, the fired triggers and the verdict; exit 0 whatever it says |
+| `context spec task` | the bundle: the requirements the task names, the architecture sections touching its files, the contracts it names, the task block, the verification commands |
+| `resolve text` | one resolved line, or one question |
+
+```mermaid
+flowchart LR
+  Q["Where does the work stand?"] --> L["list: every spec at once"]
+  Q --> S["status: a short report, all or one"]
+  S --> ONE["status spec: one row"]
+  Q --> SH["show spec: the artifact and the task counts"]
+  Q --> P["plan spec: waves, blockers, next"]
+  P --> NX["next spec: the one task"]
+  Q --> LN["lane spec: why this lane"]
+  Q --> CX["context spec task: what one task needs"]
+```
+
+A missing specification is `E_SPEC_NOT_FOUND` with no partial output. A tree with no specification
+prints nothing and exits 0: a repository without a specification is not an error. A directory that
+holds no artifact is a finding, not a specification, so `list` skips it while `show` and `review`
+refuse it.
+
+The dash the text form prints for an absent value is an em dash, and the columns never run into each
+other: a value at least as wide as its column gets two spaces.
+
+## 7.2 `check`: three modes, one report shape
+
+```mermaid
+flowchart TD
+  C["check"] --> MODE{"Which mode"}
+  MODE -->|"no path, or a path"| FULL["Whole run"]
+  MODE -->|"--only=ARTIFACT or --file PATH"| SUB["One checker over one artifact"]
+  MODE -->|"--gate --base REF"| GT["Merge gate over the diff"]
+  FULL --> DISC["Discover every specification under specs/"]
+  DISC --> SKIP{"Status draft or archived?"}
+  SKIP -->|"yes, and no --all"| OMIT["Skipped, not counted"]
+  SKIP -->|"no, or --all"| RUN["Every checker, then the summary line"]
+  SUB --> ONE["Findings for that artifact only"]
+  GT --> TOUCH["Only the specifications the diff touched"]
+  RUN --> OUT["One block per specification, then: N specs, C critical, W warn, I info"]
+  ONE --> OUT
+  TOUCH --> OUT
+  OUT --> FAIL{"A finding at or above --fail-on?"}
+  FAIL -->|"yes"| E1["Exit 1"]
+  FAIL -->|"no"| E0["Exit 0"]
+```
+
+`--only` accepts `intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`, `principles`,
+`amendments`, `deviations`, plus the light lane's `brief`, `kind` and `prose`. `--file` infers the
+same checker from the path. A subset run is milliseconds, with no model call and no network: it is
+the loop the author runs after every block.
+
+A whole-specification run (one target) takes that specification's `.run.json` lock and announces each
+stage before it blocks; a subset run, a gate and a project-wide run take no lock and write nothing.
+
+## 7.3 The merge gate
+
+```mermaid
+flowchart TD
+  D["git diff --name-only BASE"] --> KEEP["Keep the paths under specs/"]
+  KEEP --> DIRS["One specification directory per touched name"]
+  DIRS --> EACH["For each specification"]
+  EACH --> ST{"Status approved or shipped?"}
+  ST -->|"no"| F1["GATE_NOT_APPROVED: critical"]
+  ST -->|"yes"| BL{"blockers is 0 or absent?"}
+  BL -->|"no"| F2["GATE_OPEN_BLOCKERS: critical"]
+  BL -->|"yes"| LN{"Declared light while the diff raises a trigger?"}
+  LN -->|"yes"| F3["KIND_UNDERSTATED: critical"]
+  LN -->|"no"| PASS["The specification may merge"]
+  F1 --> EXIT["Exit 1"]
+  F2 --> EXIT
+  F3 --> EXIT
+```
+
+The gate does not validate the tree; it judges the specifications the diff touched. A path the diff
+reports but the working tree no longer holds is a deletion, and a deletion is one of the triggers a
+light declaration cannot survive. The gate cannot be combined with `--all`.
+
+## 7.4 Exit codes
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | the command did what was asked; for `check`, no finding at or above `--fail-on` |
+| 1 | a finding at or above `--fail-on`, or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY` and the surface's own refusals) |
+| 2 | an execution fault: a usage error, a missing path, an unwritable file, a configuration that does not parse |
+
+`--fail-on` is `critical` by default, and also takes `warn` and `none`. The code is part of the
+command contract: a script can tell a refusal from a fault without reading the message.
+
+## 7.5 Run state: a lock, an event log, a watcher
+
+```mermaid
+sequenceDiagram
+  participant C as check
+  participant L as .run.json
+  participant J as .run.jsonl
+  participant W as --watch
+  C->>L: publish the header atomically
+  C->>J: truncate, the new run owns its log
+  C->>J: stage NAME TARGET started
+  C->>C: run the checker
+  C->>J: stage NAME TARGET finished, ok and findings
+  C->>J: run finished, exitCode
+  C->>L: remove the lock
+  W->>J: forward every new line as stage NAME TARGET ok N findings S s
+  W->>L: stop when the lock disappears, resolve with the recorded exitCode
+```
+
+A live lock also reaches the person: `status spec state` prints `reviewing since HH:MM` when a whole
+run holds the specification. A stale lock (a dead pid, or a broken file older than thirty seconds) is
+reclaimed instead of blocking the directory forever; a broken lock younger than that is treated as
+live. Run state is kept out of every commit by the `.gitignore` block `init` owns.
+
+## 7.6 The artifacts and who writes them
+
+| Artifact | Written by |
+| --- | --- |
+| `intent.md`, `architecture.md`, `contracts/*.md`, `tasks.md`, `grill.md` | the authoring skill, through `new`, `add` and the checker loop |
+| `brief.md` | the authoring skill on the light lane; its `State:` line is rewritten by `claim`, `done`, `release` |
+| `review.md` | the reviewing skill, one appended round at a time |
+| `deviations.md` | `raise --kind deviation` |
+| `amendments/*.md` | `raise --kind amendment`, then `amend apply` |
+| `evidence/TASK.json` | `claim` (opens) and `done` (completes) |
+| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `raise --kind scope-change`, and the review skill's three fields |
+| `.run.json`, `.run.jsonl` | a whole `check` run only |

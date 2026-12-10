@@ -1,0 +1,139 @@
+# 5. Execution: the plan, the batch, the task loop, the evidence
+
+Sources: `src/commands/plan.js`, `src/commands/next.js`, `src/commands/transition.js` (the start
+batch), `src/context.js`, `src/commands/claim.js`, `src/evidence.js`, `src/markers.js`,
+`assets/skills/internal/speclevel-execute/SKILL.md`.
+
+## 5.1 The plan is derived, never kept by hand
+
+`plan` reads `tasks.md` and its graph only: the markers, each task's `Outputs:`, the waves and the
+`after` edges. The one tree fact it asks is whether every output a task declares already exists.
+
+```mermaid
+flowchart TD
+  T["tasks.md: blocks, markers, graph"] --> W["Waves in order"]
+  T --> B["blockedBy per task: every task of every earlier wave, plus every after edge"]
+  T --> O["Outputs of each task"]
+  O --> EX{"All outputs already exist?"}
+  EX -->|"yes, and the task is open and not manual"| AI["already-implemented"]
+  EX -->|"no"| R{"Every blockedBy task is done?"}
+  R -->|"yes"| RD["ready"]
+  R -->|"no"| BL["blocked"]
+  W --> NX["next: the first ready, open, non-manual task in wave order"]
+  RD --> NX
+  BL --> NX
+  AI --> NX
+```
+
+A light specification is planned the same way from its own plan: its brief is the description and its
+`tasks.md` is the work. The light row's state comes from the marker (`open`, `claimed`, `done`); the
+heavy row's from the drift and dependency reading above. In both lanes `next` is gated by
+`blockedBy`, so a payload can never carry `blockedBy: [1]` beside `next: 2`. A task the graph assigns
+to no wave keeps `wave: null` and is listed under `wave none`; `--json` refuses such a specification
+because the schema does not declare a null wave.
+
+A `[M]` task is manual. No verb claims, completes or releases it, and a task blocked by an open
+manual task is never handed out. When the next code task is blocked by one, the run stops and names
+the manual task instead of doing it.
+
+## 5.2 `start` opens the work and answers with the batch
+
+```mermaid
+flowchart TD
+  S["start spec --branch B"] --> CFG["Read config and resolve specs/"]
+  CFG --> P{"tasks.md holds a task block?"}
+  P -->|"no"| E1["E_NO_PLAN: spec spec"]
+  P -->|"yes"| ST{"Status approved, in-progress, or grandfathered?"}
+  ST -->|"no"| E2["R_APPROVED: review, then status approved"]
+  ST -->|"yes"| CK{"Status approved and check reports a critical?"}
+  CK -->|"yes"| E3["R_CHECK: run speclevel check spec and fix the finding"]
+  CK -->|"no"| TR{"Same state and same branch?"}
+  TR -->|"yes"| NOP["No-op, then the batch is printed again"]
+  TR -->|"no"| WR["Write status in-progress, branch and started"]
+  WR --> BATCH["Batch: the wave of the next task"]
+  NOP --> BATCH
+  BATCH --> ROW["One row per ready task: Files, Outputs, Inputs, the bundle, the claim line"]
+  BATCH -->|"nothing ready"| EMPTY["no task is ready to claim"]
+```
+
+`--json` replaces the text batch with the contracted object (`spec`, `status`, `branch`, `wave`,
+`tasks[]`, `next`). The batch is not a suggestion: the entry skill prints it unchanged and the
+execution skill claims the first row it names. Before the transition writes, an `approved`
+specification is checked in process and a critical finding refuses the start (`R_CHECK`), so the
+batch is never printed for a red specification.
+
+`go <spec>` (alias `implement`) is the dispatch door: it refuses with `R_APPROVED` unless the status
+is `approved`, and with `R_NO_READY_TASK` unless the plan hands out a task, then prints
+`go <spec> · load speclevel-execute`. It moves nothing itself; the skill it loads runs the `plan`,
+`claim`, `context`, verification and `done` steps below. `start` is the state door, and after it the
+status is `in-progress`, so `go` is not re-entered for a started specification — the batch is claimed
+directly.
+
+## 5.3 The task loop
+
+```mermaid
+flowchart TD
+  PL["plan spec --json"] --> N{"next is null?"}
+  N -->|"yes"| END["Stop the run and report it"]
+  N -->|"no"| PRE["Preflight: files exist, the reviewed date is recent"]
+  PRE -->|"a file is missing"| D1["D_PREFLIGHT_MISSING_FILE: nothing is claimed"]
+  PRE -->|"a bug brief has no red command"| D2["E_DIAGNOSIS_MISSING: nothing is claimed"]
+  PRE --> OK["claim spec TASK --owner ID"]
+  OK --> M{"The task is [M]?"}
+  M -->|"yes"| D3["E_TASK_MANUAL: a person does it"]
+  M -->|"no"| C1{"Marker"}
+  C1 -->|"x"| D4["E_TASK_STATE: already done"]
+  C1 -->|"claimed by another"| D5["E_TASK_CLAIMED"]
+  C1 -->|"open"| WR["Marker [ ], write [~] with the owner and evidence/TASK.json"]
+  WR --> CTX["context spec TASK: the bundle"]
+  CTX --> WORK["Work, or delegate through the optional binding"]
+  WORK --> VER["Run the bundle's verification commands in order"]
+  VER -->|"every command exits 0"| RVD["Review the diff against Files and Outputs"]
+  RVD -->|"conforms"| DN["done spec TASK"]
+  RVD -->|"a gap"| REL["release spec TASK, report the gap"]
+  VER -->|"any command fails"| REL2["release spec TASK, report the command verbatim"]
+  DN --> PL
+```
+
+`done` is the only closer: it re-checks the ownership, refuses while an amendment or a deviation names
+the task and is still open, fills the evidence from `git diff --name-only CLAIM..HEAD`, rewrites the
+marker to `[x]`, and commits `tasks.md` with the evidence file. `release` returns `[~]` to `[ ]` and
+keeps the evidence record as it stands. A claim is not evidence, a worker's word is not evidence, and
+only a green verification closes a task. Preflight stops only on a missing file: a source that changed
+since the review (`D_PREFLIGHT_STALE_SOURCE`) and a specification older than fourteen days
+(`D_PREFLIGHT_STALE_SPEC`) are warnings the run carries forward and repeats in its report.
+
+## 5.4 The evidence timeline
+
+```mermaid
+sequenceDiagram
+  participant A as Agent
+  participant G as git
+  participant E as evidence/TASK.json
+  participant T as tasks.md
+  A->>G: claim resolves HEAD
+  A->>T: [ ] to [~] with the owner comment
+  A->>E: open task, owner, claimedAt, claimCommit, doneAt null, files []
+  A->>A: work, then run the verification commands
+  A->>G: done reads claimCommit..HEAD
+  G-->>A: the paths the task changed
+  A->>T: [~] to [x], owner comment dropped
+  A->>E: complete doneAt and files
+  A->>G: commit tasks.md and evidence/TASK.json only
+```
+
+Two properties make the record trustworthy: the commit range stops at `HEAD`, so uncommitted work is
+never reported as delivered; and the marker commit is scoped to `tasks.md` and the one evidence file,
+after proving that `tasks.md` differs from `HEAD` only on the subject task's own line (`E_DIRTY`
+otherwise).
+
+## 5.5 The light lane's differences
+
+- `claim`, `done` and `release` may omit the task number: `claim` takes the first open, eligible,
+  non-manual block in wave order, and `done` or `release` the first block this owner claimed.
+  A plan with no such block answers `E_NO_SUBJECT_TASK`.
+- `claim` requires the status to be `in-progress` or later (`E_NOT_STARTED`), and a `type: bug` brief
+  must carry a failing command in `## Diagnosis` (`E_DIAGNOSIS_MISSING`).
+- Every move also rewrites the brief's `State:` line to the plan's derived state (`open`, `claimed`,
+  `done`), in the same commit as the marker. The state line is never written on its own.
+- The evidence record, the scoping of the commit and the three markers are exactly the heavy lane's.

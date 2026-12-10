@@ -1,0 +1,102 @@
+# 2. The lane: light or heavy
+
+Sources: `src/lanes.js`, `src/lane/triggers.json`, `src/checker/kind.js`, `src/checker/gate.js`,
+`src/commands/new.js`, `src/commands/raise.js`, `src/commands/lane.js`, `src/verbs.js`.
+
+A specification declares its lane in the frontmatter of its primary artifact: `kind: light` on
+`brief.md`, `kind: heavy` on `intent.md` (written by the template). The lane is not a taste; it is
+measured against the specification's own facts and against the diff at merge time.
+
+## 2.1 The two artifact sets
+
+```mermaid
+flowchart TD
+  N["new spec"] --> K{"--kind"}
+  K -->|"heavy, the default"| H["intent.md, architecture.md, contracts/, tasks.md, grill.md"]
+  K -->|"light"| L["brief.md, tasks.md"]
+  H --> HD["Requirements, architecture, one contract per interface, the plan, the decision log"]
+  L --> LD["Behaviour, acceptance, out of scope, verification, and a plan of its own"]
+  L --> LM["No architecture and no contract file: a light change edits code inside an existing contract"]
+```
+
+The lane decides where the lifecycle frontmatter lives: `intent.md` for heavy, a `brief.md` whose
+`kind` is `light` for light. Every reader resolves that one rule through
+`primaryArtifact()` in `src/checker/discover.js`, so `list`, `show`, `review`, `check`, `start`,
+`close` and `ship` cannot disagree about which file carries the status.
+
+## 2.2 A light declaration is checked against measured facts
+
+```mermaid
+flowchart TD
+  F["Facts: contracts count, words, touched paths, deletions"] --> TR["Trigger table"]
+  TR -->|"contracts/ holds at least one file"| T1["contract"]
+  TR -->|"billing, payment, invoice, price, pricing, checkout, refund, currency, ledger, wallet, coupon, discount, subscription, amount, balance, charge"| T2["money"]
+  TR -->|"login, logout, signin, sign-in, signup, password, credential, permission, session, token, oauth, jwt, roles, secret, access"| T3["auth"]
+  TR -->|"migration, migrate, schema, backfill, seed, database, sql"| T4["migration"]
+  TR -->|"a deleted path, or delete, remove, purge, truncate, destroy, unlink, wipe"| T5["deletion"]
+  TR -->|"more than 5 touched paths"| T6["breadth"]
+  T1 --> ANY{"Any trigger fired?"}
+  T2 --> ANY
+  T3 --> ANY
+  T4 --> ANY
+  T5 --> ANY
+  T6 --> ANY
+  ANY --> D{"Declared kind and the measured facts"}
+  D -->|"light, no trigger"| LIGHT["light stands"]
+  D -->|"light, any trigger fired"| UNDER["KIND_UNDERSTATED: critical under check and a refused merge gate"]
+  D -->|"heavy"| HEAVY["heavy stands: the wider lane is never widened further"]
+  D -->|"absent or unknown"| KIND["KIND_ABSENT or KIND_UNKNOWN: the heavy lane is applied, the field is a defect"]
+```
+
+A word trigger matches a word of the brief's behaviour and acceptance text (never `## Out of Scope`,
+where a boundary is the opposite of a trigger) or a path segment. `breadthLimit` is 5. A heavy
+declaration is never widened by triggers: it is already the wider lane.
+
+## 2.3 The doors of the request verbs
+
+A request that arrives as free text or as a typed verb meets a door before any file is written. A
+refusal prints one line: reason, then the verb that fixes it.
+
+```mermaid
+flowchart TD
+  S["spec SLUG"] --> SE{"An approved or shipped spec already covers the slug?"}
+  SE -->|"yes"| R1["R_SPEC_EXISTS: raise SLUG --kind scope-change --as NEW"]
+  SE -->|"no"| A1["Author the heavy suite"]
+
+  T["task SLUG"] --> HT{"The request's own words fire a heavy trigger?"}
+  HT -->|"yes"| R2["R_HEAVY_TRIGGER: spec SLUG"]
+  HT -->|"no"| A2["Author the light brief"]
+
+  FX["fix SLUG"] --> RC{"The brief records a failing command with a non-zero exit?"}
+  RC -->|"no"| R3["R_NO_RED_COMMAND: task SLUG"]
+  RC -->|"yes"| A3["Author the light brief with Diagnosis"]
+
+  R["raise SLUG --kind light"] --> RB{"brief.md exists?"}
+  RB -->|"no"| R5["E_BRIEF_MISSING: write the brief first"]
+  RB -->|"yes"| RH{"The spec's facts fire a trigger?"}
+  RH -->|"yes"| R4["R_HEAVY_TRIGGER: raise SLUG --kind heavy"]
+  RH -->|"no"| A4["Write kind: light"]
+```
+
+`raise --kind heavy` is always allowed. `new --kind light` writes a brief whose template already
+carries `kind: light`, so the scaffold itself is the declaration; the trigger table judges it like any
+other light unit. `new --kind heavy` is the default and its intent template carries `kind: heavy`.
+
+## 2.4 Reading the lane
+
+`lane <spec>` prints the declared lane, the measured facts, the triggers that fired and the verdict,
+and exits 0 whatever the verdict: it is a report, not a gate. `check --gate` is the gate; it refuses
+an `approved` or `shipped` specification whose diff raises a light declaration it no longer supports.
+
+## 2.5 Baseline: a suite written from the code that exists
+
+```mermaid
+flowchart LR
+  B["baseline spec"] --> SC["Scan the project tree"]
+  SC --> AR["architecture.md: components from the real tree, then exported symbols and schema files"]
+  AR --> N1["The rest of the heavy skeleton, red under check"]
+  N1 --> G["Grill, fill the blocks, check, review"]
+```
+
+`baseline` is the way in for a codebase that has no specification: the inventory is measured from the
+code instead of being invented, and the target directory must be free.

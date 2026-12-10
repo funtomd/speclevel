@@ -166,6 +166,13 @@ A specification moves forward through eight states — `draft`, `grilled`, `appr
 specification is superseded; `status` does not take `superseded`, because that state needs
 `superseded_by`, which only that lane supplies.
 
+A state that claims judgement is earned by the artifact behind it: `grilled` refuses a heavy log with
+a critical finding; `approved` refuses without a review round, an `APPROVED` verdict and `blockers: 0`,
+and records the attestor and the date; `start` refuses while `check` reports a critical finding; and
+`close` refuses a closing verdict that is not `APPROVED`. The end-to-end business flow is drawn in
+[`docs/business/`](docs/business/README.md): eight chapters from the person's request to the archived
+specification, including the lanes, the grill, the task loop, the change lanes and the merge gate.
+
 ```sh
 speclevel status <name> <state>
 speclevel start <name> --branch <branch>
@@ -204,9 +211,9 @@ speclevel release <spec> <task>
 ```
 
 When the last task is done, `speclevel close <name>` checks the specification's own completeness — every task
-closed, an evidence record per task, `check` with no critical, and a closing review by an agent other than the
-last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>` then records the merged commit
-and is the only command that writes `shipped`.
+closed, an evidence record per task, `check` with no critical, and a closing review with an `APPROVED` verdict
+by an agent other than the last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>`
+then records the merged commit and is the only command that writes `shipped`.
 
 `plan` returns the waves, every task's `blockedBy` set and the single next task. `context` prints the
 bundle a worker needs: the governing requirements, the architecture sections that touch its files, the
