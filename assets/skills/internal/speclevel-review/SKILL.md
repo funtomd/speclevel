@@ -168,7 +168,9 @@ After the round is written, write three fields into the frontmatter of `intent.m
 verdict word), `reviewed` (today, `YYYY-MM-DD`) and `blockers` (the blocker count). The frontmatter
 is the machine-readable half of the same verdict, so a CI gate never has to parse prose.
 
-- On `APPROVED` the lifecycle status moves to `approved`.
+- On `APPROVED` the three fields are green, and the approval itself is the command
+  `status <name> approved --agreed-by ...`: it records the attestor and the date, and refuses while a
+  review lock is open.
 - On `CHANGES REQUESTED` the status the review found is restored, and `blockers` stays above zero.
 - On `BLOCKED` the status the review found is restored as well.
 
