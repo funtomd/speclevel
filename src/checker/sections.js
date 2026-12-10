@@ -4,9 +4,10 @@
 // process, prints nothing and never throws. A heading counts only as a
 // level-two heading (`## `) carrying exactly a declared title; any order is
 // accepted and a declared section may appear once, so a second occurrence is
-// neither the same section nor a missing one. Built-in ids are owned by their
-// own checkers and a `dir` artifact is presence-checked by the schema checker,
-// so both produce nothing here.
+// neither the same section nor a missing one. A fenced code block is opaque: a
+// heading or a placeholder inside one is a quoted example, not this artifact's.
+// Built-in ids are owned by their own checkers and a `dir` artifact is
+// presence-checked by the schema checker, so both produce nothing here.
 //
 // The placeholder list is imported from `intent.js`, which owns it: a second
 // copy of the list would be a defect.
@@ -16,6 +17,34 @@ import { PLACEHOLDER_MARKERS } from './intent.js';
 import { FRAME } from '../schema.js';
 
 const H2_TITLE = /^##\s+(.*?)\s*$/;
+
+// A fenced block: three or more backticks or tildes, at most three leading
+// spaces, the rule the task parser applies (src/amend.js:51-53).
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+// 1-based line numbers inside a fence: a quoted example is neither the
+// artifact's own heading nor its own placeholder. An unclosed fence runs to
+// the end.
+function fencedLines(lines) {
+  const inside = new Set();
+  let fence = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].replace(/\r$/, '');
+    const match = FENCE.exec(line);
+    if (fence === null) {
+      if (match !== null) {
+        fence = { char: match[1][0], length: match[1].length };
+        inside.add(index + 1);
+      }
+      continue;
+    }
+    inside.add(index + 1);
+    if (match !== null && match[1][0] === fence.char && match[1].length >= fence.length) {
+      fence = null;
+    }
+  }
+  return inside;
+}
 
 function asText(text) {
   if (text === null || text === undefined) {
@@ -55,9 +84,13 @@ export function checkSections(options = {}) {
   }
 
   const lines = asText(input.text).split('\n');
+  const fenced = fencedLines(lines);
   const present = new Set();
-  for (const line of lines) {
-    const match = H2_TITLE.exec(line);
+  for (let index = 0; index < lines.length; index += 1) {
+    if (fenced.has(index + 1)) {
+      continue;
+    }
+    const match = H2_TITLE.exec(lines[index]);
     if (match !== null) {
       present.add(match[1]);
     }
@@ -76,6 +109,9 @@ export function checkSections(options = {}) {
   }
 
   for (let index = 0; index < lines.length; index += 1) {
+    if (fenced.has(index + 1)) {
+      continue;
+    }
     const line = lines[index].replace(/\r$/, '');
     for (const marker of PLACEHOLDER_MARKERS) {
       if (line.includes(marker)) {

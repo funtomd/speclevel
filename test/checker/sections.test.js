@@ -121,3 +121,51 @@ test('a repeated heading is not reported extra', () => {
 
   assert.deepEqual(findings, []);
 });
+
+test('a heading inside a fence does not satisfy the section, and does outside one', () => {
+  const fenced = checkSections({
+    ...ARTIFACT,
+    sections: ['Goal'],
+    text: '# Title\n\n```\n## Goal\n```\n\nbody\n',
+  });
+
+  assert.deepEqual(codes(fenced), ['SECTION_MISSING']);
+  assert.match(fenced[0].message, /## Goal/);
+
+  const plain = checkSections({
+    ...ARTIFACT,
+    sections: ['Goal'],
+    text: '# Title\n\n## Goal\n\nbody\n',
+  });
+
+  assert.deepEqual(plain, []);
+});
+
+test('a placeholder inside a fence is not reported, and is outside one', () => {
+  const fenced = checkSections({
+    ...ARTIFACT,
+    sections: ['Goal'],
+    text: '# Title\n\n## Goal\n\n```\nTODO: example\n```\n',
+  });
+
+  assert.deepEqual(fenced, []);
+
+  const plain = checkSections({
+    ...ARTIFACT,
+    sections: ['Goal'],
+    text: '# Title\n\n## Goal\n\nTODO: example\n',
+  });
+
+  assert.deepEqual(codes(plain), ['SECTION_PLACEHOLDER']);
+  assert.equal(plain[0].line, 5);
+});
+
+test('an unclosed fence runs to the end of the text', () => {
+  const findings = checkSections({
+    ...ARTIFACT,
+    sections: ['Goal'],
+    text: '# Title\n\n## Goal\n\nbody\n\n```js\nTODO: example\n',
+  });
+
+  assert.deepEqual(findings, []);
+});
