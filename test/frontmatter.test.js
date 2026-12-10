@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseFrontmatter, setFields, stringifyBlock } from '../src/frontmatter.js';
-import { resolveRef, commitOnly, changedSince, changedInCommit, showFileAt, GitError } from '../src/git.js';
+import { resolveRef, commitOnly, changedSince, changedInCommit, showFileAt, trackedPaths, GitError } from '../src/git.js';
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -115,6 +115,14 @@ test('commitOnly refuses an empty path list with E_GIT', () => {
     assert.equal(error.exit, 2);
     return true;
   });
+});
+
+test('trackedPaths answers the index, keeps the given order and spawns nothing for an empty list', () => {
+  assert.deepEqual(trackedPaths(['package.json'], root), ['package.json']);
+  assert.deepEqual(trackedPaths(['package.json', 'no/such/tracked-file.txt'], root), ['package.json']);
+  assert.deepEqual(trackedPaths(['no/such/tracked-file.txt'], root), []);
+  // A cwd git cannot run in proves the empty list never reaches the process; a spawn would be E_GIT.
+  assert.deepEqual(trackedPaths([], path.join(root, 'no-such-directory')), []);
 });
 
 test('changedInCommit returns paths, and both readers fail with E_GIT on a bad ref', () => {
