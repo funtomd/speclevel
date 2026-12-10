@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SCHEMAS, SCHEMA_NAMES, assertValid, validate } from '../src/schema.js';
+import { FRAME, SCHEMAS, SCHEMA_NAMES, assertValid, parseLane, resolveLane, validate } from '../src/schema.js';
 import { CliError } from '../src/exit.js';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/schemas/', import.meta.url));
@@ -324,4 +324,239 @@ test('assertValid returns the payload, or throws E_INTERNAL naming the reason an
     assert.match(error.description, /^revision is declared integer, found string at revision$/);
     return true;
   });
+});
+
+// The lane section. A lane is text in, an object out: every case is a string built from these lines,
+// so the line each failure reports is the line number the reader sees.
+const LANE_LINES = [
+  'version: 1', // 1
+  'lane: heavy', // 2
+  'artifacts:', // 3
+  '  - id: intent', // 4
+  '    path: intent.md', // 5
+  '    kind: file', // 6
+  '    required: true', // 7
+  '    requires: []', // 8
+  '    sections: []', // 9
+  '  - id: contracts', // 10
+  '    path: contracts', // 11
+  '    kind: dir', // 12
+  '    required: true', // 13
+  '    requires:', // 14
+  '      - intent', // 15
+  '    sections: []', // 16
+];
+
+function laneText(lines = LANE_LINES) {
+  return lines.join('\n');
+}
+
+// The same lane with one line replaced or dropped, so a case moves only the line it tests.
+function laneReplaced(index, text) {
+  return laneText(LANE_LINES.map((line, at) => (at === index ? text : line)));
+}
+
+function laneWithout(index) {
+  return laneText(LANE_LINES.filter((line, at) => at !== index));
+}
+
+const LANE = {
+  lane: 'heavy',
+  file: 'heavy.yaml',
+  artifacts: [
+    { id: 'intent', path: 'intent.md', kind: 'file', required: true, requires: [], sections: [] },
+    { id: 'contracts', path: 'contracts', kind: 'dir', required: true, requires: ['intent'], sections: [] },
+  ],
+};
+
+test('a valid lane parses to the documented shape: file, lane name and records in declared order', () => {
+  assert.deepEqual(parseLane(laneText(), 'heavy.yaml'), { ok: true, lane: LANE });
+  assert.equal(parseLane(laneText(), './schema/heavy.yaml').lane.file, './schema/heavy.yaml');
+
+  // `sections` is the one optional field of the record: absent reads as the empty list.
+  const withoutSections = parseLane(laneWithout(8), 'heavy.yaml');
+  assert.equal(withoutSections.ok, true);
+  assert.deepEqual(withoutSections.lane.artifacts[0].sections, []);
+});
+
+test('a document the parser refuses becomes the loader error at the parser line, never a throw', () => {
+  assert.doesNotThrow(() => parseLane(null, 'heavy.yaml'));
+  const tab = parseLane(['version: 1', 'lane: heavy', '\tartifacts: []'].join('\n'), 'heavy.yaml');
+  assert.equal(tab.ok, false);
+  assert.equal(tab.error.line, 3);
+  assert.match(tab.error.message, /a tab character/);
+
+  const notAString = parseLane(7, 'heavy.yaml');
+  assert.deepEqual(notAString, { ok: false, error: { line: 1, message: 'expected a string', reason: null } });
+});
+
+test('version must be present and 1, and the finding names its line and the version reason', () => {
+  const wrong = parseLane(laneReplaced(0, 'version: 2'), 'heavy.yaml');
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.error.line, 1);
+  assert.equal(wrong.error.reason, 'version');
+
+  const missing = parseLane(laneWithout(0), 'heavy.yaml');
+  assert.equal(missing.ok, false);
+  assert.equal(missing.error.line, 1);
+  assert.equal(missing.error.reason, 'version');
+});
+
+test('the lane name must be a lane id and equal the file base name, named on its line', () => {
+  const patterned = parseLane(laneReplaced(1, 'lane: Heavy'), 'heavy.yaml');
+  assert.equal(patterned.error.line, 2);
+  assert.equal(patterned.error.reason, 'name');
+
+  const renamed = parseLane(laneText(), 'light.yaml');
+  assert.equal(renamed.error.line, 2);
+  assert.equal(renamed.error.reason, 'name');
+  assert.match(renamed.error.message, /declares the lane heavy/);
+
+  const badBase = parseLane(laneText(), 'Heavy.yaml');
+  assert.equal(badBase.error.line, 2);
+  assert.equal(badBase.error.reason, 'name');
+  assert.match(badBase.error.message, /base name/);
+});
+
+test('the record set is closed: an unknown field and a missing one are refusals at their line', () => {
+  const unknown = parseLane(laneReplaced(8, '    colour: red'), 'heavy.yaml');
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.error.line, 9);
+  assert.equal(unknown.error.reason, null);
+  assert.match(unknown.error.message, /unknown field colour/);
+
+  const missing = parseLane(laneWithout(11), 'heavy.yaml');
+  assert.equal(missing.ok, false);
+  assert.equal(missing.error.line, 10);
+  assert.match(missing.error.message, /missing kind/);
+});
+
+test('an id must be a lane id, unique in the lane, and a repeat names the second line', () => {
+  const patterned = parseLane(laneReplaced(3, '  - id: Intent'), 'heavy.yaml');
+  assert.equal(patterned.error.line, 4);
+  assert.equal(patterned.error.reason, null);
+
+  const repeated = parseLane(laneReplaced(9, '  - id: intent'), 'heavy.yaml');
+  assert.equal(repeated.error.line, 10);
+  assert.equal(repeated.error.reason, 'duplicate');
+  assert.match(repeated.error.message, /artifact intent twice/);
+});
+
+test('a path must stay inside the specification directory and is unique in the lane', () => {
+  for (const [path, line] of [['/abs/x', 11], ['../x', 11], ['a\\b', 11]]) {
+    const outside = parseLane(laneReplaced(10, `    path: ${path}`), 'heavy.yaml');
+    assert.equal(outside.error.line, line, path);
+    assert.equal(outside.error.reason, 'path-outside', path);
+  }
+
+  const repeated = parseLane(laneReplaced(10, '    path: intent.md'), 'heavy.yaml');
+  assert.equal(repeated.error.line, 11);
+  assert.equal(repeated.error.reason, 'duplicate');
+  assert.match(repeated.error.message, /path intent\.md twice/);
+});
+
+test('kind is file or dir, required is a boolean, requires is a list of ids', () => {
+  const kind = parseLane(laneReplaced(11, '    kind: tree'), 'heavy.yaml');
+  assert.equal(kind.error.line, 12);
+  assert.equal(kind.error.reason, 'kind');
+
+  const required = parseLane(laneReplaced(12, '    required: yes'), 'heavy.yaml');
+  assert.equal(required.error.line, 13);
+  assert.equal(required.error.reason, null);
+  assert.match(required.error.message, /not a boolean/);
+
+  const requires = parseLane(laneReplaced(7, '    requires: intent'), 'heavy.yaml');
+  assert.equal(requires.error.line, 8);
+  assert.match(requires.error.message, /requires that is not a list of ids/);
+
+  const sections = parseLane(laneReplaced(8, '    sections: 3'), 'heavy.yaml');
+  assert.equal(sections.error.line, 9);
+  assert.match(sections.error.message, /sections that is not a list of strings/);
+});
+
+test('a requires edge names a declared id, and a self-edge is reported once as requires-self', () => {
+  const unknown = parseLane(laneReplaced(14, '      - missing'), 'heavy.yaml');
+  assert.equal(unknown.error.line, 14);
+  assert.equal(unknown.error.reason, 'requires-unknown');
+  assert.match(unknown.error.message, /undeclared missing/);
+
+  const self = parseLane(laneReplaced(14, '      - contracts'), 'heavy.yaml');
+  assert.equal(self.error.line, 14);
+  assert.equal(self.error.reason, 'requires-self');
+  assert.doesNotMatch(self.error.message, /cycle/);
+});
+
+test('a requires cycle is reported where the edge closes it, as requires-cycle', () => {
+  const cycle = [
+    'version: 1',
+    'lane: heavy',
+    'artifacts:',
+    '  - id: intent',
+    '    path: intent.md',
+    '    kind: file',
+    '    required: true',
+    '    requires:',
+    '      - contracts',
+    '    sections: []',
+    '  - id: contracts',
+    '    path: contracts',
+    '    kind: dir',
+    '    required: true',
+    '    requires:',
+    '      - intent',
+    '    sections: []',
+  ].join('\n');
+
+  const result = parseLane(cycle, 'heavy.yaml');
+  assert.equal(result.ok, false);
+  assert.equal(result.error.reason, 'requires-cycle');
+  assert.equal(result.error.line, 15, 'the contracts record closes the cycle');
+});
+
+test('FRAME is frozen, in declaration order, and never sourced from a data file', () => {
+  assert.deepEqual([...FRAME], ['intent', 'architecture', 'contracts', 'tasks', 'grill', 'review']);
+  assert.ok(Object.isFrozen(FRAME));
+  assert.throws(() => FRAME.push('extra'), TypeError);
+
+  // A lane may declare an id outside the frame; the constant does not move.
+  const custom = parseLane([
+    'version: 1',
+    'lane: heavy',
+    'artifacts:',
+    '  - id: research',
+    '    path: research.md',
+    '    kind: file',
+    '    required: true',
+    '    requires: []',
+  ].join('\n'), 'heavy.yaml');
+  assert.equal(custom.ok, true);
+  assert.deepEqual([...FRAME], ['intent', 'architecture', 'contracts', 'tasks', 'grill', 'review']);
+});
+
+test('resolveLane takes the frontmatter field, then the configuration, then heavy, and names the source', () => {
+  const heavy = parseLane(laneText(), 'heavy.yaml').lane;
+  const lightText = laneText(LANE_LINES.map((line) => (line === 'lane: heavy' ? 'lane: light' : line)));
+  const light = parseLane(lightText, 'light.yaml').lane;
+  const files = { heavy, light };
+
+  assert.deepEqual(resolveLane({ files }), { name: 'heavy', source: 'default', lane: heavy });
+  assert.deepEqual(resolveLane({ defaultWorkflow: 'light', files }), { name: 'light', source: 'config', lane: light });
+  assert.deepEqual(resolveLane({ workflow: 'light', defaultWorkflow: 'heavy', files }), {
+    name: 'light',
+    source: 'frontmatter',
+    lane: light,
+  });
+  assert.equal(resolveLane({ workflow: '', defaultWorkflow: '', files }).source, 'default');
+});
+
+test('a lane name that matches no parsed file is unresolved, never created', () => {
+  const files = { heavy: parseLane(laneText(), 'heavy.yaml').lane };
+
+  assert.deepEqual(resolveLane({ workflow: 'research-first', files }), {
+    name: 'research-first',
+    source: 'frontmatter',
+    lane: null,
+  });
+  assert.deepEqual(resolveLane({}), { name: 'heavy', source: 'default', lane: null });
+  assert.equal(resolveLane({ defaultWorkflow: 'light', files }).lane, null);
 });
