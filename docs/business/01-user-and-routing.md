@@ -1,0 +1,123 @@
+# 1. The person, the request and the routing
+
+Sources: `assets/skills/entry/SKILL.md`, `src/commands/resolve.js`, `src/verbs/phrases.json`,
+`src/verbs/table.json`, `src/commands/init.js`, `src/agents/conventions.js`.
+
+## 1.1 From nothing to a working project
+
+```mermaid
+flowchart TD
+  I["npm i -g speclevel"] --> INIT["speclevel init"]
+  INIT --> CFG["Workspace: .speclevel/config.json, defaults specs/ and agents"]
+  INIT --> SK["Agent integration: six skills per agent"]
+  INIT --> SB["speclevel-review subagent"]
+  INIT --> CMD["Slash command, where the agent has one"]
+  INIT --> BLK["Managed block in AGENTS.md or CLAUDE.md"]
+  INIT --> GI["Managed .gitignore block for run state"]
+  SK --> ASK["Person asks in plain words"]
+  BLK --> ASK
+  CFG --> NEW["speclevel new demo --kind heavy or --kind light"]
+  NEW --> CHECK["speclevel check specs"]
+```
+
+`init` takes `--agent auto|opencode|claude|codex|all|none`, `--templates`, `--force` and
+`--dry-run`. It prints one `<status> <path>` line per planned file; the first line of a fresh run is
+`created .speclevel/config.json`. A file the person changed is left alone until `--force` names it.
+
+## 1.2 One request, one verb
+
+The verb surface is closed: `--help` prints it from `src/verbs/table.json`, and a verb the table does
+not carry is a usage error that lists the table.
+
+```mermaid
+sequenceDiagram
+  actor P as Person
+  participant E as Entry skill
+  participant C as speclevel CLI
+  participant S as Verb's skill
+  P->>E: "write a spec for billing"
+  E->>C: speclevel resolve "write a spec for billing"
+  C-->>E: spec billing, heavy lane
+  E->>P: spec billing - ok?
+  P-->>E: ok
+  E->>C: speclevel spec billing
+  C-->>E: spec billing - load speclevel-author
+  E->>S: load speclevel-author
+  S->>C: new, check subsets, add blocks
+```
+
+Three outcomes of a resolution, and no fourth:
+
+| Outcome | When | What the entry does |
+| --- | --- | --- |
+| One verb and a slug | one phrase family matches, longest match wins | prints the line and asks exactly one question carrying verb and slug; waits for the answer |
+| A question, verbs listed | no phrase matches | prints the verb list and the one question, then stops |
+| A question, verbs named | two families match with phrases of equal length | asks which verb was meant; never picks the first row |
+
+The entry classifies nothing itself: `resolve` is the only mapping, and it prints the slug it derived
+(four words, no stop words, at most 63 characters) or asks for one. A person who typed a verb is never
+asked to confirm it.
+
+## 1.3 Dispatch: one verb, one skill
+
+```mermaid
+flowchart LR
+  V["Resolved verb"] --> T{"Row in the verb table"}
+  T -->|"skill is null"| RUN["The command does the work itself"]
+  T -->|"skill named"| LOAD["Load that skill, and no other"]
+  RUN --> EX["check, list, show, status, plan, next, start, claim, done, release, close, ship, archive, baseline, lane, add, amend, resolve, init, new, update"]
+  LOAD --> AU["speclevel-author: spec, task, fix"]
+  LOAD --> RV["speclevel-review: review"]
+  LOAD --> GOS["speclevel-execute: go, implement"]
+```
+
+`speclevel-format`, `speclevel-grill` and `speclevel-execute` are internal references: they are reached
+through a verb's flow, never as an entry. `speclevel-author` loads `speclevel-grill` as its first step;
+`speclevel-format` is the format reference the authoring and reviewing flows read; `speclevel-execute`
+is the execution procedure, reached through `go` (or its alias `implement`).
+
+## 1.4 Reading is not moving
+
+```mermaid
+flowchart LR
+  subgraph READ["Read only: writes nothing"]
+    L["list"]
+    SH["show"]
+    ST["status with no state"]
+    PL["plan"]
+    NX["next"]
+    LN["lane"]
+    CX["context"]
+    RS["resolve"]
+  end
+  subgraph MOVE["Moves the work"]
+    STA["start"]
+    CL["claim"]
+    DN["done"]
+    RL["release"]
+    CS["close"]
+    SHP["ship"]
+    AR["archive"]
+    STAT["status spec state"]
+  end
+```
+
+A question about state is answered with a read-only verb. A verb that moves the work runs only when
+the person asked for that move. The two sets are never interchanged.
+
+## 1.5 The two sentences nobody stands in for
+
+```mermaid
+flowchart TD
+  R["Review verdict APPROVED"] --> H{"Person said: I agree with the specification?"}
+  H -->|"no"| WAIT["No approval; the entry waits"]
+  H -->|"yes"| AP["status spec approved --agreed-by"]
+  AP --> B{"Person said: begin?"}
+  B -->|"no"| WAIT2["No start; the entry waits"]
+  B -->|"yes"| S["start spec --branch"]
+```
+
+The approval writes two fields in the same transition: `agreed_by` and `agreed_at`. `--agreed-by` is
+optional; without it the command falls back to `git config user.name`, then `user.email`, and with no
+attestor at all it refuses (`R_NO_ATTESTATION`). `start` refuses a specification that is neither
+`approved` nor already `in-progress` (`R_APPROVED`). A verdict alone never starts work.

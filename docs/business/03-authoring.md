@@ -1,0 +1,134 @@
+# 3. Authoring: block by block, grilled, checked, reviewed
+
+Sources: `assets/skills/internal/speclevel-author/SKILL.md`,
+`assets/skills/internal/speclevel-grill/SKILL.md`,
+`assets/skills/internal/speclevel-review/SKILL.md`, `src/commands/add.js`,
+`src/checker/index.js`, `src/checker/grill.js`, `src/checker/kind.js`.
+
+## 3.1 The loop that outranks the rest
+
+A block is written, that block's own subset is run, the findings are fixed, and only then does the next
+block open. A whole-artifact draft validated afterwards is not this procedure.
+
+```mermaid
+flowchart TD
+  N["new spec --kind heavy or --kind light"] --> S["Verb opens the author: spec, task or fix"]
+  S --> B["Write one block"]
+  B --> SUB["Run that block's subset: check --only=ARTIFACT --all"]
+  SUB --> CR{"Critical findings?"}
+  CR -->|"yes"| F["Fix in the block that owns the finding"]
+  F --> SUB
+  CR -->|"no"| MORE{"More blocks?"}
+  MORE -->|"yes"| B
+  MORE -->|"no"| ALL["Whole-specification check --all"]
+  ALL --> GR["status spec grilled"]
+```
+
+| Lane | The artifact set | The subsets the block loop runs |
+| --- | --- | --- |
+| heavy | intent, architecture, contracts, tasks and their waves, grill log | `--only=intent`, `--only=architecture`, `--only=contracts`, `--only=tasks`, `--only=graph`, `--only=grill` |
+| light | brief first, the plan second | `--only=brief`, `--only=tasks`, `--only=graph` |
+
+A fresh specification is `draft`, and a plain `check` skips drafts and archives; that is why every
+subset in the loop carries `--all`. The flag widens what is validated; it never weakens a checker.
+
+A field left for the author carries a placeholder marker: `NEEDS CLARIFICATION`, `TBD`, `TODO`,
+`FIXME` or `???`. The skeleton is deliberately red, and a block is green only when every marker
+inside it holds a real answer. A count of a list is recounted by the checker, never typed by hand.
+
+## 3.2 The grill round
+
+The grill is the author's first step, not a quality gate: on the heavy lane the tool enforces that
+`grill.md` exists and holds at least three answered questions; on the light lane the round is the
+brief's own changed lines. Whether the questions were the right ones is the review's judgement.
+
+```mermaid
+flowchart TD
+  R["Read intent, architecture, contracts, tasks, earlier grill, or the brief and its plan"] --> A{"Does a file answer it?"}
+  A -->|"yes"| NO["Never ask it"]
+  A -->|"no"| Q["Ask, at most four per round"]
+  Q --> REC["Recommended answer first, with its one-line reason"]
+  REC --> ANS["Owner accepts or names another"]
+  ANS --> CH{"Does the answer change something?"}
+  CH -->|"no"| STOP["G_ANSWER_NO_EFFECT: not a decision, re-ask or move to Out of Scope"]
+  CH -->|"yes"| W["Write the round where the lane keeps it"]
+  W --> HV{"Lane"}
+  HV -->|"heavy"| G["grill.md: Q, Recommended, Answer, Change; at least three answered"]
+  HV -->|"light"| LB["Changed brief lines, or the exact line: Questions: none"]
+  G --> AGAIN{"A branch still open?"}
+  LB --> AGAIN
+  AGAIN -->|"yes"| Q
+  AGAIN -->|"no"| DONE["Round closed"]
+```
+
+A round that exceeds four questions stops with `G_UNBOUNDED_ROUND`; the answer is never recorded as
+the person's own. In the light lane an answer that edits no line of the brief stops the step with
+`G_ANSWER_NO_EFFECT`. A light round that asked nothing is legal and writes the exact line
+`Questions: none — <reason>.` immediately after `State:`; the heavy lane's `grill.md` instead needs
+at least three answered questions, which is why `status <spec> grilled` refuses a heavy log that has
+none (`R_GRILL`).
+
+## 3.3 Blocks are appended by the tool, not typed into place
+
+`add <spec> <kind>` appends one skeleton of the chosen kind and owns its number; every decision stays a
+placeholder, so the new block is red until an author fills it.
+
+```mermaid
+flowchart LR
+  ADD["add spec KIND"] --> K["requirement, task, contract, error-code, question, round, deviation, fragment"]
+  K --> P["Place the skeleton and assign the next number"]
+  P --> T{"Kind is task?"}
+  T -->|"yes"| W["Insert at the end of its wave and add its number to the graph"]
+  T -->|"no"| F["Append to the owning file"]
+  W --> RED["The block is red under check until filled"]
+  F --> RED
+```
+
+A task block carries `Files:`, `Outputs:`, `Inputs:` and optionally `_Type`, `_Tests`,
+`_Requirements`. A path belongs in those carriers and nowhere else; a path copied into behaviour prose
+is `PROSE_PATH` at critical.
+
+## 3.4 Review: the semantic half
+
+`review spec` opens the reviewing skill and is read-only towards the artifacts: the only writes are one
+appended round in `review.md` and three frontmatter fields. The skill runs `check --json` first, then
+one concurrent pass per artifact, then one merge pass over the links between artifacts.
+
+```mermaid
+flowchart TD
+  RV["review spec"] --> P{"Status grilled or later?"}
+  P -->|"no"| X1["E_REVIEW_STATE: status spec grilled"]
+  P -->|"yes"| C1["check --json: one line with the critical count"]
+  C1 --> PASS["One read-only pass per artifact, concurrently"]
+  PASS --> MERGE["The links pass: a requirement no task cites, a contract no section names"]
+  MERGE --> W["Append Round N to review.md"]
+  W --> FM["Write verdict, reviewed, blockers into the frontmatter"]
+  FM --> VD{"Verdict"}
+  VD -->|"APPROVED"| AP["No blocker; the human's agreement is the next step"]
+  VD -->|"CHANGES REQUESTED"| CR["Blockers cited file:line; the author returns to the block"]
+  VD -->|"BLOCKED"| BL["An artifact could not be read; nothing is judged"]
+```
+
+A blocker without a line number is dropped (`UNCITED_BLOCKER_DROPPED`) instead of reported. A round
+never rewrites an earlier round. The verdict alone does not approve: `status spec approved` needs a
+round, an `APPROVED` verdict, zero blockers and an attestor (`--agreed-by`, or the git identity the
+command falls back to), and `start` refuses a specification that is neither `approved` nor already
+`in-progress`.
+
+## 3.5 What the author never does
+
+- It never drafts a whole artifact and validates it afterwards.
+- It never opens a block while the previous subset is red.
+- It never states a count of a list it could reference.
+- It never leaves a placeholder inside a block it calls finished.
+- It never writes a file the verb did not open, and it never loads itself: a verb names it.
+
+## 3.6 The lock behind the flow
+
+- The approval gate enforces the flow drawn above: `status spec approved` refuses unless `review.md`
+  holds a round, the frontmatter says `verdict: APPROVED` and `blockers` is zero, and it refuses a
+  specification that has not reached `grilled`. The reviewing skill writes the three fields and leaves
+  the state to the human's step, so a verdict with no round cannot become an approval.
+- The start gate is separate: `start` runs the in-process `check` and refuses on a critical finding.
+  See [08-gates-and-enforcement.md](08-gates-and-enforcement.md) for every lock, its code and the
+  pattern the two widely used spec-driven kits follow.
