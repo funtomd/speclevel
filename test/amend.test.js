@@ -155,6 +155,44 @@ test('a revision other than the given current one is AMENDMENT_UNKNOWN_REVISION'
   assert.deepEqual(matching.errors, []);
 });
 
+test('an applied or rejected amendment is exempt from the revision equality', () => {
+  for (const status of ['applied', 'rejected']) {
+    const text = AMENDMENT.replace('status: approved', `status: ${status}`);
+    const parsed = parseAmendment(text, 'amendments/001-exit-table.md', { revision: 4 });
+    assert.deepEqual(parsed.errors, [], status);
+    assert.equal(parsed.revision, 3, status);
+  }
+});
+
+test('draft and approved still name the specification\'s current revision', () => {
+  for (const status of ['draft', 'approved']) {
+    const text = AMENDMENT.replace('status: approved', `status: ${status}`);
+    const parsed = parseAmendment(text, 'amendments/001-exit-table.md', { revision: 4 });
+    assert.deepEqual(codesOf(parsed), ['AMENDMENT_UNKNOWN_REVISION'], status);
+    assert.equal(parsed.errors[0].line, 3, status);
+  }
+});
+
+test('a revision that is not an integer is AMENDMENT_UNKNOWN_REVISION under every status', () => {
+  for (const status of AMENDMENT_STATUSES) {
+    const text = AMENDMENT
+      .replace('status: approved', `status: ${status}`)
+      .replace('revision: 3', 'revision: next');
+    const parsed = parseAmendment(text, 'amendments/001-exit-table.md', { revision: 4 });
+    assert.deepEqual(codesOf(parsed), ['AMENDMENT_UNKNOWN_REVISION'], status);
+    assert.equal(parsed.errors[0].line, 3, status);
+    assert.match(parsed.errors[0].message, /not an integer/, status);
+  }
+});
+
+test('a status outside the four keeps the revision finding beside its own', () => {
+  const text = AMENDMENT
+    .replace('status: approved', 'status: done')
+    .replace('revision: 3', 'revision: 2');
+  const parsed = parseAmendment(text, 'amendments/001-exit-table.md', { revision: 4 });
+  assert.deepEqual(codesOf(parsed), ['AMENDMENT_BAD_STATUS', 'AMENDMENT_UNKNOWN_REVISION']);
+});
+
 test('an empty affects is AMENDMENT_NO_AFFECTS and an unknown task is AMENDMENT_UNKNOWN_TASK', () => {
   const empty = AMENDMENT.replace('affects: 12, 14, contracts/cli.md#check-errors', 'affects:');
   assert.deepEqual(codesOf(parseAmendment(empty, 'amendments/001-exit-table.md')), ['AMENDMENT_NO_AFFECTS']);
