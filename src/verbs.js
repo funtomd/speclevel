@@ -50,6 +50,19 @@ export function verbCommands(table = verbTable()) {
   return verbRows(table).map((row) => row.command);
 }
 
+// The implemented verbs, in the table's own order: the one list of names a profile is checked
+// against, frozen so no reader can reorder or extend it. It equals the table as it stands, which is
+// why a verb is "known" and "implemented" at once; a row lands here with the task that ships it.
+export const verbs = Object.freeze(verbCommands());
+
+// The only predicates on the registry. Every row of the table is implemented in this tree, so the
+// two names carry one implementation; a caller reads whichever the question it answers sounds like.
+export function isKnown(name) {
+  return verbs.includes(String(name ?? ''));
+}
+
+export const isImplemented = isKnown;
+
 // One line of the help text: the usages are aligned at 44 characters, and a usage longer than that
 // keeps one space before its summary instead of running into it.
 function pad(left, right) {
