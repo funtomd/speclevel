@@ -120,6 +120,52 @@ const CASES = readdirSync(CORPUS)
   .filter((name) => existsSync(path.join(CORPUS, name, 'expected.json')))
   .sort();
 
+// The catalogue is carried ahead of its checkers by the plan's wave order, so a
+// code has no producing fixture until the task beside it lands its checker.
+const PENDING = {
+  // task 6 - src/checker/schema.js
+  SCHEMA_INVALID: 6,
+  SCHEMA_VERSION: 6,
+  SCHEMA_BAD_NAME: 6,
+  SCHEMA_UNKNOWN_KIND: 6,
+  SCHEMA_DUP_ARTIFACT: 6,
+  SCHEMA_REQUIRES_UNKNOWN: 6,
+  SCHEMA_REQUIRES_SELF: 6,
+  SCHEMA_REQUIRES_CYCLE: 6,
+  SCHEMA_HEAVY_INCOMPLETE: 6,
+  SCHEMA_PATH_OUTSIDE: 6,
+  SCHEMA_NO_SECTIONS: 6,
+  SCHEMA_UNKNOWN_LANE: 6,
+  SCHEMA_ARTIFACT_MISSING: 6,
+  // task 7 - src/checker/sections.js
+  SECTION_MISSING: 7,
+  SECTION_PLACEHOLDER: 7,
+  // task 8 - src/checker/profile.js
+  PROFILE_INVALID: 8,
+  PROFILE_VERSION: 8,
+  PROFILE_UNKNOWN_VERB: 8,
+  PROFILE_UNREACHABLE_VERB: 8,
+  PROFILE_MISSING_DEFAULT: 8,
+  PROFILE_DUP_VERB: 8,
+  // task 9 - src/checker/explore.js
+  EXPLORE_BAD_SECTION: 9,
+  EXPLORE_PLACEHOLDER: 9,
+  EXPLORE_LINK_UNKNOWN: 9,
+  EXPLORE_BAD_SLUG: 9,
+  EXPLORE_INSIDE_SPECS: 9,
+};
+
+function producedCodes() {
+  const produced = new Set();
+  for (const name of CASES) {
+    const { expected, files } = loadFixture(name);
+    for (const finding of findingsFor(files, expected)) {
+      produced.add(finding.code);
+    }
+  }
+  return produced;
+}
+
 for (const name of CASES) {
   test(`fixture ${name} produces its declared findings`, () => {
     const { expected, files } = loadFixture(name);
@@ -154,14 +200,21 @@ test('every declared code is one the catalogue defines', () => {
 });
 
 test('every catalogue code is produced by at least one fixture', () => {
-  const produced = new Set();
-  for (const name of CASES) {
-    const { expected, files } = loadFixture(name);
-    for (const finding of findingsFor(files, expected)) {
-      produced.add(finding.code);
-    }
-  }
+  const produced = producedCodes();
 
-  const missing = CATALOGUE.map((entry) => entry.code).filter((code) => !produced.has(code));
+  const missing = CATALOGUE.map((entry) => entry.code)
+    .filter((code) => !produced.has(code))
+    .filter((code) => !(code in PENDING));
   assert.deepEqual(missing, [], `catalogue codes with no producing fixture: ${missing.join(', ')}`);
+});
+
+test('a pending code that a fixture now produces is removed from the ledger', () => {
+  const produced = producedCodes();
+
+  const stale = Object.keys(PENDING).filter((code) => produced.has(code));
+  assert.deepEqual(
+    stale,
+    [],
+    `codes produced by a fixture but still in PENDING, remove them from the ledger: ${stale.join(', ')}`,
+  );
 });
