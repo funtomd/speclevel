@@ -30,7 +30,7 @@ commands.
 ## Acceptance
 
 1. WHEN the store file begins with the UTF-8 byte-order mark and holds one task THEN `list` SHALL
-   print that task's line and exit 0 (check: `'[{"id":1,"text":"первая","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list`).
+   print that task's line and exit 0 (check: `'[{"id":1,"text":"first","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list`).
 
 ## Out of Scope
 
@@ -42,12 +42,12 @@ commands.
 
 ## Verification
 
-Run from `examples/todo-cli`. After the fix the first command prints `1. [ ] первая` and exits 0; on
+Run from `examples/todo-cli`. After the fix the first command prints `1. [ ] first` and exits 0; on
 the tree as it stands today it prints `E_STORE_UNREADABLE` and exits 1. The example's suite and the
 check stay green.
 
 ```powershell
-'[{"id":1,"text":"первая","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list
+'[{"id":1,"text":"first","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list
 npm test
 ```
 
@@ -59,6 +59,6 @@ node bin/speclevel.js check examples/todo-cli/specs
 
 ## Diagnosis
 
-- Command: `'[{"id":1,"text":"первая","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list`
+- Command: `'[{"id":1,"text":"first","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list`
 - Exit: 1
-- Observed: `E_STORE_UNREADABLE: файл …\tasks.json не разбирается как JSON-массив задач`
+- Observed: `E_STORE_UNREADABLE`, the store's message that the file at `…\tasks.json` is not a JSON array of tasks

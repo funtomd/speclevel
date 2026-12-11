@@ -1,7 +1,7 @@
 # Review: fix-order
 
-Журнал кругов просмотра этого примера. Круг один: режим `light` существует, чтобы малая правка
-получала один проход и один вердикт, и второй круг здесь означал бы, что проход не справился.
+The round log of this example. There is one round: the `light` mode exists so a small change gets one
+pass and one verdict, and a second round here would mean the pass did not cope.
 
 ## Round 1 — 2026-12-11 — speclevel-review
 
@@ -10,12 +10,13 @@
 
 **Verdict: APPROVED** · mode light · 0 blockers · 1.4 min
 
-Один проход прочитал бриф и план вместе, diff правки и предыдущие круги (их нет) и задал четыре
-вопроса режима. Критерий приёмки называет наблюдаемый эффект и проверяется командой, которая сегодня
-падает, поэтому его проверка может провалиться; поведение описано эффектом, а не устройством; блок
-проверки запускает ту же команду, которую называет критерий, а не что-то рядом; правка не выходит за
-границу брифа — чтение снимает метку, форма задачи и запись не меняются.
+One pass read the brief and the plan together, the diff of the fix and the previous rounds (there are
+none), and asked the four questions of the mode. The acceptance item names the visible effect and is
+checked by the command that fails today, so its check can fail; the behaviour is stated as the effect,
+not as the implementation; the verification block runs the same command the item names, not something
+beside it; and the fix stays inside the brief's boundary — the read strips the mark, and neither the
+task shape nor the write moves.
 
-Блокеров нет: `examples/todo-cli/specs/fix-order/brief.md:62` записывает падающую команду, её код
-завершения и напечатанную строку, а `examples/todo-cli/specs/fix-order/brief.md:32` называет ту же
-команду своей проверкой.
+No blockers: `examples/todo-cli/specs/fix-order/brief.md:62` records the failing command, its exit
+code and the message it printed, and `examples/todo-cli/specs/fix-order/brief.md:32` names the same
+command as its check.
