@@ -155,6 +155,21 @@
       "door": null
     },
     {
+      "verb": "record",
+      "command": "record",
+      "aliases": [],
+      "argument": "slug, `--scope`",
+      "preconditions": "the review ledger carries a last round to copy, and the scope is given",
+      "artifact": "`verdict`, `reviewed`, `blockers` and `scope` in the primary artifact",
+      "skill": null,
+      "exit": [0, 2],
+      "usage": "record <spec> --scope <paths>",
+      "summary": "Record the last review round in the fields the merge gate reads",
+      "flags": ["--scope", "--specs-dir", "--agreed-by"],
+      "module": "./commands/record.js",
+      "door": null
+    },
+    {
       "verb": "plan",
       "command": "plan",
       "aliases": [],

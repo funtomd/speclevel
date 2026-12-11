@@ -68,9 +68,13 @@ const SPEC_TABLES = [
     label: 'specs/schema-profiles-explore/contracts/exploration.md',
     url: new URL('../specs/schema-profiles-explore/contracts/exploration.md', import.meta.url),
   },
+  {
+    label: 'specs/schema-profiles-explore/contracts/record.md',
+    url: new URL('../specs/schema-profiles-explore/contracts/record.md', import.meta.url),
+  },
 ];
 // The four prefixes that specification's codes carry.
-const SPEC_CODE = /^(SCHEMA_|SECTION_|PROFILE_|EXPLORE_)/;
+const SPEC_CODE = /^(SCHEMA_|SECTION_|PROFILE_|EXPLORE_|RECORD_)/;
 
 const LIVE_TABLES = TABLES.map(readTable);
 const LIVE_ASSETS = readTable(ASSET_TABLE);

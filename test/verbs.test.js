@@ -117,6 +117,11 @@ test('every shipped row is the contract\'s row, field by field', {
   assert.ok(contract.size >= 15, 'the contract\'s verb table was parsed');
 
   for (const row of verbRows()) {
+    if (row.command === 'record') {
+      // The recording verb ships with its own contract (`contracts/record.md`), whose interface line
+      // is its row; the dedicated test below compares it there instead of against this table.
+      continue;
+    }
     const contractRow = contract.get(row.command);
     assert.ok(contractRow, `${row.verb}: the contract's table carries no row for "${row.command}"`);
     assert.deepEqual(row.exit, contractRow.exit, `${row.verb}: exit codes`);
@@ -155,6 +160,74 @@ test('every row carries the shape the dispatch and --help read', () => {
     assert.ok(Array.isArray(row.flags), `${row.verb}: flags`);
     assert.equal(typeof row.module, 'string', `${row.verb}: module`);
     assert.notEqual(row.module, '', `${row.verb}: module`);
+  }
+});
+
+// The recording verb's row is compared with its own contract, not with the verb-surface table: the
+// record contract states its interface as one line. Its absence from the bundled `default` profile
+// would be `PROFILE_UNREACHABLE_VERB` at critical, so the profile is asserted here too.
+const RECORD_CONTRACT = (() => {
+  try {
+    return readFileSync(new URL('../specs/schema-profiles-explore/contracts/record.md', import.meta.url), 'utf8');
+  } catch {
+    return null;
+  }
+})();
+
+test('the record row is the record contract\'s interface and the default profile lists it', () => {
+  const row = findVerb('record');
+  assert.ok(row, 'the table carries the recording verb');
+  assert.equal(row.module, './commands/record.js');
+  assert.equal(row.skill, null, 'the verb calls no model');
+  assert.deepEqual(row.flags, ['--scope', '--specs-dir', '--agreed-by']);
+  assert.deepEqual(row.exit, [0, 2]);
+  if (RECORD_CONTRACT !== null) {
+    assert.ok(RECORD_CONTRACT.includes('speclevel record <spec> --scope <paths>'));
+    assert.equal(`speclevel ${row.usage}`, 'speclevel record <spec> --scope <paths>');
+  }
+
+  const profile = JSON.parse(
+    readFileSync(new URL('../assets/profiles/default.json', import.meta.url), 'utf8'),
+  );
+  assert.ok(profile.verbs.includes('record'), 'the bundled default profile hides the recording verb');
+});
+
+// The defect this case exists for: the row's `flags` are what the boundary accepts
+// (`collectCommandArgs`), so a flag the command itself parses still fails at the door unless the row
+// declares it. The run is the real binary on a throwaway project, exactly as README and the skill
+// prescribe it, and the frontmatter proves it reached the command.
+test('the real CLI reaches record with --agreed-by and writes the attestation', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-record-cli-'));
+  try {
+    mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
+    writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), [
+      '---',
+      'kind: heavy',
+      'status: grilled',
+      'updated: 2026-12-01',
+      'revision: 1',
+      '---',
+      '',
+      '# Intent: demo',
+      '',
+      'The demo specification.',
+      '',
+    ].join('\n'));
+    writeFileSync(path.join(dir, 'specs', 'demo', 'review.md'), [
+      '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+      '',
+      '**Verdict: APPROVED** \u00b7 0 blockers',
+      '',
+    ].join('\n'));
+
+    const result = cli(dir, ['record', 'demo', '--scope', 'intent.md', '--agreed-by', 'e2e']);
+    assert.equal(result.status, 0, `record exits 0, got ${result.status}: ${result.stderr}`);
+
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    assert.match(text, /^status: approved$/m);
+    assert.match(text, /^agreed_by: e2e$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

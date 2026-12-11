@@ -166,6 +166,9 @@ const ERROR_TABLE = [
   ['EXPLORE_LINK_UNKNOWN', 'critical'],
   ['EXPLORE_BAD_SLUG', 'critical'],
   ['EXPLORE_INSIDE_SPECS', 'critical'],
+  // From contracts/record.md "## Findings": the one code the recording verb's checker adds, last
+  // because that contract is the third table this specification contributes.
+  ['RECORD_SCOPE_NARROW', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(

@@ -18,8 +18,8 @@ for a person who has one.
 
 **A review that edits what it reviews is not a review.** The skill may not edit any artifact:
 `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, every file under `contracts/`, and every
-earlier round of `review.md`. The only writes are one appended round in `specs/<name>/review.md` and
-the three frontmatter fields `verdict`, `reviewed` and `blockers` in `intent.md`. A request to change
+earlier round of `review.md`. The only write is one appended round in `specs/<name>/review.md`; the
+fields the merge gate reads are written by `speclevel record`, never by hand. A request to change
 a specification file is refused with `EDIT_REFUSED`, and the refusal never replaces the verdict line.
 
 **Nothing runs silently.** Every step prints a line with its start time before it blocks, and a line
@@ -156,7 +156,23 @@ it.
 **Verdict: APPROVED** · 0 blockers · 4.0 min
 ```
 
-## Step 5 — Return one line
+## Step 5 — Record the round and return one line
+
+Before the line, run the one verb that writes the verdict where the merge gate reads it:
+
+```
+speclevel record <name> --scope <paths> --agreed-by <identity>
+```
+
+`<paths>` is every path this round read — each artifact of the specification and every file under
+`contracts/`, separated by commas. The verb copies the verdict, the date and the blocker count out
+of the last round; it takes none of them from a flag and refuses a round it cannot copy. A refused
+round is a round to fix, never a record to force.
+
+`--agreed-by` is the one value the round cannot supply, and it is the identity `status <name>
+approved --agreed-by` takes. On an `APPROVED` round with zero blockers the verb moves the status to
+`approved` and records that attestor with the round's date, so the state it writes is the one the
+lifecycle accepts; a missing value on that path is refused rather than guessed.
 
 Return exactly one line and nothing else. The calling agent needs no file hunt:
 
@@ -166,17 +182,15 @@ Return exactly one line and nothing else. The calling agent needs no file hunt:
 
 ## The frontmatter of intent.md
 
-After the round is written, write three fields into the frontmatter of `intent.md`: `verdict` (the
-verdict word), `reviewed` (today, `YYYY-MM-DD`) and `blockers` (the blocker count). The frontmatter
-is the machine-readable half of the same verdict, so a CI gate never has to parse prose.
-
-- On `APPROVED` the three fields are green, and the approval itself is the command
-  `status <name> approved --agreed-by ...`: it records the attestor and the date, and refuses while a
-  review lock is open.
-- On `CHANGES REQUESTED` the status the review found is restored, and `blockers` stays above zero.
-- On `BLOCKED` the status the review found is restored as well.
-
-The three fields sit beside the lifecycle ones, as in this specification:
+The merge gate never reads this ledger; it reads the frontmatter of `intent.md`. `speclevel record`
+writes it: the verb copies `verdict`, `reviewed` and `blockers` out of the last round and records the
+`scope` it was given, so no field is typed by hand and no verdict is asserted over a round that says
+otherwise. On `APPROVED` with zero blockers the verb moves `status` to `approved`, records the
+`--agreed-by` attestor and the round's date as `agreed_at`; it refuses an approval with no attestor, a
+specification still in `draft`, and a status later than `in-progress`, so a recorded approval is one
+`check` finds no critical in and `start` accepts.
+On `CHANGES REQUESTED` and `BLOCKED` it leaves the status exactly as the review found it, and
+`blockers` stays above zero. The fields sit beside the lifecycle ones, as in this specification:
 
 ```yaml
 status: grilled
@@ -190,8 +204,9 @@ A specification that contradicts a principle cannot reach `approved`.
 
 ## The four read-only clauses
 
-1. The skill edits no specification file; it may only append to `review.md` and update the
-   frontmatter fields `verdict`, `reviewed` and `blockers`.
+1. The skill edits no specification file; it may only append to `review.md`. The fields the merge gate
+   reads — `verdict`, `reviewed`, `blockers` and `scope` — are written by `speclevel record`, never by the
+   skill and never by hand.
 2. Every blocker is cited as `<file>:<line> — <what is wrong> — <what to do instead>`; a blocker
    without a line number is dropped.
 3. Blockers come first, then non-blockers, then an optional note about missing context.

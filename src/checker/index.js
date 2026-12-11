@@ -44,6 +44,7 @@ import { checkContracts } from './contracts.js';
 import { checkTasks } from './tasks.js';
 import { checkGrill } from './grill.js';
 import { checkReview } from './review.js';
+import { checkRecord } from './record.js';
 import { checkForward } from './forward.js';
 import { checkEvidence } from './evidence.js';
 import { checkStructure } from './structure.js';
@@ -522,7 +523,13 @@ function runOne(name, context) {
     case 'grill':
       return checkGrill({ text: files.grill });
     case 'review':
-      return checkReview({ text: files.review });
+      // The ledger's own grammar and the scope the recorded round claims. Both judge the review, so
+      // the one checker entry carries them: a specification with no recorded scope reports nothing
+      // here, and the merge gate's `GATE_NOT_APPROVED` owns the absence of a record.
+      return [
+        ...checkReview({ text: files.review }),
+        ...checkRecord({ dir, files, tree }),
+      ];
     case 'principles':
       return checkPrinciples({ text: principlesText, file: 'principles.md', tree });
     case 'derived':
