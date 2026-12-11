@@ -3,6 +3,10 @@
 // Data only: the literal row ids and the rows keyed by them. No imports, no
 // file reads, no logic — the table is readable by a person and bound by
 // test/sets.test.js, which owns the extraction, the comparison and the verdicts.
+//
+// Every `anchor` is the raw cell text of this specification's table, wrapper
+// and all, exactly as binding.md writes it; `readCell` in test/sets.test.js
+// turns it into the literal the contract carries before it is searched for.
 
 const DATA_FILES = 'specs/schema-profiles-explore/contracts/data-files.md';
 const SPEC_FORMAT = 'specs/speclevel-mvp/contracts/spec-format.md';
@@ -29,42 +33,42 @@ export const BINDINGS = Object.freeze({
   only: Object.freeze({
     id: 'only',
     contract: DATA_FILES,
-    anchor: '`SUBSET_ARTIFACTS` declares them',
+    anchor: '`` `SUBSET_ARTIFACTS` declares them ``',
     symbol: 'SUBSET_ARTIFACTS',
     module: '../src/checker/index.js',
   }),
   'only-usage': Object.freeze({
     id: 'only-usage',
     contract: DATA_FILES,
-    anchor: 'is neither one of the',
+    anchor: '`is neither one of the`',
     symbol: 'SUBSET_ARTIFACTS',
     module: '../src/checker/index.js',
   }),
   frame: Object.freeze({
     id: 'frame',
     contract: DATA_FILES,
-    anchor: 'constant in code',
+    anchor: '`constant in code`',
     symbol: 'FRAME',
     module: '../src/schema.js',
   }),
   'task-types': Object.freeze({
     id: 'task-types',
     contract: SPEC_FORMAT,
-    anchor: '`_Type:` is one of',
+    anchor: '`` `_Type:` is one of ``',
     symbol: 'TASK_TYPES',
     module: '../src/markers.js',
   }),
   'task-tests': Object.freeze({
     id: 'task-tests',
     contract: SPEC_FORMAT,
-    anchor: '`_Tests:` is one of',
+    anchor: '`` `_Tests:` is one of ``',
     symbol: 'TASK_TESTS',
     module: '../src/markers.js',
   }),
   'only-cli': Object.freeze({
     id: 'only-cli',
     contract: CLI,
-    anchor: '| `--only` |',
+    anchor: '`\\| \\`--only\\` \\|`',
     symbol: 'SUBSET_ARTIFACTS',
     module: '../src/checker/index.js',
     skip: Object.freeze({
@@ -76,7 +80,7 @@ export const BINDINGS = Object.freeze({
   'only-criterion': Object.freeze({
     id: 'only-criterion',
     contract: INTENT,
-    anchor: 'where the artifact is one of',
+    anchor: '`where the artifact is one of`',
     symbol: 'SUBSET_ARTIFACTS',
     module: '../src/checker/index.js',
     skip: Object.freeze({
@@ -88,7 +92,7 @@ export const BINDINGS = Object.freeze({
   rows: Object.freeze({
     id: 'rows',
     contract: BINDING,
-    anchor: 'The row set, in the order the suite holds them:',
+    anchor: '`The row set, in the order the suite holds them:`',
     symbol: 'ROW_IDS',
     module: './sets.js',
   }),

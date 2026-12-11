@@ -172,6 +172,8 @@ function fail(base, code, detail, extra = {}) {
  */
 export async function verdict(row, root = ROOT) {
   const base = { id: row.id, contract: row.contract, symbol: row.symbol };
+  // Rows carry the raw cell text; the cell-reading rules turn it into the literal.
+  const anchor = readCell(row.anchor);
   const slug = row.contract.split('/')[1];
   if (!fs.existsSync(path.join(root, 'specs', slug))) {
     return {
@@ -187,17 +189,17 @@ export async function verdict(row, root = ROOT) {
   }
 
   const text = fs.readFileSync(file, 'utf8');
-  const occurrences = text.split(row.anchor).length - 1;
+  const occurrences = text.split(anchor).length - 1;
   if (occurrences === 0) {
-    return fail(base, 'SET_ANCHOR', `${row.id} names no anchor the contract carries: ${JSON.stringify(row.anchor)}`);
+    return fail(base, 'SET_ANCHOR', `${row.id} names no anchor the contract carries: ${JSON.stringify(anchor)}`);
   }
   if (occurrences > 1) {
-    return fail(base, 'SET_ANCHOR', `${row.id} names an anchor the contract carries ${occurrences} times: ${JSON.stringify(row.anchor)}`);
+    return fail(base, 'SET_ANCHOR', `${row.id} names an anchor the contract carries ${occurrences} times: ${JSON.stringify(anchor)}`);
   }
 
-  const joined = blockWith(text, row.anchor);
+  const joined = blockWith(text, anchor);
   const inCode = await arrayOf(row);
-  const inContract = joined === null ? null : extractEnumeration(joined, row.anchor);
+  const inContract = joined === null ? null : extractEnumeration(joined, anchor);
 
   if (row.skip) {
     if (joined !== null && carriesEvery(joined, inCode)) {
@@ -318,8 +320,24 @@ test('the two stale rows report their owner, date and repair', async () => {
   }
 });
 
-test('the table and the row list hold the same ids', () => {
-  assert.deepEqual(keyDrift(BINDINGS, ROW_IDS), { missing: [], extra: [] });
+// R3.4: the closed set binding.md fixes. `skip` is present only on the two
+// skipped rows; every other row carries the five fields without it.
+const ROW_FIELDS = ['id', 'contract', 'anchor', 'symbol', 'module', 'skip'];
+
+test('no row carries a field outside the closed set the contract fixes', () => {
+  for (const id of ROW_IDS) {
+    const fields = ROW_FIELDS.filter((field) => field !== 'skip' || BINDINGS[id].skip !== undefined);
+    assert.deepEqual(Object.keys(BINDINGS[id]), fields, `${id} carries the contract's fields only`);
+  }
+});
+
+test('the table and the row list hold the same ids in the same order', () => {
+  const drift = keyDrift(BINDINGS, ROW_IDS);
+  assert.deepEqual(
+    Object.keys(BINDINGS),
+    ROW_IDS,
+    `the table is missing [${drift.missing}] or extra [${drift.extra}]`,
+  );
 });
 
 test('a table keyed with an extra id is drift', () => {
