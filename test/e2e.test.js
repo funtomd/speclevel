@@ -1540,3 +1540,528 @@ test('a bare call prints the usage and the summary and exits 0', () => {
     rmSync(project, { recursive: true, force: true });
   }
 });
+
+// ---------------------------------------------------------------------------------------------
+// The third lane, end to end (task 16; contracts/data-files.md, contracts/exploration.md).
+//
+// A lane is data: the binary that ships today reads a project lane file, demands the artifacts it
+// declares and checks the sections of its custom artifact, so a project gains a lane without a
+// line of code. The first test is the happy path the whole specification exists for; each test
+// after it breaks one data class in its own throwaway project and asserts the one finding the
+// contract names, with the file and the line the loader points at.
+// ---------------------------------------------------------------------------------------------
+
+// A lane of the project's own: `intent` plus a custom `research` artifact with two sections. It
+// declares no architecture, contracts, tasks or grill, and the specification below carries none of
+// them, which is what makes it a third lane rather than a rewrite of `heavy`.
+const RESEARCH_LANE = `version: 1
+lane: research
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: research
+    path: research.md
+    kind: file
+    required: true
+    requires: []
+    sections:
+      - Question
+      - Evidence
+`;
+
+// The heavy intent that selects the project lane: `workflow` names the lane a run resolves and
+// `kind` keeps the check set, exactly as contracts/data-files.md separates the two.
+const RESEARCH_INTENT = `---
+kind: heavy
+workflow: research
+status: grilled
+updated: 2026-12-11
+revision: 1
+---
+
+# Intent: demo
+
+## Scope
+
+One visible behaviour.
+
+## Non-Goals
+
+Nothing else.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
+`;
+
+// The exploration file of contracts/exploration.md: four level-two headings in order and the one
+// options table with its three column titles.
+const EXPLORATION = `# Exploration: store-admin
+
+## Question
+
+What is actually being decided.
+
+## Options
+
+| Option | Cost | Risk |
+| --- | --- | --- |
+| Build it | One task | It fails |
+
+## Recommendation
+
+Build it, because the fact decided it.
+
+## Read
+
+- \`src/cli.js\` — the surface.
+`;
+
+// A throwaway project with `init` done and its lane file written; the specification is added by
+// the test that needs one.
+function laneProject(name, lane = RESEARCH_LANE) {
+  const project = lightProject(name);
+  assert.equal(cli(project, ['init']).status, 0);
+  write(project, '.speclevel/schema/research.yaml', lane);
+  return project;
+}
+
+// A throwaway project with no specification: `init` writes the configuration and the bundled data
+// files, and an empty root is all a whole-project run needs to judge a declared data file.
+function dataProject(name) {
+  const project = lightProject(name);
+  assert.equal(cli(project, ['init']).status, 0);
+  mkdirSync(path.join(project, 'specs'), { recursive: true });
+  return project;
+}
+
+// Every finding of a `--json` run: the project bucket and every specification's, in one list.
+function findingsOf(result) {
+  const report = lastReport(result);
+  return [...report.global, ...report.checked.flatMap((entry) => entry.findings)];
+}
+
+// The one finding a breakage test expects, or a failure naming what the run reported instead.
+function oneFinding(result, code) {
+  const found = findingsOf(result).filter((finding) => finding.code === code);
+  assert.equal(found.length, 1, `${code}: ${JSON.stringify(findingsOf(result))}`);
+  return found[0];
+}
+
+// The 1-based lines of a fixture text that carry `needle`, so a breakage asserts the line the
+// loader points at rather than a number copied by hand.
+function linesOf(text, needle) {
+  const found = [];
+  text.split('\n').forEach((line, at) => {
+    if (line.includes(needle)) {
+      found.push(at + 1);
+    }
+  });
+  assert.ok(found.length > 0, `the fixture must carry ${needle}`);
+  return found;
+}
+
+test('a project lane with a custom artifact needs no code: check exits 0', () => {
+  const project = laneProject('third-lane');
+  try {
+    write(project, 'specs/demo/intent.md', RESEARCH_INTENT);
+    write(project, 'specs/demo/research.md', block([
+      '# Research: demo',
+      '',
+      '## Question',
+      '',
+      'What is left?',
+      '',
+      '## Evidence',
+      '',
+      'The repository.',
+    ]));
+
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+
+    const report = lastReport(result);
+    assert.equal(report.summary.critical, 0, JSON.stringify(report.summary));
+    assert.deepEqual(report.global, [], 'the lane file and the installed data files are clean');
+    const demo = report.checked.find((entry) => entry.spec === 'specs/demo');
+    assert.ok(demo !== undefined, 'the specification selecting the lane was checked');
+    assert.deepEqual(demo.findings, [], 'a satisfied third lane reports nothing');
+
+    // The lane's own artifact set is the whole specification: no heavy artifact it omits exists,
+    // and the run demanded none of them.
+    assert.deepEqual(
+      listing(path.join(project, 'specs', 'demo')),
+      ['intent.md', 'research.md'],
+      'the third lane asked for its artifacts and no heavy artifact',
+    );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('a lane edge to an undeclared id is SCHEMA_REQUIRES_UNKNOWN', () => {
+  const lane = `version: 1
+lane: research
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires:
+      - ghost
+    sections: []
+`;
+  const project = dataProject('lane-requires-unknown');
+  try {
+    write(project, '.speclevel/schema/research.yaml', lane);
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 1, result.stderr);
+
+    const found = oneFinding(result, 'SCHEMA_REQUIRES_UNKNOWN');
+    assert.equal(found.file, '.speclevel/schema/research.yaml');
+    assert.equal(found.line, linesOf(lane, 'requires:')[0]);
+    assert.match(found.message, /ghost/);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('a requires cycle is SCHEMA_REQUIRES_CYCLE naming every artifact on it', () => {
+  const lane = `version: 1
+lane: research
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires:
+      - research
+    sections: []
+  - id: research
+    path: research.md
+    kind: file
+    required: true
+    requires:
+      - intent
+    sections: []
+`;
+  const project = dataProject('lane-cycle');
+  try {
+    write(project, '.speclevel/schema/research.yaml', lane);
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 1, result.stderr);
+
+    const found = oneFinding(result, 'SCHEMA_REQUIRES_CYCLE');
+    assert.equal(found.file, '.speclevel/schema/research.yaml');
+    // The edge that closes the cycle is the second record's `requires` line.
+    assert.equal(found.line, linesOf(lane, 'requires:')[1]);
+    assert.match(found.message, /intent -> research/, 'both artifacts on the cycle are named');
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('a duplicate path is SCHEMA_DUP_ARTIFACT naming both lines', () => {
+  const lane = `version: 1
+lane: research
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: research
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections:
+      - Question
+`;
+  const project = dataProject('lane-duplicate');
+  try {
+    write(project, '.speclevel/schema/research.yaml', lane);
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 1, result.stderr);
+
+    const found = oneFinding(result, 'SCHEMA_DUP_ARTIFACT');
+    assert.equal(found.file, '.speclevel/schema/research.yaml');
+    const [first, second] = linesOf(lane, 'path: intent.md');
+    assert.equal(found.line, second);
+    assert.match(found.message, new RegExp(`lines ${first} and ${second}`));
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('a path that leaves the specification directory is SCHEMA_PATH_OUTSIDE', () => {
+  const lane = `version: 1
+lane: research
+artifacts:
+  - id: intent
+    path: ../outside.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+`;
+  const project = dataProject('lane-path-outside');
+  try {
+    write(project, '.speclevel/schema/research.yaml', lane);
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 1, result.stderr);
+
+    const found = oneFinding(result, 'SCHEMA_PATH_OUTSIDE');
+    assert.equal(found.file, '.speclevel/schema/research.yaml');
+    assert.equal(found.line, linesOf(lane, 'path: ../outside.md')[0]);
+    assert.match(found.message, /\.\. segment/);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('a heavy lane missing one frame artifact is SCHEMA_HEAVY_INCOMPLETE', () => {
+  // The bundled `heavy` replaced by a project file that declares every frame artifact but
+  // `review`: the frame set is a constant in code, so the data cannot weaken the guarantee.
+  const lane = `version: 1
+lane: heavy
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: architecture
+    path: architecture.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: contracts
+    path: contracts
+    kind: dir
+    required: true
+    requires: []
+    sections: []
+  - id: tasks
+    path: tasks.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: grill
+    path: grill.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+`;
+  const project = dataProject('lane-heavy-incomplete');
+  try {
+    write(project, '.speclevel/schema/heavy.yaml', lane);
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 1, result.stderr);
+
+    const found = oneFinding(result, 'SCHEMA_HEAVY_INCOMPLETE');
+    assert.equal(found.file, '.speclevel/schema/heavy.yaml');
+    assert.equal(found.line, linesOf(lane, 'lane: heavy')[0]);
+    assert.match(found.message, /review/);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('a profile exposing an unknown verb is PROFILE_UNKNOWN_VERB', () => {
+  const project = dataProject('profile-unknown-verb');
+  try {
+    write(project, '.speclevel/profiles/default.json', block([
+      '{"version": 1, "name": "default", "verbs": ["init", "teleport"]}',
+    ]));
+
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 1, result.stderr);
+
+    const found = oneFinding(result, 'PROFILE_UNKNOWN_VERB');
+    assert.equal(found.file, '.speclevel/profiles/default.json');
+    assert.equal(found.line, null, 'a profile finding names the file and no line');
+    assert.match(found.message, /teleport/);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('an exploration file under the specification tree is EXPLORE_INSIDE_SPECS', () => {
+  const project = dataProject('explore-inside');
+  try {
+    write(project, 'specs/demo/exploration.md', EXPLORATION);
+
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 1, result.stderr);
+
+    const found = oneFinding(result, 'EXPLORE_INSIDE_SPECS');
+    assert.equal(found.file, 'specs/demo/exploration.md');
+    assert.equal(found.line, null);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('an explore link to a missing file is EXPLORE_LINK_UNKNOWN', () => {
+  const project = dataProject('explore-link-unknown');
+  try {
+    write(project, 'specs/demo/intent.md', RESEARCH_INTENT.replace(
+      'workflow: research\n',
+      'workflow: research\nexplore: ghost\n',
+    ));
+
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 1, result.stderr);
+
+    const found = oneFinding(result, 'EXPLORE_LINK_UNKNOWN');
+    assert.equal(found.file, '.speclevel/explore/ghost.md');
+    assert.equal(found.line, null);
+    assert.match(found.message, /ghost/);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('an exploration file never stands in for the grill', () => {
+  // A heavy specification with its architecture, contract and plan present, its exploration file
+  // written and linked — and no grill log. The link is valid, so the only critical is the grill.
+  const intent = `---
+kind: heavy
+explore: store-admin
+status: grilled
+updated: 2026-12-11
+revision: 1
+---
+
+# Intent: demo
+
+## Scope
+
+One visible behaviour.
+
+## Non-Goals
+
+Nothing else.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
+`;
+  const project = dataProject('explore-no-grill');
+  try {
+    write(project, 'specs/demo/intent.md', intent);
+    write(project, '.speclevel/explore/store-admin.md', EXPLORATION);
+    write(project, 'specs/demo/architecture.md', block([
+      '# Architecture: demo',
+      '',
+      '## Components',
+      '',
+      'One module.',
+      '',
+      '## Data Model',
+      '',
+      'Nothing stored.',
+      '',
+      '## Error Model',
+      '',
+      'One code.',
+      '',
+      '## CLI Surface',
+      '',
+      'One command.',
+      '',
+      '## Testing',
+      '',
+      'The demo test.',
+      '',
+      'The command is specified in `contracts/core.md`.',
+    ]));
+    write(project, 'specs/demo/contracts/core.md', block([
+      '# Contract: core',
+      '',
+      '## Interface',
+      '',
+      'One command.',
+      '',
+      '## Inputs',
+      '',
+      '| Input | Type | Meaning |',
+      '| --- | --- | --- |',
+      '| `input` | string | the text |',
+      '',
+      '## Outputs',
+      '',
+      'The answer.',
+      '',
+      '## Errors',
+      '',
+      '| Code | Condition |',
+      '| --- | --- |',
+      '| `E_EMPTY` | empty input |',
+    ]));
+    write(project, 'specs/demo/tasks.md', block([
+      '# Tasks: demo',
+      '',
+      '- [x] 1. Print the answer',
+      '  - Files: `src/demo.js`',
+      '  - Outputs: `src/demo.js`',
+      '  - Inputs: none',
+      '  - The command prints the answer.',
+      '  - _Type: backend_',
+      '  - _Requirements: 1.1_',
+      '  - _Tests: yes_',
+      '',
+      '## Task Dependency Graph',
+      '',
+      '```json',
+      '{"waves":[{"id":0,"tasks":["1"]}]}',
+      '```',
+    ]));
+
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 1, result.stderr);
+
+    const findings = findingsOf(result);
+    const critical = findings.filter((finding) => finding.severity === 'critical');
+    assert.deepEqual(critical.map((finding) => finding.code), ['GRILL_MISSING']);
+    assert.equal(
+      findings.some((finding) => finding.code.startsWith('EXPLORE_')),
+      false,
+      'the link and the file it names are valid, so they report nothing',
+    );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// The regression keeper of task 16 (Requirement 12.2). `specs/` is git-ignored, so a porcelain
+// status proves nothing there: the observation this wave can make is the counter line
+// `check specs/speclevel-mvp` prints. The constant was taken on 2026-12-11 at the end of wave 4;
+// a different count means a later task wrote into that specification's tree. The specification is
+// a planning artefact a checkout cut from master does not carry, so a run without it skips.
+// ---------------------------------------------------------------------------------------------
+
+const MVP_SPEC = path.join(ROOT, 'specs', 'speclevel-mvp');
+const MVP_SUMMARY = '1 specs, 72 critical, 49 warn, 2 info';
+
+test('the first specification still prints the counter line recorded at this wave', {
+  skip: existsSync(MVP_SPEC) ? false : 'the live specification is absent: specs/speclevel-mvp',
+}, () => {
+  const result = cli(ROOT, ['check', 'specs/speclevel-mvp']);
+  assert.match(result.stdout, new RegExp(`^${MVP_SUMMARY}$`, 'm'), result.stdout);
+});
