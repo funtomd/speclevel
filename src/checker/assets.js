@@ -7,9 +7,10 @@
 //
 // Pure with respect to the filesystem: every read goes through the Tree port, and the paths are the
 // ones the convention rows of `src/agents/conventions.js` name — the six skills, the review agent and
-// the command file of a convention that owns a command directory. `codex` owns no command directory,
-// so its row contributes no command path. A project that installed nothing holds none of these files
-// and reports nothing.
+// the two command files of a convention that owns a command directory. `codex` owns no command
+// directory, so its row contributes no command path. A project that installed nothing holds none of
+// these files and reports nothing. The gate command is judged exactly as the entry command is: a
+// command carries no `name`, and its `description` is the field that makes it visible in the palette.
 
 import { AGENTS } from '../agents/conventions.js';
 import { CliError } from '../exit.js';
@@ -28,6 +29,7 @@ export const INSTALLED_SKILLS = Object.freeze([
 
 export const REVIEW_AGENT = 'speclevel-review.md';
 export const COMMAND_FILE = 'speclevel.md';
+export const GATE_COMMAND_FILE = 'speclevel-review.md';
 
 const SKILL = 'skill';
 const AGENT = 'agent';
@@ -44,6 +46,7 @@ export function installedAssets() {
     rows.push({ path: `${convention.agentsDir}/${REVIEW_AGENT}`, kind: AGENT });
     if (convention.commandsDir !== null) {
       rows.push({ path: `${convention.commandsDir}/${COMMAND_FILE}`, kind: COMMAND });
+      rows.push({ path: `${convention.commandsDir}/${GATE_COMMAND_FILE}`, kind: COMMAND });
     }
   }
   return rows.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));

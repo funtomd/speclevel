@@ -35,6 +35,7 @@ function fullInstall() {
     files[`${convention.agentsDir}/speclevel-review.md`] = skill({ name: 'speclevel-review' });
     if (convention.commandsDir !== null) {
       files[`${convention.commandsDir}/speclevel.md`] = command();
+      files[`${convention.commandsDir}/speclevel-review.md`] = command();
     }
   }
   return files;
@@ -42,18 +43,21 @@ function fullInstall() {
 
 const codes = (findings) => findings.map((finding) => finding.code);
 
-test('the installed set is the six skills, the agent and the command of each convention', () => {
+test('the installed set is the six skills, the agent and the two commands of each convention', () => {
   const paths = installedAssets();
   const byKind = {
     skill: paths.filter((row) => row.path.endsWith('/SKILL.md')).length,
-    agent: paths.filter((row) => row.path.endsWith('speclevel-review.md')).length,
+    agent: paths.filter((row) => row.path.endsWith('speclevel-review.md') && row.path.includes('/agents/')).length,
     command: paths.filter((row) => row.path.endsWith('/commands/speclevel.md')).length,
+    gate: paths.filter((row) => row.path.endsWith('/commands/speclevel-review.md')).length,
   };
+  const withCommands = AGENTS.filter((row) => row.commandsDir !== null).length;
 
   assert.equal(byKind.skill, AGENTS.length * INSTALLED_SKILLS.length);
   assert.equal(byKind.agent, AGENTS.length);
   // codex owns no command directory, so only the two conventions that do carry a command file.
-  assert.equal(byKind.command, AGENTS.filter((row) => row.commandsDir !== null).length);
+  assert.equal(byKind.command, withCommands);
+  assert.equal(byKind.gate, withCommands, 'the gate command is judged beside the entry command');
   assert.deepEqual(
     paths.map((row) => row.path),
     [...paths.map((row) => row.path)].sort(),
@@ -134,6 +138,31 @@ test('a skill, an agent or a command without a description is ASSET_NO_DESCRIPTI
     assert.equal(findings[0].severity, 'critical');
     assert.equal(findings[0].file, path);
   }
+});
+
+test('the gate command is judged by the same rules as the entry command', () => {
+  const graded = checkAssets({
+    tree: createMemoryTree({ '.claude/commands/speclevel-review.md': command({ description: '' }) }),
+  });
+  assert.deepEqual(codes(graded), ['ASSET_NO_DESCRIPTION'], 'a gate command without a description is a finding');
+  assert.equal(graded[0].severity, 'critical');
+  assert.equal(graded[0].file, '.claude/commands/speclevel-review.md');
+
+  const blocked = checkAssets({
+    tree: createMemoryTree({ '.opencode/commands/speclevel-review.md': '# /speclevel-review\n' }),
+  });
+  assert.deepEqual(codes(blocked), ['ASSET_NO_FRONTMATTER'], 'a gate command with no block is a finding too');
+  assert.equal(blocked[0].line, 1);
+});
+
+// Requirement 14.6: a project installed before the gate command existed holds every other file and
+// none of that one, so it reports nothing new - the checker reads what is on disk and never asks the
+// install record what a release would have written.
+test('a project installed before the gate command existed reports nothing', () => {
+  const files = fullInstall();
+  delete files['.opencode/commands/speclevel-review.md'];
+  delete files['.claude/commands/speclevel-review.md'];
+  assert.deepEqual(checkAssets({ tree: createMemoryTree(files) }), []);
 });
 
 test("the project's own skill of another name is never judged", () => {

@@ -228,6 +228,19 @@ test('the quick start opens with the install', () => {
   );
 });
 
+// Requirement 14.7: the README names the gate command and says where the isolation rests on the
+// command's text instead of on an agent field, so a reader of a harness without that pin is not
+// promised more than he gets. One sentence names all three harnesses.
+test('the README names the gate command and where each harness keeps its isolation', () => {
+  const quick = section('Quick start');
+  assert.ok(quick.includes('/speclevel-review'), 'the integration paragraph names the gate command');
+  assert.ok(README.includes('run /speclevel-review'), 'the review verb line names the command too');
+
+  assert.match(quick, /opencode holds that isolation in the agent field/, 'opencode rests on a field');
+  assert.match(quick, /Claude Code in the command's own text/, 'Claude Code rests on the text');
+  assert.match(quick, /codex, which lists no command directory, in neither/, 'codex rests on neither');
+});
+
 test('the worked example is linked', () => {
   assert.match(README, /\]\(examples\/todo-cli\/?\)/, 'README does not link to examples/todo-cli');
 });

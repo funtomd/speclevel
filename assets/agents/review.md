@@ -1,6 +1,7 @@
 ---
 name: speclevel-review
 description: Rehearse one read-only pass per artifact of a specification and end with one verdict line.
+mode: subagent
 ---
 
 # Reviewing a specification (read-only)

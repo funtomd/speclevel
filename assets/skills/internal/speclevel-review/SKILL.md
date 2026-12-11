@@ -12,7 +12,9 @@ and runs five steps in the order written here.
 
 It is an internal reference, reached only through the `review` verb and never an entry: a person never
 loads it by name, and the verb is the only door. A review a person did not ask for through the verb is
-a review of nothing the lifecycle records.
+a review of nothing the lifecycle records. Where the harness carries no command directory, the review
+still starts in a new session as the reviewing agent, and the `/speclevel-review` command name is given
+for a person who has one.
 
 **A review that edits what it reviews is not a review.** The skill may not edit any artifact:
 `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, every file under `contracts/`, and every

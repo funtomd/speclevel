@@ -59,6 +59,7 @@ const OPENCODE_INTEGRATION = [
   '.opencode/skills/explore-spec/SKILL.md',
   '.opencode/agents/speclevel-review.md',
   '.opencode/commands/speclevel.md',
+  '.opencode/commands/speclevel-review.md',
 ];
 
 // The four project data files, in the order the plan prints them: the two lanes and the two profiles,
@@ -773,6 +774,7 @@ test('--agent=claude installs the claude convention and writes both instruction 
       '.claude/skills/explore-spec/SKILL.md',
       '.claude/agents/speclevel-review.md',
       '.claude/commands/speclevel.md',
+      '.claude/commands/speclevel-review.md',
     ]);
     // The rule is one per project, so the block names the installed convention's skill in both files.
     for (const file of INSTRUCTIONS) {
@@ -1219,6 +1221,76 @@ test('--agent=codex writes no command file and prints the $speclevel form', () =
       /^note: codex has no slash commands; invoke the entry skill as `\$speclevel`/m,
       'the invocation form is explained instead',
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Requirement 14.1: the gate command is installed beside the entry command for every convention whose
+// row carries a command directory, and for no other. Requirement 14.6's promise - "a project installed
+// before it existed reports nothing new" - is kept by the checker, which reads what is on disk.
+test('every convention with a command directory receives the gate command, and codex receives none', () => {
+  for (const [id, root] of [['opencode', '.opencode'], ['claude', '.claude']]) {
+    const dir = project();
+    try {
+      const result = runInit(dir, [`--agent=${id}`]);
+      assert.equal(result.status, 0, result.stderr);
+      for (const [installed, asset] of [
+        ['commands/speclevel.md', 'commands/' + id + '/speclevel.md'],
+        ['commands/speclevel-review.md', 'commands/' + id + '/speclevel-review.md'],
+      ]) {
+        const target = path.join(dir, root, ...installed.split('/'));
+        assert.ok(lines(result).includes(`created ${root}/${installed}`), `${id}: ${installed} is in the plan`);
+        assert.deepEqual(readFileSync(target), ASSET(asset), `${id}: ${installed} is the shipped text`);
+        assert.equal(readFileSync(target, 'utf8').includes('\r'), false, `${id}: ${installed} is LF`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  const dir = project();
+  try {
+    assert.equal(runInit(dir, ['--agent=codex']).status, 0);
+    assert.equal(existsSync(path.join(dir, '.codex', 'commands')), false, 'codex receives neither command');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The gate command is an owned file, so the install record holds its hash and `update` reads exactly
+// that path when it reinstalls the integration (`test/commands/update.test.js` proves the run).
+test('the install record carries the gate command the update verb reinstalls', () => {
+  const dir = project();
+  try {
+    assert.equal(runInit(dir, ['--agent=all']).status, 0);
+    const record = JSON.parse(readFileSync(path.join(dir, '.speclevel', 'install.json'), 'utf8'));
+    for (const root of ['.opencode', '.claude']) {
+      assert.ok(
+        Object.hasOwn(record.files, `${root}/commands/speclevel-review.md`),
+        `${root}: the gate command is a file this tool owns`,
+      );
+    }
+    assert.equal(
+      Object.keys(record.files).some((relative) => relative.startsWith('.codex/commands/')),
+      false,
+      'codex owns no command file, so the record names none',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--dry-run lists the gate command and writes nothing', () => {
+  const dir = project();
+  try {
+    const dry = runInit(dir, ['--dry-run']);
+    assert.equal(dry.status, 0, dry.stderr);
+    assert.ok(
+      lines(dry).includes('plan: created .opencode/commands/speclevel-review.md'),
+      'the gate command is one of the planned files',
+    );
+    assert.deepEqual(readdirSync(dir), [], 'a dry run writes nothing at all');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

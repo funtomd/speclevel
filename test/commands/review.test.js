@@ -1,9 +1,9 @@
-// `review` (Requirements 12.7 and 12.8, contracts/review.md): the door to the reviewing skill. It
-// checks the two preconditions the contract states and prints the line that loads
-// `speclevel-review`; the round itself — its verdict, its blockers and the frontmatter fields of a
-// text round — is the skill's, so the command writes no file at all. The text round is the bare
-// call and `--close` selects the closing round, which requires the status `in-progress`; the row
-// carries no other kind flag, so `--text` and the global `--json` are refused as usage errors.
+// `review` (Requirements 12.7, 12.8 and 14.4, contracts/review.md): the door to the reviewing skill.
+// It checks the two preconditions the contract states and prints the line that starts the gate
+// command; the round itself — its verdict, its blockers and the frontmatter fields of a text round —
+// is the skill's, so the command writes no file at all. The text round is the bare call and `--close`
+// selects the closing round, which requires the status `in-progress`; the row carries no other kind
+// flag, so `--text` and the global `--json` are refused as usage errors.
 //
 // Every case builds a throwaway project in an OS temp directory and calls the command module.
 
@@ -69,15 +69,40 @@ State: open
   return dir;
 }
 
-test('the text round prints the dispatch line, names the skill and writes nothing', async () => {
+test('the text round prints the dispatch line, names the gate command and writes nothing', async () => {
   const dir = project();
   try {
     const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
     const { code, stdout } = await review(dir, ['demo']);
     assert.equal(code, 0);
-    assert.equal(stdout, 'review demo \u00b7 specs/demo/intent.md \u00b7 load speclevel-review\n');
+    assert.equal(stdout, 'review demo \u00b7 specs/demo/intent.md \u00b7 run /speclevel-review demo\n');
     assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before);
     assert.equal(existsSync(path.join(dir, 'specs', 'demo', 'review.md')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Requirement 14.4: the head of the line is the frozen one and the tail names the gate command. No
+// branch prints the line that loads the skill any more, so the prohibition is asserted on the load
+// form itself and on every branch: the command's own name shares the word "speclevel" with the skill
+// it replaced, and a test that searched for that word would pass on the wrong file.
+test('no branch prints the load-skill line, the closing round included', async () => {
+  const dir = project();
+  try {
+    for (const [argv, expected] of [
+      [['demo'], 'review demo \u00b7 specs/demo/intent.md \u00b7 run /speclevel-review demo\n'],
+      [
+        ['started', '--close', '--owner', 'agent-3'],
+        'review started --close \u00b7 specs/started/intent.md \u00b7 run /speclevel-review started\n',
+      ],
+    ]) {
+      const { code, stdout } = await review(dir, argv);
+      assert.equal(code, 0, argv.join(' '));
+      assert.equal(stdout, expected, 'the frozen head and the command tail, and nothing else');
+      assert.equal(stdout.includes('\u00b7 load '), false, `review ${argv[0]} still asks for a skill load`);
+      assert.match(stdout, /run \/speclevel-review (demo|started)$/m, 'the tail is the command the person types');
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -156,7 +181,7 @@ test('a light specification is reviewed through its brief, the primary artifact 
   try {
     const { code, stdout } = await review(dir, ['briefed']);
     assert.equal(code, 0);
-    assert.equal(stdout, 'review briefed \u00b7 specs/briefed/brief.md \u00b7 load speclevel-review\n');
+    assert.equal(stdout, 'review briefed \u00b7 specs/briefed/brief.md \u00b7 run /speclevel-review briefed\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

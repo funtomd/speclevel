@@ -385,13 +385,13 @@ export function installTargets(root, options = {}) {
       SKILL,
     ]);
     owned.push([`${row.agentsDir}/speclevel-review.md`, readAsset('agents', 'review.md'), AGENT]);
-    // The command directory is the convention's own shape: codex has none, so it receives none.
+    // The command directory is the convention's own shape: codex has none, so it receives neither
+    // command. The entry starts a verb, the gate starts the reviewing agent in a child session, and
+    // both are commands because that is the surface of a convention that lists the directory.
     if (row.commandsDir !== null) {
-      owned.push([
-        `${row.commandsDir}/speclevel.md`,
-        readAsset('commands', row.id, 'speclevel.md'),
-        COMMAND,
-      ]);
+      for (const command of ['speclevel.md', 'speclevel-review.md']) {
+        owned.push([`${row.commandsDir}/${command}`, readAsset('commands', row.id, command), COMMAND]);
+      }
     }
   }
 

@@ -2,10 +2,16 @@
 // 12.8 for the two kinds and the two refusals).
 //
 // The text round is a door and nothing more: it checks its precondition and prints the line that
-// names the skill, `review <slug> · <artifact> · load speclevel-review`. The round — its verdict,
-// its blockers and the three frontmatter fields — is the skill's: `specs/speclevel-mvp/contracts/
-// review.md` states that the skill is the only thing that may call a model. A verdict is a
-// judgement, so the deterministic layer never invents one and the text round writes no file at all.
+// names the gate command, `review <slug> · <artifact> · run /speclevel-review <slug>`. The round —
+// its verdict, its blockers and the three frontmatter fields — is the skill's:
+// `specs/speclevel-mvp/contracts/review.md` states that the skill is the only thing that may call a
+// model. A verdict is a judgement, so the deterministic layer never invents one and the text round
+// writes no file at all.
+//
+// The command names the agent rather than the skill on purpose: the gate is a separate agent in a
+// child session, with no context of the author it judges, and that isolation is the whole point of
+// the entry point. Every branch prints it, the closing round included, so no branch still promises a
+// skill load (amendment 001 of the first specification, amendment 005 of `verb-surface`).
 //
 // The closing round is the one file the command writes, because `close` compares its `reviewer`
 // with the claim family's identifier and no model can supply that: the command appends exactly one
@@ -196,7 +202,7 @@ export async function run(name, argv, globals = {}) {
   const out = typeof options.out === 'function' ? options.out : (text) => process.stdout.write(text);
   const rootDir = typeof options.dir === 'string' && options.dir !== '' ? options.dir : '.';
 
-  // This verb is a door: it prints the one line that loads the reviewing skill and carries no
+  // This verb is a door: it prints the one line that starts the reviewing agent and carries no
   // payload of its own. The row of `contracts/cli.md` therefore does not carry `--json`, and the
   // boundary lifts that global for every verb before the command sees it, so the refusal belongs
   // here: a flag the row does not accept is `E_USAGE` (`contracts/cli.md`, the error table).
@@ -252,6 +258,6 @@ export async function run(name, argv, globals = {}) {
   }
 
   const typed = kind === KIND_CLOSE ? `${specName} --close` : specName;
-  out(`review ${typed} \u00b7 ${artifact} \u00b7 load ${SKILL}\n`);
+  out(`review ${typed} \u00b7 ${artifact} \u00b7 run /speclevel-review ${specName}\n`);
   return EXIT_OK;
 }

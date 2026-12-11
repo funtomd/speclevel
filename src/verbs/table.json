@@ -149,7 +149,7 @@
       "skill": "speclevel-review",
       "exit": [0, 1, 2],
       "usage": "review <spec> [--close]",
-      "summary": "Print the line that loads the reviewing skill, or its closing round with --close",
+      "summary": "Print the line that starts the reviewing agent, or its closing round with --close",
       "flags": ["--close", "--specs-dir", "--owner"],
       "module": "./commands/review.js",
       "door": null

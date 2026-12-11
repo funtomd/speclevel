@@ -89,7 +89,10 @@ prints one block per specification and closes with the summary line
 The agent integration `init` writes is the managed block, six skills per agent (the entry `speclevel`
 and the five internal `speclevel-format`, `speclevel-author`, `speclevel-grill`, `speclevel-execute`
 and `speclevel-review`), the `speclevel-review` subagent and, where the convention lists a command
-directory, the `/speclevel` command. From then on the agent works through those skills, and the
+directory, the `/speclevel` and `/speclevel-review` commands. The gate command starts the review in a
+child session as the reviewing agent: opencode holds that isolation in the agent field of its command,
+Claude Code in the command's own text, and codex, which lists no command directory, in neither, so its
+review starts in a new session by hand. From then on the agent works through those skills, and the
 skills call `start`, `plan`, `context`, `claim`, `done` and `release` themselves. The binary never
 starts an agent and never calls a model: run outside an agent session, `speclevel` only validates
 files and moves markers. The command sections below document the commands as the skills run them;
@@ -194,8 +197,9 @@ exported symbols and schema files.
 This unit adds three read-only commands that answer where the work stands and write nothing: `list` prints one
 line per specification with its lane, its status, its done and total tasks, the plan's next task and its branch;
 `show <name>` prints the primary artifact, the contract paths and the task state; `status <name>` prints that
-one specification's line. Both read verbs take `--json`. `review <name>` prints the line that loads the
-reviewing skill, and with `--close` the closing round's. It also adds `update`, which reinstalls the integration
+one specification's line. Both read verbs take `--json`. `review <name>` prints
+`review <name> · <artifact> · run /speclevel-review <name>`, the command that starts the reviewing
+agent, and with `--close` the closing round's. It also adds `update`, which reinstalls the integration
 files for the version the binary ships, prints both versions and leaves a file the user changed alone until
 `--force` names it, and `close <name>`, which marks a finished specification `done`. `status <name> <state>`
 is still the transition, and `status <name> approved` records who approved: it takes an optional `--agreed-by`
