@@ -296,13 +296,17 @@ test('a member inside a longer word or identifier is not carried', () => {
 // --- the live rows ---------------------------------------------------------
 
 // The specification text is a planning artefact and not source (`.gitignore`), so a checkout cut
-// for CI carries no `specs/`: a test that binds a contract skips with the missing path, exactly as
-// the neighbouring contract-reading suites do, rather than failing on an absent tree.
+// for CI carries no `specs/`: a test that binds a contract skips with the absent specification,
+// exactly as the neighbouring contract-reading suites do, rather than failing on an absent tree.
+// A row skips only when the specification that holds its contract is absent — not when the contract
+// alone is missing: a contract that moved inside a present directory is a `SET_MOVED` failure.
 function absent(...ids) {
-  const missing = [...new Set(ids.map((id) => BINDINGS[id].contract))].filter(
-    (contract) => !fs.existsSync(path.resolve(ROOT, contract)),
-  );
-  return missing.length ? `the live specification is absent: ${missing.join('; ')}` : false;
+  const slugs = [
+    ...new Set(ids.map((id) => BINDINGS[id].contract.split(/[\\/]/)[1])),
+  ].filter((slug) => !fs.existsSync(path.resolve(ROOT, 'specs', slug)));
+  return slugs.length
+    ? `the live specification is absent: ${slugs.map((slug) => `specs/${slug}`).join('; ')}`
+    : false;
 }
 
 const ROWS_ABSENT = absent('rows');
