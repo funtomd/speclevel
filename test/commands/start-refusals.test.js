@@ -272,3 +272,28 @@ test('a start accepts a specification whose lane falls back to the bundled heavy
   }
 });
 
+test('an archive accepts a specification whose lane falls back to the bundled heavy lane', async () => {
+  // The archive branch runs the same pass as `start`: with no `.speclevel/` directory the lane must
+  // resolve from the bundled files instead of reporting SCHEMA_UNKNOWN_LANE and answering
+  // E_ARCHIVE_BLOCKED (contracts/lifecycle.md, docs/business/08-gates-and-enforcement.md).
+  const dir = project('shipped', {
+    workflow: 'heavy',
+    branch: 'feature/store',
+    shipped: 'abcdef1',
+    agreed_by: 'test',
+    agreed_at: '2026-12-06',
+  });
+  write(dir, 'specs/demo/tasks.md', TASKS.replace('- [ ] 1.', '- [x] 1.'));
+  try {
+    const sink = capture();
+    const code = await run('archive', ['demo'], { dir, out: sink.out });
+
+    assert.equal(code, 0);
+    assert.match(sink.lines.join(''), /^demo: shipped -> archived$/m);
+    assert.match(readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8'),
+      /^status: archived$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+

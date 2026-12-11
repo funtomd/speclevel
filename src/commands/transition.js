@@ -870,7 +870,9 @@ export async function run(name, argv, globals = {}) {
     const { report } = checkTree({
       rootDir,
       specsDir,
-      options: { target: spec.relative },
+      // The same project data `start` gives the tree: without the bundled lanes a specification
+      // whose lane falls back to `heavy` is read as an unknown lane and every archive is refused.
+      options: { target: spec.relative, ...projectDataFor(rootDir) },
     });
     mechanical = { critical: report.summary.critical };
   } else if (wanted.target === 'shipped') {
