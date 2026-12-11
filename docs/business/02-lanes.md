@@ -1,7 +1,9 @@
 # 2. The lane: light or heavy
 
 Sources: `src/lanes.js`, `src/lane/triggers.json`, `src/checker/kind.js`, `src/checker/gate.js`,
-`src/commands/new.js`, `src/commands/raise.js`, `src/commands/lane.js`, `src/verbs.js`.
+`src/checker/review.js`, `src/commands/new.js`, `src/commands/raise.js`, `src/commands/lane.js`,
+`src/commands/review.js`, `src/verbs.js`,
+`assets/skills/internal/speclevel-review/SKILL.md`.
 
 A specification declares its lane in the frontmatter of its primary artifact: `kind: light` on
 `brief.md`, `kind: heavy` on `intent.md` (written by the template). The lane is not a taste; it is
@@ -104,16 +106,19 @@ code instead of being invented, and the target directory must be free.
 ## 2.6 The review of each kind
 
 The same reviewing skill serves both kinds, and the `kind` selects its pass: a `kind: light`
-specification is reviewed by one read-only pass over its brief and its plan, and `speclevel review
-<slug>` prints the line that loads that pass; a `kind: heavy` one keeps the per-artifact fan-out and the
-merge pass, and `speclevel review <slug>` prints the line that loads the same skill with them.
+specification is reviewed by one read-only pass over four inputs — its brief, its plan, the diff
+against the `branch` the specification records (the working tree when it records none) and the
+previous rounds — and a `kind: heavy` one keeps the per-artifact fan-out and the merge pass.
+`speclevel review <slug>` prints the same one line whatever the kind, `review <slug> · <artifact> ·
+load speclevel-review`, and the skill picks the mode from the `kind` field: the command never does.
 
 The light pass returns `APPROVED` or `CHANGES REQUESTED`, with `BLOCKED` reserved for a brief it cannot
 read, and it refuses a delta round with `LIGHT_REVIEW_STAGED`; the heavy pass keeps the full verdict
 vocabulary.
 
-The verdict line carries the mode it was written in, after the verdict, as `mode light` or `mode heavy`:
-`**Verdict: APPROVED** · mode light`. The field is optional on a round, so a round written before the
+The verdict line carries the mode it was written in, after the verdict, as `mode light` or `mode heavy`,
+with the round's counters and its duration: `**Verdict: APPROVED** · mode light · 0 blockers · 2
+non-blockers · 4 min`. The field is optional on a round, so a round written before the
 modes existed stays valid: `speclevel check` reads it as part of the round through `parseRounds()` and
 reports no finding for its absence, nor for a value that is neither mode.
 

@@ -354,17 +354,22 @@ test('the README gives the state report and the step command as the deterministi
   assert.match(text, /call no model/, 'the README does not say the fallback calls no model');
 });
 
-test('the lane page states both review modes with the command that demonstrates each', () => {
+test('the lane page states both review modes and the one command line that loads them', () => {
   const text = flat(LANES);
   assert.match(
     text,
-    /`kind: light`[^.]*one read-only pass over its brief and its plan[^.]*`speclevel review <slug>`/,
-    'the lane page does not give the light mode its one pass and its command',
+    /`kind: light`[^.]*one read-only pass over four inputs[^.]*its brief[^.]*its plan[^.]*the diff against the `branch`[^.]*previous rounds/,
+    'the lane page does not give the light pass its four inputs',
   );
   assert.match(
     text,
-    /`kind: heavy`[^.]*per-artifact fan-out and the merge pass[^.]*`speclevel review <slug>`/,
-    'the lane page does not give the heavy mode its fan-out and its command',
+    /`kind: heavy`[^.]*per-artifact fan-out and the merge pass/,
+    'the lane page does not give the heavy mode its fan-out',
+  );
+  assert.match(
+    text,
+    /`speclevel review <slug>` prints the same one line whatever the kind[^.]*`review <slug> · <artifact> · load speclevel-review`[^.]*the skill picks the mode from the `kind` field/,
+    'the lane page does not say the command prints one line whatever the kind',
   );
 });
 
