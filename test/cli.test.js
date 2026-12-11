@@ -193,6 +193,19 @@ function tmpProject() {
   return dir;
 }
 
+// The project's own profile set, written where the boundary reads it.
+function writeProfile(dir, name, verbs) {
+  const profiles = path.join(dir, '.speclevel', 'profiles');
+  mkdirSync(profiles, { recursive: true });
+  writeFileSync(path.join(profiles, `${name}.json`), `${JSON.stringify({ version: 1, name, verbs })}\n`);
+}
+
+// The `profile` configuration key, without the rest of the config file's optional values.
+function writeConfig(dir, profile) {
+  mkdirSync(path.join(dir, '.speclevel'), { recursive: true });
+  writeFileSync(path.join(dir, '.speclevel', 'config.json'), `${JSON.stringify({ version: 1, profile })}\n`);
+}
+
 test('a bare call prints the usage and one summary line per specification, and exits 0', async () => {
   const dir = tmpProject();
   try {
@@ -300,11 +313,13 @@ test('the dispatch follows an injected table: a row added is accepted, a row rem
 
 // The archive row names the transition module, which answers for the verb: the installed binary runs
 // the transition and prints its answer (here, the guard's own refusal or the moved line), never
-// `E_INTERNAL` for a module that does not exist.
+// `E_INTERNAL` for a module that does not exist. The project profile exposes the whole table, because
+// the bundled `default` hides this verb.
 test('archive runs the transition module rather than a missing one', () => {
   const dir = tmpProject();
   try {
-    const result = cli(['archive', 'demo', '--dir', dir]);
+    writeProfile(dir, 'wide', COMMANDS);
+    const result = cli(['archive', 'demo', '--dir', dir, '--profile', 'wide']);
     assert.equal(result.stderr.includes('E_INTERNAL'), false, `archive answered ${result.stderr.trim()}`);
     assert.ok(result.status === 0 || result.status === 1, `archive exited ${result.status}`);
     if (result.status === 0) {
@@ -313,4 +328,82 @@ test('archive runs the transition module rather than a missing one', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// The profile in force: the flag, then the `profile` key, then the bundled `default`. `schema` is the
+// observation at each level, because `default` hides it and `expanded` exposes it.
+test('the flag beats the configuration profile, which beats default', () => {
+  const dir = tmpProject();
+  try {
+    writeProfile(dir, 'wide', ['schema']);
+
+    const byDefault = cli(['schema', '--dir', dir]);
+    assert.equal(byDefault.status, 2, 'default must hide schema');
+    assert.match(byDefault.stderr, /^E_VERB_HIDDEN: verb 'schema' is hidden by profile 'default'/);
+
+    writeConfig(dir, 'wide');
+    const byConfig = cli(['schema', '--dir', dir]);
+    assert.equal(byConfig.status, 0, `the config profile did not reach the command: ${byConfig.stderr}`);
+    assert.match(byConfig.stdout, /^heavy /m);
+
+    const byFlag = cli(['--profile', 'default', 'schema', '--dir', dir]);
+    assert.equal(byFlag.status, 2, 'the flag must win over the config profile');
+    assert.match(byFlag.stderr, /^E_VERB_HIDDEN:/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unknown profile name is E_PROFILE_NOT_FOUND and exit 2', async () => {
+  const dir = tmpProject();
+  try {
+    const captured = sink();
+    const code = await main(['--profile', 'nope', 'check', '--dir', dir], { io: captured.io });
+    assert.equal(code, 2);
+    assert.equal(captured.out(), '');
+    assert.match(captured.err(), /^E_PROFILE_NOT_FOUND: /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a hidden verb under --json prints the refusal object and nothing on stdout', async () => {
+  const dir = tmpProject();
+  try {
+    const captured = sink();
+    const code = await main(['--json', 'schema', '--dir', dir], { io: captured.io });
+    assert.equal(code, 2);
+    assert.equal(captured.out(), '');
+    assert.equal(
+      captured.err(),
+      `${JSON.stringify({ event: 'error', code: 'E_VERB_HIDDEN', verb: 'schema', profile: 'default' })}\n`,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('schema is hidden under default and reachable under expanded', () => {
+  const dir = tmpProject();
+  try {
+    const hidden = cli(['--profile', 'default', 'schema', '--dir', dir]);
+    assert.equal(hidden.status, 2);
+    assert.match(hidden.stderr, /verb 'schema' is hidden by profile 'default'; --profile expanded exposes it/);
+
+    const shown = cli(['--profile', 'expanded', 'schema', '--dir', dir]);
+    assert.equal(shown.status, 0, `expanded did not reach schema: ${shown.stderr}`);
+    assert.match(shown.stdout, /^heavy /m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--help prints the same full table with and without --profile', () => {
+  const plain = cli(['--help']);
+  const profile = cli(['--profile', 'expanded', '--help']);
+  assert.equal(plain.status, 0);
+  assert.equal(profile.status, 0);
+  assert.equal(profile.stderr, '');
+  assert.equal(profile.stdout, plain.stdout, '--profile changed the help text');
+  assert.match(plain.stdout, /^  speclevel schema /m, '--help must list the verb default hides');
 });
