@@ -204,7 +204,7 @@ function readProfiles(dir) {
 }
 
 // The project's profiles over the bundled ones, file by file, and the profile resolution the
-// contract states: the flag, then the configuration key, then `default`.
+// contract states: the flag, then the configuration key, then `expanded`.
 function activeProfile(globals) {
   const rootDir = typeof globals.dir === 'string' && globals.dir !== '' ? globals.dir : '.';
   const files = { ...readProfiles(BUNDLED_PROFILES), ...readProfiles(path.join(rootDir, ...PROFILE_DIR)) };

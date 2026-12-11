@@ -112,6 +112,11 @@ test('a command no row names answers with the table\'s list, and every row is ac
         false,
         `the dispatch refuses ${command}, which the table carries`,
       );
+      assert.equal(
+        captured.err().includes('E_VERB_HIDDEN'),
+        false,
+        `the fallback profile hides ${command}, which the table carries`,
+      );
       assert.ok([0, 1, 2].includes(code), `${command}: exit ${code} is outside the table`);
     }
   } finally {
@@ -313,13 +318,12 @@ test('the dispatch follows an injected table: a row added is accepted, a row rem
 
 // The archive row names the transition module, which answers for the verb: the installed binary runs
 // the transition and prints its answer (here, the guard's own refusal or the moved line), never
-// `E_INTERNAL` for a module that does not exist. The project profile exposes the whole table, because
-// the bundled `default` hides this verb.
+// `E_INTERNAL` for a module that does not exist. No profile flag: the fallback `expanded` must expose
+// a verb the human surface hides.
 test('archive runs the transition module rather than a missing one', () => {
   const dir = tmpProject();
   try {
-    writeProfile(dir, 'wide', COMMANDS);
-    const result = cli(['archive', 'demo', '--dir', dir, '--profile', 'wide']);
+    const result = cli(['archive', 'demo', '--dir', dir]);
     assert.equal(result.stderr.includes('E_INTERNAL'), false, `archive answered ${result.stderr.trim()}`);
     assert.ok(result.status === 0 || result.status === 1, `archive exited ${result.status}`);
     if (result.status === 0) {
@@ -330,25 +334,23 @@ test('archive runs the transition module rather than a missing one', () => {
   }
 });
 
-// The profile in force: the flag, then the `profile` key, then the bundled `default`. `schema` is the
-// observation at each level, because `default` hides it and `expanded` exposes it.
-test('the flag beats the configuration profile, which beats default', () => {
+// The profile in force: the flag, then the `profile` key, then the bundled `expanded`. `schema` is the
+// observation at each level, because `expanded` exposes it and `default` hides it.
+test('the flag beats the configuration profile, which beats the expanded fallback', () => {
   const dir = tmpProject();
   try {
+    const byFallback = cli(['schema', '--dir', dir]);
+    assert.equal(byFallback.status, 0, `the fallback did not reach schema: ${byFallback.stderr}`);
+    assert.match(byFallback.stdout, /^heavy /m);
+
     writeProfile(dir, 'wide', ['schema']);
-
-    const byDefault = cli(['schema', '--dir', dir]);
-    assert.equal(byDefault.status, 2, 'default must hide schema');
-    assert.match(byDefault.stderr, /^E_VERB_HIDDEN: verb 'schema' is hidden by profile 'default'/);
-
     writeConfig(dir, 'wide');
     const byConfig = cli(['schema', '--dir', dir]);
     assert.equal(byConfig.status, 0, `the config profile did not reach the command: ${byConfig.stderr}`);
-    assert.match(byConfig.stdout, /^heavy /m);
 
     const byFlag = cli(['--profile', 'default', 'schema', '--dir', dir]);
     assert.equal(byFlag.status, 2, 'the flag must win over the config profile');
-    assert.match(byFlag.stderr, /^E_VERB_HIDDEN:/);
+    assert.match(byFlag.stderr, /^E_VERB_HIDDEN: verb 'schema' is hidden by profile 'default'/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -371,7 +373,7 @@ test('a hidden verb under --json prints the refusal object and nothing on stdout
   const dir = tmpProject();
   try {
     const captured = sink();
-    const code = await main(['--json', 'schema', '--dir', dir], { io: captured.io });
+    const code = await main(['--json', '--profile', 'default', 'schema', '--dir', dir], { io: captured.io });
     assert.equal(code, 2);
     assert.equal(captured.out(), '');
     assert.equal(
