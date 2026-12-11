@@ -250,8 +250,9 @@ function absent(tree, dir, artifact) {
 // A required artifact that is absent. The frozen catalogue owns the absence of intent,
 // architecture, contracts, tasks and grill; this checker owns the review ledger (from
 // `approved` only) and every custom id, so no specification that passes today starts
-// failing.
-function missingFindings({ lane, state, tree, dir }) {
+// failing. Exported for the lane the specification actually resolved to, which is the
+// bundled one when the project declares no lane file of its own.
+export function missingFindings({ lane, state, tree, dir }) {
   const findings = [];
   for (const artifact of lane.artifacts) {
     if (artifact.required !== true) continue;

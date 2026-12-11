@@ -600,7 +600,9 @@ export async function run(name, argv, globals = {}) {
   const data = projectDataFor(effectiveRoot, tree);
   const { bundledLanes: bundle, defaultWorkflow } = data;
 
-  if (only !== undefined && !SUBSET_ARTIFACTS.includes(only) && !laneArtifactIds(data.lanes).has(only)) {
+  // Any artifact id a *declared* lane defines: the bundled lanes are declared lanes too, so
+  // `--only=review` is accepted in a tree that declares no lane file of its own.
+  if (only !== undefined && !SUBSET_ARTIFACTS.includes(only) && !laneArtifactIds([...bundle, ...data.lanes]).has(only)) {
     throw usage(`--only accepts ${SUBSET_ARTIFACTS.join(', ')} or an artifact id a declared lane defines`);
   }
 
