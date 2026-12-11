@@ -7,7 +7,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,6 +63,7 @@ test('the light brief diagnoses a real defect and its acceptance names that comm
   assert.equal(model.diagnosis.exit, 1, 'the diagnosis must record a failing exit code');
   assert.notEqual(flattened(model.diagnosis.command), '');
   assert.notEqual(flattened(model.diagnosis.observed), '');
+  assert.match(model.lifecycle.shipped ?? '', /^[0-9a-f]{7,}$/, 'the shipped commit is not a hex id');
 
   const command = flattened(model.diagnosis.command);
   assert.ok(
@@ -105,4 +108,21 @@ test('the done task of the light plan carries an evidence record of the contract
   assert.ok(Number.isNaN(Date.parse(record.doneAt)) === false);
   assert.ok(Array.isArray(record.files) && record.files.length > 0);
   assert.ok(record.files.every((file) => typeof file === 'string' && file !== ''));
+});
+
+test('the light fix really reads a store saved with a byte-order mark', (t) => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'todo-cli-example-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const task = { id: 1, text: 'first', done: false, created: '2026-12-11T00:00:00.000Z' };
+  writeFileSync(path.join(directory, 'tasks.json'), `\uFEFF${JSON.stringify([task])}`);
+
+  const result = spawnSync(process.execPath, [path.join(EXAMPLE, 'src', 'cli.js'), 'list'], {
+    cwd: directory,
+    encoding: 'utf8',
+    timeout: 10000,
+  });
+
+  assert.equal(result.error, undefined, `the command failed to start: ${String(result.error)}`);
+  assert.equal(result.status, 0, `list exited ${result.status}: ${result.stderr}`);
+  assert.equal(result.stdout, '1. [ ] first\n');
 });

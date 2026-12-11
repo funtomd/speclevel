@@ -2,17 +2,17 @@
 
 # Tasks: fix-order
 
-A task is one unit of work that one executor takes to a verifiable result. Its block names the files
-the task touches, what it produces, what it reads and which check proves it.
+Задача — единица работы, которую один исполнитель доводит до проверяемого результата. В блоке
+названы файлы, которые задача трогает, что она создаёт, что читает и какая проверка это доказывает.
 
-- [x] 1. The store drops the byte-order mark before it parses
+- [x] 1. Хранилище снимает метку порядка байтов перед разбором
   - Files: `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`
   - Outputs: `examples/todo-cli/src/store.js`, `examples/todo-cli/test/store.test.js`
   - Inputs: `examples/todo-cli/specs/fix-order/brief.md`
-  - The read strips the leading UTF-8 byte-order mark and only then parses the JSON, so a file an
-    editor saved with the mark yields the same task list as a file without it; a file without the mark
-    reads as it did before, and a broken file still gives `E_STORE_UNREADABLE` and is not rewritten.
-    The owning test adds the case with the mark and leaves the earlier cases unchanged.
+  - Чтение снимает ведущую метку порядка байтов UTF-8 и только потом разбирает JSON, поэтому файл,
+    сохранённый редактором с меткой, даёт тот же список задач, что и файл без неё; файл без метки
+    читается как прежде, а испорченный файл по-прежнему даёт `E_STORE_UNREADABLE` и не перезаписывается.
+    Владеющий тест добавляет случай с меткой и оставляет прежние случаи без изменений.
   - _Type: backend_
   - _Requirements: 1_
   - _Tests: mvp_
@@ -26,4 +26,4 @@ the task touches, what it produces, what it reads and which check proves it.
 }
 ```
 
-The plan holds one task: the read fix and its test are one unit of work, and it has no dependencies.
+План держит одну задачу: правка чтения и её тест — одна единица работы, и зависимостей у неё нет.

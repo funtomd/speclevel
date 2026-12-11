@@ -13,45 +13,46 @@ agreed_by: alex
 agreed_at: 2026-12-11
 ---
 
-# Brief: the store reads a list its editor saved with a byte-order mark
+# Brief: хранилище читает список, сохранённый редактором с меткой порядка байтов
 
 State: done
-Questions: none — the refusal has one cause, the mark at the start of the file, and the fix removes it in the read.
+Questions: none — причина отказа одна, метка в начале файла, и правка снимает её при чтении.
 
 ## Behaviour
 
-The store reads a task list whatever editor saved it. When the store file begins with the UTF-8
-byte-order mark that Notepad and Windows PowerShell write, the command sees the same list it sees
-without one, prints it and exits 0; it no longer refuses the file for the mark alone. The mark belongs
-to the file's encoding and not to its data, so no command's answer depends on which editor last
-touched the list, and a reader who opens the file in an editor and saves it has not broken the
-commands.
+Хранилище читает список задач, каким бы редактором он ни был сохранён. Когда файл хранилища
+начинается с метки порядка байтов UTF-8, которую пишут «Блокнот» и Windows PowerShell, команда видит
+тот же список, что и без неё, печатает его и завершается кодом 0; файл она больше не отвергает из-за
+одной метки. Метка принадлежит кодировке файла, а не его данным, поэтому ответ команды не зависит от
+того, какой редактор последним трогал список, и читатель, открывший файл в редакторе и сохранивший
+его, не сломал команды.
 
 ## Acceptance
 
-1. WHEN the store file begins with the UTF-8 byte-order mark and holds one task THEN `list` SHALL
-   print that task's line and exit 0 (check: `'[{"id":1,"text":"first","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list`).
+1. WHEN файл хранилища начинается с метки порядка байтов UTF-8 и держит одну задачу THEN `list` SHALL
+   напечатать строку этой задачи и завершиться кодом 0 (check: `'[{"id":1,"text":"первая","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list`).
 
 ## Out of Scope
 
-- Every other encoding: a store file in UTF-16 or with a broken byte sequence stays unreadable and is
-  refused with `E_STORE_UNREADABLE`, because the mark is the only prefix the reader strips.
-- What the store writes: the command keeps writing the file without a mark, so its own output is
-  byte for byte what it is today.
-- The shape of a task: the four fields and their validation do not move.
+- Любая другая кодировка: файл хранилища в UTF-16 или с испорченной последовательностью байтов
+  остаётся нечитаемым и отвергается с `E_STORE_UNREADABLE`, потому что метка — единственный префикс,
+  который чтение снимает.
+- Что записывает хранилище: команда по-прежнему пишет файл без метки, поэтому её собственный вывод
+  байт в байт такой же, как сегодня.
+- Форма задачи: четыре поля и их проверка не двигаются.
 
 ## Verification
 
-Run from `examples/todo-cli`. After the fix the first command prints `1. [ ] first` and exits 0; on
-the tree as it stands today it prints `E_STORE_UNREADABLE` and exits 1. The example's suite and the
-check stay green.
+Запуск из `examples/todo-cli`. После правки первая команда печатает `1. [ ] первая` и завершается
+кодом 0; на сегодняшнем дереве она печатает `E_STORE_UNREADABLE` и завершается кодом 1. Набор тестов
+примера и проверка остаются зелёными.
 
 ```powershell
-'[{"id":1,"text":"first","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list
+'[{"id":1,"text":"первая","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list
 npm test
 ```
 
-From the repository root the tree reports no finding at `critical`:
+Из корня репозитория дерево не сообщает ни одной находки уровня `critical`:
 
 ```powershell
 node bin/speclevel.js check examples/todo-cli/specs
@@ -59,6 +60,6 @@ node bin/speclevel.js check examples/todo-cli/specs
 
 ## Diagnosis
 
-- Command: `'[{"id":1,"text":"first","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list`
+- Command: `'[{"id":1,"text":"первая","done":false,"created":"2026-12-11T00:00:00.000Z"}]' | Set-Content -Path tasks.json -Encoding UTF8; node src/cli.js list`
 - Exit: 1
-- Observed: `E_STORE_UNREADABLE`, the store's message that the file at `…\tasks.json` is not a JSON array of tasks
+- Observed: `E_STORE_UNREADABLE: файл …\tasks.json не разбирается как JSON-массив задач`

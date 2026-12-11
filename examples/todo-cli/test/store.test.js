@@ -73,6 +73,17 @@ test('list prints every task in number order with its mark', (t) => {
   assert.equal(result.stdout, '1. [x] первая\n2. [ ] вторая\n');
 });
 
+test('a store file saved with a byte-order mark reads as the same list', (t) => {
+  const directory = tempDir(t);
+  const task = { id: 1, text: 'первая', done: false, created: '2026-12-11T00:00:00.000Z' };
+  writeFileSync(storePath(directory), `\uFEFF${JSON.stringify([task])}`);
+
+  assert.deepEqual(readStore(storePath(directory)), [task]);
+  const result = runCli(directory, 'list');
+  assert.equal(result.code, 0);
+  assert.equal(result.stdout, '1. [ ] первая\n');
+});
+
 test('list on an empty store prints one line, exits 0 and creates no file', (t) => {
   const directory = tempDir(t);
   const result = runCli(directory, 'list');
