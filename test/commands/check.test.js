@@ -244,3 +244,172 @@ test('a path that does not exist is E_NOT_FOUND', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The lane and profile data files, the artifact selecting one, and the exploration link
+// (`contracts/data-files.md`, "Selection at run time"; `contracts/exploration.md`).
+
+// One lane of the project's own: `intent` plus a custom `research` artifact with two sections.
+const RESEARCH_LANE = `version: 1
+lane: research
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: research
+    path: research.md
+    kind: file
+    required: true
+    requires: []
+    sections:
+      - Question
+      - Evidence
+`;
+
+// The heavy intent, selecting the research lane and linking an exploration file.
+const RESEARCH_INTENT = INTENT.replace('kind: heavy', 'kind: heavy\nworkflow: research');
+
+function codesOf(findings) {
+  return findings.map((finding) => finding.code);
+}
+
+function newCodes(report) {
+  return [...report.checked.flatMap((entry) => entry.findings), ...report.global]
+    .map((finding) => finding.code)
+    .filter((code) => /^(SCHEMA|SECTION|PROFILE|EXPLORE)_/.test(code));
+}
+
+test('a declared lane selects its own checkers and checks its custom artifact', async () => {
+  const dir = project();
+  try {
+    write(dir, '.speclevel/schema/research.yaml', RESEARCH_LANE);
+    write(dir, 'specs/demo/intent.md', RESEARCH_INTENT);
+    write(dir, 'specs/demo/research.md', '## Question\n\nWhat is left?\n');
+
+    const { code, report } = await check(dir, ['--fail-on=none']);
+    const codes = codesOf(report.checked[0].findings);
+
+    for (const absent of ['ARCH_MISSING', 'CONTRACTS_EMPTY', 'TASK_NO_TASKS', 'GRILL_MISSING']) {
+      assert.equal(codes.includes(absent), false, `${absent} belongs to an artifact the lane omits`);
+    }
+    assert.equal(codes.includes('SECTION_MISSING'), true, 'the declared Evidence section is absent');
+    assert.equal(code, 0);
+
+    // `--only` accepts the id the declared lane defines and runs its one section checker.
+    const subset = await check(dir, ['--only=research', 'specs/demo']);
+    assert.equal(subset.report.subset, 'research');
+    assert.deepEqual(codesOf(subset.report.checked[0].findings), ['SECTION_MISSING']);
+
+    // `--file` infers the same custom artifact from the path its lane declares.
+    const byFile = await check(dir, ['--file', 'specs/demo/research.md']);
+    assert.equal(byFile.report.subset, 'research');
+    assert.deepEqual(codesOf(byFile.report.checked[0].findings), ['SECTION_MISSING']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a lane file that does not parse is SCHEMA_INVALID in global[] and the run completes', async () => {
+  const dir = project();
+  try {
+    // A tab is outside the restricted subset, so the lane loader refuses the whole file.
+    write(dir, '.speclevel/schema/heavy.yaml', 'version: 1\nlane: heavy\nartifacts:\n\t- id: intent\n');
+    write(dir, 'specs/demo/intent.md', INTENT);
+
+    const { code, report } = await check(dir, ['--fail-on=none']);
+    const invalid = report.global.filter((finding) => finding.code === 'SCHEMA_INVALID');
+
+    assert.equal(invalid.length, 1);
+    assert.equal(invalid[0].file, '.speclevel/schema/heavy.yaml', 'the path is project-relative');
+    assert.equal(report.checked.length, 1, 'the specification was still checked');
+    assert.equal(code, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a project profile naming an unknown verb is PROFILE_UNKNOWN_VERB', async () => {
+  const dir = project();
+  try {
+    write(dir, '.speclevel/profiles/default.json', '{"version":1,"name":"default","verbs":["init","teleport"]}\n');
+    write(dir, 'specs/demo/intent.md', INTENT);
+
+    const { report } = await check(dir, ['--fail-on=none']);
+    const unknown = report.global.filter((finding) => finding.code === 'PROFILE_UNKNOWN_VERB');
+
+    assert.equal(unknown.length, 1);
+    assert.equal(unknown[0].file, '.speclevel/profiles/default.json');
+    assert.match(unknown[0].message, /teleport/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a tree with no project data files yields no finding from the new families', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/intent.md', INTENT);
+
+    const { report } = await check(dir, ['--fail-on=none']);
+    assert.deepEqual(newCodes(report), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an explore link to a missing file is EXPLORE_LINK_UNKNOWN', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/intent.md', INTENT.replace('kind: heavy', 'kind: heavy\nexplore: ghost'));
+
+    const { report } = await check(dir, ['--fail-on=none']);
+    const link = report.checked[0].findings.filter((finding) => finding.code === 'EXPLORE_LINK_UNKNOWN');
+
+    assert.equal(link.length, 1);
+    assert.equal(link[0].file, '.speclevel/explore/ghost.md');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a misplaced exploration file is EXPLORE_INSIDE_SPECS once per run', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/intent.md', INTENT);
+    write(dir, 'specs/demo/exploration.md', '## Question\n\n## Options\n\n## Recommendation\n\n## Read\n');
+
+    const { report } = await check(dir, ['--fail-on=none']);
+    const misplaced = report.global.filter((finding) => finding.code === 'EXPLORE_INSIDE_SPECS');
+
+    assert.equal(misplaced.length, 1);
+    assert.equal(misplaced[0].file, 'specs/demo/exploration.md');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--only amendments keeps its frozen meaning and an id no lane declares is E_USAGE', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/intent.md', INTENT);
+    write(dir, 'specs/demo/amendments/001-fix.md', '---\nstatus: draft\nrevision: 1\naffects: 1\n---\n');
+
+    const { code, report } = await check(dir, ['--only=amendments', 'specs/demo']);
+    assert.equal(report.subset, 'amendments');
+    assert.equal(codesOf(report.checked[0].findings).includes('AMENDMENT_NO_EVIDENCE'), true);
+    assert.equal(code, 1);
+
+    await assert.rejects(
+      () => run('check', ['--only=teleport', 'specs/demo'], { dir, json: true, out: () => {} }),
+      (error) => {
+        assert.ok(error instanceof CliError);
+        assert.equal(error.code, 'E_USAGE');
+        return true;
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
