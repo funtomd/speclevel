@@ -179,7 +179,7 @@ test('the record row is the record contract\'s interface and the default profile
   assert.ok(row, 'the table carries the recording verb');
   assert.equal(row.module, './commands/record.js');
   assert.equal(row.skill, null, 'the verb calls no model');
-  assert.deepEqual(row.flags, ['--scope', '--specs-dir']);
+  assert.deepEqual(row.flags, ['--scope', '--specs-dir', '--agreed-by']);
   assert.deepEqual(row.exit, [0, 2]);
   if (RECORD_CONTRACT !== null) {
     assert.ok(RECORD_CONTRACT.includes('speclevel record <spec> --scope <paths>'));
@@ -190,6 +190,45 @@ test('the record row is the record contract\'s interface and the default profile
     readFileSync(new URL('../assets/profiles/default.json', import.meta.url), 'utf8'),
   );
   assert.ok(profile.verbs.includes('record'), 'the bundled default profile hides the recording verb');
+});
+
+// The defect this case exists for: the row's `flags` are what the boundary accepts
+// (`collectCommandArgs`), so a flag the command itself parses still fails at the door unless the row
+// declares it. The run is the real binary on a throwaway project, exactly as README and the skill
+// prescribe it, and the frontmatter proves it reached the command.
+test('the real CLI reaches record with --agreed-by and writes the attestation', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-record-cli-'));
+  try {
+    mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
+    writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), [
+      '---',
+      'kind: heavy',
+      'status: grilled',
+      'updated: 2026-12-01',
+      'revision: 1',
+      '---',
+      '',
+      '# Intent: demo',
+      '',
+      'The demo specification.',
+      '',
+    ].join('\n'));
+    writeFileSync(path.join(dir, 'specs', 'demo', 'review.md'), [
+      '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+      '',
+      '**Verdict: APPROVED** \u00b7 0 blockers',
+      '',
+    ].join('\n'));
+
+    const result = cli(dir, ['record', 'demo', '--scope', 'intent.md', '--agreed-by', 'e2e']);
+    assert.equal(result.status, 0, `record exits 0, got ${result.status}: ${result.stderr}`);
+
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    assert.match(text, /^status: approved$/m);
+    assert.match(text, /^agreed_by: e2e$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // The defect this file exists to catch: a row whose `module` names a file that does not exist

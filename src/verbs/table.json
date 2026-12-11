@@ -165,7 +165,7 @@
       "exit": [0, 2],
       "usage": "record <spec> --scope <paths>",
       "summary": "Record the last review round in the fields the merge gate reads",
-      "flags": ["--scope", "--specs-dir"],
+      "flags": ["--scope", "--specs-dir", "--agreed-by"],
       "module": "./commands/record.js",
       "door": null
     },
