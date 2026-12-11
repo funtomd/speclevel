@@ -173,16 +173,18 @@ function nodeMajor(versionString) {
   return Number.parseInt(String(versionString).split('.')[0], 10);
 }
 
-// Every profile file in one directory, keyed by its declared name. A file that does not parse is the
-// checker's finding, not the boundary's fault, so it is left out here and the bundled file of the
-// same name stays in force.
+// Every profile file in one directory: the parsed profiles keyed by their declared name, and the
+// files that exist but cannot be read or parsed, keyed by their base name. A broken file is kept
+// aside rather than reported here, because only a name the resolution actually picks is a fault
+// (`E_DATA_FILE`); one nobody selects is the `check` run's finding.
 function readProfiles(dir) {
   const profiles = {};
+  const broken = {};
   let names;
   try {
     names = readdirSync(dir);
   } catch {
-    return profiles;
+    return { profiles, broken };
   }
   for (const name of names.sort()) {
     if (!name.endsWith('.json')) {
@@ -193,22 +195,40 @@ function readProfiles(dir) {
     try {
       text = readFileSync(file, 'utf8');
     } catch {
+      broken[name.slice(0, -'.json'.length)] = file;
       continue;
     }
     const parsed = parseProfile(text, file);
     if (parsed.ok) {
       profiles[parsed.profile.name] = parsed.profile;
+    } else {
+      broken[name.slice(0, -'.json'.length)] = file;
     }
   }
-  return profiles;
+  return { profiles, broken };
 }
 
 // The project's profiles over the bundled ones, file by file, and the profile resolution the
-// contract states: the flag, then the configuration key, then `expanded`.
+// contract states: the flag, then the configuration key, then `expanded`. A chosen name that maps
+// to a file which exists but cannot be read or parsed is `E_DATA_FILE` naming it; only a name no
+// file declares is `E_PROFILE_NOT_FOUND`.
 function activeProfile(globals) {
   const rootDir = typeof globals.dir === 'string' && globals.dir !== '' ? globals.dir : '.';
-  const files = { ...readProfiles(BUNDLED_PROFILES), ...readProfiles(path.join(rootDir, ...PROFILE_DIR)) };
+  const bundled = readProfiles(BUNDLED_PROFILES);
+  const project = readProfiles(path.join(rootDir, ...PROFILE_DIR));
+  const files = { ...bundled.profiles, ...project.profiles };
+  const broken = { ...bundled.broken, ...project.broken };
   const resolved = resolveProfile({ flag: globals.profile, config: readConfig(rootDir), files });
+  // The project's file shadows the bundled one by name, so a broken project file is the fault even
+  // when a bundled file of the same name still parses.
+  const file = broken[resolved.name];
+  if (file !== undefined) {
+    throw new CliError(
+      'E_DATA_FILE',
+      `profile '${resolved.name}' is declared by ${file}, which cannot be read or parsed`,
+      EXIT_ERROR,
+    );
+  }
   if (resolved.profile === null) {
     throw new CliError(
       'E_PROFILE_NOT_FOUND',

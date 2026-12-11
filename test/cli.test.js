@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -285,6 +285,9 @@ test('an unknown verb answers with the table\'s own verb list and exit 2', async
   }
 });
 
+// The synthetic row rides an exposed command with `probe` as its alias: the profile gates the
+// command token, and a verb no bundled profile lists is refused before its module is imported, so a
+// row of its own name would prove the gate and never the dispatch.
 test('the dispatch follows an injected table: a row added is accepted, a row removed is unknown', async () => {
   const { verbTable } = await import('../src/verbs.js');
   const table = verbTable();
@@ -296,24 +299,32 @@ test('the dispatch follows an injected table: a row added is accepted, a row rem
 
   const probe = {
     verb: 'probe',
-    command: 'probe',
-    aliases: [],
-    argument: 'none',
+    command: 'plan',
+    aliases: ['probe'],
+    argument: 'slug',
     preconditions: 'none',
-    artifact: 'nothing',
+    artifact: 'the plan object',
     skill: null,
     exit: [0, 2],
-    usage: 'probe',
+    usage: 'probe <spec>',
     summary: 'A row added to the table',
-    flags: [],
+    flags: ['--specs-dir'],
     module: './commands/plan.js',
     door: null,
   };
   const withProbe = { ...table, verbs: [...table.verbs, probe] };
-  const added = sink();
-  const addedCode = await main(['probe'], { table: withProbe, io: added.io });
-  assert.equal(added.err().includes("unknown command 'probe'"), false, 'an added row must be accepted');
-  assert.equal(addedCode, 2, 'the probe module still requires its own argument');
+  const dir = tmpProject();
+  try {
+    const added = sink();
+    const addedCode = await main(['probe', 'ghost', '--dir', dir], { table: withProbe, io: added.io });
+    assert.equal(added.err().includes("unknown command 'probe'"), false, 'an added row must be accepted');
+    assert.equal(added.err().includes('E_VERB_HIDDEN'), false, 'the alias must reach its module, not the gate');
+    // The module answered in its own shape: plan's own refusal of a specification it cannot find.
+    assert.equal(addedCode, 2);
+    assert.match(added.err(), /^E_SPEC_NOT_FOUND: /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // The archive row names the transition module, which answers for the verb: the installed binary runs
@@ -367,6 +378,80 @@ test('an unknown profile name is E_PROFILE_NOT_FOUND and exit 2', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// A chosen name that maps to a file which exists but cannot be read or parsed is E_DATA_FILE naming
+// the file; only a name no file declares is E_PROFILE_NOT_FOUND (`contracts/data-files.md`, Errors).
+// A directory in the file's place is the unreadable case the platform raises for every reader.
+test('a chosen profile file that cannot be read is E_DATA_FILE naming it', async () => {
+  const dir = tmpProject();
+  try {
+    mkdirSync(path.join(dir, '.speclevel', 'profiles', 'wide.json'), { recursive: true });
+    const captured = sink();
+    const code = await main(['--profile', 'wide', 'schema', '--dir', dir], { io: captured.io });
+    assert.equal(code, 2);
+    assert.equal(captured.out(), '');
+    assert.match(captured.err(), /^E_DATA_FILE: /);
+    assert.ok(captured.err().includes('wide.json'), `the message omits the file: ${captured.err()}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a configuration-named profile file that does not parse is E_DATA_FILE naming it', async () => {
+  const dir = tmpProject();
+  try {
+    writeProfile(dir, 'wide', ['schema']);
+    writeFileSync(path.join(dir, '.speclevel', 'profiles', 'wide.json'), '{ not json');
+    writeConfig(dir, 'wide');
+    const captured = sink();
+    const code = await main(['check', '--dir', dir], { io: captured.io });
+    assert.equal(code, 2);
+    assert.equal(captured.out(), '');
+    assert.match(captured.err(), /^E_DATA_FILE: /);
+    assert.ok(captured.err().includes('wide.json'), `the message omits the file: ${captured.err()}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The fallback name is resolved the same way: a broken file it picks is E_DATA_FILE, while a broken
+// file nobody selects stays the `check` run's finding and never fails the boundary.
+test('a broken profile file is E_DATA_FILE only when the resolution picks it', () => {
+  const dir = tmpProject();
+  try {
+    const profiles = path.join(dir, '.speclevel', 'profiles');
+    mkdirSync(profiles, { recursive: true });
+    writeFileSync(path.join(profiles, 'stray.json'), '{ not json');
+    const unaffected = cli(['schema', '--dir', dir]);
+    assert.equal(unaffected.status, 0, `a broken file nobody selects failed the run: ${unaffected.stderr}`);
+
+    writeFileSync(path.join(profiles, 'expanded.json'), '{"version":1,"name":"expanded"}');
+    const picked = cli(['schema', '--dir', dir]);
+    assert.equal(picked.status, 2);
+    assert.equal(picked.stdout, '');
+    assert.match(picked.stderr, /^E_DATA_FILE: /);
+    assert.ok(picked.stderr.includes('expanded.json'), `the message omits the file: ${picked.stderr}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Requirement 10.2: the command surface exposes no exploration verb in either profile, so neither
+// bundled profile lists one and `--help` - which prints the whole table - lists one nowhere.
+test('neither bundled profile and no --help line exposes an exploration verb', () => {
+  const dir = new URL('../assets/profiles/', import.meta.url);
+  const names = readdirSync(dir).filter((entry) => entry.endsWith('.json'));
+  assert.ok(names.length > 0, 'no bundled profile was read');
+  for (const name of names) {
+    const profile = JSON.parse(readFileSync(new URL(name, dir), 'utf8'));
+    for (const verb of profile.verbs) {
+      assert.equal(verb.includes('explore'), false, `${name} exposes ${verb}`);
+    }
+  }
+  const help = cli(['--help']);
+  assert.equal(help.status, 0);
+  assert.equal(help.stdout.includes('explore'), false, '--help lists an exploration verb');
 });
 
 test('a hidden verb under --json prints the refusal object and nothing on stdout', async () => {
