@@ -80,6 +80,8 @@ never trust a number the specification states about itself.
 
 ## Step 2 — Fan out, one read-only pass per artifact
 
+A light specification does not fan out: it is read in the one pass the preamble describes.
+
 Start one pass for each artifact — `intent.md`, `architecture.md`, `tasks.md`, `grill.md` and every
 file in `contracts/` — and run them **concurrently**. All passes start in one batch; no pass waits
 for another, because the artifacts do not depend on each other's reading.
@@ -149,7 +151,7 @@ A whole round, as it lands in the file:
 ```markdown
 ## Round 3 — 2026-12-07 ~09:12 — `speclevel-review` on `<model id>`
 
-**Verdict: CHANGES REQUESTED** · 2 blockers · 3 non-blockers · 4.1 min
+**Verdict: CHANGES REQUESTED** · mode light · 2 blockers · 3 non-blockers · 4.1 min
 
 1. `intent.md:92` — requirement 1.4 contradicts the CLI error table — pick one rule.
 2. `tasks.md:41` — task 7 names a file no wave creates — create it in wave 1.
@@ -175,7 +177,7 @@ it.
 - kind: close
 - reviewer: agent-3
 
-**Verdict: APPROVED** · 0 blockers · 4.0 min
+**Verdict: APPROVED** · mode light · 0 blockers · 4.0 min
 ```
 
 ## Step 5 — Return one line

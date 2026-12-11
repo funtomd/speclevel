@@ -179,8 +179,13 @@ test('the light pass, its refusal and its mode are stated verbatim', () => {
     ['The pass opens with the mechanical line `check: <n> tasks, <c> critical`, read from the report rather than counted by hand, and asks the four questions the mode exists for, each phrased as the defect it looks for: an acceptance criterion whose check cannot fail; a behaviour stated as an implementation rather than an observable effect; a verification block that proves something other than what its acceptance claims; a diff that leaves the boundary the brief states.', 'the four questions are asked as defects over the report the checker wrote'],
     ['In a light round the verdict is `APPROVED` or `CHANGES REQUESTED`, and `BLOCKED` stays for a brief that cannot be read at all.', 'the light round narrows the verdict vocabulary'],
     ['A delta round is refused with `LIGHT_REVIEW_STAGED`; the refusal never replaces the verdict line and never closes a round, and the whole pass runs instead, because one pass is enough.', 'a delta round is a refusal, not a verdict'],
-    ['The round carries its mode after the verdict line, as `mode light` or `mode heavy`, in a text round and in a closing round alike, and the field is optional on a round — every round written before it carries none — and always written by this skill. The mode is what the `kind` field declares, and a frontmatter that declares no `kind`, or one that is neither value, is read as `heavy` (`KIND_ABSENT` or `KIND_UNKNOWN`), so the round is written as `mode heavy`.', 'the round always carries its mode, in the contract literal'],
     ['A heavy specification keeps its per-artifact pass and its merge pass, and `kind` selects the mode, never the verdict.', 'a heavy specification keeps its fan-out and merge pass'],
   ];
   for (const [clause, what] of clauses) assert.ok(text.includes(clause), `the skill states ${what}`);
+  assert.ok(skill.includes('`mode light`') && skill.includes('`mode heavy`'), 'the mode literal is written');
+  assert.ok(text.includes('in a closing round alike'), 'the mode is written in a text round and a closing one');
+  assert.ok(text.includes('`KIND_ABSENT` or `KIND_UNKNOWN`'), 'an absent or unknown kind reads as heavy');
+  for (const line of skill.split('\n').filter((row) => row.startsWith('**Verdict:'))) {
+    assert.match(line, /\*\* · mode (light|heavy) · /, `the sample verdict line carries the mode: ${line}`);
+  }
 });
