@@ -13,10 +13,18 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { managedBlock, resolveConventions, upsertManagedBlock } from '../agents/conventions.js';
+import {
+  byId,
+  kitDirectory,
+  managedBlock,
+  resolveConventions,
+  upsertManagedBlock,
+} from '../agents/conventions.js';
+import { detectAgents } from '../agents/detect.js';
 import { CONFIG_VERSION, readConfig } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
@@ -184,7 +192,8 @@ function templateFiles() {
 }
 
 // `auto` asks whether a convention's agent directory exists. An empty directory is still the user's
-// choice, which is why this is an existence probe and not the non-empty-dir helper.
+// choice, which is why this is an existence probe and not the non-empty-dir helper. It is also the
+// probe the detection receives for the project, and the same one is asked of the home directory.
 function directoryExists(dirPath) {
   try {
     return statSync(dirPath).isDirectory();
@@ -194,6 +203,18 @@ function directoryExists(dirPath) {
     }
     throw new CliError('E_IO', `cannot inspect ${dirPath}: ${error.message}`);
   }
+}
+
+// The detection of one run: the project probe asks the project root, the home probe the home
+// directory the operating system names, and the path probe the rule `commandOnPath` already carries.
+// The two directories are read and never written; the home root is resolved here so a test pins it by
+// setting the variables the platform uses, instead of touching the real directory.
+function describeMachine(root, home) {
+  return detectAgents({
+    projectExists: (relative) => directoryExists(path.join(root, ...relative.split('/'))),
+    homeExists: (relative) => directoryExists(path.join(home, ...relative.split('/'))),
+    onPath: (name) => commandOnPath(name, root),
+  });
 }
 
 // Bundled text is normalised to LF as it is read. A Windows checkout can serve carriage returns to a
@@ -231,14 +252,15 @@ export function assetHash(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-// The install record's text: the version this tool wrote and the hash of every file it owns whole.
-// The keys are sorted, so a second run writes the same bytes and reports the file unchanged.
-function installRecordText(owned) {
+// The install record's text: the version this tool wrote, the hash of every file it owns whole, and
+// the conventions the detection found with the sources that named each. The keys are sorted, so a
+// second run writes the same bytes and reports the file unchanged.
+function installRecordText(owned, detected) {
   const files = {};
   for (const [relative, content] of [...owned].sort((left, right) => (left[0] < right[0] ? -1 : 1))) {
     files[relative] = assetHash(content);
   }
-  return `${JSON.stringify({ version: version(), files }, null, 2)}\n`;
+  return `${JSON.stringify({ version: version(), files, detected }, null, 2)}\n`;
 }
 
 /**
@@ -366,6 +388,10 @@ export function installTargets(root, options = {}) {
     typeof options.specsDir === 'string' && options.specsDir !== '' ? options.specsDir : 'specs';
   const conventions = Array.isArray(options.conventions) ? options.conventions : [];
   const commandMissing = options.commandMissing === true;
+  // `update` reads this same layout and never computes a detection of its own, so the list is filled
+  // here from the machine when the caller did not pass one: a project installed before this field
+  // existed gains it on its next run and loses nothing.
+  const detected = Array.isArray(options.detected) ? options.detected : describeMachine(root, homedir());
 
   // The files this tool owns whole: its hash is what the install record holds, and a different
   // content is a file this tool did not write.
@@ -411,7 +437,7 @@ export function installTargets(root, options = {}) {
   };
 
   add('.speclevel/config.json', configText(specsDir, conventions.map((row) => row.id)), DERIVED);
-  add(INSTALL_FILE, installRecordText(owned), DERIVED);
+  add(INSTALL_FILE, installRecordText(owned, detected), DERIVED);
 
   const ignoreCurrent = readIfPresent(path.join(root, '.gitignore'));
   add('.gitignore', gitignoreText(ignoreCurrent), DERIVED);
@@ -555,11 +581,36 @@ function binaryCollision(root) {
 }
 
 /** The plan `init` would write, with each entry's status; exported so a test reads the plan itself. */
-export function installationPlan(root, { specsDir, conventions, templates = false, commandMissing = false, force = false }) {
-  return installTargets(root, { specsDir, conventions, templates, commandMissing }).map((entry) => ({
+export function installationPlan(
+  root,
+  { specsDir, conventions, templates = false, commandMissing = false, force = false, detected },
+) {
+  return installTargets(root, { specsDir, conventions, templates, commandMissing, detected }).map((entry) => ({
     ...entry,
     status: statusFor(entry, readIfPresent(entry.absolute), force),
   }));
+}
+
+// The report of one run, one line per agent: the conventions the detection found with the sources
+// that named each, and — when the flag decided instead — the kits it forced. A discovered convention
+// carries its kit directory only when this run installs that kit, because a line that claimed one
+// would name a directory nothing was written to.
+function reportLines({ agent, detection, conventions }) {
+  const installed = new Set(conventions.map((row) => row.id));
+  const lines = detection.map((entry) => {
+    const kit = installed.has(entry.id) ? ` · kit ${kitDirectory(byId(entry.id))}` : '';
+    return `found ${entry.id} · ${entry.sources.join(', ')}${kit}`;
+  });
+  if (agent === 'auto') {
+    if (detection.length === 0) {
+      lines.push('nothing found · the opencode kit is installed');
+    }
+    return lines;
+  }
+  for (const row of conventions) {
+    lines.push(`forced ${row.id} · kit ${kitDirectory(row)}`);
+  }
+  return lines;
 }
 
 /**
@@ -577,10 +628,12 @@ export async function run(name, argv, globals) {
   const existing = readConfig(root);
   const specsDir = existing.specsDir;
 
-  const conventions = resolveConventions({
-    requested: options.agent,
-    rootExists: (relativePath) => directoryExists(path.join(root, ...relativePath.split('/'))),
-  });
+  // The detection runs on every path and only the automatic choice obeys it: a forced run still
+  // prints and records what the machine carries, so a wrong guess can cost a kit but never override
+  // a person's instruction.
+  const detection = describeMachine(root, homedir());
+  const conventions = resolveConventions({ requested: options.agent, detected: detection });
+  const report = reportLines({ agent: options.agent, detection, conventions });
 
   const binary = binaryCollision(root);
   if (binary !== null) {
@@ -594,6 +647,7 @@ export async function run(name, argv, globals) {
     templates: options.templates,
     commandMissing,
     force: options.force,
+    detected: detection,
   });
 
   // A collision is a refusal of the run, before a single byte is written: the file holds content
@@ -628,10 +682,14 @@ export async function run(name, argv, globals) {
     const payload = {
       event: 'result',
       command: 'init',
+      detected: detection,
       actions: actions.map((action) => ({ path: action.path, status: action.status })),
     };
     process.stdout.write(`${JSON.stringify(payload)}\n`);
   } else {
+    for (const line of report) {
+      process.stdout.write(`${line}\n`);
+    }
     const prefix = options.dryRun ? 'plan: ' : '';
     for (const action of actions) {
       process.stdout.write(`${prefix}${action.status} ${action.path}\n`);

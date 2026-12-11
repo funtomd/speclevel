@@ -45,6 +45,22 @@ const GIT_ENV = {
 // The em dash the principles rule grammar requires between the title and the statement.
 const DASH = '\u2014';
 
+// The detection reads the home directory and the execution path, so every command in this file is
+// run on one machine: an empty home directory, and a PATH holding the one directory `git` lives in
+// and no agent binary. A host carrying `claude` would otherwise install a kit this file never writes.
+const MACHINE = mkdtempSync(path.join(tmpdir(), 'speclevel-e2e-machine-'));
+
+function executableDirectory(name) {
+  const lookup = process.platform === 'win32'
+    ? spawnSync('where', [name], { encoding: 'utf8', windowsHide: true })
+    : spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' });
+  const first = (lookup.stdout ?? '').split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '');
+  return first === undefined ? null : path.dirname(first);
+}
+
+const GIT_DIRECTORY = executableDirectory('git');
+const MACHINE_PATH = [MACHINE, GIT_DIRECTORY].filter((directory) => directory !== null).join(path.delimiter);
+
 let dir;
 let initialCommit;
 let workCommit;
@@ -66,7 +82,15 @@ function cli(cwd, args) {
   const result = spawnSync(process.execPath, [CLI, ...args], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, ...GIT_ENV, SPECLEVEL_OWNER: '' },
+    env: {
+      ...process.env,
+      ...GIT_ENV,
+      SPECLEVEL_OWNER: '',
+      HOME: MACHINE,
+      USERPROFILE: MACHINE,
+      PATH: MACHINE_PATH,
+      Path: MACHINE_PATH,
+    },
     shell: false,
     windowsHide: true,
   });
@@ -206,6 +230,7 @@ before(() => {
 
 after(() => {
   rmSync(dir, { recursive: true, force: true });
+  rmSync(MACHINE, { recursive: true, force: true });
 });
 
 // Step 1: `init --templates` lays out the workspace, the project copy of the template set and the

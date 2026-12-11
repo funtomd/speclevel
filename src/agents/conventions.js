@@ -1,8 +1,8 @@
 // Agent conventions and the one managed block speclevel keeps in an instruction file.
 //
-// This module is data plus pure functions: the caller owns the disk. Resolution asks a supplied
-// `rootExists(pathRelativeToProjectRoot)` instead of touching the filesystem, so the command that
-// installs a convention decides what "exists" means and this module stays testable without a disk.
+// This module is data plus pure functions: the caller owns the disk. The detection asks the probes
+// `src/agents/detect.js` receives instead of touching the filesystem, so the command that installs a
+// convention decides what "exists" means and this module stays testable without a disk.
 
 import { CliError } from '../exit.js';
 
@@ -21,11 +21,15 @@ export const LEGACY_END = '<!-- speclevel:end -->';
 // claude have one; codex has no slash command surface at all, and `null` says so rather than a
 // directory `init` would create for nothing.
 //
+// `binary` is the name the execution path is asked for by the detection, beside the directories the
+// row already carries, so the third source is a field of this table and not a second list.
+//
 // `instructionsFiles` is both files every convention writes, in this order: the agent may be any of
 // the three, so a rule that depends on a detected directory is a rule deleting a directory can lose.
 export const AGENTS = Object.freeze([
   Object.freeze({
     id: 'opencode',
+    binary: 'opencode',
     instructionsFiles: Object.freeze(['AGENTS.md', 'CLAUDE.md']),
     skillsDir: '.opencode/skills',
     agentsDir: '.opencode/agents',
@@ -33,6 +37,7 @@ export const AGENTS = Object.freeze([
   }),
   Object.freeze({
     id: 'claude',
+    binary: 'claude',
     instructionsFiles: Object.freeze(['AGENTS.md', 'CLAUDE.md']),
     skillsDir: '.claude/skills',
     agentsDir: '.claude/agents',
@@ -40,6 +45,7 @@ export const AGENTS = Object.freeze([
   }),
   Object.freeze({
     id: 'codex',
+    binary: 'codex',
     instructionsFiles: Object.freeze(['AGENTS.md', 'CLAUDE.md']),
     skillsDir: '.codex/skills',
     agentsDir: '.codex/agents',
@@ -70,22 +76,23 @@ export function byId(id) {
   return row === undefined ? null : row;
 }
 
-// The parent directory of a skills directory: `.opencode/skills` -> `.opencode`. That parent is what
-// `auto` tests for, because an agent directory may be empty and still be the user's choice.
-function agentDirOf(skillsDir) {
-  const cut = skillsDir.lastIndexOf('/');
-  return cut === -1 ? skillsDir : skillsDir.slice(0, cut);
+// The parent directory of a skills directory: `.opencode/skills` -> `.opencode`. That parent is the
+// directory a convention's kit is installed into, and it is what the detection tests first, because
+// an agent directory may be empty and still be the user's choice.
+export function kitDirectory(row) {
+  const cut = row.skillsDir.lastIndexOf('/');
+  return cut === -1 ? row.skillsDir : row.skillsDir.slice(0, cut);
 }
 
 /**
  * The conventions to install.
  *
- * `requested` is `auto`, `all`, `none` or one convention id. `auto` installs every convention whose
- * agent directory exists, or the opencode convention when none does; `all` returns every row;
- * `none` returns an empty list; an explicit id returns that one row. An unknown id is a usage error,
- * because a typo must not silently install nothing.
+ * `requested` is `auto`, `all`, `none` or one convention id. `auto` installs every convention the
+ * detection names, in the order it named them, or the opencode convention when it names none;
+ * `all` returns every row; `none` returns an empty list; an explicit id returns that one row. An
+ * unknown id is a usage error, because a typo must not silently install nothing.
  */
-export function resolveConventions({ requested = 'auto', rootExists } = {}) {
+export function resolveConventions({ requested = 'auto', detected = [] } = {}) {
   if (requested === 'none') {
     return [];
   }
@@ -93,10 +100,9 @@ export function resolveConventions({ requested = 'auto', rootExists } = {}) {
     return AGENTS.slice();
   }
   if (requested === 'auto') {
-    const exists = typeof rootExists === 'function' ? rootExists : () => false;
-    const installed = AGENTS.filter((row) => exists(agentDirOf(row.skillsDir)) === true);
-    if (installed.length > 0) {
-      return installed;
+    const rows = conventionsOf((Array.isArray(detected) ? detected : []).map((entry) => entry.id));
+    if (rows.length > 0) {
+      return rows;
     }
     return [byId('opencode')];
   }

@@ -1,0 +1,79 @@
+// The detection of agent conventions (Requirement 15.1, 15.2). Three readers arrive as ports, so
+// every case is a machine made of functions: no temporary directory, no real home, no spawned
+// process. The answer is the conventions in the order of the one table, each with the sources that
+// named it.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { directoriesOf, detectAgents } from '../src/agents/detect.js';
+import { byId } from '../src/agents/conventions.js';
+
+const nothing = () => false;
+const has = (...paths) => (value) => paths.includes(value);
+const hasBinary = (...names) => (value) => names.includes(value);
+
+function machine({ project = [], home = [], binaries = [] } = {}) {
+  return {
+    projectExists: has(...project),
+    homeExists: has(...home),
+    onPath: hasBinary(...binaries),
+  };
+}
+
+test('the directories of a convention are its kit directory and the three it writes into', () => {
+  assert.deepEqual(directoriesOf(byId('opencode')), [
+    '.opencode',
+    '.opencode/skills',
+    '.opencode/agents',
+    '.opencode/commands',
+  ]);
+  assert.deepEqual(directoriesOf(byId('codex')), ['.codex', '.codex/skills', '.codex/agents']);
+});
+
+test('a directory inside the project names its convention, whichever one of them it is', () => {
+  for (const directory of ['.claude', '.claude/skills', '.claude/agents', '.claude/commands']) {
+    assert.deepEqual(detectAgents(machine({ project: [directory] })), [
+      { id: 'claude', sources: ['project'] },
+    ]);
+  }
+});
+
+test('the same directories under the home directory name the convention too', () => {
+  assert.deepEqual(detectAgents(machine({ home: ['.codex/skills'] })), [
+    { id: 'codex', sources: ['home'] },
+  ]);
+});
+
+test('a binary on the execution path names its convention with no directory anywhere', () => {
+  assert.deepEqual(detectAgents(machine({ binaries: ['opencode'] })), [
+    { id: 'opencode', sources: ['path'] },
+  ]);
+});
+
+test('a directory names its convention while its binary is absent', () => {
+  const found = detectAgents(machine({ project: ['.opencode'], binaries: [] }));
+  assert.deepEqual(found, [{ id: 'opencode', sources: ['project'] }]);
+});
+
+test('two sources naming one convention are reported once, with both', () => {
+  assert.deepEqual(detectAgents(machine({ project: ['.claude'], home: ['.claude'], binaries: ['claude'] })), [
+    { id: 'claude', sources: ['project', 'home', 'path'] },
+  ]);
+});
+
+test('the answer follows the order of the one table, not the order of the probes', () => {
+  const found = detectAgents(
+    machine({ project: ['.codex/commands', '.opencode'], home: ['.codex'], binaries: ['opencode'] }),
+  );
+  assert.deepEqual(
+    found.map((entry) => entry.id),
+    ['opencode', 'codex'],
+  );
+});
+
+test('a machine that names nothing answers nothing', () => {
+  assert.deepEqual(detectAgents(machine()), []);
+  assert.deepEqual(detectAgents(), []);
+  assert.deepEqual(detectAgents({ projectExists: nothing }), []);
+});

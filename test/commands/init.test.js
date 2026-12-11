@@ -93,35 +93,52 @@ const IGNORE_BLOCK = [
 ].join('\n');
 
 // The block's last line is about the machine, so every run in this file is given the same machine:
-// a directory holding a `speclevel` executable, first on PATH. The tests about the missing command
-// pass their own PATH instead.
+// a directory holding a `speclevel` executable, first on PATH, and an empty home directory. The
+// detection reads both the home directory and the execution path, so a test that inherited either
+// would depend on the machine that runs it. The tests about a found convention build their own home.
 const BIN = mkdtempSync(path.join(tmpdir(), 'speclevel-bin-'));
 writeFileSync(path.join(BIN, 'speclevel'), '#!/bin/sh\n');
-after(() => rmSync(BIN, { recursive: true, force: true }));
+const HOME = mkdtempSync(path.join(tmpdir(), 'speclevel-home-'));
+after(() => {
+  rmSync(BIN, { recursive: true, force: true });
+  rmSync(HOME, { recursive: true, force: true });
+});
 
-function envWith(directories) {
-  const value = [...directories, process.env.PATH ?? '', process.env.Path ?? '']
-    .filter((dir) => dir !== '')
-    .join(path.delimiter);
-  const env = { ...process.env };
-  delete env.Path;
-  env.PATH = value;
-  env.Path = value;
-  return env;
-}
-
-// PATH and nothing else: the machine a project without the command runs on. The directory holding
-// the fake command is prepended rather than appended, so this host's own install cannot answer.
-function envOnly(directories) {
+// A machine with the given directories on PATH and the given home directory. `HOME` and
+// `USERPROFILE` are both set, because a platform may read either of them for the home root.
+function environment(directories, home = HOME) {
   const value = directories.join(path.delimiter);
   const env = { ...process.env };
   delete env.Path;
   env.PATH = value;
   env.Path = value;
+  env.HOME = home;
+  env.USERPROFILE = home;
   return env;
 }
 
-const DEFAULT_ENV = envWith([BIN]);
+// A fake `speclevel` command beside the fixture bin directory: PATH holds that and nothing else, so
+// no real agent binary on the host can be detected.
+function envWith(directories) {
+  return environment([...directories, BIN]);
+}
+
+// PATH and nothing else: the machine a project without the command runs on. The directory holding
+// the fake command is prepended rather than appended, so this host's own install cannot answer.
+function envOnly(directories) {
+  return environment(directories);
+}
+
+// A home directory carrying the given directories, for a test about the home source.
+function homeWith(...directories) {
+  const home = mkdtempSync(path.join(tmpdir(), 'speclevel-home-'));
+  for (const directory of directories) {
+    mkdirSync(path.join(home, ...directory.split('/')), { recursive: true });
+  }
+  return home;
+}
+
+const DEFAULT_ENV = envWith([]);
 
 function project() {
   return mkdtempSync(path.join(tmpdir(), 'speclevel-init-'));
@@ -135,8 +152,18 @@ function lines(result) {
   return result.stdout.split('\n').filter((line) => line !== '');
 }
 
+// The one line the automatic choice prints when the detection found nothing, so a plan assertion is
+// never also an assertion about the machine.
+const NOTHING_FOUND = 'nothing found · the opencode kit is installed';
+
+function isReport(line) {
+  return line.startsWith('found ') || line.startsWith('forced ') || line === NOTHING_FOUND;
+}
+
 function planned(result) {
-  return lines(result).map((line) => line.split(' ').slice(1).join(' '));
+  return lines(result)
+    .filter((line) => !isReport(line))
+    .map((line) => line.replace(/^plan: /, '').split(' ').slice(1).join(' '));
 }
 
 // Every file under `dir`, keyed by a forward-slash relative path, with its bytes and its mtime.
@@ -181,11 +208,12 @@ test('the first run creates the config, the record, the ignore block, the rules,
     assert.deepEqual(
       lines(result),
       [
+        NOTHING_FOUND,
         ...WORKSPACE.map((relative) => `created ${relative}`),
         ...INSTRUCTIONS.map((relative) => `created ${relative}`),
         ...OPENCODE_INTEGRATION.map((relative) => `created ${relative}`),
       ],
-      'one line per planned file, in the order the plan holds them',
+      'the report line, then one line per planned file in the order the plan holds them',
     );
 
     assert.deepEqual(config(dir), { version: 1, specsDir: 'specs', agents: ['opencode'] });
@@ -345,9 +373,10 @@ test('a second run reports every file unchanged and rewrites none', () => {
     const second = runInit(dir);
     assert.equal(second.status, 0);
     assert.equal(second.stderr, '');
-    const printed = lines(second);
-    assert.equal(printed.length, before.size, 'one line per file');
-    for (const line of printed) {
+    const reported = lines(second).filter((line) => !isReport(line));
+    assert.equal(reported.length, before.size, 'one line per file');
+    assert.equal(lines(second).length, before.size + 1, 'the report line comes first');
+    for (const line of reported) {
       assert.match(line, /^unchanged \S+$/, `a stable tree reports ${line}`);
     }
     assert.deepEqual(snapshot(dir), before, 'every file keeps its bytes and its modification time');
@@ -710,7 +739,7 @@ test('a hand-edited template is skipped without --force and replaced with it', (
     assert.equal(forced.stderr, '', 'a replacement is not a warning');
     assert.deepEqual(readFileSync(target), ASSET('templates/intent.md'), 'the bundled template is back');
     for (const line of lines(forced)) {
-      if (line !== 'replaced specs/_template/intent.md') {
+      if (line !== 'replaced specs/_template/intent.md' && !isReport(line)) {
         assert.match(line, /^unchanged \S+$/, `${line} is untouched`);
       }
     }
@@ -725,7 +754,7 @@ test('--dry-run prints the plan, including the ignore block, and leaves the proj
     const dry = runInit(dir, ['--dry-run']);
     assert.equal(dry.status, 0);
     assert.equal(dry.stderr, '');
-    const printed = lines(dry);
+    const printed = lines(dry).filter((line) => !isReport(line));
     assert.ok(printed.length > 0);
     for (const line of printed) {
       assert.match(line, /^plan: created \S+$/, `the plan line is ${line}`);
@@ -820,8 +849,152 @@ test('auto follows the one agent directory that exists', () => {
     assert.deepEqual(config(dir).agents, ['claude']);
     assert.ok(existsSync(path.join(dir, '.claude', 'skills', 'speclevel', 'SKILL.md')));
     assert.equal(existsSync(path.join(dir, '.opencode')), false, 'opencode is not added beside claude');
+    assert.equal(lines(result)[0], 'found claude · project · kit .claude', 'the report names the discovery');
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The report is the point of the unit: what the machine carries, where it was found, and which kit
+// each line decides. The two sources that are not the project are made for the run and for nothing
+// else.
+test('the automatic choice finds a project directory, a home directory and a binary, and installs each kit', () => {
+  const dir = project();
+  const home = homeWith('.codex');
+  const bin = mkdtempSync(path.join(tmpdir(), 'speclevel-agent-bin-'));
+  writeFileSync(path.join(bin, 'opencode'), '#!/bin/sh\n');
+  try {
+    mkdirSync(path.join(dir, '.claude', 'commands'), { recursive: true });
+    const result = runInit(dir, [], environment([bin, BIN], home));
+    assert.equal(result.status, 0, result.stderr);
+
+    assert.deepEqual(
+      lines(result).filter(isReport),
+      [
+        'found opencode · path · kit .opencode',
+        'found claude · project · kit .claude',
+        'found codex · home · kit .codex',
+      ],
+      'the report follows the table, names every source and the kit each one gets',
+    );
+    assert.deepEqual(config(dir).agents, ['opencode', 'claude', 'codex']);
+    for (const relative of [
+      '.opencode/skills/speclevel/SKILL.md',
+      '.claude/skills/speclevel/SKILL.md',
+      '.codex/skills/speclevel/SKILL.md',
+    ]) {
+      assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} is installed inside the project`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test('nothing found under the automatic choice states both facts and installs the opencode kit', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(lines(result).filter(isReport), [NOTHING_FOUND]);
+    assert.deepEqual(config(dir).agents, ['opencode']);
+    assert.ok(existsSync(path.join(dir, '.opencode', 'skills', 'speclevel', 'SKILL.md')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A forced run still reports the machine and still records it; only the kit is the person's choice.
+test('a named convention runs the detection, prints it and marks the choice forced', () => {
+  const dir = project();
+  const home = homeWith('.opencode');
+  try {
+    const result = runInit(dir, ['--agent=claude'], environment([BIN], home));
+    assert.equal(result.status, 0, result.stderr);
+
+    assert.deepEqual(lines(result).filter(isReport), [
+      'found opencode · home',
+      'forced claude · kit .claude',
+    ]);
+    assert.deepEqual(config(dir).agents, ['claude']);
+    assert.equal(existsSync(path.join(dir, '.opencode')), false, 'the discovered kit is not installed');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('all marks every kit forced, and none prints the detection and decides nothing', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir, ['--agent=all']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(lines(result).filter(isReport), [
+      'forced opencode · kit .opencode',
+      'forced claude · kit .claude',
+      'forced codex · kit .codex',
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  const other = project();
+  const home = homeWith('.claude');
+  try {
+    const result = runInit(other, ['--agent=none'], environment([BIN], home));
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(lines(result).filter(isReport), ['found claude · home']);
+    assert.equal(existsSync(path.join(other, '.claude')), false, 'a forced none installs no kit');
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('the record carries every detected convention with its sources, on a forced run and on an empty one', () => {
+  const dir = project();
+  const home = homeWith('.claude/skills');
+  try {
+    assert.equal(runInit(dir, ['--agent=opencode'], environment([BIN], home)).status, 0);
+    const record = JSON.parse(readFileSync(path.join(dir, '.speclevel', 'install.json'), 'utf8'));
+    assert.deepEqual(record.detected, [{ id: 'claude', sources: ['home'] }], 'a forced run records the machine');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+
+  const empty = project();
+  try {
+    assert.equal(runInit(empty).status, 0);
+    const record = JSON.parse(readFileSync(path.join(empty, '.speclevel', 'install.json'), 'utf8'));
+    assert.deepEqual(record.detected, [], 'the run that found nothing writes an empty list');
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+// The home directory is read for detection and never written: the content of the fixture, bytes
+// included, survives the run of every flag value.
+test('no flag value writes a byte into the home directory', () => {
+  const home = mkdtempSync(path.join(tmpdir(), 'speclevel-home-'));
+  writeFileSync(path.join(home, 'notes.md'), 'my own file\n');
+  mkdirSync(path.join(home, '.codex'), { recursive: true });
+  writeFileSync(path.join(home, '.codex', 'config.json'), '{}\n');
+  try {
+    const before = snapshot(home);
+    for (const args of [[], ['--agent=all'], ['--agent=claude'], ['--agent=none'], ['--dry-run']]) {
+      const dir = project();
+      try {
+        const result = runInit(dir, args, environment([BIN], home));
+        assert.equal(result.status, 0, result.stderr);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    assert.deepEqual(snapshot(home), before, 'the home fixture keeps every byte and modification time');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });
 
