@@ -24,6 +24,30 @@ a specification file is refused with `EDIT_REFUSED`, and the refusal never repla
 with its outcome and elapsed time when it returns. A run that shows no line for more than a minute is
 a defect of the skill, not of the tool.
 
+The mode is chosen by the `kind` field of the primary artifact's frontmatter, never by the caller:
+`kind: heavy` runs the five steps below as written — one read-only pass per artifact and the merge
+pass over the links — and `kind: light` runs the same steps with the fan-out replaced by one pass. A
+light specification is read in one pass — `brief.md` and `tasks.md`, the diff against the `branch` the
+specification records (the working tree when it records none) and the previous rounds — and both
+artifacts are read in that single pass, never one pass per artifact. The pass opens with the mechanical
+line `check: <n> tasks, <c> critical`, read from the report rather than counted by hand, and asks the
+four questions the mode exists for, each phrased as the defect it looks for: an acceptance criterion
+whose check cannot fail; a behaviour stated as an implementation rather than an observable effect; a
+verification block that proves something other than what its acceptance claims; a diff that leaves the
+boundary the brief states. Blockers are ranked first and cited as `<file>:<line> — <what is wrong> —
+<what to do instead>`, an uncited blocker is dropped, and the answer ends with the one verdict line.
+
+In a light round the verdict is `APPROVED` or `CHANGES REQUESTED`, and `BLOCKED` stays for a brief that
+cannot be read at all. A delta round is refused with `LIGHT_REVIEW_STAGED`; the refusal never replaces
+the verdict line and never closes a round, and the whole pass runs instead, because one pass is enough.
+
+The round carries its mode after the verdict line, as `mode light` or `mode heavy`, in a text round and
+in a closing round alike, and the field is optional on a round — every round written before it carries
+none — and always written by this skill. The mode is what the `kind` field declares, and a frontmatter
+that declares no `kind`, or one that is neither value, is read as `heavy` (`KIND_ABSENT` or
+`KIND_UNKNOWN`), so the round is written as `mode heavy`. A heavy specification keeps its per-artifact
+pass and its merge pass, and `kind` selects the mode, never the verdict.
+
 ## Inputs
 
 | Input | Type | Meaning |
@@ -55,6 +79,8 @@ critical count decides nothing here — it only frames the review. Never recount
 never trust a number the specification states about itself.
 
 ## Step 2 — Fan out, one read-only pass per artifact
+
+A light specification does not fan out: it is read in the one pass the preamble describes.
 
 Start one pass for each artifact — `intent.md`, `architecture.md`, `tasks.md`, `grill.md` and every
 file in `contracts/` — and run them **concurrently**. All passes start in one batch; no pass waits
@@ -91,7 +117,7 @@ The heading is one line, and the verdict line follows it:
 ```markdown
 ## Round <n> — <date> — <agent> on <model>
 
-**Verdict: <V>** · <b> blockers · <nb> non-blockers · <min> min
+**Verdict: <V>** · mode light · <b> blockers · <nb> non-blockers · <min> min
 ```
 
 `<n>` is the previous round number plus one; round numbers increase strictly. `<date>` is today as
@@ -125,7 +151,7 @@ A whole round, as it lands in the file:
 ```markdown
 ## Round 3 — 2026-12-07 ~09:12 — `speclevel-review` on `<model id>`
 
-**Verdict: CHANGES REQUESTED** · 2 blockers · 3 non-blockers · 4.1 min
+**Verdict: CHANGES REQUESTED** · mode light · 2 blockers · 3 non-blockers · 4.1 min
 
 1. `intent.md:92` — requirement 1.4 contradicts the CLI error table — pick one rule.
 2. `tasks.md:41` — task 7 names a file no wave creates — create it in wave 1.
@@ -151,7 +177,7 @@ it.
 - kind: close
 - reviewer: agent-3
 
-**Verdict: APPROVED** · 0 blockers · 4.0 min
+**Verdict: APPROVED** · mode light · 0 blockers · 4.0 min
 ```
 
 ## Step 5 — Return one line
