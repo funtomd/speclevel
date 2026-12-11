@@ -128,6 +128,7 @@ speclevel schema heavy
 speclevel list
 speclevel show demo
 speclevel review demo
+speclevel record demo --scope intent.md
 speclevel plan billing
 speclevel next billing
 speclevel go billing

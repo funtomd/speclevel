@@ -115,9 +115,11 @@ test('step 4 documents the round heading shape the checker reads', () => {
   const step = section(skill, '## Step 4 — Write the round').join('\n');
   assert.match(step, /never rewrite an earlier round/i);
 });
-test('step 5 documents the single-line return and says it is the whole answer', () => {
+test('step 5 records the round through the verb and returns one line', () => {
   assert.ok(skill.includes(RETURN_SHAPE));
-  const step = section(skill, '## Step 5 — Return one line').join('\n');
+  assert.ok(skill.includes('speclevel record <name> --scope <paths>'), 'step 5 runs the recording verb');
+  const step = section(skill, '## Step 5 — Record the round and return one line').join('\n');
+  assert.match(step, /copies the verdict, the date and the blocker count out\s+of the last round/i);
   assert.match(step, /exactly one line and nothing else/i);
 });
 test('the documented round heading parses against the two real rounds', { skip: REAL_REVIEW_LIVE.missing || false }, () => {
@@ -134,16 +136,18 @@ test('the documented round heading parses against the two real rounds', { skip: 
   }
   assert.match(headings[0], / on `/, 'the first round names its model after "on"');
 });
-test('the three verdict words, the frontmatter write and the status rule are stated', () => {
+test('the three verdict words, the recording verb and the status rule are stated', () => {
   for (const verdict of ['APPROVED', 'CHANGES REQUESTED', 'BLOCKED']) {
     assert.ok(skill.includes(verdict), `the skill names ${verdict}`);
   }
   for (const field of ['verdict', 'reviewed', 'blockers']) {
-    assert.ok(skill.includes(`\`${field}\``), `the skill writes the ${field} field`);
+    assert.ok(skill.includes(`\`${field}\``), `the skill names the ${field} field`);
   }
   const frontmatter = section(skill, '## The frontmatter of intent.md').join('\n');
-  assert.match(frontmatter, /the approval itself is the command/);
-  assert.match(frontmatter, /status the review found is restored/);
+  assert.match(frontmatter, /`speclevel record`/, 'the verb writes the fields the gate reads');
+  assert.match(frontmatter, /no field is typed by hand/i, 'the frontmatter is not rewritten by hand');
+  assert.match(frontmatter, /leaves the status exactly as the review found it/);
+  assert.doesNotMatch(skill, /write three fields/, 'the skill still tells a reader to type the fields');
 });
 test('a blocker that touches a rule cites violates principle <n>', () => {
   assert.ok(skill.includes('violates principle <n>'));

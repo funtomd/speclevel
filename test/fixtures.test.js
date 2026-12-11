@@ -153,6 +153,8 @@ const PENDING = {
   EXPLORE_LINK_UNKNOWN: 9,
   EXPLORE_BAD_SLUG: 9,
   EXPLORE_INSIDE_SPECS: 9,
+  // task 20 - src/checker/record.js
+  RECORD_SCOPE_NARROW: 20,
 };
 
 function producedCodes() {
