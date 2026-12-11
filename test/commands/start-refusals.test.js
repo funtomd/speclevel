@@ -258,8 +258,7 @@ test('a start on an approved specification whose check is green opens the batch'
 });
 
 test('a start accepts a specification whose lane falls back to the bundled heavy lane', async () => {
-  // No `.speclevel/` directory: `heavy` is declared only by the bundled lane file, so `start` must
-  // resolve the lane the way `check` does instead of reporting it unknown and refusing (R_CHECK).
+  // No `.speclevel/`: `heavy` is declared only by the bundle, so `start` resolves it as `check` does.
   const dir = project('approved', { workflow: 'heavy' });
   try {
     const sink = capture();
@@ -286,9 +285,8 @@ test('a start accepts a lane selected by the configured default workflow', async
 });
 
 test('an archive accepts a specification whose lane falls back to the bundled heavy lane', async () => {
-  // The archive branch runs the same pass as `start`: with no `.speclevel/` directory the lane must
-  // resolve from the bundled files instead of reporting SCHEMA_UNKNOWN_LANE and answering
-  // E_ARCHIVE_BLOCKED (contracts/lifecycle.md, docs/business/08-gates-and-enforcement.md).
+  // The archive runs the same pass as `start`: with no `.speclevel/` the lane resolves from the
+  // bundled files, never SCHEMA_UNKNOWN_LANE (contracts/lifecycle.md).
   const dir = project('shipped', {
     workflow: 'heavy',
     branch: 'feature/store',
