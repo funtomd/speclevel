@@ -38,12 +38,7 @@ function readAsset(relativePath) {
 
 const CONVENTION_IDS = ['opencode', 'claude', 'codex'];
 
-// A fake existence probe: the module never touches the disk, so the caller decides what exists.
-const nothing = () => false;
-const onlyClaude = (relativePath) => relativePath === '.claude';
-const everyDirectory = (relativePath) => CONVENTION_IDS.some((id) => relativePath === `.${id}`);
-
-test('AGENTS holds one row per convention, in order, with every path and both instruction files', () => {
+test('AGENTS holds one row per convention, in order, with every path, its binary and both instruction files', () => {
   assert.equal(Object.isFrozen(AGENTS), true);
   assert.deepEqual(
     AGENTS.map((row) => row.id),
@@ -51,6 +46,7 @@ test('AGENTS holds one row per convention, in order, with every path and both in
   );
   assert.deepEqual(byId('opencode'), {
     id: 'opencode',
+    binary: 'opencode',
     instructionsFiles: ['AGENTS.md', 'CLAUDE.md'],
     skillsDir: '.opencode/skills',
     agentsDir: '.opencode/agents',
@@ -58,6 +54,7 @@ test('AGENTS holds one row per convention, in order, with every path and both in
   });
   assert.deepEqual(byId('claude'), {
     id: 'claude',
+    binary: 'claude',
     instructionsFiles: ['AGENTS.md', 'CLAUDE.md'],
     skillsDir: '.claude/skills',
     agentsDir: '.claude/agents',
@@ -65,6 +62,7 @@ test('AGENTS holds one row per convention, in order, with every path and both in
   });
   assert.deepEqual(byId('codex'), {
     id: 'codex',
+    binary: 'codex',
     instructionsFiles: ['AGENTS.md', 'CLAUDE.md'],
     skillsDir: '.codex/skills',
     agentsDir: '.codex/agents',
@@ -81,43 +79,37 @@ test('every convention writes both instruction files', () => {
   }
 });
 
-test('auto with no agent directory installs only the opencode convention', () => {
-  const rows = resolveConventions({ requested: 'auto', rootExists: nothing });
+// The automatic choice obeys the detection: every convention it names, in the order it named them,
+// and the opencode convention only when it names none — the silent default, now stated by the report.
+test('auto with an empty detection installs only the opencode convention', () => {
+  const rows = resolveConventions({ requested: 'auto', detected: [] });
   assert.deepEqual(
     rows.map((row) => row.id),
     ['opencode'],
   );
 });
 
-test('auto with only .claude installs the claude convention', () => {
-  const asked = [];
-  const rootExists = (relativePath) => {
-    asked.push(relativePath);
-    return onlyClaude(relativePath);
-  };
-  const rows = resolveConventions({ requested: 'auto', rootExists });
+test('auto installs every convention the detection names, in the detection order', () => {
+  const rows = resolveConventions({
+    requested: 'auto',
+    detected: [
+      { id: 'claude', sources: ['project'] },
+      { id: 'opencode', sources: ['home', 'path'] },
+    ],
+  });
   assert.deepEqual(
     rows.map((row) => row.id),
-    ['claude'],
-  );
-  assert.deepEqual(asked, ['.opencode', '.claude', '.codex']);
-});
-
-test('auto with every agent directory installs all three', () => {
-  const rows = resolveConventions({ requested: 'auto', rootExists: everyDirectory });
-  assert.deepEqual(
-    rows.map((row) => row.id),
-    CONVENTION_IDS,
+    ['claude', 'opencode'],
   );
 });
 
 test('an explicit id and all are the only other non-empty answers, and none is empty', () => {
   assert.deepEqual(
-    resolveConventions({ requested: 'codex', rootExists: nothing }).map((row) => row.id),
+    resolveConventions({ requested: 'codex' }).map((row) => row.id),
     ['codex'],
   );
   assert.deepEqual(
-    resolveConventions({ requested: 'all', rootExists: nothing }).map((row) => row.id),
+    resolveConventions({ requested: 'all' }).map((row) => row.id),
     CONVENTION_IDS,
   );
   assert.deepEqual(resolveConventions({ requested: 'none' }), []);
@@ -141,7 +133,7 @@ test('an unknown convention id is a usage error', () => {
     assert.equal(error.exit, 2);
     return true;
   };
-  assert.throws(() => resolveConventions({ requested: 'emacs', rootExists: nothing }), isUsageError);
+  assert.throws(() => resolveConventions({ requested: 'emacs' }), isUsageError);
   assert.throws(() => managedBlock('emacs'), isUsageError);
 });
 
