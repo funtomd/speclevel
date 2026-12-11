@@ -28,7 +28,7 @@ import { laneFacts } from '../lanes.js';
 import { FRAME, parseLane, resolveLane } from '../schema.js';
 
 import { checkGraph, parseGraph } from './graph.js';
-import { checkSchema } from './schema.js';
+import { checkSchema, missingFindings } from './schema.js';
 import { checkSections } from './sections.js';
 import { checkProfiles } from './profile.js';
 import { checkExplore, scanMisplacedExplore } from './explore.js';
@@ -639,19 +639,23 @@ function sectionFindings(context, artifact) {
 // checker of every custom artifact the lane declares.
 function laneFindings(context) {
   const findings = [];
-  for (const finding of checkSchema({
-    lanes: context.lanes,
-    state: context.status,
-    tree: context.tree,
-    dir: context.dir,
-    workflow: context.workflow,
-    defaultWorkflow: context.defaultWorkflow,
-  })) {
-    // The lane is resolved against the project's files *and* the bundled fallback, so a name the
-    // bundled set declares is not unknown even when no project file carries it.
-    if (finding.code === 'SCHEMA_UNKNOWN_LANE' && context.laneObject !== null) {
-      continue;
-    }
+  // The specification's lane is resolved against the bundled fallback too, so a tree with no
+  // `.speclevel/schema/` judges the bundled `heavy` and its review ledger instead of nothing. The
+  // bundled bytes are never a source of findings: only the lane the specification resolved to is.
+  const schemaFindings = context.laneObject === null
+    // An unresolved lane is the one schema verdict the resolved lane object cannot carry.
+    ? checkSchema({
+      lanes: context.lanes,
+      workflow: context.workflow,
+      defaultWorkflow: context.defaultWorkflow,
+    })
+    : missingFindings({
+      lane: context.laneObject,
+      state: context.status,
+      tree: context.tree,
+      dir: context.dir,
+    });
+  for (const finding of schemaFindings) {
     if (SPEC_SCHEMA_CODES.includes(finding.code)) {
       findings.push(finding);
     }

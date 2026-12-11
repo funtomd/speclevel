@@ -134,10 +134,12 @@ test('--file plus a contradicting --only is E_USAGE', async () => {
   }
 });
 
-test('--only accepts the nine artifacts of the CLI contract', async () => {
+test('--only refuses a value that is neither frozen nor a lane artifact id', async () => {
   const dir = project();
   try {
-    await usageError(['--only=review', 'specs/demo'], dir);
+    // `review` is not frozen, but the bundled `heavy` lane declares it, so it is accepted; a value no
+    // lane declares stays `E_USAGE` (`contracts/data-files.md`, "`check --only <value>`").
+    await usageError(['--only=teleport', 'specs/demo'], dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

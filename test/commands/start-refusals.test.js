@@ -132,6 +132,22 @@ The answer as one line.
 | \`E_EMPTY\` | The input is empty |
 `;
 
+// The review ledger the heavy lane requires from `approved` on: without it a green fixture is no
+// longer green, and the only critical a case plants must stay the first one reported.
+const REVIEW = `# Review: demo
+
+## Round 1 — 2026-12-06 — spec-review
+
+- agent: spec-review
+- model: test
+- date: 2026-12-06
+- kind: close
+- reviewer: spec-review
+- verdict: APPROVED
+
+**Verdict: APPROVED** · 0 blockers
+`;
+
 function intent(status, overrides = {}) {
   const fields = {
     status,
@@ -160,8 +176,9 @@ function write(dir, file, text) {
   writeFileSync(full, text);
 }
 
-// A green heavy specification: every artifact the checkers require is present, so the only
-// critical a case can see is the one it plants.
+// A green heavy specification: every artifact the checkers require is present — the review ledger
+// included, because the lane requires it from `approved` on — so the only critical a case can see is
+// the one it plants.
 function project(status, overrides = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-start-refusals-'));
   write(dir, 'principles.md', PRINCIPLES);
@@ -170,6 +187,7 @@ function project(status, overrides = {}) {
   write(dir, 'specs/demo/architecture.md', ARCHITECTURE);
   write(dir, 'specs/demo/contracts/core.md', CONTRACT);
   write(dir, 'specs/demo/grill.md', GRILL);
+  write(dir, 'specs/demo/review.md', REVIEW);
   return dir;
 }
 

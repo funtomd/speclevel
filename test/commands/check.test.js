@@ -381,6 +381,37 @@ test('a tree with no project data files yields no finding from the new families'
   }
 });
 
+test('the default tree judges the bundled heavy lane, so an approved specification needs its review ledger', async () => {
+  const dir = project();
+  try {
+    // No `.speclevel/schema/`: the lane falls back to the bundled `heavy`, whose review artifact is
+    // required from `approved` on. The absent ledger is the specification's verdict, not the bytes of
+    // a project lane file (`contracts/data-files.md`, "Selection at run time").
+    write(dir, 'specs/demo/intent.md', INTENT.replace('status: grilled', 'status: approved'));
+
+    const { code, report } = await check(dir, ['specs/demo']);
+    const missing = report.checked[0].findings.filter((finding) => finding.code === 'SCHEMA_ARTIFACT_MISSING');
+
+    assert.equal(missing.length, 1);
+    assert.equal(missing[0].file, 'review.md');
+    assert.equal(code, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--only accepts an id the bundled lane declares in a tree with no project lane files', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/intent.md', INTENT);
+
+    const { report } = await check(dir, ['--only=review', 'specs/demo']);
+    assert.equal(report.subset, 'review');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('an explore link to a missing file is EXPLORE_LINK_UNKNOWN', async () => {
   const dir = project();
   try {
