@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   byId,
+  conventionsOf,
   kitDirectory,
   managedBlock,
   resolveConventions,
@@ -28,6 +29,7 @@ import { detectAgents, directoriesOf } from '../agents/detect.js';
 import { CONFIG_VERSION, readConfig } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
+import { runSelection } from '../prompt.js';
 import { version } from '../version.js';
 
 // Bundled assets live beside `src/`, not beside the project `init` edits.
@@ -109,7 +111,7 @@ function usage(message) {
 // already carried its value verbatim. Anything that is not a flag is an unexpected positional: `init`
 // takes no argument.
 function parseArgs(argv) {
-  const options = { agent: 'auto', templates: false, force: false, dryRun: false };
+  const options = { agent: 'auto', given: false, templates: false, force: false, dryRun: false };
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === '--force') {
@@ -133,6 +135,8 @@ function parseArgs(argv) {
         index += 1;
       }
       options.agent = value;
+      // `--agent auto` is a decision too: only a run that named no flag at all opens the session.
+      options.given = true;
       continue;
     }
     if (token.startsWith('-')) {
@@ -707,10 +711,18 @@ function reportLines({ agent, detection, conventions }) {
 /**
  * Run `speclevel init`.
  *
+ * `deps` carries the streams the run reads and writes, so the session is testable through a pipe:
+ * the installed binary passes nothing and uses the process's own three streams.
+ *
  * Returns the exit code; a usage, configuration or I/O fault is thrown as a `CliError` and reported
  * by the boundary. Nothing is written until every plan entry is computed.
  */
-export async function run(name, argv, globals) {
+export async function run(name, argv, globals, deps = {}) {
+  const out = typeof deps.out === 'function' ? deps.out : (text) => process.stdout.write(text);
+  const err = typeof deps.err === 'function' ? deps.err : (text) => process.stderr.write(text);
+  const input = deps.input === undefined ? process.stdin : deps.input;
+  const output = deps.output === undefined ? process.stdout : deps.output;
+
   const options = parseArgs(argv);
   const root = typeof globals?.dir === 'string' && globals.dir !== '' ? globals.dir : '.';
 
@@ -719,16 +731,45 @@ export async function run(name, argv, globals) {
   const existing = readConfig(root);
   const specsDir = existing.specsDir;
 
+  // A binary another package declares is a refusal of the run, so it is measured before the session:
+  // a person is never asked to choose for a run that cannot write.
+  const binary = binaryCollision(root);
+  if (binary !== null) {
+    throw binary;
+  }
+
   // The detection runs on every path and only the automatic choice obeys it: a forced run still
   // prints and records what the machine carries, so a wrong guess can cost a kit but never override
   // a person's instruction.
   const detection = describeMachine(root, homedir());
-  const conventions = resolveConventions({ requested: options.agent, detected: detection });
-  const report = reportLines({ agent: options.agent, detection, conventions });
 
-  const binary = binaryCollision(root);
-  if (binary !== null) {
-    throw binary;
+  // The one interactive path: no agent flag, a terminal as input, and something to choose. Every
+  // other run asks nothing, so a wrapper cannot hang and a machine run stays deterministic.
+  const interactive = !options.given && input.isTTY === true && detection.length > 0;
+
+  let conventions;
+  let report;
+  if (interactive) {
+    const found = detection.map((entry) => entry.id);
+    const chosen = await runSelection({ input, output, conventions: found, marked: found });
+    if (!chosen.confirmed) {
+      err('abandoned: nothing was written\n');
+      return EXIT_FINDINGS;
+    }
+    conventions = conventionsOf(chosen.marked);
+    report = reportLines({ agent: 'auto', detection, conventions });
+    if (conventions.length === 0) {
+      // An empty plan is a decision: the data files are still written and the run succeeds.
+      report.push('nothing chosen · no kit was installed');
+    } else {
+      // The per-agent lines say what was found; these say what the marks made of it.
+      for (const row of conventions) {
+        report.push(`kit ${kitDirectory(row)}`);
+      }
+    }
+  } else {
+    conventions = resolveConventions({ requested: options.agent, detected: detection });
+    report = reportLines({ agent: options.agent, detection, conventions });
   }
 
   const commandMissing = !commandOnPath('speclevel', root);
@@ -765,7 +806,7 @@ export async function run(name, argv, globals) {
   // else, and the exit code stays 0 because the tree is valid, only user-owned.
   for (const action of actions) {
     if (action.status === 'skipped') {
-      process.stderr.write(`warn: ${action.path} differs; rerun with --force to replace it\n`);
+      err(`warn: ${action.path} differs; rerun with --force to replace it\n`);
     }
   }
 
@@ -776,23 +817,21 @@ export async function run(name, argv, globals) {
       detected: detection,
       actions: actions.map((action) => ({ path: action.path, status: action.status })),
     };
-    process.stdout.write(`${JSON.stringify(payload)}\n`);
+    out(`${JSON.stringify(payload)}\n`);
   } else {
     for (const line of report) {
-      process.stdout.write(`${line}\n`);
+      out(`${line}\n`);
     }
     const prefix = options.dryRun ? 'plan: ' : '';
     for (const action of actions) {
-      process.stdout.write(`${prefix}${action.status} ${action.path}\n`);
+      out(`${prefix}${action.status} ${action.path}\n`);
     }
   }
 
   // The block's last line is a fact about the machine, so the report says it too: a skill is
   // written once and read in the person's own shell, where a missing command is a missing verb.
   if (commandMissing) {
-    process.stderr.write(
-      'note: the speclevel command is not installed; run `npm i -g speclevel` before the first verb\n',
-    );
+    err('note: the speclevel command is not installed; run `npm i -g speclevel` before the first verb\n');
   }
 
   // A convention without a command directory cannot receive the pointer, so its invocation form is
@@ -800,7 +839,7 @@ export async function run(name, argv, globals) {
   // visible to the user. stderr keeps stdout the result stream and the exit code untouched.
   for (const row of conventions) {
     if (row.commandsDir === null) {
-      process.stderr.write(
+      err(
         `note: ${row.id} has no slash commands; invoke the entry skill as \`$speclevel\` (or ask the agent to use the \`speclevel\` skill).\n`,
       );
     }
