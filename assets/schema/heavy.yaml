@@ -1,0 +1,40 @@
+version: 1
+lane: heavy
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: architecture
+    path: architecture.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: contracts
+    path: contracts
+    kind: dir
+    required: true
+    requires:
+      - architecture
+    sections: []
+  - id: tasks
+    path: tasks.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: grill
+    path: grill.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: review
+    path: review.md
+    kind: file
+    required: true
+    requires: []
+    sections: []

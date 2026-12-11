@@ -1,0 +1,21 @@
+version: 1
+lane: light
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: tasks
+    path: tasks.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: grill
+    path: grill.md
+    kind: file
+    required: true
+    requires: []
+    sections: []

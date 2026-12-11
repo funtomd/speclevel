@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "default",
+  "verbs": [
+    "init",
+    "new",
+    "check",
+    "status",
+    "start",
+    "ship",
+    "plan",
+    "context",
+    "claim",
+    "done",
+    "release"
+  ]
+}
