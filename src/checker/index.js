@@ -285,9 +285,11 @@ function parsedLanes(lanes) {
 
 // The record of a custom artifact id, looked for in the specification's own lane first and then in
 // every declared lane: the incremental mode names an artifact id, and the lane that declares it
-// owns its path and its sections.
+// owns its path and its sections. A specification with no lane of its own (`workflow:` absent, so
+// the name resolves to `heavy`) still runs a custom artifact another declared lane defines.
 function customArtifact(id, lane, lanes) {
-  const seen = lane === null ? [] : [lane, ...Object.values(lanes).filter((entry) => entry !== lane)];
+  const declared = Object.values(lanes);
+  const seen = lane === null ? declared : [lane, ...declared.filter((entry) => entry !== lane)];
   for (const entry of seen) {
     const found = entry.artifacts.find((artifact) => artifact.id === id && !FRAME.includes(id));
     if (found !== undefined) {

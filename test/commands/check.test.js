@@ -311,6 +311,28 @@ test('a declared lane selects its own checkers and checks its custom artifact', 
   }
 });
 
+test('a custom artifact resolves against every declared lane, not only the selected one', async () => {
+  const dir = project();
+  try {
+    write(dir, '.speclevel/schema/research.yaml', RESEARCH_LANE);
+    // No `workflow:`: the lane resolves to `heavy`, which no project file declares, so the custom
+    // lookup has to consult the lane that does (`contracts/data-files.md`: `--only` "runs exactly
+    // that one checker" and "`--file` behaves the same way").
+    write(dir, 'specs/demo/intent.md', INTENT);
+    write(dir, 'specs/demo/research.md', '## Question\n\nWhat is left?\n');
+
+    const subset = await check(dir, ['--only=research', 'specs/demo']);
+    assert.equal(subset.report.subset, 'research');
+    assert.deepEqual(codesOf(subset.report.checked[0].findings), ['SECTION_MISSING']);
+
+    const byFile = await check(dir, ['--file', 'specs/demo/research.md']);
+    assert.equal(byFile.report.subset, 'research');
+    assert.deepEqual(codesOf(byFile.report.checked[0].findings), ['SECTION_MISSING']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a lane file that does not parse is SCHEMA_INVALID in global[] and the run completes', async () => {
   const dir = project();
   try {
