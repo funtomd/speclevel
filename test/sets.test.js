@@ -295,14 +295,32 @@ test('a member inside a longer word or identifier is not carried', () => {
 
 // --- the live rows ---------------------------------------------------------
 
-test('the row-set row compares equal and names every row', async () => {
+// The specification text is a planning artefact and not source (`.gitignore`), so a checkout cut
+// for CI carries no `specs/`: a test that binds a contract skips with the absent specification,
+// exactly as the neighbouring contract-reading suites do, rather than failing on an absent tree.
+// A row skips only when the specification that holds its contract is absent — not when the contract
+// alone is missing: a contract that moved inside a present directory is a `SET_MOVED` failure.
+function absent(...ids) {
+  const slugs = [
+    ...new Set(ids.map((id) => BINDINGS[id].contract.split(/[\\/]/)[1])),
+  ].filter((slug) => !fs.existsSync(path.resolve(ROOT, 'specs', slug)));
+  return slugs.length
+    ? `the live specification is absent: ${slugs.map((slug) => `specs/${slug}`).join('; ')}`
+    : false;
+}
+
+const ROWS_ABSENT = absent('rows');
+const LIVE_ABSENT = absent('only', 'only-usage', 'frame', 'task-types', 'task-tests');
+const SKIP_ABSENT = absent('only-cli', 'only-criterion');
+
+test('the row-set row compares equal and names every row', { skip: ROWS_ABSENT }, async () => {
   const result = await verdict(BINDINGS.rows, ROOT);
   assert.equal(result.ok, true, result.message ?? 'rows was not compared');
   assert.deepEqual(result.inContract, ROW_IDS);
 });
 
 for (const id of ['only', 'only-usage', 'frame', 'task-types', 'task-tests']) {
-  test(`the ${id} row compares equal against its contract`, async (t) => {
+  test(`the ${id} row compares equal against its contract`, { skip: LIVE_ABSENT }, async (t) => {
     const result = await verdict(BINDINGS[id], ROOT);
     if (result.inContract) t.diagnostic(`${id} reads ${result.inContract.join(', ')}`);
     assert.equal(result.ok, true, result.message ?? `${id} was not compared`);
@@ -310,7 +328,7 @@ for (const id of ['only', 'only-usage', 'frame', 'task-types', 'task-tests']) {
   });
 }
 
-test('the two stale rows report their owner, date and repair', async () => {
+test('the two stale rows report their owner, date and repair', { skip: SKIP_ABSENT }, async () => {
   for (const id of ['only-cli', 'only-criterion']) {
     const result = await verdict(BINDINGS[id], ROOT);
     assert.equal(result.skipped, true, result.message ?? `${id} was not skipped`);
