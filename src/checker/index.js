@@ -25,8 +25,13 @@ import { createTree } from '../tree.js';
 import { version } from '../version.js';
 import { read as readEvidenceFile } from '../evidence.js';
 import { laneFacts } from '../lanes.js';
+import { FRAME, parseLane, resolveLane } from '../schema.js';
 
 import { checkGraph, parseGraph } from './graph.js';
+import { checkSchema } from './schema.js';
+import { checkSections } from './sections.js';
+import { checkProfiles } from './profile.js';
+import { checkExplore, scanMisplacedExplore } from './explore.js';
 import { discoverSpecs, isSpecDir, normalizeSpecsDir, primaryArtifact, readSpecFiles, specStatus } from './discover.js';
 import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
@@ -247,6 +252,53 @@ function declaredKind(text) {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
+// A flat frontmatter string of one field, or null when absent, empty or unparseable. The lane a
+// specification selects and the exploration file it links are both read this way.
+function declaredField(text, name) {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  const parsed = parseFrontmatter(text);
+  if (!parsed.ok) {
+    return null;
+  }
+  const value = parsed.fields[name];
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+}
+
+// The project's lane files, parsed and keyed by lane name. A file that does not parse is absent
+// from the map: its grammar finding is the lane checker's, reported once in `global[]`, and the
+// run still has to finish with the lanes that do parse.
+function parsedLanes(lanes) {
+  const files = {};
+  for (const entry of Array.isArray(lanes) ? lanes : []) {
+    if (entry === null || typeof entry !== 'object') {
+      continue;
+    }
+    const parsed = parseLane(typeof entry.text === 'string' ? entry.text : '', entry.file);
+    if (parsed.ok) {
+      files[parsed.lane.lane] = parsed.lane;
+    }
+  }
+  return files;
+}
+
+// The record of a custom artifact id, looked for in the specification's own lane first and then in
+// every declared lane: the incremental mode names an artifact id, and the lane that declares it
+// owns its path and its sections. A specification with no lane of its own (`workflow:` absent, so
+// the name resolves to `heavy`) still runs a custom artifact another declared lane defines.
+function customArtifact(id, lane, lanes) {
+  const declared = Object.values(lanes);
+  const seen = lane === null ? declared : [lane, ...declared.filter((entry) => entry !== lane)];
+  for (const entry of seen) {
+    const found = entry.artifacts.find((artifact) => artifact.id === id && !FRAME.includes(id));
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return null;
+}
+
 // The lane a specification's artifacts put it in, together with the pieces the
 // run itself needs: the primary artifact, its declared `kind` and the lane that
 // follows from it. `light` only when the file says so; an absent or unknown
@@ -297,8 +349,27 @@ function startedOf(text) {
 
 // The task-family checkers a light unit with no plan does not run. The plan's absence is already
 // the kind checker's `TASKS_MISSING`, so running `tasks`, `graph`, `forward` or `evidence` over an
-// empty text would report the same absence a second time under a different code.
+// empty text would report the same absence a second time under a different code. A declared lane
+// that omits the `tasks` artifact skips the same family for the same reason.
 const TASK_FAMILY_CHECKS = Object.freeze(['tasks', 'graph', 'forward', 'evidence']);
+
+// The artifact a kind finding reports absent, so a declared lane that omits the artifact keeps the
+// declaration findings (an absent or unknown `kind`) but not the absence the lane does not require.
+// `brief.md` stays out: no lane record declares it, and the light lane's brief is the description
+// rather than an artifact a data file could omit.
+const KIND_ARTIFACT_CODE = Object.freeze({
+  INTENT_MISSING: 'intent',
+  ARCH_MISSING: 'architecture',
+  CONTRACTS_EMPTY: 'contracts',
+  TASK_NO_TASKS: 'tasks',
+  GRILL_MISSING: 'grill',
+  TASKS_MISSING: 'tasks',
+});
+
+// The two codes `checkSchema` reports about one specification rather than about the lane files.
+// Every other code it returns judges the files themselves and belongs to `global[]`, reported once
+// by the tree run rather than per specification.
+const SPEC_SCHEMA_CODES = Object.freeze(['SCHEMA_UNKNOWN_LANE', 'SCHEMA_ARTIFACT_MISSING']);
 
 // The paths the specification's evidence records list, or null when no record
 // could be read. An absent measurement must never read as an empty one; a record
@@ -526,7 +597,65 @@ function runAll(context) {
     if (context.absentCheckers.has(name) || context.skipCheckers.has(name)) {
       continue;
     }
+    // A declared lane runs an artifact's own frozen checker only when it declares that artifact;
+    // an artifact the lane omits contributes nothing, and its absence is the lane's own verdict.
+    if (context.laneArtifacts !== null && FRAME.includes(name) && !context.laneArtifacts.has(name)) {
+      continue;
+    }
     findings.push(...runOne(name, context));
+  }
+  return findings;
+}
+
+// The universal section checker over one custom `file` artifact. An absent artifact reports
+// nothing here: the schema checker owns a required artifact's absence, and a second report of the
+// same absence under every missing section would be noise.
+function sectionFindings(context, artifact) {
+  if (artifact === null || artifact.kind !== 'file' || artifact.sections.length === 0) {
+    return [];
+  }
+  const text = readText(context.tree, join(context.dir, artifact.path));
+  if (text === null) {
+    return [];
+  }
+  return checkSections({
+    id: artifact.id,
+    file: artifact.path,
+    kind: artifact.kind,
+    sections: artifact.sections,
+    text,
+  });
+}
+
+// What a declared lane contributes beyond the frozen checker set: the specification's own lane
+// verdicts (an unknown lane, a required artifact its frozen checker does not own) and the section
+// checker of every custom artifact the lane declares.
+function laneFindings(context) {
+  const findings = [];
+  for (const finding of checkSchema({
+    lanes: context.lanes,
+    state: context.status,
+    tree: context.tree,
+    dir: context.dir,
+    workflow: context.workflow,
+    defaultWorkflow: context.defaultWorkflow,
+  })) {
+    // The lane is resolved against the project's files *and* the bundled fallback, so a name the
+    // bundled set declares is not unknown even when no project file carries it.
+    if (finding.code === 'SCHEMA_UNKNOWN_LANE' && context.laneObject !== null) {
+      continue;
+    }
+    if (SPEC_SCHEMA_CODES.includes(finding.code)) {
+      findings.push(finding);
+    }
+  }
+  if (context.laneObject !== null) {
+    for (const artifact of context.laneObject.artifacts) {
+      if (FRAME.includes(artifact.id)) {
+        continue;
+      }
+      findings.push(...sectionFindings(context, artifact));
+    }
   }
   return findings;
 }
@@ -568,7 +697,24 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       : specStatus(discovered);
 
   const artifact = typeof opts.artifact === 'string' ? opts.artifact : null;
-  if (artifact !== null && !Object.hasOwn(CHECKER_BY_ARTIFACT, artifact)) {
+  const lanes = Array.isArray(opts.lanes) ? opts.lanes : [];
+  // The project's lanes win over the bundled lane of the same name; the bundled set is read for
+  // resolution only, so a specification that names `heavy` is never "unknown" and no finding is
+  // ever produced from the bundled bytes.
+  const parsed = { ...parsedLanes(opts.bundledLanes), ...parsedLanes(lanes) };
+  // The lane the specification selects: its `workflow` field, then the project's `defaultWorkflow`,
+  // then the constant `heavy`. Bundled lane files are not read here — the bundled set is a
+  // resolution fallback in the command layer, never a source of findings.
+  const workflow = declaredField(discovered.intent, 'workflow') ?? declaredField(primary.text, 'workflow');
+  const laneObject = resolveLane({
+    workflow,
+    defaultWorkflow: typeof opts.defaultWorkflow === 'string' ? opts.defaultWorkflow : undefined,
+    files: parsed,
+  }).lane;
+  const custom = artifact !== null && !Object.hasOwn(CHECKER_BY_ARTIFACT, artifact)
+    ? customArtifact(artifact, laneObject, parsed)
+    : null;
+  if (artifact !== null && !Object.hasOwn(CHECKER_BY_ARTIFACT, artifact) && custom === null) {
     throw new Error(`unknown artifact: ${artifact}`);
   }
 
@@ -621,7 +767,16 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   });
   const unit = String(specDir).split('/').pop() || String(specDir);
   const started = startedOf(primary.text);
-  const kindFindings = checkKind({ declared, present, facts, file: primary.file, unit, started });
+  const laneArtifacts = laneObject === null
+    ? null
+    : new Set(laneObject.artifacts.map((entry) => entry.id));
+  const kindFindings = checkKind({ declared, present, facts, file: primary.file, unit, started })
+    // A declared lane owns its artifact set: the kind checker keeps the declaration verdicts and
+    // the absence of an artifact the lane requires, but not the absence of one it omits.
+    .filter((finding) => {
+      const id = KIND_ARTIFACT_CODE[finding.code];
+      return laneArtifacts === null || id === undefined || laneArtifacts.has(id);
+    });
 
   const artifactEntries = [];
   const flat = [
@@ -662,9 +817,16 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     started,
     kindFindings,
     absentCheckers: absentCheckers(kindFindings),
-    skipCheckers: lane === 'light' && !present.tasks
+    // The plan's checkers follow the plan: a light unit with no plan, or a declared lane that
+    // omits the `tasks` artifact, runs none of the task family (one absence, one finding).
+    skipCheckers: (lane === 'light' && !present.tasks) || (laneArtifacts !== null && !laneArtifacts.has('tasks'))
       ? new Set(TASK_FAMILY_CHECKS)
       : new Set(),
+    laneObject,
+    laneArtifacts,
+    lanes,
+    workflow,
+    defaultWorkflow: typeof opts.defaultWorkflow === 'string' ? opts.defaultWorkflow : null,
     // The question log is a lane requirement, judged on the full run only: an incremental
     // `--only brief` run validates the brief's own grammar and not the artifact set of the lane.
     briefGrill: artifact === null ? present.grill : null,
@@ -676,7 +838,20 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     specNames: Array.isArray(opts.specNames) ? opts.specNames : null,
   };
 
-  const findings = artifact !== null ? runOne(CHECKER_BY_ARTIFACT[artifact], context) : runAll(context);
+  let findings;
+  if (artifact !== null) {
+    findings = custom === null
+      ? runOne(CHECKER_BY_ARTIFACT[artifact], context)
+      : sectionFindings(context, custom);
+  } else {
+    findings = [...runAll(context), ...laneFindings(context)];
+    // The exploration link is a property of the specification, judged on the full run only; an
+    // incremental run stays one checker and one `subset`.
+    findings.push(...checkExplore({
+      tree: port,
+      link: declaredField(discovered.intent, 'explore') ?? declaredField(primary.text, 'explore'),
+    }));
+  }
 
   return {
     spec: specDir,
@@ -726,7 +901,12 @@ function specificationNames(tree, search) {
  * checker over the target (or over every discovered specification when no target
  * is named); `options.all` validates drafts and archives too; `options.refs` adds
  * the reference scan; `options.specPathOf` maps a specification directory to the
- * filesystem path the evidence reader uses.
+ * filesystem path the evidence reader uses. `options.lanes` and `options.profiles`
+ * are the project's own data files, each `{ file, text }`: the lane files are judged
+ * once in `global[]` and select each specification's checkers, the profile files are
+ * judged once in `global[]`, and a run that carries neither validates no data file
+ * and produces no data finding. `options.bundledLanes` is the shipped lane set, used
+ * only to resolve a lane a project does not declare itself.
  *
  * Returns `{ report, checked }`; `checked` is the report's own array.
  */
@@ -776,6 +956,17 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
     // The installed surface is the project's, not one specification's: the files an install leaves in
     // the project root are judged once and land in the project-wide bucket (`contracts/cli.md`).
     addGlobalFindings(report, checkAssets({ tree }));
+    // The lane and profile files describe the container, so their own grammar is judged once, in
+    // the project-level bucket. A project that declares none reports nothing: the bundled set is a
+    // resolution fallback, never a source of findings.
+    if (Array.isArray(opts.lanes) && opts.lanes.length > 0) {
+      addGlobalFindings(report, checkSchema({ lanes: opts.lanes }));
+    }
+    if (Array.isArray(opts.profiles) && opts.profiles.length > 0) {
+      addGlobalFindings(report, checkProfiles({ profiles: opts.profiles }));
+    }
+    // The misplaced exploration scan is a property of the specification tree and runs once.
+    addGlobalFindings(report, scanMisplacedExplore({ tree, specsDir: search }));
     if (opts.refs === true) {
       addGlobalFindings(report, checkRefs({ tree, specs }));
     }
@@ -800,6 +991,9 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           specPath,
           readEvidence: opts.readEvidence,
           specNames,
+          lanes: opts.lanes,
+          bundledLanes: opts.bundledLanes,
+          defaultWorkflow: opts.defaultWorkflow,
         },
       });
       addSpecResult(report, spec.dir, result.findings, {
