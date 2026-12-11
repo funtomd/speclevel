@@ -45,6 +45,16 @@ No blockers.
 
 const pairs = (findings) => findings.map((finding) => [finding.code, finding.line]);
 
+const CLOSING = `# Review: demo
+
+## Round 3 — 2026-12-09 — speclevel-review
+
+- kind: close
+- reviewer: agent-3
+
+**Verdict: APPROVED** · 0 blockers · 4.0 min
+`;
+
 function replaced(fixture, from, to) {
   const text = fixture.replace(from, to);
   assert.notEqual(text, fixture, `fixture replacement "${from}" did not apply`);
@@ -55,7 +65,7 @@ test('a clean review.md with three ascending rounds produces no finding', () => 
   assert.deepEqual(checkReview({ text: CLEAN }), []);
 });
 
-test('parseRounds reads number, date, agent, verdict and 1-based heading line', () => {
+test('parseRounds reads number, date, agent, verdict, 1-based heading line and mode', () => {
   assert.deepEqual(parseRounds(CLEAN), [
     {
       number: 1,
@@ -63,6 +73,7 @@ test('parseRounds reads number, date, agent, verdict and 1-based heading line', 
       agent: '`spec-check` on `model-a`',
       verdict: 'CHANGES REQUESTED',
       line: 3,
+      mode: null,
     },
     {
       number: 2,
@@ -70,6 +81,7 @@ test('parseRounds reads number, date, agent, verdict and 1-based heading line', 
       agent: '`spec-check` on `model-a`',
       verdict: 'CHANGES REQUESTED',
       line: 9,
+      mode: null,
     },
     {
       number: 3,
@@ -77,8 +89,45 @@ test('parseRounds reads number, date, agent, verdict and 1-based heading line', 
       agent: '`spec-oracle` on `model-b`',
       verdict: 'APPROVED',
       line: 15,
+      mode: null,
     },
   ]);
+});
+
+test('a round carrying mode light parses the mode and produces no finding', () => {
+  const text = replaced(CLEAN, '**Verdict: APPROVED**', '**Verdict: APPROVED** · mode light');
+  assert.equal(parseRounds(text)[2].mode, 'light');
+  assert.deepEqual(checkReview({ text }), []);
+});
+
+test('a round carrying mode heavy parses the mode', () => {
+  const text = replaced(
+    CLEAN,
+    '**Verdict: APPROVED**',
+    '**Verdict: APPROVED** · mode heavy · 0 blockers · 4.0 min',
+  );
+  assert.equal(parseRounds(text)[2].mode, 'heavy');
+  assert.deepEqual(checkReview({ text }), []);
+});
+
+test('a mode outside light and heavy reads as null and produces no finding', () => {
+  const text = replaced(CLEAN, '**Verdict: APPROVED**', '**Verdict: APPROVED** · mode sideway');
+  assert.equal(parseRounds(text)[2].mode, null);
+  assert.deepEqual(checkReview({ text }), []);
+});
+
+test('a closing round keeps its shape and carries mode null when it has none', () => {
+  assert.deepEqual(parseRounds(CLOSING), [
+    {
+      number: 3,
+      date: '2026-12-09',
+      agent: 'speclevel-review',
+      verdict: 'APPROVED',
+      line: 3,
+      mode: null,
+    },
+  ]);
+  assert.deepEqual(checkReview({ text: CLOSING }), []);
 });
 
 test('ROUND_HEADING matches a numbered round but not a near-miss or a deeper heading', () => {
@@ -92,10 +141,10 @@ test('the two real rounds parse with their dates and agents', { skip: LIVE_REVIE
   const rounds = parseRounds(LIVE_REVIEW.text);
   assert.equal(rounds.length, 2);
   assert.deepEqual(
-    rounds.map((round) => [round.number, round.date, round.agent, round.verdict]),
+    rounds.map((round) => [round.number, round.date, round.agent, round.verdict, round.mode]),
     [
-      [1, '2026-12-06', '`spec-check` on `opencode-go/deepseek-v4.1-flash`', 'CHANGES REQUESTED'],
-      [2, '2026-12-06', 'same agent and model', 'CHANGES REQUESTED'],
+      [1, '2026-12-06', '`spec-check` on `opencode-go/deepseek-v4.1-flash`', 'CHANGES REQUESTED', null],
+      [2, '2026-12-06', 'same agent and model', 'CHANGES REQUESTED', null],
     ],
   );
 });
