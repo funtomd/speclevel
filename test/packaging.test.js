@@ -4,12 +4,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
+const NOTICE = path.join(ROOT, 'scripts', 'notice.js');
+const NOTICE_LINE = 'speclevel installed. Run: speclevel init';
 const CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
 const manifest = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
@@ -200,6 +203,44 @@ test('no tracked file but the two data holders names a forbidden name', { skip: 
 test('the manifest has no peer or optional dependencies', () => {
   assert.equal(manifest.peerDependencies, undefined);
   assert.equal(manifest.optionalDependencies, undefined);
+});
+
+// The install hook is the one thing a person sees without running a verb, and it must stay that
+// small: one line, no question, no file. Its script is in the package because a hook whose body is
+// missing fails for the person who installs the package.
+test('the manifest declares the install hook and ships the script it runs', () => {
+  assert.equal(manifest.scripts.postinstall, 'node scripts/notice.js');
+  assert.ok(manifest.files.includes('scripts'), 'package.json.files must list the script directory');
+
+  const packed = spawnSync('npm pack --dry-run --json', {
+    cwd: ROOT,
+    encoding: 'utf8',
+    shell: true,
+    timeout: 120000,
+  });
+  assert.equal(packed.status, 0, packed.stderr);
+  const parsed = JSON.parse(packed.stdout);
+  const entry = Array.isArray(parsed) ? parsed[0] : parsed;
+  const shipped = entry.files.map((file) => file.path.split(path.sep).join('/'));
+  assert.ok(shipped.includes('scripts/notice.js'), 'the hook script must be inside the tarball');
+});
+
+test('the install hook prints exactly one line, reads nothing and writes nothing', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-notice-'));
+  try {
+    const result = spawnSync(process.execPath, [NOTICE], {
+      cwd: dir,
+      encoding: 'utf8',
+      input: 'a keystroke that must not be read\n',
+      timeout: 60000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, `${NOTICE_LINE}\n`, 'the hook prints the one line and nothing else');
+    assert.equal(result.stderr, '');
+    assert.deepEqual(readdirSync(dir), [], 'the hook writes no file');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the bin entry point starts with the node shebang', () => {

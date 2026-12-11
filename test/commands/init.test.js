@@ -22,9 +22,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
-import { readAssetText, withLf } from '../../src/commands/init.js';
+import { readAssetText, run, withLf } from '../../src/commands/init.js';
 
 const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
 const ASSET = (relativePath) => readFileSync(new URL(`../../assets/${relativePath}`, import.meta.url));
@@ -1509,3 +1510,138 @@ test('--dry-run lists the gate command and writes nothing', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The session needs a terminal, which a spawned process never has here, so the run is driven
+// in-process with its streams injected. The environment is swapped for the same pinned machine the
+// spawned runs receive, because the detection reads the home root and the execution path.
+async function inProcess(dir, { keys, terminal = true } = {}) {
+  const printed = [];
+  const notes = [];
+  const input = new PassThrough();
+  if (terminal) {
+    input.isTTY = true;
+  }
+  const output = new PassThrough();
+  const keysOfMachine = ['PATH', 'Path', 'HOME', 'USERPROFILE'];
+  const saved = new Map(keysOfMachine.map((key) => [key, process.env[key]]));
+  for (const key of keysOfMachine) {
+    if (DEFAULT_ENV[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = DEFAULT_ENV[key];
+    }
+  }
+  try {
+    const result = run('init', [], { dir }, {
+      out: (text) => printed.push(text),
+      err: (text) => notes.push(text),
+      input,
+      output,
+    });
+    if (keys !== undefined) {
+      input.write(keys);
+    }
+    input.end();
+    const code = await result;
+    return { code, out: printed.join(''), err: notes.join('') };
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  }
+}
+
+test('a terminal run opens the session, installs the marks and prints the per-agent lines first', async () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.claude'));
+    const result = await inProcess(dir, { keys: '\r' });
+
+    assert.equal(result.code, 0, result.err);
+    assert.ok(
+      result.out.includes('found claude · project · kit .claude\n'),
+      'the per-agent line of the detection comes first',
+    );
+    assert.ok(result.out.includes('kit .claude\n'), 'the directory the mark produced follows it');
+    assert.ok(
+      result.out.indexOf('kit .claude\n') < result.out.indexOf('created .speclevel/config.json'),
+      'the plan is printed after the report',
+    );
+    assert.deepEqual(config(dir).agents, ['claude']);
+    assert.ok(existsSync(path.join(dir, '.claude', 'skills', 'speclevel', 'SKILL.md')));
+    assert.equal(existsSync(path.join(dir, '.opencode')), false, 'an unmarked convention gets no kit');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a mark removed in the session leaves that kit out and writes the rest', async () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.claude'));
+    mkdirSync(path.join(dir, '.codex'));
+    const result = await inProcess(dir, { keys: '\x1b[B \r' });
+
+    assert.equal(result.code, 0, result.err);
+    assert.deepEqual(config(dir).agents, ['claude'], 'the second mark was removed before the writes');
+    assert.ok(result.out.includes('found codex · project\n'), 'the removed convention is still reported');
+    assert.equal(result.out.includes('found codex · project · kit'), false, 'but no kit is claimed for it');
+    assert.equal(existsSync(path.join(dir, '.codex', 'skills')), false, 'no kit was installed for it');
+    assert.ok(existsSync(path.join(dir, '.claude', 'skills', 'speclevel', 'SKILL.md')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an interrupted session writes nothing and exits 1 with one line', async () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.claude'));
+    const result = await inProcess(dir, { keys: '\x03' });
+
+    assert.equal(result.code, 1, 'a cancellation is a refusal, not a fault');
+    assert.match(result.err, /^abandoned: .*nothing was written\n$/);
+    assert.deepEqual(readdirSync(dir), ['.claude'], 'not one byte was added to the project');
+    assert.equal(existsSync(path.join(dir, '.speclevel')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a confirmed empty selection installs no kit, writes the data files and exits 0', async () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.claude'));
+    const result = await inProcess(dir, { keys: ' \r' });
+
+    assert.equal(result.code, 0, result.err);
+    assert.ok(result.out.includes('nothing chosen · no kit was installed\n'));
+    assert.deepEqual(config(dir).agents, []);
+    assert.equal(existsSync(path.join(dir, '.claude', 'skills')), false, 'no kit is installed');
+    for (const relative of DATA_FILES) {
+      assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} is written anyway`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a run whose input is not a terminal asks nothing and takes the automatic choice', async () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.claude'));
+    const result = await inProcess(dir, { terminal: false });
+
+    assert.equal(result.code, 0, result.err);
+    assert.equal(result.err, '');
+    assert.ok(result.out.includes('found claude · project · kit .claude\n'), 'the same report is printed');
+    assert.deepEqual(config(dir).agents, ['claude']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+

@@ -4,10 +4,11 @@
   "description": "Validate a specification against its own contracts and drive task execution from the command line.",
   "type": "module",
   "bin": { "speclevel": "bin/speclevel.js" },
-  "files": ["bin", "src", "assets"],
+  "files": ["bin", "src", "assets", "scripts"],
   "engines": { "node": ">=20" },
   "license": "MIT",
   "scripts": {
+    "postinstall": "node scripts/notice.js",
     "test": "node --test --test-concurrency=4",
     "prepublishOnly": "npm test"
   },
