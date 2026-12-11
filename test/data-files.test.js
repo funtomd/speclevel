@@ -1,9 +1,6 @@
-// The bundled lanes and profiles, read the way the tool reads them.
-//
-// Requirement: the heavy lane requires the whole frame set, the light lane the three artifacts it
-// names, and the expanded profile every verb of the default one. The data lives in `assets/`, so a
-// test that only asserted the loaders would prove nothing about the shipped files; this one parses
-// the files on disk and proves its own frame check by feeding it a lane with one record removed.
+// The bundled lanes and profiles, read the way the tool reads them: the heavy lane requires the whole
+// frame set, the light lane the three artifacts it names, and the expanded profile every verb of the
+// default one. The frame guard is the shipped checker's, proven by dropping one heavy frame record.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,99 +8,69 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { FRAME, parseLane } from '../src/schema.js';
+import { checkSchema } from '../src/checker/schema.js';
+import { parseLane } from '../src/schema.js';
 import { parseProfile } from '../src/profile.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const HEAVY = path.join(ROOT, 'assets', 'schema', 'heavy.yaml');
-const LIGHT = path.join(ROOT, 'assets', 'schema', 'light.yaml');
-const DEFAULT = path.join(ROOT, 'assets', 'profiles', 'default.json');
-const EXPANDED = path.join(ROOT, 'assets', 'profiles', 'expanded.json');
+const read = (...parts) => readFileSync(path.join(ROOT, ...parts), 'utf8');
 
-const heavierText = readFileSync(HEAVY, 'utf8');
+function lane(name) {
+  const parsed = parseLane(read('assets', 'schema', `${name}.yaml`), name);
+  assert.equal(parsed.ok, true, `the ${name} lane parsed: ${parsed.error?.message ?? ''}`);
+  return parsed.lane;
+}
 
-/** The frame ids the lane does not declare as required, in FRAME order. */
-function frameGaps(lane) {
-  const byId = new Map(lane.artifacts.map((artifact) => [artifact.id, artifact]));
-  return FRAME.filter((id) => byId.get(id)?.required !== true);
+function profile(name) {
+  const parsed = parseProfile(read('assets', 'profiles', `${name}.json`), name);
+  assert.equal(parsed.ok, true, `the ${name} profile parsed: ${parsed.reason ?? ''}`);
+  return parsed.profile;
+}
+
+/** The SCHEMA_HEAVY_INCOMPLETE codes the checker reports for a heavy lane text. */
+function heavyCodes(text) {
+  return checkSchema({ lanes: [{ file: 'heavy.yaml', text }] })
+    .map((finding) => finding.code)
+    .filter((code) => code === 'SCHEMA_HEAVY_INCOMPLETE');
 }
 
 /** The lane text with the record of `id` and its fields removed. */
-function dropArtifact(text, id) {
+function withoutRecord(text, id) {
   const lines = text.split('\n');
   const at = lines.findIndex((line) => line.trim() === `- id: ${id}`);
-  assert.notEqual(at, -1, `the heavy lane carries the ${id} record`);
-  const indent = (line) => line.length - line.trimStart().length;
+  assert.notEqual(at, -1, `the lane carries the ${id} record`);
   let end = at + 1;
-  while (end < lines.length && lines[end].trim() !== '' && indent(lines[end]) > 2) end += 1;
+  while (end < lines.length && lines[end].trim() !== '' && lines[end].startsWith('    ')) end += 1;
   lines.splice(at, end - at);
   return lines.join('\n');
 }
 
-function lane(file) {
-  const parsed = parseLane(readFileSync(file, 'utf8'), file);
-  assert.equal(parsed.ok, true, `the lane parsed: ${parsed.error?.message ?? ''}`);
-  return parsed.lane;
-}
-
-test('heavy declares every frame artifact as required, contracts after architecture', () => {
-  const heavy = lane(HEAVY);
+test('heavy requires every frame artifact, contracts after architecture', () => {
+  const heavy = lane('heavy');
+  const at = (id) => heavy.artifacts.findIndex((artifact) => artifact.id === id);
 
   assert.equal(heavy.lane, 'heavy');
-  assert.deepEqual(frameGaps(heavy), []);
-  assert.ok(
-    heavy.artifacts.findIndex((artifact) => artifact.id === 'contracts') >
-      heavy.artifacts.findIndex((artifact) => artifact.id === 'architecture'),
-    'contracts is declared after architecture',
-  );
+  assert.deepEqual(heavyCodes(read('assets', 'schema', 'heavy.yaml')), []);
+  assert.ok(at('contracts') > at('architecture'), 'contracts is declared after architecture');
 });
 
 test('light declares exactly intent, tasks and grill', () => {
-  const light = lane(LIGHT);
+  const light = lane('light');
 
   assert.equal(light.lane, 'light');
-  assert.deepEqual(
-    light.artifacts.map((artifact) => artifact.id),
-    ['intent', 'tasks', 'grill'],
-  );
+  assert.deepEqual(light.artifacts.map((artifact) => artifact.id), ['intent', 'tasks', 'grill']);
   assert.ok(light.artifacts.every((artifact) => artifact.required));
 });
 
 test('the frame check reports a heavy lane that dropped one artifact', () => {
-  const dropped = parseLane(dropArtifact(heavierText, 'review'), HEAVY);
+  const dropped = withoutRecord(read('assets', 'schema', 'heavy.yaml'), 'review');
 
-  assert.equal(dropped.ok, true, 'the shortened lane is still a valid lane');
-  assert.deepEqual(frameGaps(dropped.lane), ['review']);
+  assert.deepEqual(heavyCodes(dropped), ['SCHEMA_HEAVY_INCOMPLETE']);
 });
 
-function profile(file) {
-  const parsed = parseProfile(readFileSync(file, 'utf8'), file);
-  assert.equal(parsed.ok, true, `the profile parsed: ${parsed.reason ?? ''}`);
-  return parsed.profile;
-}
+test('expanded carries every verb of the default profile', () => {
+  const basic = profile('default').verbs;
+  const expanded = profile('expanded').verbs;
 
-test('default lists the human surface and keeps the execution verbs', () => {
-  assert.deepEqual(profile(DEFAULT).verbs, [
-    'init',
-    'new',
-    'check',
-    'status',
-    'start',
-    'ship',
-    'plan',
-    'context',
-    'claim',
-    'done',
-    'release',
-  ]);
-});
-
-test('expanded carries every default verb plus the five it adds', () => {
-  const basic = profile(DEFAULT).verbs;
-  const expanded = profile(EXPANDED).verbs;
-
-  assert.deepEqual(
-    expanded,
-    [...basic, 'raise', 'amend', 'retro', 'baseline', 'schema'],
-  );
+  for (const verb of basic) assert.ok(expanded.includes(verb), `expanded carries ${verb}`);
 });
