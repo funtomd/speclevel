@@ -169,6 +169,9 @@ const ERROR_TABLE = [
   // From contracts/record.md "## Findings": the one code the recording verb's checker adds, last
   // because that contract is the third table this specification contributes.
   ['RECORD_SCOPE_NARROW', 'critical'],
+  // From specs/set-unvalued/contracts/sets.md "## Errors": the counted-set scan's one code, appended
+  // last because that contract is the newest table the catalogue unions.
+  ['SET_UNVALUED', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(
