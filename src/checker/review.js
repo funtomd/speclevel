@@ -17,6 +17,8 @@ export const REVIEW_VERDICTS = Object.freeze(['APPROVED', 'CHANGES REQUESTED', '
 const LEVEL_TWO = /^##(?:\s|$)/;
 const DATE_AT_START = /^(\d{4}-\d{2}-\d{2})/;
 const VERDICT_LINE = /^\*\*Verdict:\s*([A-Z ]+)\*\*/;
+const MODE_PART = /^mode\s+(\S+)$/;
+const MODES = Object.freeze(['light', 'heavy']);
 const EM_DASH = '\u2014';
 
 function asText(value) {
@@ -26,12 +28,28 @@ function asText(value) {
   return typeof value === 'string' ? value : String(value);
 }
 
-/** The first verdict value in a round block, or null when no line carries one. */
-function readVerdict(body) {
+/** The first verdict line in a round block, or null when no line carries one. */
+function findVerdictLine(body) {
   for (const line of body) {
-    const match = VERDICT_LINE.exec(line);
+    if (VERDICT_LINE.test(line)) {
+      return line;
+    }
+  }
+  return null;
+}
+
+/**
+ * The mode a verdict line carries, or null.
+ *
+ * The mode records which pass judged a round and never decides the verdict, so
+ * it is provenance, not a finding: a round with no mode, and a round whose value
+ * is outside `light|heavy`, both read as `null`.
+ */
+function readMode(verdictLine) {
+  for (const part of verdictLine.split('\u00b7')) {
+    const match = MODE_PART.exec(part.trim());
     if (match !== null) {
-      return match[1].trim();
+      return MODES.includes(match[1]) ? match[1] : null;
     }
   }
   return null;
@@ -65,10 +83,12 @@ function readHeadingTail(tail) {
 /**
  * Split the review rounds out of a `review.md` text.
  *
- * Each round is `{ number, date, agent, verdict, line }`: `number` is the digits
- * of the heading as a number, `date` is `YYYY-MM-DD` or null, `agent` is the
- * heading's agent sentence or null, `verdict` is the trimmed value of the first
- * `**Verdict: <V>**` line or null, and `line` is the 1-based heading line.
+ * Each round is `{ number, date, agent, verdict, line, mode }`: `number` is the
+ * digits of the heading as a number, `date` is `YYYY-MM-DD` or null, `agent` is
+ * the heading's agent sentence or null, `verdict` is the trimmed value of the
+ * first `**Verdict: <V>**` line or null, `line` is the 1-based heading line, and
+ * `mode` is `light`, `heavy` or null. The model, the counts and the duration on
+ * that line stay prose and never enter the object.
  */
 export function parseRounds(text) {
   const lines = asText(text).split('\n');
@@ -101,13 +121,17 @@ export function parseRounds(text) {
     }
   }
 
-  return rounds.map(({ number, date, agent, line, body }) => ({
-    number,
-    date,
-    agent,
-    verdict: readVerdict(body),
-    line,
-  }));
+  return rounds.map(({ number, date, agent, line, body }) => {
+    const verdictLine = findVerdictLine(body);
+    return {
+      number,
+      date,
+      agent,
+      verdict: verdictLine === null ? null : VERDICT_LINE.exec(verdictLine)[1].trim(),
+      line,
+      mode: verdictLine === null ? null : readMode(verdictLine),
+    };
+  });
 }
 
 function compareFindings(a, b) {
