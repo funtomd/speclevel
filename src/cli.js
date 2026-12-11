@@ -9,22 +9,29 @@
 // invented state and a verb the table does not carry answers as unknown. The table names only verbs
 // whose module ships, because a row for a verb that does not exist yet is a lie.
 
-import { statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { readConfig, resolveSpecsDir } from './config.js';
 import { discoverSpecs } from './checker/discover.js';
 import { specLane } from './checker/index.js';
 import { CliError, EXIT_ERROR, EXIT_OK } from './exit.js';
+import { parseProfile, resolveProfile } from './profile.js';
 import { createTree } from './tree.js';
 import { version } from './version.js';
 import { findVerb, helpText, verbCommands, verbTable } from './verbs.js';
 
 export { helpText };
 
-// Globals this boundary consumes itself and passes down as `{ dir, json }`.
+// Globals this boundary consumes itself and passes down as `{ dir, profile, json }`.
 const GLOBAL_BOOLEAN_FLAGS = new Set(['--json']);
-const GLOBAL_VALUE_FLAGS = new Set(['--dir']);
+const GLOBAL_VALUE_FLAGS = new Set(['--dir', '--profile']);
+
+// The profile data files: the project's set wins over the bundled file of the same name
+// (`contracts/data-files.md`), so a project can replace `default` without deleting anything.
+const PROFILE_DIR = ['.speclevel', 'profiles'];
+const BUNDLED_PROFILES = fileURLToPath(new URL('../assets/profiles/', import.meta.url));
 
 // Flags that take the next token as their value. Everything else is a boolean flag.
 const VALUE_FLAGS = new Set([
@@ -99,16 +106,12 @@ function findCommand(tokens, globals) {
       continue;
     }
     if (GLOBAL_VALUE_FLAGS.has(name)) {
-      if (value !== undefined) {
-        globals.dir = value;
-        index += 1;
-        continue;
-      }
-      if (tokens[index + 1] === undefined) {
+      const target = value !== undefined ? value : tokens[index + 1];
+      if (target === undefined) {
         throw usage(`missing value for '${name}'`);
       }
-      globals.dir = tokens[index + 1];
-      index += 2;
+      globals[name.slice(2)] = target;
+      index += value !== undefined ? 1 : 2;
       continue;
     }
     throw usage(`unknown flag '${name}'`);
@@ -142,12 +145,12 @@ function collectCommandArgs(tokens, row, globals) {
       index += 1;
       continue;
     }
-    if (name === '--dir') {
+    if (GLOBAL_VALUE_FLAGS.has(name)) {
       const target = value !== undefined ? value : tokens[index + 1];
       if (target === undefined) {
         throw usage(`missing value for '${name}'`);
       }
-      globals.dir = target;
+      globals[name.slice(2)] = target;
       index += value !== undefined ? 1 : 2;
       continue;
     }
@@ -168,6 +171,86 @@ function collectCommandArgs(tokens, row, globals) {
 
 function nodeMajor(versionString) {
   return Number.parseInt(String(versionString).split('.')[0], 10);
+}
+
+// Every profile file in one directory: the parsed profiles keyed by their declared name, and the
+// files that exist but cannot be read or parsed, keyed by their base name. A broken file is kept
+// aside rather than reported here, because only a name the resolution actually picks is a fault
+// (`E_DATA_FILE`); one nobody selects is the `check` run's finding.
+function readProfiles(dir) {
+  const profiles = {};
+  const broken = {};
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return { profiles, broken };
+  }
+  for (const name of names.sort()) {
+    if (!name.endsWith('.json')) {
+      continue;
+    }
+    const file = path.join(dir, name);
+    let text;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch {
+      broken[name.slice(0, -'.json'.length)] = file;
+      continue;
+    }
+    const parsed = parseProfile(text, file);
+    if (parsed.ok) {
+      profiles[parsed.profile.name] = parsed.profile;
+    } else {
+      broken[name.slice(0, -'.json'.length)] = file;
+    }
+  }
+  return { profiles, broken };
+}
+
+// The project's profiles over the bundled ones, file by file, and the profile resolution the
+// contract states: the flag, then the configuration key, then `expanded`. A chosen name that maps
+// to a file which exists but cannot be read or parsed is `E_DATA_FILE` naming it; only a name no
+// file declares is `E_PROFILE_NOT_FOUND`.
+function activeProfile(globals) {
+  const rootDir = typeof globals.dir === 'string' && globals.dir !== '' ? globals.dir : '.';
+  const bundled = readProfiles(BUNDLED_PROFILES);
+  const project = readProfiles(path.join(rootDir, ...PROFILE_DIR));
+  const files = { ...bundled.profiles, ...project.profiles };
+  const broken = { ...bundled.broken, ...project.broken };
+  const resolved = resolveProfile({ flag: globals.profile, config: readConfig(rootDir), files });
+  // The project's file shadows the bundled one by name, so a broken project file is the fault even
+  // when a bundled file of the same name still parses.
+  const file = broken[resolved.name];
+  if (file !== undefined) {
+    throw new CliError(
+      'E_DATA_FILE',
+      `profile '${resolved.name}' is declared by ${file}, which cannot be read or parsed`,
+      EXIT_ERROR,
+    );
+  }
+  if (resolved.profile === null) {
+    throw new CliError(
+      'E_PROFILE_NOT_FOUND',
+      `profile '${resolved.name}' is declared by no profile file`,
+      EXIT_ERROR,
+    );
+  }
+  return { ...resolved, files };
+}
+
+// The refusal of a verb the active profile does not expose: the object carries the active profile
+// name (requirement 9.4), while the message names the profile that does expose the verb.
+function hiddenVerb(row, active) {
+  const exposing = Object.keys(active.files).sort()
+    .find((name) => active.files[name].verbs.includes(row.command));
+  const detail = exposing === undefined
+    ? `verb '${row.command}' is not in the active profile '${active.name}'`
+    : `verb '${row.command}' is hidden by profile '${active.name}'; --profile ${exposing} exposes it`;
+  return {
+    event: { event: 'error', code: 'E_VERB_HIDDEN', verb: row.command, profile: active.name },
+    detail,
+  };
 }
 
 function isDirectory(absolute) {
@@ -261,7 +344,7 @@ export async function main(argv, deps = {}) {
       return EXIT_OK;
     }
 
-    const globals = { dir: '.', json: false };
+    const globals = { dir: '.', profile: '', json: false };
     const commandIndex = findCommand(tokens, globals);
     const name = tokens[commandIndex];
     if (name === undefined) {
@@ -277,6 +360,18 @@ export async function main(argv, deps = {}) {
     if (!(nodeMajor(nodeVersion) >= REQUIRED_NODE_MAJOR)) {
       io.err(`E_NODE_VERSION: Node ${nodeVersion} is not supported; ${REQUIRED_NODE_MAJOR} or newer is required.\n`);
       return EXIT_ERROR;
+    }
+
+    // The profile gates the call and never the help text: a verb the active profile hides is still
+    // listed by `--help`, which reads no file, and refuses here before its module is imported.
+    const active = activeProfile(globals);
+    if (!active.profile.verbs.includes(row.command)) {
+      const hidden = hiddenVerb(row, active);
+      if (globals.json) {
+        io.err(`${JSON.stringify(hidden.event)}\n`);
+        return EXIT_ERROR;
+      }
+      throw new CliError('E_VERB_HIDDEN', hidden.detail, EXIT_ERROR);
     }
 
     return await dispatch(row, rest, globals);
