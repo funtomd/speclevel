@@ -1,4 +1,4 @@
-# 6. Delivery and change: close, ship, archive, and the three change lanes
+# 6. Delivery and change: close, ship, archive, and the three change routes
 
 Sources: `src/commands/close.js`, `src/commands/transition.js`, `src/lifecycle.js`,
 `src/commands/raise.js`, `src/commands/amend.js`, `src/amend.js`, `src/commands/add.js`.
@@ -73,7 +73,7 @@ Unlike `close`, the archive exempts manual tasks; unlike `ship`, it does not dem
 an archived specification may have been abandoned rather than released. The archive is the state a
 reference survives: code points at the specification by a stable id after the archive.
 
-## 6.4 A change after approval takes one of three lanes
+## 6.4 A change after approval takes one of three routes
 
 ```mermaid
 flowchart TD
