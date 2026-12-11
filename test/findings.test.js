@@ -76,13 +76,23 @@ const SPEC_TABLES = [
 // The four prefixes that specification's codes carry.
 const SPEC_CODE = /^(SCHEMA_|SECTION_|PROFILE_|EXPLORE_|RECORD_)/;
 
+// The set-unvalued rows, appended last in the union: the counted-set scan is the newest unit to add a
+// row to the catalogue, and the assertion below compares the code list in catalogue order, so a table
+// inserted anywhere earlier breaks it while being correct in itself.
+const SET_TABLE = {
+  label: 'specs/set-unvalued/contracts/sets.md',
+  url: new URL('../specs/set-unvalued/contracts/sets.md', import.meta.url),
+};
+
 const LIVE_TABLES = TABLES.map(readTable);
 const LIVE_ASSETS = readTable(ASSET_TABLE);
 const LIVE_SPEC = SPEC_TABLES.map(readTable);
+const LIVE_SET = readTable(SET_TABLE);
 const LIVE_MISSING = [
   ...LIVE_TABLES.map((table) => table.missing),
   LIVE_ASSETS.missing,
   ...LIVE_SPEC.map((table) => table.missing),
+  LIVE_SET.missing,
 ].filter(Boolean);
 
 // The rows of the `## Errors` section that carry a severity, from either table shape -
@@ -130,11 +140,19 @@ test('catalogue matches the union of the contract tables exactly, in order', {
   );
 
   // The expected rows are the concatenation of the three tables, then the four installed-asset
-  // rows of the verb-surface contract, then this specification's own block.
+  // rows of the verb-surface contract, then this specification's own block, then the set contract's
+  // one row.
   const assets = assetRows(LIVE_ASSETS.text);
   assert.equal(assets.length, 4, 'the installed-asset table carries the four codes this unit appends');
   const specRows = LIVE_SPEC.flatMap((table) => severityRows(table.text));
-  const rows = [...LIVE_TABLES.flatMap((table) => contractRows(table.text)), ...assets, ...specRows];
+  const setRows = severityRows(LIVE_SET.text);
+  assert.equal(setRows.length, 1, "the set contract's Errors table carries the scan's one code");
+  const rows = [
+    ...LIVE_TABLES.flatMap((table) => contractRows(table.text)),
+    ...assets,
+    ...specRows,
+    ...setRows,
+  ];
   assert.ok(rows.length > baseRows.length, 'the lane and brief tables added rows');
 
   const codes = rows.map((row) => row.code);

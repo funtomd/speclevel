@@ -53,7 +53,7 @@ import { checkDeviations } from './deviations.js';
 import { checkKind } from './kind.js';
 import { checkAssets } from './assets.js';
 import { briefWords, checkBrief, parseBrief } from './brief.js';
-import { checkBriefBody, checkTaskBlock } from './prose.js';
+import { checkBriefBody, checkSetParagraphs, checkTaskBlock } from './prose.js';
 
 // The order in which the checkers run. `refs` closes the list because its
 // findings are project-level and land in `global[]` after every per-spec run.
@@ -183,6 +183,12 @@ const CHECKER_OF_ABSENT_CODE = Object.freeze({
 });
 
 const EVIDENCE_DIR = 'evidence';
+
+// The three artifacts that quote what was said rather than state a contract (specs/set-unvalued/
+// contracts/sets.md, "A normative artifact"): the grilled log, the review ledger and the deviations
+// ledger. The counted-set scan is handed every artifact the run holds with its kind, so this list is
+// the dispatch's and never the scan's.
+const RECORD_ARTIFACTS = Object.freeze(['grill.md', 'review.md', 'deviations.md']);
 
 // The two lifecycle states a plain run skips.
 const SKIPPED_STATUSES = new Set(['draft', 'archived']);
@@ -581,13 +587,21 @@ function runOne(name, context) {
 
 // The prose checker over the lane's text: the behaviour and acceptance sections
 // of a light brief, and every task block of a heavy specification, fed one block
-// at a time with the line its header sits on.
-function runProse({ lane, files, taskSet }) {
+// at a time with the line its header sits on. The counted-set scan runs over every
+// artifact the run already holds, with the kind that artifact carries: the three
+// ledgers of a specification quote what was said, so they are handed over as records
+// and the scan never reads a record's text.
+function runProse({ lane, files, taskSet, artifactEntries }) {
+  const findings = [];
+  for (const entry of artifactEntries) {
+    const kind = RECORD_ARTIFACTS.includes(entry.file) ? 'record' : 'normative';
+    findings.push(...checkSetParagraphs(entry.text, entry.file, kind));
+  }
   if (lane === 'light') {
-    return checkBriefBody(files.brief ?? '', { file: 'brief.md' });
+    findings.push(...checkBriefBody(files.brief ?? '', { file: 'brief.md' }));
+    return findings;
   }
   const text = files.tasks ?? '';
-  const findings = [];
   for (const start of taskSet.byLine.keys()) {
     const block = blockAt(text, start);
     findings.push(...checkTaskBlock(block.text, { file: 'tasks.md', startLine: block.start }));
