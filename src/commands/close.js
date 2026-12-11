@@ -14,7 +14,6 @@
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { checkTree } from '../checker/index.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
@@ -22,6 +21,8 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { transition } from '../lifecycle.js';
 import { parseTasks } from '../markers.js';
+
+import { assertCheckIsGreen } from './check.js';
 
 const VALUE_FLAGS = new Set(['--specs-dir']);
 const BRIEF_FILE = 'brief.md';
@@ -229,28 +230,6 @@ function assertEveryEvidence(specAbsolute, slug, tasks) {
   }
 }
 
-// The specification must pass its own mechanical check; the message carries the first critical.
-function assertCheckIsGreen({ rootDir, specsDir, spec, slug }) {
-  const { report } = checkTree({
-    rootDir,
-    specsDir,
-    options: { target: spec.relative, specPathOf: (dir) => path.resolve(rootDir, dir) },
-  });
-  if (!(report.summary.critical > 0)) {
-    return;
-  }
-  const first = [...report.checked.flatMap((entry) => entry.findings), ...report.global]
-    .find((finding) => finding.severity === 'critical');
-  const where = first.line === null || first.line === undefined
-    ? String(first.file)
-    : `${first.file}:${first.line}`;
-  throw refusal(
-    'E_CLOSE_CHECK',
-    `close ${slug}: check reports a critical finding: ${where} ${first.code}: ${first.message}`,
-    `speclevel check ${spec.dir}`,
-  );
-}
-
 // The last done task, by number, not by clock.
 function lastDoneTask(tasks) {
   let highest = null;
@@ -298,7 +277,7 @@ export async function run(name, argv, globals = {}) {
   // commission a review of a specification that still has open tasks (contracts/lifecycle.md).
   assertEveryTaskClosed(specName, tasks);
   assertEveryEvidence(spec.absolute, specName, tasks);
-  assertCheckIsGreen({ rootDir, specsDir, spec, slug: specName });
+  assertCheckIsGreen({ rootDir, specsDir, spec, slug: specName, command: 'close', code: 'E_CLOSE_CHECK' });
 
   const reviewFile = path.join(spec.absolute, REVIEW_FILE);
   const closing = closingRound(existsSync(reviewFile) ? readText(reviewFile) : '');

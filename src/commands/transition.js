@@ -35,6 +35,7 @@ import { RUN_FILE, isLocked } from '../runstate.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
 import { lightEligible } from './plan.js';
+import { assertCheckIsGreen, projectDataFor } from './check.js';
 import { specRow, renderLine } from './list.js';
 import { readPlan } from './next.js';
 
@@ -570,32 +571,6 @@ function startPayload({ slug, branch, wave, rows, tasks, bundles, next }) {
   return payload;
 }
 
-// The specification's own mechanical check, refused when it reports a critical finding. `start`
-// opens the work, so a red specification must hand out no task: the message carries the first
-// critical and the command that shows the whole report (contracts/cli.md, the `R_CHECK` row).
-// The grandfather list exempts a unit from the attestation finding and the start lock only — a
-// critical from any other checker still refuses, and from the check itself nothing is exempt.
-function assertCheckIsGreen({ rootDir, specsDir, spec, slug }) {
-  const { report } = checkTree({
-    rootDir,
-    specsDir,
-    options: { target: spec.relative, specPathOf: (dir) => path.resolve(rootDir, dir) },
-  });
-  if (!(report.summary.critical > 0)) {
-    return;
-  }
-  const first = [...report.checked.flatMap((entry) => entry.findings), ...report.global]
-    .find((finding) => finding.severity === 'critical');
-  const where = first.line === null || first.line === undefined
-    ? String(first.file)
-    : `${first.file}:${first.line}`;
-  throw refusal(
-    'R_CHECK',
-    `start ${slug}: check reports a critical finding: ${where} ${first.code}: ${first.message}`,
-    `speclevel check ${spec.relative}`,
-  );
-}
-
 // The recorded branch of the primary artifact, read the way the guard reads it.
 function recordedBranch(text) {
   const parsed = parseFrontmatter(typeof text === 'string' ? text : '');
@@ -701,7 +676,8 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out }) {
         `"in-progress" is current and the recorded branch differs: "${wanted.branch}"`);
     }
   } else if (status === 'approved') {
-    assertCheckIsGreen({ rootDir, specsDir, spec, slug: wanted.specName });
+    // `start` opens the work, so a red specification hands out no task (contracts/cli.md, `R_CHECK`).
+    assertCheckIsGreen({ rootDir, specsDir, spec, slug: wanted.specName, command: 'start', code: 'R_CHECK' });
   }
 
   const result = transition(primary.text, {
@@ -863,7 +839,9 @@ export async function run(name, argv, globals = {}) {
     const { report } = checkTree({
       rootDir,
       specsDir,
-      options: { target: spec.relative },
+      // The same project data `start` gives the tree: without the bundled lanes a specification
+      // whose lane falls back to `heavy` is read as an unknown lane and every archive is refused.
+      options: { target: spec.relative, ...projectDataFor(rootDir) },
     });
     mechanical = { critical: report.summary.critical };
   } else if (wanted.target === 'shipped') {

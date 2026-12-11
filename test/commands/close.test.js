@@ -198,7 +198,7 @@ function read(dir, file) {
 function cleanProject(options = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-close-'));
   write(dir, 'principles.md', PRINCIPLES);
-  write(dir, 'specs/demo/intent.md', INTENT);
+  write(dir, 'specs/demo/intent.md', options.intent ?? INTENT);
   write(dir, 'specs/demo/architecture.md', ARCHITECTURE);
   write(dir, 'specs/demo/grill.md', GRILL);
   write(dir, 'specs/demo/contracts/core.md', CONTRACT);
@@ -411,6 +411,20 @@ test('close on an unknown specification is E_SPEC_NOT_FOUND and an extra argumen
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close accepts a lane resolved from the bundled files or the configured default', async () => {
+  // With no `.speclevel/schema/`, both lane selectors resolve from the bundled files, as `check` does.
+  const declared = cleanProject({ intent: INTENT.replace('kind: heavy', 'kind: heavy\nworkflow: heavy') });
+  const configured = cleanProject();
+  write(configured, '.speclevel/config.json', '{"version":1,"defaultWorkflow":"heavy"}\n');
+  try {
+    for (const dir of [declared, configured]) {
+      assert.match((await command(dir, ['demo'])).stdout, /^demo: in-progress -> done$/m);
+    }
+  } finally {
+    for (const dir of [declared, configured]) rmSync(dir, { recursive: true, force: true });
   }
 });
 

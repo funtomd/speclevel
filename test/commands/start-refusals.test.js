@@ -256,3 +256,55 @@ test('a start on an approved specification whose check is green opens the batch'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a start accepts a specification whose lane falls back to the bundled heavy lane', async () => {
+  // No `.speclevel/`: `heavy` is declared only by the bundle, so `start` resolves it as `check` does.
+  const dir = project('approved', { workflow: 'heavy' });
+  try {
+    const sink = capture();
+    const code = await run('start', ['demo', '--branch', 'feature/store'], { dir, out: sink.out });
+
+    assert.equal(code, 0);
+    assert.match(sink.lines.join(''), /^demo: approved -> in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a start accepts a lane selected by the configured default workflow', async () => {
+  // No `workflow` and no `.speclevel/schema/`: the config's lane is declared only by the bundle.
+  const dir = project('approved');
+  try {
+    write(dir, '.speclevel/config.json', '{"version":1,"defaultWorkflow":"heavy"}\n');
+    const sink = capture();
+    assert.equal(await run('start', ['demo', '--branch', 'feature/store'], { dir, out: sink.out }), 0);
+    assert.match(sink.lines.join(''), /^demo: approved -> in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an archive accepts a specification whose lane falls back to the bundled heavy lane', async () => {
+  // The archive runs the same pass as `start`: with no `.speclevel/` the lane resolves from the
+  // bundled files, never SCHEMA_UNKNOWN_LANE (contracts/lifecycle.md).
+  const dir = project('shipped', {
+    workflow: 'heavy',
+    branch: 'feature/store',
+    shipped: 'abcdef1',
+    agreed_by: 'test',
+    agreed_at: '2026-12-06',
+  });
+  write(dir, 'specs/demo/tasks.md', TASKS.replace('- [ ] 1.', '- [x] 1.'));
+  try {
+    const sink = capture();
+    const code = await run('archive', ['demo'], { dir, out: sink.out });
+
+    assert.equal(code, 0);
+    assert.match(sink.lines.join(''), /^demo: shipped -> archived$/m);
+    assert.match(readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8'),
+      /^status: archived$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
