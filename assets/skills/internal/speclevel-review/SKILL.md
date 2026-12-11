@@ -30,21 +30,23 @@ pass over the links — and `kind: light` runs the same steps with the fan-out r
 light specification is read in one pass — `brief.md` and `tasks.md`, the diff against the `branch` the
 specification records (the working tree when it records none) and the previous rounds — and both
 artifacts are read in that single pass, never one pass per artifact. The pass opens with the mechanical
-line `check: <n> tasks, <c> critical` and asks the four questions the mode exists for, each phrased as
-the defect it looks for: an acceptance criterion whose check cannot fail; a behaviour stated as an
-implementation rather than an observable effect; a verification block that proves something other than
-what its acceptance claims; a diff that leaves the boundary the brief states. Blockers are ranked first
-and cited as `<file>:<line> — <what is wrong> — <what to do instead>`, an uncited blocker is dropped,
-and the answer ends with the one verdict line.
+line `check: <n> tasks, <c> critical`, read from the report rather than counted by hand, and asks the
+four questions the mode exists for, each phrased as the defect it looks for: an acceptance criterion
+whose check cannot fail; a behaviour stated as an implementation rather than an observable effect; a
+verification block that proves something other than what its acceptance claims; a diff that leaves the
+boundary the brief states. Blockers are ranked first and cited as `<file>:<line> — <what is wrong> —
+<what to do instead>`, an uncited blocker is dropped, and the answer ends with the one verdict line.
 
 In a light round the verdict is `APPROVED` or `CHANGES REQUESTED`, and `BLOCKED` stays for a brief that
 cannot be read at all. A delta round is refused with `LIGHT_REVIEW_STAGED`; the refusal never replaces
 the verdict line and never closes a round, and the whole pass runs instead, because one pass is enough.
 
-The round carries its mode after the verdict line, as `mode: light` or `mode: heavy`, in a text round
-and in a closing round alike, and the field is optional on a round — when the skill cannot tell the
-mode it writes no mode at all. A heavy specification keeps its per-artifact pass and its merge pass,
-and `kind` selects the mode, never the verdict.
+The round carries its mode after the verdict line, as `mode light` or `mode heavy`, in a text round and
+in a closing round alike, and the field is optional on a round — every round written before it carries
+none — and always written by this skill. The mode is what the `kind` field declares, and a frontmatter
+that declares no `kind`, or one that is neither value, is read as `heavy` (`KIND_ABSENT` or
+`KIND_UNKNOWN`), so the round is written as `mode heavy`. A heavy specification keeps its per-artifact
+pass and its merge pass, and `kind` selects the mode, never the verdict.
 
 ## Inputs
 
@@ -113,7 +115,7 @@ The heading is one line, and the verdict line follows it:
 ```markdown
 ## Round <n> — <date> — <agent> on <model>
 
-**Verdict: <V>** · <b> blockers · <nb> non-blockers · <min> min
+**Verdict: <V>** · mode light · <b> blockers · <nb> non-blockers · <min> min
 ```
 
 `<n>` is the previous round number plus one; round numbers increase strictly. `<date>` is today as
