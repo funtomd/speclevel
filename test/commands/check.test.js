@@ -400,6 +400,99 @@ test('the default tree judges the bundled heavy lane, so an approved specificati
   }
 });
 
+// The light lane's primary artifact: the brief carries the lifecycle block, and the bundled lane
+// requires no review ledger (`specs/light-lane/contracts/lanes.md`, "The light lane").
+const LIGHT_BRIEF = `---
+kind: light
+status: approved
+updated: 2026-12-08
+revision: 1
+---
+
+# Brief: demo
+
+State: open
+
+## Behaviour
+
+The command prints the answer to the caller.
+
+## Acceptance
+
+1. The command prints the answer (check: test/demo.test.js).
+`;
+
+const LIGHT_TASKS = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+`;
+
+// A project light lane that declares the review ledger the bundled one omits.
+const LIGHT_LANE_WITH_REVIEW = `version: 1
+lane: light
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: tasks
+    path: tasks.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: review
+    path: review.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+`;
+
+test('the default tree judges a light specification against the bundled light lane, so no review ledger is required', async () => {
+  const dir = project();
+  try {
+    // The case the heavy-only resolution got wrong: `kind: light` fell back to the bundled `heavy`
+    // and demanded a ledger the lane the run itself selected does not declare (criterion 6.4: "a
+    // required artifact of the selected lane").
+    write(dir, 'specs/demo/brief.md', LIGHT_BRIEF);
+    write(dir, 'specs/demo/tasks.md', LIGHT_TASKS);
+
+    const { report } = await check(dir, ['--fail-on=none', 'specs/demo']);
+    const schema = report.checked[0].findings.filter((finding) => finding.code.startsWith('SCHEMA_'));
+
+    assert.deepEqual(codesOf(schema), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a light lane that declares the review ledger requires it, so the decision reads the lane object', async () => {
+  const dir = project();
+  try {
+    write(dir, '.speclevel/schema/light.yaml', LIGHT_LANE_WITH_REVIEW);
+    write(dir, 'specs/demo/brief.md', LIGHT_BRIEF);
+    write(dir, 'specs/demo/tasks.md', LIGHT_TASKS);
+
+    const { code, report } = await check(dir, ['specs/demo']);
+    const missing = report.checked[0].findings.filter((finding) => finding.code === 'SCHEMA_ARTIFACT_MISSING');
+
+    assert.equal(missing.length, 1);
+    assert.equal(missing[0].file, 'review.md');
+    assert.equal(code, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('--only accepts an id the bundled lane declares in a tree with no project lane files', async () => {
   const dir = project();
   try {

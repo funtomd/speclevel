@@ -714,14 +714,18 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   // ever produced from the bundled bytes.
   const parsed = { ...parsedLanes(opts.bundledLanes), ...parsedLanes(lanes) };
   // The lane the specification selects: its `workflow` field, then the project's `defaultWorkflow`,
-  // then the constant `heavy`. Bundled lane files are not read here — the bundled set is a
-  // resolution fallback in the command layer, never a source of findings.
+  // then the constant `heavy`. A bundled lane is a resolution fallback, never a source of findings
+  // about its own bytes: only the artifact set of the lane the specification resolved to is judged.
   const workflow = declaredField(discovered.intent, 'workflow') ?? declaredField(primary.text, 'workflow');
-  const laneObject = resolveLane({
+  const resolved = resolveLane({
     workflow,
     defaultWorkflow: typeof opts.defaultWorkflow === 'string' ? opts.defaultWorkflow : undefined,
     files: parsed,
-  }).lane;
+  });
+  // The lane the specification is actually in: an explicit selection wins, and the constant `heavy`
+  // default yields to the lane the `kind` above already resolved, so a light unit is judged against
+  // the artifact set the run itself selected rather than the heavy review ledger.
+  const laneObject = resolved.source === 'default' ? parsed[lane] ?? resolved.lane : resolved.lane;
   const custom = artifact !== null && !Object.hasOwn(CHECKER_BY_ARTIFACT, artifact)
     ? customArtifact(artifact, laneObject, parsed)
     : null;
