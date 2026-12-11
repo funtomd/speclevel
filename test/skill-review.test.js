@@ -171,3 +171,8 @@ test('the skill may not edit any artifact and says so', () => {
   assert.ok(skill.includes('EDIT_REFUSED'));
   assert.match(skill, /appended round/i);
 });
+// Requirement 14.7's other half: the harness a command cannot serve is not left without an answer.
+test('the skill names the session the review starts in and the command a person may type', () => {
+  assert.match(skill, /starts in a new session as the reviewing agent/);
+  assert.ok(skill.includes('/speclevel-review'), 'the command name is given for a person who has one');
+});

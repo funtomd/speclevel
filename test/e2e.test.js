@@ -272,6 +272,7 @@ test('a default init copies no template and leaves the scaffolded project commit
       [
         '.gitignore',
         '.opencode/agents/speclevel-review.md',
+        '.opencode/commands/speclevel-review.md',
         '.opencode/commands/speclevel.md',
         '.opencode/skills/explore-spec/SKILL.md',
         '.opencode/skills/speclevel-author/SKILL.md',

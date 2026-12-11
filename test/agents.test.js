@@ -257,6 +257,7 @@ test('the reviewing agent declares itself and stays read-only', () => {
   );
   assert.equal(fields.get('name'), 'speclevel-review', 'the agent names itself');
   assert.ok((fields.get('description') ?? '').length > 0, 'the agent describes itself');
+  assert.equal(fields.get('mode'), 'subagent', 'the profile is a subagent and never a session primary');
   assert.match(text, /^# /m, 'the instruction carries a heading');
 
   assert.doesNotMatch(text, /\bwrite\b/i, 'the instruction never asks for a writing step');
