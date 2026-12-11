@@ -164,14 +164,17 @@ A specification moves forward through eight states — `draft`, `grilled`, `appr
 `done`, `shipped`, `archived` and `superseded` — and its frontmatter is written by `status`, `start`,
 `close` and `ship` for the forward transitions, and by `raise --kind scope-change` when a
 specification is superseded; `status` does not take `superseded`, because that state needs
-`superseded_by`, which only that lane supplies.
+`superseded_by`, which only that route supplies.
 
 A state that claims judgement is earned by the artifact behind it: `grilled` refuses a heavy log with
 a critical finding; `approved` refuses without a review round, an `APPROVED` verdict and `blockers: 0`,
 and records the attestor and the date; `start` refuses while `check` reports a critical finding; and
-`close` refuses a closing verdict that is not `APPROVED`. The end-to-end business flow is drawn in
+`close` refuses a closing verdict that is not `APPROVED`. A specification declares one of two `kind`
+values, `light` or `heavy`, and `speclevel check --gate` refuses a `light` declaration that the trigger
+table in `src/lane/triggers.json` measures as understated — the rule and its diagram are in
+[`docs/business/02-lanes.md`](docs/business/02-lanes.md). The end-to-end business flow is drawn in
 [`docs/business/`](docs/business/README.md): eight chapters from the person's request to the archived
-specification, including the lanes, the grill, the task loop, the change lanes and the merge gate.
+specification, including the lanes, the grill, the task loop, the change routes and the merge gate.
 
 ```sh
 speclevel status <name> <state>
@@ -193,8 +196,11 @@ exported symbols and schema files.
 This unit adds three read-only commands that answer where the work stands and write nothing: `list` prints one
 line per specification with its lane, its status, its done and total tasks, the plan's next task and its branch;
 `show <name>` prints the primary artifact, the contract paths and the task state; `status <name>` prints that
-one specification's line. Both read verbs take `--json`. `review <name>` prints the line that loads the
-reviewing skill, and with `--close` the closing round's. It also adds `update`, which reinstalls the integration
+one specification's line. Both read verbs take `--json`. When an agent's account of where the work
+stands is in doubt, `speclevel list` and `speclevel status <name>` are the state report and
+`speclevel next <name>` is the step command: both read the files and call no model. `review <name>`
+prints the line that loads the reviewing skill, and with `--close` the closing round's. It also adds
+`update`, which reinstalls the integration
 files for the version the binary ships, prints both versions and leaves a file the user changed alone until
 `--force` names it, and `close <name>`, which marks a finished specification `done`. `status <name> <state>`
 is still the transition, and `status <name> approved` records who approved: it takes an optional `--agreed-by`
@@ -221,7 +227,8 @@ contracts it names, its task block and its verification commands. `claim` writes
 and moves the marker to `~`; `done` fills the evidence from the git diff and moves the marker to `x`;
 `release` returns the marker to `[ ]`.
 
-A change to a specification that is already approved goes through one of three lanes:
+A change to a specification that is already approved is not a new `kind` and not a new specification: it
+takes one of three routes:
 
 ```sh
 speclevel raise <spec> --kind deviation
