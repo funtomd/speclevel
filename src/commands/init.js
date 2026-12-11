@@ -51,6 +51,21 @@ const INTERNAL_SKILLS = Object.freeze([
   'speclevel-review',
 ]);
 
+// The exploration skill: shipped once as a bare asset, installed beside the internal skills of every
+// convention. It names no row of the verb table, because no verb dispatches it - the authoring skill
+// points at it before the first question of the round (`contracts/exploration.md`).
+const EXPLORATION_SKILL = 'explore-spec';
+
+// The project's copy of the two lanes and the two profiles: written once from the bundle, then the
+// project's. `check` reads the project copy first, so an edited lane must survive every later run
+// (`contracts/data-files.md`).
+const DATA_FILES = Object.freeze([
+  ['schema/light.yaml', '.speclevel/schema/light.yaml'],
+  ['schema/heavy.yaml', '.speclevel/schema/heavy.yaml'],
+  ['profiles/default.json', '.speclevel/profiles/default.json'],
+  ['profiles/expanded.json', '.speclevel/profiles/expanded.json'],
+]);
+
 // The run-state ignore block. `init` owns exactly these lines and no other entry of the project's
 // `.gitignore`: the block is created when the file is absent, appended when the file holds no marker,
 // and replaced in place between its markers, so a second run returns the same bytes. An unpaired or
@@ -364,6 +379,11 @@ export function installTargets(root, options = {}) {
         SKILL,
       ]);
     }
+    owned.push([
+      `${row.skillsDir}/${EXPLORATION_SKILL}/SKILL.md`,
+      readAsset('skills', `${EXPLORATION_SKILL}.md`),
+      SKILL,
+    ]);
     owned.push([`${row.agentsDir}/speclevel-review.md`, readAsset('agents', 'review.md'), AGENT]);
     // The command directory is the convention's own shape: codex has none, so it receives none.
     if (row.commandsDir !== null) {
@@ -404,6 +424,13 @@ export function installTargets(root, options = {}) {
     principlesCurrent === null ? readAsset('templates', PRINCIPLES_ASSET) : principlesCurrent,
     ONCE,
   );
+
+  // The lane and profile files are the project's from the first copy onward: an existing one is
+  // planned as its own content and reports `unchanged`, so a hand-edited lane is never overwritten.
+  for (const [asset, relative] of DATA_FILES) {
+    const current = readIfPresent(path.join(root, ...relative.split('/')));
+    add(relative, current === null ? readAsset(...asset.split('/')) : current, ONCE);
+  }
 
   // The project copy of the template set: opt-in, and the project's once it exists.
   if (options.templates === true) {

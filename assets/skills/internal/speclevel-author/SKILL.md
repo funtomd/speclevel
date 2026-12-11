@@ -15,6 +15,22 @@ It is an internal reference, reached only through a verb - `spec`, `task` or `fi
 an entry: a person never loads it by name, it resolves no request and it asks no question. The round
 of questions is the grill's, which is this procedure's first step.
 
+## Before the first block
+
+Two reads come before the first block, and neither of them is a block of its own.
+
+The first is the exploration, while the wish is still a wish: run `explore-spec` with the wish and the
+slug. That skill weighs the options in one file under `.speclevel/explore/` and returns one line; read
+the file, and let the questions open from what it decided. The step is optional to the process - it
+never substitutes for the round or for the specification, and a specification without an exploration
+file is valid.
+
+The second is the lane, read before the first artifact is written: `workflow:` in the `intent.md`
+frontmatter, then `defaultWorkflow` in `.speclevel/config.json`, then `heavy`. The lane names the
+artifacts, their order and which of them are required, so it says what the whole is before a piece of
+it exists; `speclevel schema <lane>` prints those records. Reading the lane changes no step of the
+loop below; it decides what the loop writes.
+
 ## The rule that outranks the rest
 
 **Write a block, run that block's subset, fix what the subset reports, then open the next block.**
