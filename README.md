@@ -121,6 +121,7 @@ speclevel spec billing
 speclevel task billing
 speclevel fix billing
 speclevel check
+speclevel schema heavy
 speclevel list
 speclevel show demo
 speclevel review demo
