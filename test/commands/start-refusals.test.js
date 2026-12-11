@@ -256,3 +256,19 @@ test('a start on an approved specification whose check is green opens the batch'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a start accepts a specification whose lane falls back to the bundled heavy lane', async () => {
+  // No `.speclevel/` directory: `heavy` is declared only by the bundled lane file, so `start` must
+  // resolve the lane the way `check` does instead of reporting it unknown and refusing (R_CHECK).
+  const dir = project('approved', { workflow: 'heavy' });
+  try {
+    const sink = capture();
+    const code = await run('start', ['demo', '--branch', 'feature/store'], { dir, out: sink.out });
+
+    assert.equal(code, 0);
+    assert.match(sink.lines.join(''), /^demo: approved -> in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+

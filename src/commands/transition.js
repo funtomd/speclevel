@@ -35,6 +35,7 @@ import { RUN_FILE, isLocked } from '../runstate.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
 import { lightEligible } from './plan.js';
+import { projectDataFor } from './check.js';
 import { specRow, renderLine } from './list.js';
 import { readPlan } from './next.js';
 
@@ -579,7 +580,13 @@ function assertCheckIsGreen({ rootDir, specsDir, spec, slug }) {
   const { report } = checkTree({
     rootDir,
     specsDir,
-    options: { target: spec.relative, specPathOf: (dir) => path.resolve(rootDir, dir) },
+    options: {
+      target: spec.relative,
+      specPathOf: (dir) => path.resolve(rootDir, dir),
+      // The same project data `check` gives the tree: without the bundled lanes a specification
+      // whose lane falls back to `heavy` is read as an unknown lane and every start is refused.
+      ...projectDataFor(rootDir),
+    },
   });
   if (!(report.summary.critical > 0)) {
     return;
