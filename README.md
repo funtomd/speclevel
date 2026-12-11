@@ -200,9 +200,9 @@ one specification's line. Both read verbs take `--json`. When an agent's account
 stands is in doubt, `speclevel list` and `speclevel status <name>` are the state report and
 `speclevel next <name>` is the step command: both read the files and call no model. `review <name>`
 prints the line that loads the reviewing skill, and with `--close` the closing round's. It also adds
-`update`, which reinstalls the integration
-files for the version the binary ships, prints both versions and leaves a file the user changed alone until
-`--force` names it, and `close <name>`, which marks a finished specification `done`. `status <name> <state>`
+`update`, which reinstalls the integration files for the version the binary ships, prints both
+versions and leaves a file the user changed alone until `--force` names it, and `close <name>`,
+which marks a finished specification `done`. `status <name> <state>`
 is still the transition, and `status <name> approved` records who approved: it takes an optional `--agreed-by`
 and otherwise falls back to `git config user.name`, then `git config user.email`.
 

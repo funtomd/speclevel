@@ -136,10 +136,13 @@ one checker. It reads:
   named verbatim: the first four are non-empty in every brief, and a `## Diagnosis`, when the brief
   carries one, holds its own `Command:`, `Exit:` and `Observed:` lines.
 
-A brief of `type: bug` also carries the diagnostic gate: `## Diagnosis` records the command that fails
-and its non-zero exit, and `speclevel check` refuses a brief with no failing command
-(`BRIEF_DIAGNOSIS_MISSING`), with an exit of 0 (`BRIEF_DIAGNOSIS_PASSES`), or with no observed output
-(`BRIEF_DIAGNOSIS_NO_OUTPUT`).
+A brief of `type: bug` also carries the diagnostic gate: `## Diagnosis` records the command that
+fails and its non-zero exit, and `speclevel check` reports a brief with no failing command
+(`BRIEF_DIAGNOSIS_MISSING`). The rule reads any `## Diagnosis` block, not only a bug brief's: an
+`Exit:` of 0 is `BRIEF_DIAGNOSIS_PASSES`, and a block with no `Observed:` line is
+`BRIEF_DIAGNOSIS_NO_OUTPUT`. The first two are critical and fail the run; `speclevel check` fails on
+critical findings by default (`--fail-on critical`), so the missing observed output is reported as a
+warning and the command still exits 0.
 
 The plan's `_BlockedBy:` line is not part of this grammar yet: it arrives with `blocked-frontier`.
 

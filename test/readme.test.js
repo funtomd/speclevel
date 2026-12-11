@@ -48,7 +48,6 @@ function flat(text) {
   return text.replace(/\s+/g, ' ');
 }
 
-
 // The sections, in the order the README fixes. `Commands` is the one section the verb table adds:
 // the table's own list is the README's list (Requirement 1.1), so the section that carries it is
 // fixed here beside the base headings.
@@ -399,6 +398,9 @@ test('the lane page names the diagnostic gate and links the worked example', () 
   const text = flat(LANES);
   assert.match(text, /no failing command/, 'the lane page does not state the diagnostic gate');
   assert.match(text, /`BRIEF_DIAGNOSIS_MISSING`/, 'the lane page names no finding for a brief with no diagnosis');
+  assert.match(text, /`BRIEF_DIAGNOSIS_PASSES`.*`BRIEF_DIAGNOSIS_NO_OUTPUT`/,
+    'the lane page does not name the exit-0 and missing-output findings');
+  assert.match(text, /reported as a warning/, 'the lane page does not say a warn finding leaves the exit at 0');
   assert.ok(
     LANES.includes('(../../examples/todo-cli/specs/fix-order/)'),
     'the lane page does not link the worked light example',
