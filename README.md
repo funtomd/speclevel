@@ -128,7 +128,7 @@ speclevel schema heavy
 speclevel list
 speclevel show demo
 speclevel review demo
-speclevel record demo --scope intent.md
+speclevel record demo --scope intent.md --agreed-by you
 speclevel plan billing
 speclevel next billing
 speclevel go billing
@@ -204,7 +204,11 @@ agent, and with `--close` the closing round's. It also adds `update`, which rein
 files for the version the binary ships, prints both versions and leaves a file the user changed alone until
 `--force` names it, and `close <name>`, which marks a finished specification `done`. `status <name> <state>`
 is still the transition, and `status <name> approved` records who approved: it takes an optional `--agreed-by`
-and otherwise falls back to `git config user.name`, then `git config user.email`.
+and otherwise falls back to `git config user.name`, then `git config user.email`. The path a review
+takes is `record <name> --scope <paths> --agreed-by <id>`: it copies the last round into the frontmatter
+and, on `APPROVED` with zero blockers, moves a `grilled` or `in-progress` specification to `approved` with
+that attestor and the round's date — the same record `status <name> approved` writes, so the state it
+produces passes `check` and is accepted by `start`.
 
 Five commands carry a single task from free to done:
 

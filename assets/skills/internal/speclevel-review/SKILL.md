@@ -161,13 +161,18 @@ it.
 Before the line, run the one verb that writes the verdict where the merge gate reads it:
 
 ```
-speclevel record <name> --scope <paths>
+speclevel record <name> --scope <paths> --agreed-by <identity>
 ```
 
 `<paths>` is every path this round read — each artifact of the specification and every file under
 `contracts/`, separated by commas. The verb copies the verdict, the date and the blocker count out
 of the last round; it takes none of them from a flag and refuses a round it cannot copy. A refused
 round is a round to fix, never a record to force.
+
+`--agreed-by` is the one value the round cannot supply, and it is the identity `status <name>
+approved --agreed-by` takes. On an `APPROVED` round with zero blockers the verb moves the status to
+`approved` and records that attestor with the round's date, so the state it writes is the one the
+lifecycle accepts; a missing value on that path is refused rather than guessed.
 
 Return exactly one line and nothing else. The calling agent needs no file hunt:
 
@@ -180,8 +185,11 @@ Return exactly one line and nothing else. The calling agent needs no file hunt:
 The merge gate never reads this ledger; it reads the frontmatter of `intent.md`. `speclevel record`
 writes it: the verb copies `verdict`, `reviewed` and `blockers` out of the last round and records the
 `scope` it was given, so no field is typed by hand and no verdict is asserted over a round that says
-otherwise. On `APPROVED` with zero blockers the verb moves `status` to `approved` and records the
-date; on `CHANGES REQUESTED` and `BLOCKED` it leaves the status exactly as the review found it, and
+otherwise. On `APPROVED` with zero blockers the verb moves `status` to `approved`, records the
+`--agreed-by` attestor and the round's date as `agreed_at`; it refuses an approval with no attestor, a
+specification still in `draft`, and a status later than `in-progress`, so a recorded approval is one
+`check` finds no critical in and `start` accepts.
+On `CHANGES REQUESTED` and `BLOCKED` it leaves the status exactly as the review found it, and
 `blockers` stays above zero. The fields sit beside the lifecycle ones, as in this specification:
 
 ```yaml
