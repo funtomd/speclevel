@@ -24,6 +24,8 @@ function tree(scope) {
     'specs/demo/contracts/cli.md': '# Contract: cli\n',
     'specs/demo/contracts/whole.md': '# Contract: whole\n',
     'specs/demo/amendments/001-fragment.md': ['# Amendment 001', '', '### `contracts/whole.md` - a fragment', ''].join('\n'),
+    'src/a.js': 'export const a = 1;\n',
+    'test/a.test.js': 'test("a", () => {});\n',
   });
 }
 
@@ -50,6 +52,18 @@ test('a scope missing a path a task writes is RECORD_SCOPE_NARROW naming it', ()
   const findings = checkRecord({ dir: 'specs/demo', tree: tree(scope) });
   assert.deepEqual(findings.map((finding) => finding.code), ['RECORD_SCOPE_NARROW']);
   assert.match(findings[0].message, /src\/a\.js/);
+});
+
+test('a task path that does not exist yet is not required', () => {
+  // A pre-implementation round cannot open a file the tasks have not written, so requiring it would
+  // make the criterion impossible (measurements/spec-defect-scope-rule.md).
+  const spec = createMemoryTree({
+    'specs/demo/intent.md': intent('intent.md, contracts/cli.md, contracts/whole.md, tasks.md'),
+    'specs/demo/tasks.md': ['# Plan', '', '- [ ] 1. A task', '  - Files: `src/ghost.js`', ''].join('\n'),
+    'specs/demo/contracts/cli.md': '# Contract: cli\n',
+    'specs/demo/contracts/whole.md': '# Contract: whole\n',
+  });
+  assert.deepEqual(checkRecord({ dir: 'specs/demo', tree: spec }), []);
 });
 
 test('a scope missing an amendment fragment is RECORD_SCOPE_NARROW naming it', () => {

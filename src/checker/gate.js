@@ -1,12 +1,14 @@
-// Merge gate: the specifications a diff touched, judged by their own frontmatter
-// and by the lane facts the diff proves.
+// Merge gate: the specifications a diff touched, judged by their own frontmatter,
+// the recorded review round and the lane facts the diff proves.
 //
 // `check --gate` does not validate the tree. It reads the paths `git diff
 // --name-only <base>` reports through the Tree port, keeps the ones that lie
 // under the specs root, resolves each to its specification directory and judges
 // only those. A gated specification passes when its status is `approved` or
-// `shipped` and its `blockers` field is zero; either failure is one `critical`
-// finding, so the command's gate rule and its exit code agree.
+// `shipped`, its `blockers` field is zero, and its recorded scope covers the set
+// its own artifacts imply; each failure is a finding, and `GATE_NOT_APPROVED`,
+// `GATE_OPEN_BLOCKERS` and `RECORD_SCOPE_NARROW` are critical, so the command's
+// gate rule and its exit code agree.
 //
 // The diff also supplies the two facts a directory cannot: the paths it touches
 // and the paths it deletes. Those join the specification-time facts of the
@@ -23,6 +25,7 @@ import { parseFrontmatter } from '../frontmatter.js';
 
 import { briefWords } from './brief.js';
 import { primaryArtifact, readSpecFiles } from './discover.js';
+import { checkRecord } from './record.js';
 
 // The two states a merge may land: a shipped specification is already in the
 // base, an approved one has passed its gate.
@@ -219,6 +222,10 @@ export function checkGate({ tree, base = 'HEAD', specsDir = 'specs', changed } =
     if (lane !== null) {
       findings.push(lane);
     }
+    // The recorded round is judged by the same checker a plain run runs, so a
+    // merge cannot land on a scope only a delta-only round produced
+    // (contracts/record.md, "## Findings").
+    findings.push(...checkRecord({ dir, files, tree }));
     entries.push({ dir, status, blockers, findings });
   }
 

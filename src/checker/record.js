@@ -6,6 +6,11 @@
 // write and the paths its amendments fragment is `RECORD_SCOPE_NARROW` at critical, so a
 // delta-only round becomes detectable instead of discouraged.
 //
+// A path a task writes is required only once it exists in the tree: a pre-implementation round
+// cannot have read a file nobody has written yet, so requiring it would make the criterion
+// impossible by construction. A file that is there and was not read is still narrow
+// (`specs/schema-profiles-explore/measurements/spec-defect-scope-rule.md`).
+//
 // Pure with respect to the filesystem: every read goes through the Tree port, so the comparison is
 // proved against an in-memory specification and touches no disk. A specification that carries no
 // recorded scope produces no finding: the record is a review act, and its absence is the gate's
@@ -103,6 +108,19 @@ function amendmentPaths(tree, dir) {
   return paths;
 }
 
+// True when the tree holds the path. A caller with no Tree port knows nothing about existence,
+// and requiring the path is the conservative answer: nothing is dropped silently.
+function existsIn(tree, path) {
+  if (tree === null || tree === undefined || typeof tree.exists !== 'function') {
+    return true;
+  }
+  try {
+    return tree.exists(path);
+  } catch {
+    return false;
+  }
+}
+
 // The paths a round of this specification must have read, without duplicates.
 function requiredPaths(files, tree, dir) {
   const required = [];
@@ -130,7 +148,9 @@ function requiredPaths(files, tree, dir) {
     add('review.md');
   }
   for (const path of taskPaths(files.tasks)) {
-    add(path);
+    if (existsIn(tree, clean(path))) {
+      add(path);
+    }
   }
   for (const path of amendmentPaths(tree, dir)) {
     add(path);
