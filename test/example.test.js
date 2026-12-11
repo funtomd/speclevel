@@ -1,9 +1,9 @@
 // The shipped example is judged by the suite, not only by hand: an example that
 // stops satisfying its own rule is how a red `check specs --dir examples/todo-cli`
 // reached master four times in one day. One in-process call over the example as a
-// project of its own closes that hole without a subprocess. The worked light
-// specification is held to its own shape too, because it is the only sample of a
-// brief, a plan and a closing round a reader has.
+// project of its own closes that hole, and the light fix also spawns the CLI
+// itself. The worked light specification is held to its own shape too, because
+// it is the only sample of a brief, a plan and a closing round a reader has.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-﻿Mode: stabilize
+Mode: stabilize
 
 # Tasks: fix-order
 
