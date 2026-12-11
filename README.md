@@ -291,21 +291,24 @@ finding per missing artifact. Cut the `review` record out of your `.speclevel/sc
 ## A profile is a data file
 
 A profile is a data file too: `.speclevel/profiles/<name>.json` names the verbs a process may call.
-Two ship with the package. `default` carries the lifecycle a specification runs through; `expanded`
-adds the reporting, lane and change commands, `schema` among them. A project file of the same name
-wins over the bundled one, so a profile can be narrowed or widened without touching the package. The
-object is closed — `version`, `name`, `verbs` — and a file outside it is `PROFILE_INVALID` at critical.
+Two ship with the package, and one is not the other widened. `expanded` lists every verb the
+dispatcher implements, and it is the fallback: a process with no `--profile` and no `profile` key in
+`.speclevel/config.json` runs it, so a project that writes no profile of its own loses no command.
+`default` is the narrower surface — the lifecycle a specification runs through — and a project selects
+it explicitly with `--profile default`. A project file of the same name wins over the bundled one, so
+a profile can be narrowed or widened without touching the package. The object is closed — `version`,
+`name`, `verbs` — and a file outside it is `PROFILE_INVALID` at critical.
 
 ```json
 { "version": 1, "name": "review-only", "verbs": ["check", "show", "lane"] }
 ```
 
 The profile in force is chosen in one order: `--profile <name>` on the command line, then the `profile`
-key of `.speclevel/config.json`, then `default`. The flag is global, so it goes before the verb:
-`speclevel --profile expanded schema light` prints the bundled `light` lane, while `speclevel schema`
-under the `default` profile exits 2 with `E_VERB_HIDDEN` and the message names `expanded`, the profile
-that exposes the verb. `speclevel --help` still lists `schema`, because it prints the dispatcher's
-whole table and reads no data file.
+key of `.speclevel/config.json`, then `expanded`. The flag is global, so it goes before the verb:
+`speclevel --profile expanded schema light` prints the bundled `light` lane, while `speclevel --profile
+default schema` exits 2 with `E_VERB_HIDDEN`, and the message names `expanded`, the profile that
+exposes the verb. `speclevel --help` still lists `schema`, because it prints the dispatcher's whole
+table and reads no data file.
 
 ## The exploration step
 
