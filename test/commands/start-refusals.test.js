@@ -272,6 +272,19 @@ test('a start accepts a specification whose lane falls back to the bundled heavy
   }
 });
 
+test('a start accepts a lane selected by the configured default workflow', async () => {
+  // No `workflow` and no `.speclevel/schema/`: the config's lane is declared only by the bundle.
+  const dir = project('approved');
+  try {
+    write(dir, '.speclevel/config.json', '{"version":1,"defaultWorkflow":"heavy"}\n');
+    const sink = capture();
+    assert.equal(await run('start', ['demo', '--branch', 'feature/store'], { dir, out: sink.out }), 0);
+    assert.match(sink.lines.join(''), /^demo: approved -> in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('an archive accepts a specification whose lane falls back to the bundled heavy lane', async () => {
   // The archive branch runs the same pass as `start`: with no `.speclevel/` directory the lane must
   // resolve from the bundled files instead of reporting SCHEMA_UNKNOWN_LANE and answering

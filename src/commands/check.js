@@ -339,6 +339,38 @@ export function projectDataFor(rootDir, tree = createTree(rootDir)) {
   };
 }
 
+/**
+ * The specification's own mechanical check, refused as `code` when it reports a critical finding.
+ * The project data is read here when the caller passes none, so a tree without `.speclevel/`
+ * resolves a lane that falls back to `heavy` exactly as `check` does — every caller is correct by
+ * construction rather than by remembering to pass the data.
+ */
+export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, code, data }) {
+  const { report } = checkTree({
+    rootDir,
+    specsDir,
+    options: {
+      target: spec.relative,
+      specPathOf: (dir) => path.resolve(rootDir, dir),
+      ...(data ?? projectDataFor(rootDir)),
+    },
+  });
+  if (!(report.summary.critical > 0)) {
+    return;
+  }
+  const first = [...report.checked.flatMap((entry) => entry.findings), ...report.global]
+    .find((finding) => finding.severity === 'critical');
+  const where = first.line === null || first.line === undefined
+    ? String(first.file)
+    : `${first.file}:${first.line}`;
+  throw new CliError(
+    code,
+    `${command} ${slug}: check reports a critical finding: ${where} ${first.code}: ${first.message}`
+      + ` · run: speclevel check ${spec.relative}`,
+    EXIT_FINDINGS,
+  );
+}
+
 // The incremental mode: one checker over one file or one artifact. It validates no data file, but
 // the project's lane files still name the artifact vocabulary, so a custom id its lane declares runs
 // the one section checker that owns it.
