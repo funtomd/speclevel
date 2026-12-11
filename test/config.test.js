@@ -101,6 +101,56 @@ test('readConfig rejects every invalid configuration with E_CONFIG', () => {
   }
 });
 
+test('readConfig reads the optional profile and defaultWorkflow names back', () => {
+  const root = tempRoot();
+  try {
+    const longest = `a${'b'.repeat(31)}`; // a 32-char body is the accepted maximum
+    writeConfig(root, JSON.stringify({ version: 1, profile: 'fast', defaultWorkflow: longest }));
+    assert.deepEqual(readConfig(root), {
+      version: 1,
+      specsDir: 'specs',
+      agents: ['opencode'],
+      profile: 'fast',
+      defaultWorkflow: longest,
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readConfig ignores an unknown key beside the optional names', () => {
+  const root = tempRoot();
+  try {
+    writeConfig(root, JSON.stringify({ version: 1, profile: 'fast', defaultWorkflow: 'light', colour: 'blue' }));
+    assert.deepEqual(readConfig(root), { version: 1, specsDir: 'specs', agents: ['opencode'], profile: 'fast', defaultWorkflow: 'light' });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readConfig leaves the optional names out when they are absent', () => {
+  const root = tempRoot();
+  try {
+    writeConfig(root, JSON.stringify({ version: 1 }));
+    for (const config of [readConfig(root), readConfig(`${root}-missing`)]) {
+      assert.deepEqual(config, { version: 1, specsDir: 'specs', agents: ['opencode'] });
+      assert.equal(Object.hasOwn(config, 'profile'), false, 'an absent profile is not reported as configured');
+      assert.equal(Object.hasOwn(config, 'defaultWorkflow'), false, 'an absent lane is not reported as configured');
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readConfig rejects a malformed profile or defaultWorkflow with E_CONFIG', () => {
+  const values = ['', 'Fast', 'fastLane', '1fast', '-fast', 'a_b', `a${'b'.repeat(32)}`, null, 42, ['fast']];
+  for (const key of ['profile', 'defaultWorkflow']) {
+    for (const value of values) {
+      assertConfigError(JSON.stringify({ version: 1, [key]: value }));
+    }
+  }
+});
+
 test('resolveSpecsDir applies flag, then config, then specs', () => {
   assert.equal(resolveSpecsDir({ flag: 'from-flag', config: { specsDir: 'from-config' } }), 'from-flag');
   assert.equal(resolveSpecsDir({ config: { specsDir: 'from-config' } }), 'from-config');

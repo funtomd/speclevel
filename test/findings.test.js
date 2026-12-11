@@ -55,9 +55,47 @@ function assetRows(text) {
   return section === null ? [] : contractRows(section[1]);
 }
 
+// The schema-profiles-explore rows, appended after the asset rows in the order its two contracts
+// state them: contracts/data-files.md "## Errors" (lane schema, then profile) and
+// contracts/exploration.md "## Errors". A row of that specification whose table has no severity
+// cell - the lane's execution exits - or which is a refusal is not a finding, so it is not here.
+const SPEC_TABLES = [
+  {
+    label: 'specs/schema-profiles-explore/contracts/data-files.md',
+    url: new URL('../specs/schema-profiles-explore/contracts/data-files.md', import.meta.url),
+  },
+  {
+    label: 'specs/schema-profiles-explore/contracts/exploration.md',
+    url: new URL('../specs/schema-profiles-explore/contracts/exploration.md', import.meta.url),
+  },
+];
+// The four prefixes that specification's codes carry.
+const SPEC_CODE = /^(SCHEMA_|SECTION_|PROFILE_|EXPLORE_)/;
+
 const LIVE_TABLES = TABLES.map(readTable);
 const LIVE_ASSETS = readTable(ASSET_TABLE);
-const LIVE_MISSING = [...LIVE_TABLES.map((table) => table.missing), LIVE_ASSETS.missing].filter(Boolean);
+const LIVE_SPEC = SPEC_TABLES.map(readTable);
+const LIVE_MISSING = [
+  ...LIVE_TABLES.map((table) => table.missing),
+  LIVE_ASSETS.missing,
+  ...LIVE_SPEC.map((table) => table.missing),
+].filter(Boolean);
+
+// The rows of the `## Errors` section that carry a severity, from either table shape -
+// `| code | severity | ...` or `| code | kind | severity | ...`.
+function severityRows(text) {
+  const errors = /^##\s+Errors\s*$/m.exec(String(text ?? ''));
+  const rows = [];
+  for (const line of String(text ?? '').slice(errors === null ? 0 : errors.index).split(/\r?\n/)) {
+    const cells = line.split('|').map((cell) => cell.trim());
+    const code = /^`([A-Z][A-Z0-9_]*)`$/.exec(cells[1] ?? '');
+    const severity = cells.slice(2).find((cell) => SEVERITIES.includes(cell));
+    if (code !== null && severity !== undefined) {
+      rows.push({ code: code[1], severity });
+    }
+  }
+  return rows;
+}
 
 // The two `| `CODE` | severity |` columns of a contract's Errors table, in file
 // order (the contract defines the catalogue order).
@@ -87,11 +125,12 @@ test('catalogue matches the union of the contract tables exactly, in order', {
     baseRows.map((row) => row.severity),
   );
 
-  // The expected rows are the concatenation of the three tables and, after them, the four
-  // installed-asset rows of the verb-surface contract.
+  // The expected rows are the concatenation of the three tables, then the four installed-asset
+  // rows of the verb-surface contract, then this specification's own block.
   const assets = assetRows(LIVE_ASSETS.text);
   assert.equal(assets.length, 4, 'the installed-asset table carries the four codes this unit appends');
-  const rows = [...LIVE_TABLES.flatMap((table) => contractRows(table.text)), ...assets];
+  const specRows = LIVE_SPEC.flatMap((table) => severityRows(table.text));
+  const rows = [...LIVE_TABLES.flatMap((table) => contractRows(table.text)), ...assets, ...specRows];
   assert.ok(rows.length > baseRows.length, 'the lane and brief tables added rows');
 
   const codes = rows.map((row) => row.code);
@@ -103,6 +142,22 @@ test('catalogue matches the union of the contract tables exactly, in order', {
   for (const entry of CATALOGUE) {
     assert.deepEqual(Object.keys(entry).sort(), ['code', 'severity']);
   }
+});
+
+test('the schema-profiles-explore catalogue is complete and free of duplicates', {
+  skip: LIVE_SPEC.map((table) => table.missing).filter(Boolean).join('; ') || false,
+}, () => {
+  const rows = LIVE_SPEC.flatMap((table) => severityRows(table.text));
+  assert.ok(rows.length > 0, 'both error tables were parsed');
+
+  const byCode = (left, right) => (left.code < right.code ? -1 : left.code > right.code ? 1 : 0);
+  const entries = CATALOGUE.filter((entry) => SPEC_CODE.test(entry.code));
+  // Equality both ways: a row with no entry fails and an entry with no row fails, as does a
+  // severity that differs from the one the contract states.
+  assert.deepEqual([...entries].sort(byCode), [...rows].sort(byCode));
+
+  const codes = CATALOGUE.map((entry) => entry.code).filter((code) => SPEC_CODE.test(code));
+  assert.equal(new Set(codes).size, codes.length, 'no such code appears twice');
 });
 
 test('SEVERITIES is the frozen severity ladder', () => {

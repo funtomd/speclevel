@@ -95,6 +95,21 @@
       "door": null
     },
     {
+      "verb": "schema",
+      "command": "schema",
+      "aliases": [],
+      "argument": "optional lane",
+      "preconditions": "none",
+      "artifact": "the declared lanes and their records",
+      "skill": null,
+      "exit": [0, 2],
+      "usage": "schema [<lane>]",
+      "summary": "Print the declared lanes and their artifacts",
+      "flags": ["--dir", "--json"],
+      "module": "./commands/schema.js",
+      "door": null
+    },
+    {
       "verb": "list",
       "command": "list",
       "aliases": [],

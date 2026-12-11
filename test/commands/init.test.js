@@ -56,13 +56,29 @@ const OPENCODE_INTEGRATION = [
   '.opencode/skills/speclevel-grill/SKILL.md',
   '.opencode/skills/speclevel-execute/SKILL.md',
   '.opencode/skills/speclevel-review/SKILL.md',
+  '.opencode/skills/explore-spec/SKILL.md',
   '.opencode/agents/speclevel-review.md',
   '.opencode/commands/speclevel.md',
 ];
 
+// The four project data files, in the order the plan prints them: the two lanes and the two profiles,
+// copied from the bundle on the first run and the project's own afterwards.
+const DATA_FILES = [
+  '.speclevel/schema/light.yaml',
+  '.speclevel/schema/heavy.yaml',
+  '.speclevel/profiles/default.json',
+  '.speclevel/profiles/expanded.json',
+];
+
 // The files `init` writes before the integration, in the order it prints them: the config, the
-// record of the install, the ignore block and the project's first rule file.
-const WORKSPACE = ['.speclevel/config.json', '.speclevel/install.json', '.gitignore', 'principles.md'];
+// record of the install, the ignore block, the project's first rule file and the four data files.
+const WORKSPACE = [
+  '.speclevel/config.json',
+  '.speclevel/install.json',
+  '.gitignore',
+  'principles.md',
+  ...DATA_FILES,
+];
 
 // The block is written into both instruction files, whatever convention was installed.
 const INSTRUCTIONS = ['AGENTS.md', 'CLAUDE.md'];
@@ -754,6 +770,7 @@ test('--agent=claude installs the claude convention and writes both instruction 
       '.claude/skills/speclevel-grill/SKILL.md',
       '.claude/skills/speclevel-execute/SKILL.md',
       '.claude/skills/speclevel-review/SKILL.md',
+      '.claude/skills/explore-spec/SKILL.md',
       '.claude/agents/speclevel-review.md',
       '.claude/commands/speclevel.md',
     ]);
@@ -923,7 +940,7 @@ test('init writes LF skill files that name themselves for every convention', () 
       assert.ok(written.length > 0, `${id} writes files`);
 
       const skills = written.filter((relative) => relative.endsWith('/SKILL.md'));
-      assert.equal(skills.length, 6, `${id} installs the entry and the five internal skills`);
+      assert.equal(skills.length, 7, `${id} installs the entry, the five internal skills and the exploration skill`);
       for (const relative of skills) {
         const text = readFileSync(path.join(dir, ...relative.split('/')), 'utf8');
         assert.equal(text.includes('\r'), false, `${id}: ${relative} carries a carriage return`);
@@ -961,6 +978,90 @@ test('the installed execute and review skills are the namespaced internal assets
         `${installed} carries the text of ${asset}`,
       );
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The four data files are the project's copy of the bundled lanes and profiles, so the run that
+// writes them is checked byte for byte, and the run after it must not reach an edited lane.
+test('the first run writes the four data files, and a later run never overwrites an edited lane', () => {
+  const dir = project();
+  try {
+    const first = runInit(dir);
+    assert.equal(first.status, 0, first.stderr);
+    for (const relative of DATA_FILES) {
+      assert.deepEqual(
+        readFileSync(path.join(dir, ...relative.split('/'))),
+        ASSET(relative.replace('.speclevel/', '')),
+        `${relative} is the bundled file, byte for byte`,
+      );
+    }
+
+    const lane = path.join(dir, '.speclevel', 'schema', 'heavy.yaml');
+    writeFileSync(lane, `${readFileSync(lane, 'utf8')}# a project rule of ours\n`);
+    const ours = readFileSync(lane);
+    for (const args of [[], ['--force']]) {
+      const later = runInit(dir, args);
+      assert.equal(later.status, 0, later.stderr);
+      assert.ok(lines(later).includes('unchanged .speclevel/schema/heavy.yaml'), 'the edited lane is untouched');
+    }
+    assert.deepEqual(readFileSync(lane), ours, '--force does not reach a data file either');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The exploration skill is not a row of the verb table, so it is installed beside the internal
+// skills of every convention rather than reached through a verb, and its text is the shipped asset.
+test('every convention installs explore-spec beside the execution and reviewing skills', () => {
+  for (const [id, root] of [['opencode', '.opencode'], ['claude', '.claude'], ['codex', '.codex']]) {
+    const dir = project();
+    try {
+      const result = runInit(dir, [`--agent=${id}`]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(
+        lines(result).includes(`created ${root}/skills/explore-spec/SKILL.md`),
+        `${id}: the skill is part of the plan`,
+      );
+      const installed = path.join(dir, root, 'skills', 'explore-spec', 'SKILL.md');
+      assert.deepEqual(readFileSync(installed), ASSET('skills/explore-spec.md'), `${id}: the shipped text`);
+      assert.equal(readFileSync(installed, 'utf8').includes('\r'), false, `${id}: the skill is LF`);
+      for (const beside of ['speclevel-execute', 'speclevel-review']) {
+        assert.ok(existsSync(path.join(dir, root, 'skills', beside, 'SKILL.md')), `${id}: ${beside} is there too`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+// The two literals the exploration contract quotes verbatim, asserted on every installed authoring
+// skill: the single asset is copied per convention, and a copy is what the agent reads.
+test('every installed authoring skill carries the two exploration literals', () => {
+  for (const [id, root] of [['opencode', '.opencode'], ['claude', '.claude'], ['codex', '.codex']]) {
+    const dir = project();
+    try {
+      assert.equal(runInit(dir, [`--agent=${id}`]).status, 0);
+      const text = readFileSync(path.join(dir, root, 'skills', 'speclevel-author', 'SKILL.md'), 'utf8');
+      assert.ok(text.includes('explore-spec'), `${id}: the authoring skill names explore-spec`);
+      assert.ok(text.includes('.speclevel/explore/'), `${id}: the authoring skill names the directory`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('--dry-run lists the data files and the exploration skill and writes nothing', () => {
+  const dir = project();
+  try {
+    const dry = runInit(dir, ['--dry-run']);
+    assert.equal(dry.status, 0, dry.stderr);
+    const printed = lines(dry);
+    for (const relative of [...DATA_FILES, '.opencode/skills/explore-spec/SKILL.md']) {
+      assert.ok(printed.includes(`plan: created ${relative}`), `${relative} is in the plan`);
+    }
+    assert.deepEqual(readdirSync(dir), [], 'a dry run writes nothing at all');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

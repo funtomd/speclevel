@@ -683,12 +683,15 @@ test('the door refuses a defect with no failing command recorded, with R_NO_RED_
 // dispatched exactly like one that does not, so the command runs and answers in its own shape. The
 // one shipped refusal is `raise --kind light`, proved through that command's CLI path in
 // test/commands/raise.test.js.
+//
+// The synthetic row carries an exposed command with `probe` as its alias, because the profile gates
+// the command token and no bundled profile lists a verb that is not shipped.
 test('the dispatch applies no door: a row carrying one runs, and injected state refuses nothing', async () => {
   const table = verbTable();
   const probe = {
     verb: 'probe',
-    command: 'probe',
-    aliases: [],
+    command: 'plan',
+    aliases: ['probe'],
     argument: 'slug',
     preconditions: 'none',
     artifact: 'nothing',

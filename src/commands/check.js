@@ -9,8 +9,9 @@
 // and announces its stage through `src/runstate.js`; a subset run, a gate and a
 // project-wide run take no lock and write nothing.
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { CliError, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
@@ -21,12 +22,18 @@ import { addSpecResult, createReport, sortReport } from '../findings.js';
 import { renderJson } from '../render/json.js';
 import { renderText } from '../render/text.js';
 import { begin, end, readEvents, stage, watch } from '../runstate.js';
+import { parseLane, FRAME } from '../schema.js';
 import { createTree } from '../tree.js';
 import { version } from '../version.js';
 
 const BOOLEAN_FLAGS = new Set(['--all', '--refs', '--gate', '--watch', '--no-color']);
 const VALUE_FLAGS = new Set(['--specs-dir', '--fail-on', '--file', '--only', '--base']);
 const FAIL_ON = Object.freeze(['critical', 'warn', 'none']);
+
+// The two data-file kinds, as the contract places them (`contracts/data-files.md`).
+const LANE_DIR = '.speclevel/schema';
+const PROFILE_DIR = '.speclevel/profiles';
+const BUNDLED_LANES = fileURLToPath(new URL('../../assets/schema/', import.meta.url));
 
 function usage(message) {
   return new CliError('E_USAGE', message, EXIT_ERROR);
@@ -241,8 +248,84 @@ function printReport(report, json, out) {
   out(json ? `${renderJson(report)}\n` : `${renderText(report)}\n`);
 }
 
-// The incremental mode: one checker over one file or one artifact.
-async function runSubset({ rootDir, specsDir, tree, only, file, positional, resolved, json, out, failOn }) {
+// One data file's text, or the empty text a grammar finding rests on: an unreadable file is a
+// finding the run reports, never a reason for the run to stop.
+function readDataFile(tree, file) {
+  try {
+    return tree.read(file);
+  } catch {
+    return '';
+  }
+}
+
+// The project's own data files, read through the Tree port. The directory is the project's, so the
+// findings name `.speclevel/...` relative to the project root; the bundled files are not read here,
+// because the bundled set is a resolution fallback and never a source of findings.
+function projectData(tree) {
+  const files = (dir, extension) => {
+    if (!tree.isDir(dir)) {
+      return [];
+    }
+    return tree.list(dir)
+      .filter((name) => name.endsWith(extension) && !tree.isDir(`${dir}/${name}`))
+      .map((name) => ({ file: `${dir}/${name}`, text: readDataFile(tree, `${dir}/${name}`) }));
+  };
+  return { lanes: files(LANE_DIR, '.yaml'), profiles: files(PROFILE_DIR, '.json') };
+}
+
+// Every artifact id the project's lane files declare: the `--only` vocabulary is the frozen set
+// plus these. A lane file that does not parse declares nothing, and its own finding says why.
+function laneArtifactIds(lanes) {
+  const ids = new Set();
+  for (const entry of lanes) {
+    const parsed = parseLane(entry.text, entry.file);
+    if (parsed.ok) {
+      for (const artifact of parsed.lane.artifacts) {
+        ids.add(artifact.id);
+      }
+    }
+  }
+  return ids;
+}
+
+// The custom artifact id a declared lane places at `path` inside a specification directory, or
+// null: `--file` infers a built-in artifact from its name, and a custom one from the lane that
+// declares its path (`contracts/data-files.md`: `--file` behaves as `--only` does).
+function customArtifactAt(lanes, path) {
+  for (const entry of lanes) {
+    const parsed = parseLane(entry.text, entry.file);
+    if (!parsed.ok) {
+      continue;
+    }
+    for (const artifact of parsed.lane.artifacts) {
+      if (artifact.path === path && !FRAME.includes(artifact.id)) {
+        return artifact.id;
+      }
+    }
+  }
+  return null;
+}
+
+// The bundled lanes, read for resolution only: a project file of the same name wins, and no finding
+// is ever produced from these bytes. With no project data file at all, `heavy` is still a declared
+// lane, so a specification that names it is not reported as selecting an unknown lane.
+function bundledLanes() {
+  let names;
+  try {
+    names = readdirSync(BUNDLED_LANES);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((name) => name.endsWith('.yaml'))
+    .sort()
+    .map((name) => ({ file: `${LANE_DIR}/${name}`, text: readFileSync(path.join(BUNDLED_LANES, name), 'utf8') }));
+}
+
+// The incremental mode: one checker over one file or one artifact. It validates no data file, but
+// the project's lane files still name the artifact vocabulary, so a custom id its lane declares runs
+// the one section checker that owns it.
+async function runSubset({ rootDir, specsDir, tree, only, file, positional, resolved, json, out, failOn, lanes }) {
   let artifact = only;
   let target = null;
   let search = specsDir;
@@ -257,7 +340,11 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
       throw notDir(`--file "${file}" is a directory`);
     }
     const rel = toRel(rootDir, absolute);
-    const inferred = artifactForPath(rel);
+    const dir = specDirForFile(rel);
+    const inside = rel.slice(dir === '' ? 0 : dir.length + 1);
+    // A built-in artifact is inferred from its name; a custom one from the lane that declares its
+    // path, and only when the project declares it.
+    const inferred = artifactForPath(rel) ?? customArtifactAt(lanes, inside);
     if (inferred === null) {
       throw usage(`--file "${rel}" names no specification artifact`);
     }
@@ -266,9 +353,9 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
     }
     artifact = inferred;
     if (artifact !== 'principles') {
-      const dir = specDirForFile(rel);
       target = dir === '' ? null : dir;
-      fileInSpec = rel.slice(dir === '' ? 0 : dir.length + 1);
+      // A custom artifact's checker reads the path its lane declares, not the narrowed argument.
+      fileInSpec = artifactForPath(rel) === null ? null : inside;
     }
   }
 
@@ -297,6 +384,7 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
     search,
     file: fileInSpec === null ? undefined : fileInSpec,
     specPathOf: (dir) => path.resolve(rootDir, dir),
+    lanes,
   };
   const { report } = checkTree({ rootDir, specsDir, options });
   printReport(report, json, out);
@@ -344,7 +432,7 @@ async function runWatch({ rootDir, positional, json, out }) {
 }
 
 // A whole-specification run: the lock, the stage pair and the report.
-async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs, json, out, failOn, argv }) {
+async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs, json, out, failOn, argv, data, bundle, defaultWorkflow }) {
   const specAbsolute = path.resolve(rootDir, target);
   let code = EXIT_ERROR;
 
@@ -362,6 +450,10 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
           refs,
           target,
           specPathOf: (dir) => path.resolve(rootDir, dir),
+          lanes: data.lanes,
+          profiles: data.profiles,
+          bundledLanes: bundle,
+          defaultWorkflow,
         },
       });
       const findings = [
@@ -411,11 +503,17 @@ export async function run(name, argv, globals = {}) {
   }
 
   const only = flags['--only'];
-  if (only !== undefined && !SUBSET_ARTIFACTS.includes(only)) {
-    throw usage(`--only accepts ${SUBSET_ARTIFACTS.join(', ')}`);
-  }
+  // `--only` is the frozen set plus any artifact id a declared lane defines; the lane files live in
+  // the project root, so the vocabulary is judged after the root is resolved. The gate and the watcher
+  // name no lane, so they keep the frozen set alone.
+  const requireFrozenOnly = () => {
+    if (only !== undefined && !SUBSET_ARTIFACTS.includes(only)) {
+      throw usage(`--only accepts ${SUBSET_ARTIFACTS.join(', ')}`);
+    }
+  };
 
   if (flags['--watch'] === true) {
+    requireFrozenOnly();
     resolveRoots(rootDir, flags['--specs-dir']);
     return runWatch({ rootDir, positional, json, out });
   }
@@ -424,6 +522,7 @@ export async function run(name, argv, globals = {}) {
     if (flags['--all'] === true) {
       throw usage('--gate cannot be combined with --all');
     }
+    requireFrozenOnly();
     const gateSpecsDir = resolveRoots(rootDir, flags['--specs-dir']);
     return runGate({
       rootDir,
@@ -449,6 +548,13 @@ export async function run(name, argv, globals = {}) {
     specsDir = resolveRoots(rootDir, flags['--specs-dir']);
   }
   const tree = createTree(effectiveRoot);
+  const data = projectData(tree);
+  const bundle = bundledLanes();
+  const defaultWorkflow = readConfig(effectiveRoot).defaultWorkflow;
+
+  if (only !== undefined && !SUBSET_ARTIFACTS.includes(only) && !laneArtifactIds(data.lanes).has(only)) {
+    throw usage(`--only accepts ${SUBSET_ARTIFACTS.join(', ')} or an artifact id a declared lane defines`);
+  }
 
   if (only !== undefined || flags['--file'] !== undefined) {
     return runSubset({
@@ -462,6 +568,7 @@ export async function run(name, argv, globals = {}) {
       json,
       out,
       failOn,
+      lanes: data.lanes,
     });
   }
 
@@ -483,6 +590,9 @@ export async function run(name, argv, globals = {}) {
       out,
       failOn,
       argv,
+      data,
+      bundle,
+      defaultWorkflow,
     });
   }
 
@@ -495,6 +605,10 @@ export async function run(name, argv, globals = {}) {
       refs,
       search,
       specPathOf: (dir) => path.resolve(effectiveRoot, dir),
+      lanes: data.lanes,
+      profiles: data.profiles,
+      bundledLanes: bundle,
+      defaultWorkflow,
     },
   });
   printReport(report, json, out);
