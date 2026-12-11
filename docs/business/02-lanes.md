@@ -1,7 +1,9 @@
 # 2. The lane: light or heavy
 
 Sources: `src/lanes.js`, `src/lane/triggers.json`, `src/checker/kind.js`, `src/checker/gate.js`,
-`src/commands/new.js`, `src/commands/raise.js`, `src/commands/lane.js`, `src/verbs.js`.
+`src/checker/review.js`, `src/commands/new.js`, `src/commands/raise.js`, `src/commands/lane.js`,
+`src/commands/review.js`, `src/verbs.js`,
+`assets/skills/internal/speclevel-review/SKILL.md`.
 
 A specification declares its lane in the frontmatter of its primary artifact: `kind: light` on
 `brief.md`, `kind: heavy` on `intent.md` (written by the template). The lane is not a taste; it is
@@ -100,3 +102,49 @@ flowchart LR
 
 `baseline` is the way in for a codebase that has no specification: the inventory is measured from the
 code instead of being invented, and the target directory must be free.
+
+## 2.6 The review of each kind
+
+The same reviewing skill serves both kinds, and the `kind` selects its pass: a `kind: light`
+specification is reviewed by one read-only pass over four inputs — its brief, its plan, the diff
+against the `branch` the specification records (the working tree when it records none) and the
+previous rounds — and a `kind: heavy` one keeps the per-artifact fan-out and the merge pass.
+`speclevel review <slug>` prints the same one line whatever the kind, `review <slug> · <artifact> ·
+load speclevel-review`, and the skill picks the mode from the `kind` field: the command never does.
+
+The light pass returns `APPROVED` or `CHANGES REQUESTED`, with `BLOCKED` reserved for a brief it cannot
+read, and it refuses a delta round with `LIGHT_REVIEW_STAGED`; the heavy pass keeps the full verdict
+vocabulary.
+
+The verdict line carries the mode it was written in, after the verdict, as `mode light` or `mode heavy`,
+with the round's counters and its duration: `**Verdict: APPROVED** · mode light · 0 blockers · 2
+non-blockers · 4 min`. The field is optional on a round, so a round written before the
+modes existed stays valid: `speclevel check` reads it as part of the round through `parseRounds()` and
+reports no finding for its absence, nor for a value that is neither mode.
+
+## 2.7 The brief, in the grammar the checker reads
+
+`speclevel check` judges a light unit's `brief.md` itself, and `speclevel check --only=brief` runs that
+one checker. It reads:
+
+- the state line, `State: open`, `State: claimed` or `State: done`, which `claim`, `done` and `release`
+  rewrite;
+- the question log, in the one form the checker enforces: a `grill.md`, or one line immediately after
+  the `State:` line that reads exactly `Questions: none — <reason>.`; the absence of both is
+  `GRILL_MISSING` (`src/checker/brief.js`);
+- the headings `## Behaviour`, `## Acceptance`, `## Out of Scope`, `## Verification` and `## Diagnosis`,
+  named verbatim: the first four are non-empty in every brief, and a `## Diagnosis`, when the brief
+  carries one, holds its own `Command:`, `Exit:` and `Observed:` lines.
+
+A brief of `type: bug` also carries the diagnostic gate: `## Diagnosis` records the command that
+fails and its non-zero exit, and `speclevel check` reports a brief with no failing command
+(`BRIEF_DIAGNOSIS_MISSING`). The rule reads any `## Diagnosis` block, not only a bug brief's: an
+`Exit:` of 0 is `BRIEF_DIAGNOSIS_PASSES`, and a block with no `Observed:` line is
+`BRIEF_DIAGNOSIS_NO_OUTPUT`. The first two are critical and fail the run; `speclevel check` fails on
+critical findings by default (`--fail-on critical`), so the missing observed output is reported as a
+warning and the command still exits 0.
+
+The plan's `_BlockedBy:` line is not part of this grammar yet: it arrives with `blocked-frontier`.
+
+A brief, its plan and its closing round are worked end to end in
+[`examples/todo-cli/specs/fix-order/`](../../examples/todo-cli/specs/fix-order/).

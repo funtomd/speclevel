@@ -3,7 +3,7 @@
 These diagrams describe the business the library implements, from the person's first sentence to a
 shipped and archived specification, including the moves that are easy to forget: the status ladder,
 the grill round, the lane decision, the task markers, closing, shipping, archiving, the three change
-lanes, the read-only surface and the merge gate.
+routes, the read-only surface and the merge gate.
 
 The diagrams describe the shipped behaviour. Where a document and the code disagree, the code wins.
 Each file names the sources it was drawn from.
@@ -51,11 +51,11 @@ flowchart TD
 | File | The question it answers |
 | --- | --- |
 | [01-user-and-routing.md](01-user-and-routing.md) | How a person's request becomes one verb, and which acts stay the person's. |
-| [02-lanes.md](02-lanes.md) | Light or heavy: how the lane is chosen, measured and refused. |
+| [02-lanes.md](02-lanes.md) | Light or heavy: how the lane is chosen, measured, reviewed and refused. |
 | [03-authoring.md](03-authoring.md) | How a specification is written block by block, grilled, checked and approved. |
 | [04-lifecycle.md](04-lifecycle.md) | Every status, the verb that writes it, and what each move requires. |
 | [05-execution.md](05-execution.md) | How a task is planned, claimed, executed, verified and closed, with its evidence. |
-| [06-delivery-and-changes.md](06-delivery-and-changes.md) | Closing, shipping, archiving, and the three lanes a change may take. |
+| [06-delivery-and-changes.md](06-delivery-and-changes.md) | Closing, shipping, archiving, and the three routes a change may take. |
 | [07-reading-and-gates.md](07-reading-and-gates.md) | How to ask where the work stands, what `check` runs, and what gates a merge. |
 | [08-gates-and-enforcement.md](08-gates-and-enforcement.md) | Every pre-work lock, its code, what stays procedural, and the pattern two widely used spec-driven kits follow. |
 
