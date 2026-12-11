@@ -239,6 +239,101 @@ requirement, contract, error code, question, round, deviation or fragment — an
 `amend apply` lands an approved amendment in one commit, bumps the revision and reopens the tasks it
 names.
 
+## A lane is a data file
+
+A lane is a data file: `.speclevel/schema/<lane>.yaml` lists the artifacts a specification of that lane
+carries, their paths, which are required and which require which. Two lanes ship with the package,
+`light` and `heavy`, and `init` writes a project copy of both; a project file of the same name wins
+over the bundled one, so a lane can be replaced or added without touching the package. `light` asks
+for `intent.md`, `tasks.md` and `grill.md`; `heavy` asks for the frame set. The file is a map under a
+restricted YAML subset — two spaces per level, `key: value` lines, list items opened by `- `, comment
+lines whose first character is `#` — and a line outside it is `SCHEMA_INVALID` at critical with the
+file and the line.
+
+A lane of your own is a file of the same shape:
+
+```yaml
+version: 1
+lane: research
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: notes
+    path: notes.md
+    kind: file
+    required: true
+    requires:
+      - intent
+    sections:
+      - Question
+      - Finding
+```
+
+A specification selects a lane with the flat frontmatter field `workflow:` in `intent.md`, falls back
+to `defaultWorkflow` in `.speclevel/config.json`, and otherwise uses `heavy`. `speclevel --profile
+expanded schema` prints every declared lane with the file it came from, and `speclevel --profile
+expanded schema research` prints that one lane's records; both name the `expanded` profile because
+`schema` belongs to it.
+
+The lane named `heavy` is held to the frame set in code, not in the file: a `heavy` lane that does not
+require every built-in artifact with `required: true` is `SCHEMA_HEAVY_INCOMPLETE` at critical, one
+finding per missing artifact. Cut the `review` record out of your `.speclevel/schema/heavy.yaml` and
+`speclevel check` reports it with the file and the line:
+
+```text
+.speclevel/schema/heavy.yaml:2 SCHEMA_HEAVY_INCOMPLETE the heavy lane does not declare the frame artifact review
+```
+
+## A profile is a data file
+
+A profile is a data file too: `.speclevel/profiles/<name>.json` names the verbs a process may call.
+Two ship with the package, and one is not the other widened. `expanded` lists every verb the
+dispatcher implements, and it is the fallback: a process with no `--profile` and no `profile` key in
+`.speclevel/config.json` runs it, so a project that writes no profile of its own loses no command.
+`default` is the narrower surface — the lifecycle a specification runs through — and a project selects
+it explicitly with `--profile default`. A project file of the same name wins over the bundled one, so
+a profile can be narrowed or widened without touching the package. The object is closed — `version`,
+`name`, `verbs` — and a file outside it is `PROFILE_INVALID` at critical.
+
+```json
+{ "version": 1, "name": "review-only", "verbs": ["check", "show", "lane"] }
+```
+
+The profile in force is chosen in one order: `--profile <name>` on the command line, then the `profile`
+key of `.speclevel/config.json`, then `expanded`. The flag is global, so it goes before the verb:
+`speclevel --profile expanded schema light` prints the bundled `light` lane, while `speclevel --profile
+default schema` exits 2 with `E_VERB_HIDDEN`, and the message names `expanded`, the profile that
+exposes the verb. `speclevel --help` still lists `schema`, because it prints the dispatcher's whole
+table and reads no data file.
+
+## The exploration step
+
+Before a specification and before the first grill question, the exploration skill — `explore-spec`,
+installed by `init` beside the executing and the reviewing skill — weighs the options for a wish and
+writes one file outside `specs/`: `.speclevel/explore/<slug>.md`, where the slug matches
+`^[a-z][a-z0-9-]{0,63}$`. Four level-two headings are the grammar, in this order: `## Question`,
+`## Options`, `## Recommendation`, `## Read`. `## Options` holds one table with the columns `Option`,
+`Cost` and `Risk`, and `## Recommendation` names one row of it with the fact that decided the choice.
+The skill returns exactly one line — `EXPLORED · <n> options · .speclevel/explore/<slug>.md` — and
+writes no second file and no specification artifact.
+
+`speclevel init --dry-run` lists the exploration skill among the files it would install. A
+specification may point at the file with one optional frontmatter field, `explore: <slug>`;
+`speclevel check` then validates the file's four headings and its existence, and reports
+`EXPLORE_LINK_UNKNOWN` at critical for a slug with no file. The step is never a gate: a specification
+without an exploration file is valid.
+
+The file may live only under `.speclevel/explore/`, never inside a specification. Copy an exploration
+file into `specs/<name>/` and `speclevel check` reports `EXPLORE_INSIDE_SPECS` at critical:
+
+```text
+specs/demo/explore.md EXPLORE_INSIDE_SPECS "specs/demo/explore.md" carries all four exploration headings
+```
+
 ## Checking
 
 The whole run reads every specification under `specs/`:
