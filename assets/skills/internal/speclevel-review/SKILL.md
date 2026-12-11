@@ -24,6 +24,28 @@ a specification file is refused with `EDIT_REFUSED`, and the refusal never repla
 with its outcome and elapsed time when it returns. A run that shows no line for more than a minute is
 a defect of the skill, not of the tool.
 
+The mode is chosen by the `kind` field of the primary artifact's frontmatter, never by the caller:
+`kind: heavy` runs the five steps below as written — one read-only pass per artifact and the merge
+pass over the links — and `kind: light` runs the same steps with the fan-out replaced by one pass. A
+light specification is read in one pass — `brief.md` and `tasks.md`, the diff against the `branch` the
+specification records (the working tree when it records none) and the previous rounds — and both
+artifacts are read in that single pass, never one pass per artifact. The pass opens with the mechanical
+line `check: <n> tasks, <c> critical` and asks the four questions the mode exists for, each phrased as
+the defect it looks for: an acceptance criterion whose check cannot fail; a behaviour stated as an
+implementation rather than an observable effect; a verification block that proves something other than
+what its acceptance claims; a diff that leaves the boundary the brief states. Blockers are ranked first
+and cited as `<file>:<line> — <what is wrong> — <what to do instead>`, an uncited blocker is dropped,
+and the answer ends with the one verdict line.
+
+In a light round the verdict is `APPROVED` or `CHANGES REQUESTED`, and `BLOCKED` stays for a brief that
+cannot be read at all. A delta round is refused with `LIGHT_REVIEW_STAGED`; the refusal never replaces
+the verdict line and never closes a round, and the whole pass runs instead, because one pass is enough.
+
+The round carries its mode after the verdict line, as `mode: light` or `mode: heavy`, in a text round
+and in a closing round alike, and the field is optional on a round — when the skill cannot tell the
+mode it writes no mode at all. A heavy specification keeps its per-artifact pass and its merge pass,
+and `kind` selects the mode, never the verdict.
+
 ## Inputs
 
 | Input | Type | Meaning |

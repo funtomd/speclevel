@@ -171,3 +171,15 @@ test('the skill may not edit any artifact and says so', () => {
   assert.ok(skill.includes('EDIT_REFUSED'));
   assert.match(skill, /appended round/i);
 });
+test('the light pass, its refusal and its optional mode are stated verbatim', () => {
+  const text = skill.replace(/\s+/g, ' ').trim();
+  const clauses = [
+    ['A light specification is read in one pass — `brief.md` and `tasks.md`, the diff against the `branch` the specification records (the working tree when it records none) and the previous rounds — and both artifacts are read in that single pass, never one pass per artifact.', 'the light pass reads both artifacts, the diff and the rounds in one pass'],
+    ['The pass opens with the mechanical line `check: <n> tasks, <c> critical` and asks the four questions the mode exists for, each phrased as the defect it looks for: an acceptance criterion whose check cannot fail; a behaviour stated as an implementation rather than an observable effect; a verification block that proves something other than what its acceptance claims; a diff that leaves the boundary the brief states.', 'the four questions are asked as defects'],
+    ['In a light round the verdict is `APPROVED` or `CHANGES REQUESTED`, and `BLOCKED` stays for a brief that cannot be read at all.', 'the light round narrows the verdict vocabulary'],
+    ['A delta round is refused with `LIGHT_REVIEW_STAGED`; the refusal never replaces the verdict line and never closes a round, and the whole pass runs instead, because one pass is enough.', 'a delta round is a refusal, not a verdict'],
+    ['The round carries its mode after the verdict line, as `mode: light` or `mode: heavy`, in a text round and in a closing round alike, and the field is optional on a round — when the skill cannot tell the mode it writes no mode at all.', 'the round carries its optional mode in both round kinds'],
+    ['A heavy specification keeps its per-artifact pass and its merge pass, and `kind` selects the mode, never the verdict.', 'a heavy specification keeps its fan-out and merge pass'],
+  ];
+  for (const [clause, what] of clauses) assert.ok(text.includes(clause), `the skill states ${what}`);
+});
