@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PROFILE_DEFAULT, parseProfile, resolveProfile } from '../src/profile.js';
+import { PROFILE_FALLBACK, parseProfile, resolveProfile } from '../src/profile.js';
 import { isImplemented, isKnown, verbRows, verbs, verbTable } from '../src/verbs.js';
 
 const DEFAULT_FILE = '.speclevel/profiles/default.json';
@@ -57,28 +57,34 @@ test('a file outside the closed shape is a typed refusal, never a profile', () =
 
 const FILES = Object.freeze({
   default: Object.freeze({ version: 1, name: 'default', verbs: ['check'] }),
+  expanded: Object.freeze({ version: 1, name: 'expanded', verbs: ['check', 'schema'] }),
   strict: Object.freeze({ version: 1, name: 'strict', verbs: ['check', 'go'] }),
 });
 
-test('resolveProfile applies the flag, then the configuration key, then the default', () => {
+test('resolveProfile applies the flag, then the configuration key, then the expanded fallback', () => {
   const fromFlag = resolveProfile({ flag: 'strict', config: { profile: 'default' }, files: FILES });
   assert.deepEqual(fromFlag, { name: 'strict', source: 'flag', profile: FILES.strict });
 
   const fromConfig = resolveProfile({ config: { profile: 'strict' }, files: FILES });
   assert.deepEqual(fromConfig, { name: 'strict', source: 'config', profile: FILES.strict });
 
-  const fromDefault = resolveProfile({ files: FILES });
-  assert.deepEqual(fromDefault, { name: PROFILE_DEFAULT, source: 'default', profile: FILES.default });
+  const fromFallback = resolveProfile({ files: FILES });
+  assert.deepEqual(
+    fromFallback,
+    { name: PROFILE_FALLBACK, source: 'default', profile: FILES.expanded },
+    'the fallback is expanded, not the human surface',
+  );
 
   const empty = resolveProfile({ flag: '', config: { profile: '' }, files: FILES });
-  assert.equal(empty.source, 'default', 'an empty string counts as absent at either level');
+  assert.equal(empty.name, PROFILE_FALLBACK, 'an empty string counts as absent at either level');
+  assert.equal(empty.source, 'default');
 });
 
 test('a name matching no parsed profile is reported, and nothing is read to answer it', () => {
   const missing = resolveProfile({ flag: 'ghost', config: { profile: 'strict' }, files: FILES });
   assert.deepEqual(missing, { name: 'ghost', source: 'flag', profile: null });
 
-  // The loader holds no filesystem handle at all, so a call with no files answers from the defaults
-  // rather than reaching for `.speclevel/profiles/` to find `default`.
-  assert.deepEqual(resolveProfile({}), { name: 'default', source: 'default', profile: null });
+  // The loader holds no filesystem handle at all, so a call with no files answers from the fallback
+  // name rather than reaching for `.speclevel/profiles/` to find `expanded`.
+  assert.deepEqual(resolveProfile({}), { name: PROFILE_FALLBACK, source: 'default', profile: null });
 });

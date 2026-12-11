@@ -20,6 +20,10 @@ export const PROFILE_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
 export const PROFILE_DEFAULT = 'default';
 
+// The profile a process falls back to when neither the flag nor the configuration key names one:
+// `expanded` lists every implemented verb, so the fallback hides nothing the dispatcher ships.
+export const PROFILE_FALLBACK = 'expanded';
+
 const PROFILE_KEYS = Object.freeze(['version', 'name', 'verbs']);
 
 function isObject(value) {
@@ -85,7 +89,7 @@ export function parseProfile(text, file) {
 }
 
 /**
- * The profile in force: the flag, then the `profile` configuration key, then `default`.
+ * The profile in force: the flag, then the `profile` configuration key, then `expanded`.
  *
  * `files` is the already-parsed data - an object keyed by profile name - and is never read from disk:
  * a name matching none of it answers `profile: null`, which is the report of a missing profile rather
@@ -96,7 +100,7 @@ export function resolveProfile({ flag, config, files } = {}) {
   const parsed = isObject(files) ? files : {};
 
   let source = 'default';
-  let name = PROFILE_DEFAULT;
+  let name = PROFILE_FALLBACK;
   if (isObject(config) && typeof config.profile === 'string' && config.profile !== '') {
     source = 'config';
     name = config.profile;
