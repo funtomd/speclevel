@@ -24,7 +24,7 @@ import {
   resolveConventions,
   upsertManagedBlock,
 } from '../agents/conventions.js';
-import { detectAgents } from '../agents/detect.js';
+import { detectAgents, directoriesOf } from '../agents/detect.js';
 import { CONFIG_VERSION, readConfig } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
@@ -252,6 +252,97 @@ export function assetHash(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
+// The record an earlier run wrote, as far as it names the files it wrote and the detection it found;
+// null when there is none. `detected` is null when that record predates the field, which is not the
+// same statement as an empty list: a record that found nothing said so. A record that does not parse
+// is treated as absent, because this run replaces it anyway and a plan must not stop on the file it
+// is about to rewrite.
+function previousRecord(root) {
+  const text = readIfPresent(path.join(root, ...INSTALL_PATH));
+  if (text === null) {
+    return null;
+  }
+  try {
+    const body = JSON.parse(text);
+    if (body === null || typeof body !== 'object') {
+      return null;
+    }
+    return {
+      files: body.files !== null && typeof body.files === 'object' ? body.files : {},
+      detected: Array.isArray(body.detected) ? body.detected : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Whether the project carries a convention itself: one of its directories holds a file that neither
+// this run's plan nor an earlier record wrote, so the directory is the project's and not this tool's.
+// A directory that is absent answers no; any other read fault is E_IO, like every probe beside it.
+function projectCarried(root, id, written) {
+  const row = byId(id);
+  if (row === null) {
+    return false;
+  }
+  const walk = (current, prefix) => {
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true });
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+        return false;
+      }
+      throw new CliError('E_IO', `cannot read ${current}: ${error.message}`);
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (walk(path.join(current, entry.name), `${prefix}${entry.name}/`)) {
+          return true;
+        }
+      } else if (!written.has(`${prefix}${entry.name}`)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const relative of directoriesOf(row)) {
+    if (walk(path.join(root, ...relative.split('/')), `${relative}/`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The detection the record carries: the machine's report with this tool's own install taken out of
+// it. A kit is written into the directories the project probe reads, so a second run would find it,
+// record it as a project source and rewrite the record while every other file stayed unchanged. A
+// project source therefore stands only when the project carries the convention itself or when the
+// earlier record already named it: the install writes into that directory, so a user's empty
+// `.claude` and one this tool created look alike afterwards, and the record is the only witness that
+// the project was first. A record from before the field existed says nothing, so its sources stand.
+function recordDetection(root, detected, owned) {
+  const previous = previousRecord(root);
+  const written = new Set([
+    ...Object.keys(previous?.files ?? {}),
+    ...owned.map(([relative]) => relative),
+  ]);
+  const witnessed = (id) =>
+    previous === null ||
+    previous.detected === null ||
+    previous.detected.some(
+      (entry) => entry?.id === id && Array.isArray(entry?.sources) && entry.sources.includes('project'),
+    );
+  return detected
+    .map(({ id, sources }) => ({
+      id,
+      sources:
+        witnessed(id) || projectCarried(root, id, written)
+          ? [...sources]
+          : sources.filter((source) => source !== 'project'),
+    }))
+    .filter((entry) => entry.sources.length > 0);
+}
+
 // The install record's text: the version this tool wrote, the hash of every file it owns whole, and
 // the conventions the detection found with the sources that named each. The keys are sorted, so a
 // second run writes the same bytes and reports the file unchanged.
@@ -437,7 +528,7 @@ export function installTargets(root, options = {}) {
   };
 
   add('.speclevel/config.json', configText(specsDir, conventions.map((row) => row.id)), DERIVED);
-  add(INSTALL_FILE, installRecordText(owned, detected), DERIVED);
+  add(INSTALL_FILE, installRecordText(owned, recordDetection(root, detected, owned)), DERIVED);
 
   const ignoreCurrent = readIfPresent(path.join(root, '.gitignore'));
   add('.gitignore', gitignoreText(ignoreCurrent), DERIVED);

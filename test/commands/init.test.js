@@ -974,6 +974,47 @@ test('the record carries every detected convention with its sources, on a forced
   }
 });
 
+// The record names the machine, not the kit this tool just wrote: a second run finds those
+// directories, and a source that only its own install supports would change the record while every
+// other file stayed. A directory the project itself made keeps its source across the run that
+// installs into it, because the install fills that directory and the record is the only witness.
+test('a second run keeps the record byte-identical, and the project source it names survives it', () => {
+  const bare = project();
+  try {
+    assert.equal(runInit(bare).status, 0);
+    const before = readFileSync(path.join(bare, '.speclevel', 'install.json'));
+    assert.deepEqual(JSON.parse(before).detected, [], 'the run that found nothing writes an empty list');
+
+    const second = runInit(bare);
+    assert.equal(second.status, 0, second.stderr);
+    assert.ok(lines(second).includes('unchanged .speclevel/install.json'), 'the record stays unchanged');
+    assert.deepEqual(
+      readFileSync(path.join(bare, '.speclevel', 'install.json')),
+      before,
+      'the kit this run installed is not recorded as a discovery',
+    );
+  } finally {
+    rmSync(bare, { recursive: true, force: true });
+  }
+
+  const own = project();
+  try {
+    mkdirSync(path.join(own, '.claude'));
+    assert.equal(runInit(own).status, 0);
+    assert.deepEqual(
+      JSON.parse(readFileSync(path.join(own, '.speclevel', 'install.json'), 'utf8')).detected,
+      [{ id: 'claude', sources: ['project'] }],
+      'a directory the user made is a discovery',
+    );
+
+    const second = runInit(own);
+    assert.equal(second.status, 0, second.stderr);
+    assert.ok(lines(second).includes('unchanged .speclevel/install.json'), 'the discovery keeps its bytes');
+  } finally {
+    rmSync(own, { recursive: true, force: true });
+  }
+});
+
 // The home directory is read for detection and never written: the content of the fixture, bytes
 // included, survives the run of every flag value.
 test('no flag value writes a byte into the home directory', () => {
