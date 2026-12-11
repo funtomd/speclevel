@@ -21,6 +21,12 @@
 // family moves its one state line with every other byte preserved, `check` judges the brief
 // rather than the heavy suite, and `ship` closes it. A second light brief, carrying one critical
 // defect, is the negative case that proves `check` still reports a file:line and exits 1.
+//
+// Both kinds close through a review artifact whose rounds carry their mode (task 5, Requirements
+// 2.1 and 4.1): the light lane's rounds say `mode light`, the heavy lane's say `mode heavy` in the
+// base fan-out-and-merge shape, and `check` reads both with no finding — the mode is provenance the
+// checker parses off the verdict line, never a finding. The delta refusal has no subprocess behind
+// it, so it is asserted in the skill's own test and not here.
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -668,10 +674,26 @@ test('close and ship finish the specification, and check exits 0', () => {
     '   Check: review Is the artifact in English?',
   ]));
 
-  // The closing round, by an agent other than the one that closed the task; the bold verdict line
-  // is the base round grammar's, and `kind` and `reviewer` are the two fields this unit adds.
+  // The heavy review is the base one: a text round in the fan-out-and-merge shape (each artifact
+  // read in its own pass, one merge pass over the links) and then a closing round, by an agent other
+  // than the one that closed the task. The bold verdict line is the base round grammar's, `kind` and
+  // `reviewer` are the closing round's fields, and `mode heavy` follows the verdict line in both
+  // rounds alike — the checker reads it there and raises no finding for it.
   write(dir, 'specs/demo/review.md', block([
     '# Review: demo',
+    '',
+    '## Round 1 \u2014 2026-12-07 \u2014 spec-review on test',
+    '',
+    '- agent: spec-review',
+    '- model: test',
+    '- date: 2026-12-07',
+    '- kind: text',
+    '- verdict: APPROVED',
+    '',
+    '**Verdict: APPROVED** \u00b7 mode heavy \u00b7 0 blockers',
+    '',
+    'The intent, the architecture, the tasks, the contract and the grill were read in their own',
+    'passes and the merge pass found no link the passes disagree on.',
     '',
     '## Round 2 \u2014 2026-12-07 \u2014 spec-review',
     '',
@@ -682,7 +704,7 @@ test('close and ship finish the specification, and check exits 0', () => {
     '- reviewer: spec-review',
     '- verdict: APPROVED',
     '',
-    '**Verdict: APPROVED** \u00b7 0 blockers',
+    '**Verdict: APPROVED** \u00b7 mode heavy \u00b7 0 blockers',
     '',
     'Every task is closed, the evidence records the work, and the mechanical check is green.',
   ]));
@@ -1297,8 +1319,25 @@ test('a light specification is created, claimed, checked and shipped through its
     assert.match(read(project, 'specs/demo/tasks.md'), /^- \[x\] 1\. Carry the query string through the redirect$/m);
     assert.doesNotMatch(afterDoneBrief, /owner:/);
 
+    // The light review is one pass over the brief, its plan, the diff and the rounds, so its text
+    // round is one round, and the closing round the command opens receives the same verdict line.
+    // Both carry `mode light` after the verdict, which is where the checker reads the mode and where
+    // it raises nothing: a round's mode is provenance and never a finding.
     write(project, 'specs/demo/review.md', block([
       '# Review: demo',
+      '',
+      '## Round 1 \u2014 2026-12-08 \u2014 spec-review on test',
+      '',
+      '- agent: spec-review',
+      '- model: test',
+      '- date: 2026-12-08',
+      '- kind: text',
+      '- verdict: APPROVED',
+      '',
+      '**Verdict: APPROVED** \u00b7 mode light \u00b7 0 blockers',
+      '',
+      'The brief, its plan and the diff were read in one pass; no criterion failed its own check and',
+      'the diff stays inside the boundary the brief states.',
       '',
       '## Round 2 \u2014 2026-12-08 \u2014 spec-review',
       '',
@@ -1309,11 +1348,23 @@ test('a light specification is created, claimed, checked and shipped through its
       '- reviewer: spec-review',
       '- verdict: APPROVED',
       '',
-      '**Verdict: APPROVED** \u00b7 0 blockers',
+      '**Verdict: APPROVED** \u00b7 mode light \u00b7 0 blockers',
     ]));
+    const roundsBeforeClose = read(project, 'specs/demo/review.md');
     const closed = cli(project, ['close', 'demo']);
     assert.equal(closed.status, 0, `${closed.stdout}\n${closed.stderr}`);
     assert.equal(frontmatterValue(read(project, 'specs/demo/brief.md'), 'status'), 'done');
+    assert.equal(
+      read(project, 'specs/demo/review.md'),
+      roundsBeforeClose,
+      'close reads the rounds and rewrites none of them',
+    );
+
+    // `close` judged the tree itself; this is the same surface read alone, and it proves the two
+    // mode-carrying rounds are what the checker calls green rather than a round it skipped.
+    const afterClose = cli(project, ['check', 'specs']);
+    assert.equal(afterClose.status, 0, `${afterClose.stdout}\n${afterClose.stderr}`);
+    assert.match(afterClose.stdout, /^1 specs, 0 critical, \d+ warn, \d+ info$/m);
 
     const sha = git(project, ['rev-parse', 'HEAD']);
     const beforeShip = read(project, 'specs/demo/brief.md');
