@@ -439,3 +439,22 @@ test('a recorded approval passes check with no critical and start accepts it', a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a scope that omits only task files nobody has written yet leaves check green', async () => {
+  const dir = greenProject();
+  // The pre-implementation round: `src/demo.js` is named by the tasks but does not exist, so a round
+  // that read the artifacts it has is complete. Requiring the file would make the criterion
+  // impossible by construction (`specs/schema-profiles-explore/measurements/spec-defect-scope-rule.md`).
+  const scope = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
+  try {
+    const recorded = await record(dir, ['demo', '--scope', scope, ...ATTESTATION]);
+    assert.equal(recorded.code, 0);
+
+    const checked = await check(dir, ['specs/demo']);
+    const narrow = checked.report.checked[0].findings.filter((finding) => finding.code === 'RECORD_SCOPE_NARROW');
+    assert.deepEqual(narrow, []);
+    assert.equal(checked.report.summary.critical, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

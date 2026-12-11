@@ -8,6 +8,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -555,6 +556,86 @@ test('--only amendments keeps its frozen meaning and an id no lane declares is E
         return true;
       },
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The merge gate judges the recorded round, not only the frontmatter and the lane
+// (`specs/schema-profiles-explore/contracts/record.md:101`: "`check --gate` refuses the specification
+// on this finding"). The gate reads a real diff, so each case is a temporary repository whose working
+// tree carries the record the gate must judge.
+
+function git(dir, args) {
+  const result = spawnSync(
+    'git',
+    ['-c', 'user.name=Gate Test', '-c', 'user.email=gate@example.test', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: dir, encoding: 'utf8' },
+  );
+  assert.equal(result.status, 0, `git ${args.join(' ')} failed: ${result.stderr}`);
+  return result.stdout;
+}
+
+const GATE_TASKS = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - The command prints the answer.
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+`;
+
+function recordedIntent(scope) {
+  return `---\nkind: heavy\nstatus: approved\nupdated: 2026-12-09\nrevision: 1\nblockers: 0\nverdict: APPROVED\nreviewed: 2026-12-09\nscope: ${scope}\n---\n\n# Intent: demo\n\nA recorded round.\n`;
+}
+
+// A repository whose base holds the unrecorded specification and whose working tree carries the
+// record: the state a review leaves before the diff is gated.
+function gateRepository(scope) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-check-gate-'));
+  git(dir, ['init', '-q']);
+  write(dir, 'README.md', '# Demo\n');
+  write(dir, 'src/demo.js', 'export const demo = 1;\n');
+  write(dir, 'specs/demo/intent.md', '---\nkind: heavy\nstatus: approved\nupdated: 2026-12-09\nrevision: 1\nblockers: 0\n---\n\n# Intent: demo\n\nDraft.\n');
+  write(dir, 'specs/demo/tasks.md', GATE_TASKS);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-qm', 'base']);
+  write(dir, 'specs/demo/intent.md', recordedIntent(scope));
+  return dir;
+}
+
+async function gate(dir) {
+  const lines = [];
+  const code = await run('check', ['--gate', '--base=HEAD'], { dir, json: true, out: (text) => lines.push(text) });
+  const events = lines.map((line) => JSON.parse(line));
+  return { code, report: events[events.length - 1].report };
+}
+
+test('--gate refuses a specification whose recorded scope is a delta', async () => {
+  const dir = gateRepository('intent.md');
+  try {
+    const { code, report } = await gate(dir);
+    const findings = report.checked[0].findings.filter((finding) => finding.code === 'RECORD_SCOPE_NARROW');
+
+    assert.equal(code, 1);
+    assert.equal(findings.length, 1, 'the gate carries the checker\'s finding instead of accepting the record');
+    assert.equal(findings[0].severity, 'critical');
+    assert.match(findings[0].message, /tasks\.md/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--gate passes a specification whose recorded scope is complete', async () => {
+  const dir = gateRepository('intent.md, tasks.md, src/demo.js');
+  try {
+    const { code, report } = await gate(dir);
+
+    assert.equal(code, 0);
+    assert.deepEqual(report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code)), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
