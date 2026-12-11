@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "expanded",
+  "verbs": [
+    "init",
+    "new",
+    "check",
+    "status",
+    "start",
+    "ship",
+    "plan",
+    "context",
+    "claim",
+    "done",
+    "release",
+    "raise",
+    "amend",
+    "retro",
+    "baseline",
+    "schema"
+  ]
+}
