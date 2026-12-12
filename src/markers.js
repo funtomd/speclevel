@@ -23,7 +23,12 @@ const TASK_LINE = /^- \[([ ~x])\](?:\*)? ([0-9]+)\. (\S.*)$/;
 const OWNER_SUFFIX = /[ \t]*<!--[ \t]*owner:[ \t]*([^<>\s]+)[ \t]*-->[ \t]*$/;
 
 // A block metadata line, indented under the task line.
-const FIELD_LINE = /^\s*-\s*(Files|Outputs|Inputs|_Type|_Tests|_Requirements):\s*(.*)$/;
+const FIELD_LINE = /^\s*-\s*(Files|Outputs|Inputs|_BlockedBy|_Type|_Tests|_Requirements):\s*(.*)$/;
+
+// The two grammars of the declared blocker: a task number of this plan, and a
+// `<spec>#<task>` id a brief names.
+const TASK_ID = /^[0-9]+$/;
+const BRIEF_ID = /^[^\s#]+#[^\s#]+$/;
 
 // A level-two heading ends a task block. `### ` does not, and neither does a
 // heading inside a fenced code block.
@@ -86,6 +91,44 @@ function listValue(value) {
   return value.trim().toLowerCase() === 'none' ? [] : tickedPaths(value);
 }
 
+/**
+ * Read one `_BlockedBy:` value, whichever grammar wrote it.
+ *
+ * A task block lists task numbers of its own specification, exposed sorted
+ * numerically so two runs of the plan agree; a brief (`grammar` `'brief'`)
+ * lists `<spec>#<task>` ids and keeps the order they are written in, because
+ * resolving a specification is the caller's job. The empty value and the word
+ * `none` both declare nothing. The reader never throws: a piece that fits
+ * neither shape is returned in `malformed`, for the caller to report with the
+ * line it sits on.
+ */
+export function parseBlockedBy(value, grammar = 'task') {
+  const text = fieldValue(asText(value));
+  if (text === '' || text.toLowerCase() === 'none') {
+    return { ids: [], malformed: [] };
+  }
+  const brief = grammar === 'brief';
+  const ids = [];
+  const malformed = [];
+  const seen = new Set();
+  for (const part of text.split(',')) {
+    const piece = part.trim();
+    if (piece === '' || seen.has(piece)) {
+      continue;
+    }
+    if (!(brief ? BRIEF_ID : TASK_ID).test(piece)) {
+      malformed.push(piece);
+      continue;
+    }
+    seen.add(piece);
+    ids.push(piece);
+  }
+  if (!brief) {
+    ids.sort((a, b) => Number(a) - Number(b));
+  }
+  return { ids, malformed };
+}
+
 function referenceList(value) {
   const refs = [];
   const seen = new Set();
@@ -127,7 +170,15 @@ function parseHeader(rawLine) {
 }
 
 function parseFields(blockLines) {
-  const fields = { files: [], outputs: [], inputs: [], type: null, tests: null, refs: [] };
+  const fields = {
+    files: [],
+    outputs: [],
+    inputs: [],
+    blockedBy: { ids: [], malformed: [] },
+    type: null,
+    tests: null,
+    refs: [],
+  };
   for (const rawLine of blockLines) {
     const match = FIELD_LINE.exec(stripCr(rawLine));
     if (match === null) {
@@ -141,6 +192,8 @@ function parseFields(blockLines) {
       fields.outputs = listValue(value);
     } else if (name === 'Inputs') {
       fields.inputs = listValue(value);
+    } else if (name === '_BlockedBy') {
+      fields.blockedBy = parseBlockedBy(value);
     } else if (name === '_Type') {
       fields.type = TASK_TYPES.includes(value) ? value : null;
     } else if (name === '_Tests') {
@@ -188,9 +241,10 @@ export function parseStateLine(line, lineNumber = null) {
  *
  * The first line must be the task header `- [<marker>][*] <n>. <title>`; a
  * string that does not start with one yields null. When the string carries the
- * block's following lines too, `Files:`, `Outputs:`, `Inputs:`, `_Type:`,
- * `_Tests:` and `_Requirements:` are read from them; on a bare header line the
- * lists are empty and the two enums are null.
+ * block's following lines too, `Files:`, `Outputs:`, `Inputs:`, `_BlockedBy:`,
+ * `_Type:`, `_Tests:` and `_Requirements:` are read from them; on a bare header
+ * line the lists are empty, `blockedBy` declares nothing and the two enums are
+ * null.
  *
  * `lineNumber` is the 1-based line the header sits on and is stored as `line`.
  */
@@ -209,6 +263,7 @@ export function parseTaskLine(line, lineNumber = null) {
     files: fields.files,
     outputs: fields.outputs,
     inputs: fields.inputs,
+    blockedBy: fields.blockedBy,
     type: fields.type,
     tests: fields.tests,
     refs: fields.refs,
@@ -319,6 +374,7 @@ export function parseTasks(text) {
       files: marker.files,
       outputs: marker.outputs,
       inputs: marker.inputs,
+      blockedBy: marker.blockedBy,
       type: marker.type,
       tests: marker.tests,
       refs: marker.refs,
