@@ -1,0 +1,12 @@
+{
+  "runner": "normform",
+  "only": "contracts/interface.md",
+  "codes": [
+    "ALGORITHM_IN_PROSE"
+  ],
+  "lines": {
+    "ALGORITHM_IN_PROSE": [
+      5
+    ]
+  }
+}

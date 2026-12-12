@@ -31,6 +31,12 @@ artifacts, their order and which of them are required, so it says what the whole
 it exists; `speclevel schema <lane>` prints those records. Reading the lane changes no step of the
 loop below; it decides what the loop writes.
 
+A task that changes a closed set updates every place that enumerates it in the same diff, and a task
+that names a count names the values. A diff that breaks either clause is refused by the project's own
+binding suite, which compares the contract's enumeration with the array the code holds and rejects the
+two when they disagree, and by `check`, which reports `SET_UNVALUED` when a count is named without its
+values.
+
 ## The rule that outranks the rest
 
 **Write a block, run that block's subset, fix what the subset reports, then open the next block.**
@@ -93,6 +99,16 @@ A block in the heavy suite carries the same rule, so the behaviour a task descri
 its own. A task that only lists files, or says "make it work", is unfinished: write the behaviour the
 task produces, or leave the task out, and never invent the missing step to fill the block.
 
+A task states one observable behaviour, is proved by one verification run with one expected result, and
+names at most five paths across its `Files:` and `Outputs:` lines; six to eight is `TASK_TOO_WIDE` and nine
+or more is `TASK_IS_A_WAVE`, and a block that wide is a wave of tasks rather than a task. A block stands
+alone: its `Files:` line is what it writes, its `Inputs:` line names every path it must read beyond what it
+writes, and its behaviour states the outcome, so no block needs another block's text to be executed. The
+counted set is the distinct paths of the `Files:` line together with those of the `Outputs:` line, so a path
+named on both lines counts once and the literal `none` contributes nothing. The mechanical half of standing
+alone already fails without it: `TASK_NO_IO` reports a block that carries no `Outputs:` or no `Inputs:` line
+at all, and `GRAPH_UNOWNED_INPUT` reports an input that no task outputs and no repository file provides.
+
 ## Derived counts are counted, never typed
 
 A number that describes a list is never typed by hand. Write a reference instead - "see the
@@ -136,4 +152,5 @@ mechanical finding, because no block was left red behind the author.
 - It never opens a block while the previous subset is red.
 - It never states a count of a list it could reference.
 - It never leaves a placeholder marker inside a block it calls finished.
+- It never leaves a block wider than the critical ceiling: at that width the block is a wave, not a task.
 - It never writes a file the verb did not open, and it never loads itself: a verb names it.

@@ -1,0 +1,13 @@
+{
+  "runner": "ownership",
+  "only": "specs",
+  "codes": [
+    "OWNERSHIP_UNDECLARED"
+  ],
+  "lines": {
+    "OWNERSHIP_UNDECLARED": [
+      null,
+      null
+    ]
+  }
+}

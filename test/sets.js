@@ -13,6 +13,7 @@ const SPEC_FORMAT = 'specs/speclevel-mvp/contracts/spec-format.md';
 const CLI = 'specs/speclevel-mvp/contracts/cli.md';
 const INTENT = 'specs/speclevel-mvp/intent.md';
 const BINDING = 'specs/contract-binding/contracts/binding.md';
+const SETS = 'specs/set-unvalued/contracts/sets.md';
 
 const OWNER = 'speclevel-mvp';
 const SINCE = '2026-12-11';
@@ -26,6 +27,8 @@ export const ROW_IDS = Object.freeze([
   'task-tests',
   'only-cli',
   'only-criterion',
+  'count-words',
+  'set-nouns',
   'rows',
 ]);
 
@@ -88,6 +91,20 @@ export const BINDINGS = Object.freeze({
       since: SINCE,
       reason: `criterion 32.2 stops at principles; the repair is to ${REPAIR}`,
     }),
+  }),
+  'count-words': Object.freeze({
+    id: 'count-words',
+    contract: SETS,
+    anchor: '`\\| count \\|`',
+    symbol: 'COUNT_WORDS',
+    module: '../src/checker/prose.js',
+  }),
+  'set-nouns': Object.freeze({
+    id: 'set-nouns',
+    contract: SETS,
+    anchor: '`\\| set noun \\|`',
+    symbol: 'SET_NOUNS',
+    module: '../src/checker/prose.js',
   }),
   rows: Object.freeze({
     id: 'rows',

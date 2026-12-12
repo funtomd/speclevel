@@ -8,6 +8,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -381,6 +382,130 @@ test('a tree with no project data files yields no finding from the new families'
   }
 });
 
+test('the default tree judges the bundled heavy lane, so an approved specification needs its review ledger', async () => {
+  const dir = project();
+  try {
+    // No `.speclevel/schema/`: the lane falls back to the bundled `heavy`, whose review artifact is
+    // required from `approved` on. The absent ledger is the specification's verdict, not the bytes of
+    // a project lane file (`contracts/data-files.md`, "Selection at run time").
+    write(dir, 'specs/demo/intent.md', INTENT.replace('status: grilled', 'status: approved'));
+
+    const { code, report } = await check(dir, ['specs/demo']);
+    const missing = report.checked[0].findings.filter((finding) => finding.code === 'SCHEMA_ARTIFACT_MISSING');
+
+    assert.equal(missing.length, 1);
+    assert.equal(missing[0].file, 'review.md');
+    assert.equal(code, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The light lane's primary artifact: the brief carries the lifecycle block, and the bundled lane
+// requires no review ledger (`specs/light-lane/contracts/lanes.md`, "The light lane").
+const LIGHT_BRIEF = `---
+kind: light
+status: approved
+updated: 2026-12-08
+revision: 1
+---
+
+# Brief: demo
+
+State: open
+
+## Behaviour
+
+The command prints the answer to the caller.
+
+## Acceptance
+
+1. The command prints the answer (check: test/demo.test.js).
+`;
+
+const LIGHT_TASKS = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+`;
+
+// A project light lane that declares the review ledger the bundled one omits.
+const LIGHT_LANE_WITH_REVIEW = `version: 1
+lane: light
+artifacts:
+  - id: intent
+    path: intent.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: tasks
+    path: tasks.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+  - id: review
+    path: review.md
+    kind: file
+    required: true
+    requires: []
+    sections: []
+`;
+
+test('the default tree judges a light specification against the bundled light lane, so no review ledger is required', async () => {
+  const dir = project();
+  try {
+    // The case the heavy-only resolution got wrong: `kind: light` fell back to the bundled `heavy`
+    // and demanded a ledger the lane the run itself selected does not declare (criterion 6.4: "a
+    // required artifact of the selected lane").
+    write(dir, 'specs/demo/brief.md', LIGHT_BRIEF);
+    write(dir, 'specs/demo/tasks.md', LIGHT_TASKS);
+
+    const { report } = await check(dir, ['--fail-on=none', 'specs/demo']);
+    const schema = report.checked[0].findings.filter((finding) => finding.code.startsWith('SCHEMA_'));
+
+    assert.deepEqual(codesOf(schema), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a light lane that declares the review ledger requires it, so the decision reads the lane object', async () => {
+  const dir = project();
+  try {
+    write(dir, '.speclevel/schema/light.yaml', LIGHT_LANE_WITH_REVIEW);
+    write(dir, 'specs/demo/brief.md', LIGHT_BRIEF);
+    write(dir, 'specs/demo/tasks.md', LIGHT_TASKS);
+
+    const { code, report } = await check(dir, ['specs/demo']);
+    const missing = report.checked[0].findings.filter((finding) => finding.code === 'SCHEMA_ARTIFACT_MISSING');
+
+    assert.equal(missing.length, 1);
+    assert.equal(missing[0].file, 'review.md');
+    assert.equal(code, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--only accepts an id the bundled lane declares in a tree with no project lane files', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/intent.md', INTENT);
+
+    const { report } = await check(dir, ['--only=review', 'specs/demo']);
+    assert.equal(report.subset, 'review');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('an explore link to a missing file is EXPLORE_LINK_UNKNOWN', async () => {
   const dir = project();
   try {
@@ -431,6 +556,86 @@ test('--only amendments keeps its frozen meaning and an id no lane declares is E
         return true;
       },
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The merge gate judges the recorded round, not only the frontmatter and the lane
+// (`specs/schema-profiles-explore/contracts/record.md:101`: "`check --gate` refuses the specification
+// on this finding"). The gate reads a real diff, so each case is a temporary repository whose working
+// tree carries the record the gate must judge.
+
+function git(dir, args) {
+  const result = spawnSync(
+    'git',
+    ['-c', 'user.name=Gate Test', '-c', 'user.email=gate@example.test', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: dir, encoding: 'utf8' },
+  );
+  assert.equal(result.status, 0, `git ${args.join(' ')} failed: ${result.stderr}`);
+  return result.stdout;
+}
+
+const GATE_TASKS = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - The command prints the answer.
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+`;
+
+function recordedIntent(scope) {
+  return `---\nkind: heavy\nstatus: approved\nupdated: 2026-12-09\nrevision: 1\nblockers: 0\nverdict: APPROVED\nreviewed: 2026-12-09\nscope: ${scope}\n---\n\n# Intent: demo\n\nA recorded round.\n`;
+}
+
+// A repository whose base holds the unrecorded specification and whose working tree carries the
+// record: the state a review leaves before the diff is gated.
+function gateRepository(scope) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-check-gate-'));
+  git(dir, ['init', '-q']);
+  write(dir, 'README.md', '# Demo\n');
+  write(dir, 'src/demo.js', 'export const demo = 1;\n');
+  write(dir, 'specs/demo/intent.md', '---\nkind: heavy\nstatus: approved\nupdated: 2026-12-09\nrevision: 1\nblockers: 0\n---\n\n# Intent: demo\n\nDraft.\n');
+  write(dir, 'specs/demo/tasks.md', GATE_TASKS);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-qm', 'base']);
+  write(dir, 'specs/demo/intent.md', recordedIntent(scope));
+  return dir;
+}
+
+async function gate(dir) {
+  const lines = [];
+  const code = await run('check', ['--gate', '--base=HEAD'], { dir, json: true, out: (text) => lines.push(text) });
+  const events = lines.map((line) => JSON.parse(line));
+  return { code, report: events[events.length - 1].report };
+}
+
+test('--gate refuses a specification whose recorded scope is a delta', async () => {
+  const dir = gateRepository('intent.md');
+  try {
+    const { code, report } = await gate(dir);
+    const findings = report.checked[0].findings.filter((finding) => finding.code === 'RECORD_SCOPE_NARROW');
+
+    assert.equal(code, 1);
+    assert.equal(findings.length, 1, 'the gate carries the checker\'s finding instead of accepting the record');
+    assert.equal(findings[0].severity, 'critical');
+    assert.match(findings[0].message, /tasks\.md/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--gate passes a specification whose recorded scope is complete', async () => {
+  const dir = gateRepository('intent.md, tasks.md, src/demo.js');
+  try {
+    const { code, report } = await gate(dir);
+
+    assert.equal(code, 0);
+    assert.deepEqual(report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code)), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

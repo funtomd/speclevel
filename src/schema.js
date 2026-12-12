@@ -152,7 +152,7 @@ export const SCHEMAS = Object.freeze({
 
   plan: {
     type: 'object',
-    required: ['command', 'spec', 'waves', 'tasks', 'next', 'drifted'],
+    required: ['command', 'spec', 'waves', 'tasks', 'frontier', 'next', 'drifted'],
     keys: {
       command: 'string',
       spec: 'string',
@@ -161,17 +161,19 @@ export const SCHEMAS = Object.freeze({
         type: 'array',
         items: {
           type: 'object',
-          required: ['number', 'title', 'wave', 'state', 'blockedBy'],
+          required: ['number', 'title', 'wave', 'state', 'blockedBy', 'blockedByOpen'],
           keys: {
             number: 'integer',
             title: 'string',
             wave: 'integer',
             state: 'string',
             blockedBy: { type: 'array', items: 'integer' },
+            blockedByOpen: { type: 'array', items: 'integer' },
           },
           closed: { state: PLAN_STATES },
         },
       },
+      frontier: { type: 'array', items: DECIMAL_STRING },
       next: 'string/null',
       drifted: 'array',
     },

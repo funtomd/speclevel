@@ -3,6 +3,11 @@
 // the table does not carry, carrying no verb table of its own, and - for the Claude file - carrying
 // exactly the documented frontmatter set recorded before the asset was written.
 //
+// The gate command of each convention is proved beside its entry (Requirements 14.2 and 14.5): the
+// opencode file pins the reviewing agent and asks for a child session in its frontmatter, the claude
+// file carries the recorded set and dispatches in its own text, and both take `$ARGUMENTS` and carry
+// no verb table.
+//
 // The files are assets, not code, so nothing here executes what they document. The verbs are read
 // from the shipped table, which is the only list of them.
 
@@ -18,9 +23,16 @@ import { verbCommands } from '../src/verbs.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OPENCODE = path.join(ROOT, 'assets', 'commands', 'opencode', 'speclevel.md');
 const CLAUDE = path.join(ROOT, 'assets', 'commands', 'claude', 'speclevel.md');
+const OPENCODE_GATE = path.join(ROOT, 'assets', 'commands', 'opencode', 'speclevel-review.md');
+const CLAUDE_GATE = path.join(ROOT, 'assets', 'commands', 'claude', 'speclevel-review.md');
 const MEASUREMENT = path.join(
   ROOT, 'specs', 'verb-surface', 'measurements', 'claude-command-form.md',
 );
+
+// Requirement 14.5's sentence, verbatim: a body that is empty and a body that dispatches to nothing in
+// particular both fail the check.
+const CLAUDE_DISPATCH =
+  'Dispatch this review to the speclevel-review agent through the Task tool and return its one verdict line.';
 
 const VERBS = new Set(verbCommands());
 
@@ -39,6 +51,9 @@ function load(file, label) {
 const opencode = load(OPENCODE, 'the opencode command file');
 const claude = load(CLAUDE, 'the claude command file');
 const assets = [opencode, claude];
+const opencodeGate = load(OPENCODE_GATE, 'the opencode gate command');
+const claudeGate = load(CLAUDE_GATE, 'the claude gate command');
+const gateAssets = [opencodeGate, claudeGate];
 
 // The specification is a planning artefact: a checkout cut from master carries no `specs/` at all, so
 // a test that reads the corpus skips with that path, exactly as the other corpus tests do. A checkout
@@ -137,6 +152,11 @@ test('the claude file carries exactly the documented set the measurement records
   }
   assert.ok(!actual.includes('name'), 'a command file takes no name field');
   assert.ok(!actual.includes('paths'), 'a command file takes no paths field');
+  assert.deepEqual(
+    Object.keys(claudeGate.front.fields).sort(),
+    expected,
+    'the gate command carries the same recorded set and no agent field, whatever the page lists',
+  );
   assert.ok(
     measured.includes('https://code.claude.com/docs/en/skills'),
     'the measurement records the page the form came from',
@@ -148,9 +168,77 @@ test('the claude file carries exactly the documented set the measurement records
   assert.match(measured, /2026-12-09/, 'the measurement records the day it was read');
 });
 
+test('the opencode gate command pins the reviewing agent and asks for a child session', () => {
+  assert.ok(opencodeGate.front.ok, 'the gate command opens with a frontmatter block');
+  assert.deepEqual(
+    Object.keys(opencodeGate.front.fields).sort(),
+    ['agent', 'description', 'subagent'],
+    'the gate command carries the description, the agent and the child-session request and no other field',
+  );
+  assert.equal(opencodeGate.front.fields.agent, 'speclevel-review', 'the field names the reviewing agent');
+  assert.equal(opencodeGate.front.fields.subagent, 'true', 'the field requests a child session');
+  assert.ok(
+    (opencodeGate.front.fields.description ?? '').trim().length > 0,
+    'the palette lists the gate command with a description',
+  );
+});
+
+test('the claude gate command carries the two recorded fields and no third one', () => {
+  assert.deepEqual(
+    Object.keys(claudeGate.front.fields).sort(),
+    ['argument-hint', 'description'],
+    'the gate command carries the description and the argument hint, and no agent field',
+  );
+  assert.ok(
+    (claudeGate.front.fields['argument-hint'] ?? '').includes('<spec>'),
+    'the hint shows what the argument is',
+  );
+  assert.ok(
+    !Object.hasOwn(claudeGate.front.fields, 'agent'),
+    'the page lists an agent field for a command without saying what it does, so the isolation travels in the body',
+  );
+});
+
+test('the claude gate command dispatches in the sentence the requirement quotes', () => {
+  assert.ok(claudeGate.body.includes('$ARGUMENTS'), 'the body takes $ARGUMENTS');
+  assert.ok(
+    claudeGate.body.includes(CLAUDE_DISPATCH),
+    'the body names the installed agent, the subagent tool and the one verdict line, verbatim',
+  );
+  assert.notEqual(
+    claudeGate.body.replace(/\r\n/g, '\n').trim(),
+    opencodeGate.body.replace(/\r\n/g, '\n').trim(),
+    'the claude command carries the dispatch its harness needs instead of the opencode body',
+  );
+});
+
+for (const asset of gateAssets) {
+  test(`${asset.label} asks for one read-only round, appended, and one verdict line`, () => {
+    assert.ok(asset.front.ok, 'the file opens with a frontmatter block');
+    assert.ok(
+      (asset.front.fields.description ?? '').trim().length > 0,
+      'the description is present and non-empty',
+    );
+    assert.ok(asset.body.includes('$ARGUMENTS'), 'the body takes $ARGUMENTS');
+    assert.match(asset.body, /^# /m, 'the body opens on a heading');
+    assert.match(asset.body, /read-only/i, 'the round is read-only');
+    assert.match(asset.body, /append/i, 'the round is appended to the specification');
+    assert.match(asset.body, /one verdict line/i, 'the answer is one verdict line');
+  });
+
+  test(`${asset.label} carries no verb table of its own`, () => {
+    assert.equal(asset.body.includes('|'), false, 'the gate command carries no table row of any kind');
+    assert.equal(
+      [...asset.body.matchAll(/\bspeclevel\s+([a-z][a-z0-9-]*)/g)].length,
+      0,
+      'the gate command runs no other verb: the review is the round it starts',
+    );
+  });
+}
+
 test('the command assets stay inside the repository boundaries: no Cyrillic', () => {
   // The closed forbidden-name list is asserted over every tracked file by test/packaging.test.js.
-  for (const asset of assets) {
+  for (const asset of [...assets, ...gateAssets]) {
     assert.doesNotMatch(asset.text, /[\u0400-\u04FF]/u, `${asset.label} carries Cyrillic`);
   }
 });

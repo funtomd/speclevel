@@ -99,7 +99,9 @@ flowchart TD
 the task and is still open, fills the evidence from `git diff --name-only CLAIM..HEAD`, rewrites the
 marker to `[x]`, and commits `tasks.md` with the evidence file. `release` returns `[~]` to `[ ]` and
 keeps the evidence record as it stands. A claim is not evidence, a worker's word is not evidence, and
-only a green verification closes a task. Preflight stops only on a missing file: a source that changed
+only a green verification closes a task. A claim refuses a specification whose status is `draft`,
+`grilled` or `approved` — earlier than `in-progress` (`E_NOT_STARTED`): a task cannot be claimed before
+a branch is recorded, in both lanes. Preflight stops only on a missing file: a source that changed
 since the review (`D_PREFLIGHT_STALE_SOURCE`) and a specification older than fourteen days
 (`D_PREFLIGHT_STALE_SPEC`) are warnings the run carries forward and repeats in its report.
 
@@ -132,8 +134,8 @@ otherwise).
 - `claim`, `done` and `release` may omit the task number: `claim` takes the first open, eligible,
   non-manual block in wave order, and `done` or `release` the first block this owner claimed.
   A plan with no such block answers `E_NO_SUBJECT_TASK`.
-- `claim` requires the status to be `in-progress` or later (`E_NOT_STARTED`), and a `type: bug` brief
-  must carry a failing command in `## Diagnosis` (`E_DIAGNOSIS_MISSING`).
+- A `type: bug` brief must carry a failing command in `## Diagnosis`
+  (`E_DIAGNOSIS_MISSING`).
 - Every move also rewrites the brief's `State:` line to the plan's derived state (`open`, `claimed`,
   `done`), in the same commit as the marker. The state line is never written on its own.
 - The evidence record, the scoping of the commit and the three markers are exactly the heavy lane's.

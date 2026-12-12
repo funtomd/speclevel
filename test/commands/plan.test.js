@@ -20,7 +20,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkBlockedBy } from '../../src/checker/blockedby.js';
 import { validate } from '../../src/schema.js';
+import { createMemoryTree } from '../../src/tree.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
@@ -28,8 +30,10 @@ const SPEC = path.join('specs', 'demo');
 const LIGHT_SPEC = path.join('specs', 'briefed');
 
 // The brief of the light lane: one file with the four required blocks, its title and its state
-// line. `state: null` writes the file without the line, which is the half-written case.
-function briefText(state = 'open') {
+// line. `state: null` writes the file without the line, which is the half-written case; `blockedBy`
+// writes the declared set on the line the brief grammar reserves for it, in the place of the
+// `Questions:` line this fixture carries none of.
+function briefText(state = 'open', blockedBy = null) {
   const lines = [
     '---',
     'kind: light',
@@ -49,6 +53,9 @@ function briefText(state = 'open') {
   ];
   if (state !== null) {
     lines.push(`State: ${state}`, '');
+  }
+  if (blockedBy !== null) {
+    lines.push(`_BlockedBy: ${blockedBy}`, '');
   }
   lines.push(
     '## Behaviour',
@@ -78,9 +85,11 @@ const OWNER_OUTPUT = 'docs/owner.md';
 const DRIFTED_OUTPUTS = ['src/drifted/a.js', 'src/drifted/b.js'];
 
 // The six-task fixture. Task 2 is done throughout; every other marker comes from `markers`, open
-// when the case does not name it.
-function tasksText(markers = {}) {
+// when the case does not name it. `blockedBy` writes the declared set of the task it names, beside
+// the derived one the waves state.
+function tasksText(markers = {}, blockedBy = {}) {
   const marker = (number) => markers[number] ?? ' ';
+  const declared = (number) => (blockedBy[number] === undefined ? [] : [`  - _BlockedBy: ${blockedBy[number]}`]);
   return [
     'Mode: stabilize',
     '',
@@ -90,6 +99,7 @@ function tasksText(markers = {}) {
     '  - Files: `docs/owner.md`',
     `  - Outputs: \`${OWNER_OUTPUT}\``,
     '  - Inputs: none',
+    ...declared(1),
     '  - _Type: docs_',
     '  - _Requirements: 1.1_',
     '  - _Tests: no_',
@@ -98,6 +108,7 @@ function tasksText(markers = {}) {
     '  - Files: `src/base.js`',
     '  - Outputs: `src/base.js`',
     '  - Inputs: none',
+    ...declared(2),
     '  - _Type: backend_',
     '  - _Requirements: 1.2_',
     '  - _Tests: yes_',
@@ -106,6 +117,7 @@ function tasksText(markers = {}) {
     '  - Files: `src/drifted/a.js`, `src/drifted/b.js`',
     '  - Outputs: `src/drifted/a.js`, `src/drifted/b.js`',
     '  - Inputs: none',
+    ...declared(3),
     '  - _Type: backend_',
     '  - _Requirements: 1.3_',
     '  - _Tests: yes_',
@@ -114,6 +126,7 @@ function tasksText(markers = {}) {
     '  - Files: `src/next.js`',
     '  - Outputs: `src/next.js`',
     '  - Inputs: none',
+    ...declared(4),
     '  - _Type: backend_',
     '  - _Requirements: 1.4_',
     '  - _Tests: yes_',
@@ -122,6 +135,7 @@ function tasksText(markers = {}) {
     '  - Files: `src/waits.js`',
     '  - Outputs: `src/waits.js`',
     '  - Inputs: none',
+    ...declared(5),
     '  - _Type: backend_',
     '  - _Requirements: 1.5_',
     '  - _Tests: yes_',
@@ -130,6 +144,7 @@ function tasksText(markers = {}) {
     '  - Files: `src/after.js`',
     '  - Outputs: `src/after.js`',
     '  - Inputs: none',
+    ...declared(6),
     '  - _Type: backend_',
     '  - _Requirements: 1.6_',
     '  - _Tests: yes_',
@@ -156,10 +171,10 @@ function tasksText(markers = {}) {
 }
 
 // A project with the fixture and exactly the output files the case names.
-function project({ markers = {}, outputs = [] } = {}) {
+function project({ markers = {}, blockedBy = {}, outputs = [] } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-'));
   mkdirSync(path.join(dir, SPEC), { recursive: true });
-  writeFileSync(path.join(dir, SPEC, 'tasks.md'), tasksText(markers));
+  writeFileSync(path.join(dir, SPEC, 'tasks.md'), tasksText(markers, blockedBy));
   for (const relative of outputs) {
     const full = path.join(dir, ...relative.split('/'));
     mkdirSync(path.dirname(full), { recursive: true });
@@ -214,10 +229,10 @@ function lightTasksText(markers = {}) {
   ].join('\n');
 }
 
-function briefProject({ state = 'open', markers = {}, tasks = null } = {}) {
+function briefProject({ state = 'open', blockedBy = null, markers = {}, tasks = null } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-brief-'));
   mkdirSync(path.join(dir, LIGHT_SPEC), { recursive: true });
-  writeFileSync(path.join(dir, LIGHT_SPEC, 'brief.md'), briefText(state));
+  writeFileSync(path.join(dir, LIGHT_SPEC, 'brief.md'), briefText(state, blockedBy));
   writeFileSync(
     path.join(dir, LIGHT_SPEC, 'tasks.md'),
     tasks === null ? lightTasksText(markers) : tasks,
@@ -312,6 +327,108 @@ test('a manual task joins blockedBy, and only an open non-manual task is drifted
 
     assert.equal(payload.next, null);
     assert.deepEqual(payload.drifted, ['3']);
+    // Nothing may be handed out, so the frontier is empty: the drifted task is not a member.
+    assert.deepEqual(payload.frontier, []);
+    assert.deepEqual(byNumber.get(3).blockedByOpen, [1]);
+  });
+});
+
+test('a declared edge inside a wave joins the union, names its open subset and holds its task out', () => {
+  // Tasks 3 and 4 share wave 1, so the wave order derives nothing between them; task 3 declares 4.
+  const dir = project({ markers: { 1: 'x' }, blockedBy: { 3: '4' } });
+  try {
+    const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+    assert.deepEqual(validate('plan', payload), { ok: true });
+
+    assert.deepEqual(byNumber.get(3).blockedBy, [1, 2, 4]);
+    assert.deepEqual(byNumber.get(3).blockedByOpen, [4]);
+    assert.equal(byNumber.get(3).state, 'blocked');
+    assert.deepEqual(byNumber.get(4).blockedBy, [1, 2]);
+    assert.deepEqual(byNumber.get(4).blockedByOpen, []);
+    assert.equal(byNumber.get(4).state, 'ready');
+
+    assert.deepEqual(payload.frontier, ['4']);
+    assert.equal(payload.next, '4');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  // The same edge with the sibling finished releases the task that declared it.
+  inProject({ markers: { 1: 'x', 4: 'x' }, blockedBy: { 3: '4' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+    assert.deepEqual(byNumber.get(3).blockedByOpen, []);
+    assert.equal(byNumber.get(3).state, 'ready');
+    assert.ok(payload.frontier.includes('3'), 'the finished declared blocker releases task 3');
+  });
+});
+
+test('a declared list is sorted numerically, so 2 precedes 10', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-order-'));
+  try {
+    const spec = path.join(dir, 'specs', 'ordered');
+    mkdirSync(spec, { recursive: true });
+    writeFileSync(path.join(spec, 'tasks.md'), `# Tasks: ordered
+
+- [ ] 3. Third step
+  - Files: \`src/third.js\`
+  - Outputs: \`src/third.js\`
+  - Inputs: none
+  - _BlockedBy: 10, 2
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 2. Second step
+  - Files: \`src/second.js\`
+  - Outputs: \`src/second.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 10. Tenth step
+  - Files: \`src/tenth.js\`
+  - Outputs: \`src/tenth.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["3","2","10"]}]}
+\`\`\`
+`);
+
+    const payload = payloadOf(cli(dir, ['plan', 'ordered', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+    assert.deepEqual(byNumber.get(3).blockedBy, [2, 10]);
+    assert.deepEqual(byNumber.get(3).blockedByOpen, [2, 10]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('next is null when every ready task is done or claimed', () => {
+  inProject({ markers: { 1: 'x', 3: 'x', 4: 'x', 5: '~' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
+
+    assert.equal(payload.next, null);
+    assert.deepEqual(payload.drifted, []);
+    assert.deepEqual(payload.waves, [0, 1, 2]);
+    assert.deepEqual(payload.frontier, []);
+    assert.deepEqual(validate('plan', payload), { ok: true });
+  });
+
+  // A fully done specification has nothing to hand out either.
+  inProject({ markers: { 1: 'x', 2: 'x', 3: 'x', 4: 'x', 5: 'x', 6: 'x' } }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
+    assert.deepEqual(payload.frontier, []);
+    assert.equal(payload.next, null);
+    assert.deepEqual(payload.drifted, []);
   });
 });
 
@@ -329,17 +446,6 @@ test('a claimed task whose outputs exist waits on its dependencies and is never 
     // Claimed work is never handed out again, so the first open ready task after it is `next`.
     assert.equal(byNumber.get(4).state, 'ready');
     assert.equal(payload.next, '4');
-  });
-});
-
-test('next is null when every ready task is done or claimed', () => {
-  inProject({ markers: { 1: 'x', 3: 'x', 4: 'x', 5: '~' } }, (dir) => {
-    const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
-
-    assert.equal(payload.next, null);
-    assert.deepEqual(payload.drifted, []);
-    assert.deepEqual(payload.waves, [0, 1, 2]);
-    assert.deepEqual(validate('plan', payload), { ok: true });
   });
 });
 
@@ -501,6 +607,117 @@ test('a light task the graph assigns nowhere is still handed out', () => {
     assert.match(result.stdout, /^3 open wave none blocked-by none Unassigned work$/m);
     assert.match(result.stdout, /^next: 3$/m);
   });
+});
+
+test('a light plan attaches the brief\'s declared set to the first block in wave order', () => {
+  const siblingTasks = `# Tasks: briefed
+
+- [ ] 1. Carry the query string
+  - Files: \`src/link.js\`
+  - Outputs: \`src/link.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 2. Keep the target parameter
+  - Files: \`src/query.js\`
+  - Outputs: \`src/query.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.2_
+  - _Tests: yes_
+
+- [ ] 3. Follow the pair
+  - Files: \`src/follow.js\`
+  - Outputs: \`src/follow.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.3_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1","2"]},{"id":1,"tasks":["3"]}]}
+\`\`\`
+`;
+
+  // The brief's first block in wave order is 1; `briefed#2` joins it as 2, and `other#9` names
+  // another specification, so it joins no list of this object.
+  inBriefProject({ blockedBy: 'briefed#2, other#9', tasks: siblingTasks }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+    assert.deepEqual(validate('plan', payload), { ok: true });
+
+    assert.deepEqual(byNumber.get(1).blockedBy, [2]);
+    assert.deepEqual(byNumber.get(1).blockedByOpen, [2]);
+    assert.deepEqual(byNumber.get(2).blockedBy, []);
+    assert.deepEqual(byNumber.get(2).blockedByOpen, []);
+    assert.deepEqual(byNumber.get(3).blockedBy, [1, 2]);
+
+    assert.deepEqual(payload.frontier, ['2']);
+    assert.equal(payload.next, '2', 'the block its declared blocker holds is not handed out');
+  });
+
+  // A brief with no declared line declares nothing: block 1 is still the first answer.
+  inBriefProject({ tasks: siblingTasks }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    assert.equal(payload.next, '1');
+    assert.deepEqual(payload.frontier, ['1', '2']);
+  });
+});
+
+test('the graph\'s listing order settles the carrier, and plan and check name the same block', () => {
+  // Wave 0 lists 2 before 1 while the file writes 1 first: "the first block in wave order" is the
+  // graph's own listing order, so the brief's declared set attaches to 2, not to the file's first.
+  const reordered = `# Tasks: briefed
+
+- [ ] 1. First in the file
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 2. First in the graph
+  - _Type: backend_
+  - _Requirements: 1.2_
+  - _Tests: yes_
+
+- [ ] 3. Later
+  - _Type: backend_
+  - _Requirements: 1.3_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["2","1"]},{"id":1,"tasks":["3"]}]}
+\`\`\`
+`;
+
+  inBriefProject({ blockedBy: 'briefed#1', tasks: reordered }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+
+    assert.deepEqual(byNumber.get(2).blockedBy, [1], 'the graph lists 2 first in wave 0');
+    assert.deepEqual(byNumber.get(1).blockedBy, [], 'the file lists 1 first, which is not the rule');
+    assert.deepEqual(payload.frontier, ['1']);
+  });
+
+  // The checker reads the same carrier: declaring 1 on the brief is an ordinary blocker there, and
+  // only 2 — the graph's first block of wave 0 — is the self edge.
+  const tree = createMemoryTree({ 'specs/briefed/tasks.md': reordered });
+  const findingsFor = (declared) => checkBlockedBy({
+    text: reordered,
+    spec: 'specs/briefed',
+    tree,
+    brief: briefText('open', declared),
+  });
+  assert.deepEqual(findingsFor('briefed#1'), []);
+  assert.deepEqual(
+    findingsFor('briefed#2').map((finding) => finding.code),
+    ['TASK_BLOCKED_BY_SELF'],
+  );
 });
 
 test('a light task carries the same keys as a heavy task', () => {

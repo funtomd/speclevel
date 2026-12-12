@@ -149,9 +149,24 @@
       "skill": "speclevel-review",
       "exit": [0, 1, 2],
       "usage": "review <spec> [--close]",
-      "summary": "Print the line that loads the reviewing skill, or its closing round with --close",
+      "summary": "Print the line that starts the reviewing agent, or its closing round with --close",
       "flags": ["--close", "--specs-dir", "--owner"],
       "module": "./commands/review.js",
+      "door": null
+    },
+    {
+      "verb": "record",
+      "command": "record",
+      "aliases": [],
+      "argument": "slug, `--scope`",
+      "preconditions": "the review ledger carries a last round to copy, and the scope is given",
+      "artifact": "`verdict`, `reviewed`, `blockers` and `scope` in the primary artifact",
+      "skill": null,
+      "exit": [0, 2],
+      "usage": "record <spec> --scope <paths>",
+      "summary": "Record the last review round in the fields the merge gate reads",
+      "flags": ["--scope", "--specs-dir", "--agreed-by"],
+      "module": "./commands/record.js",
       "door": null
     },
     {
@@ -437,6 +452,21 @@
       "summary": "Reinstall the integration for the version the binary ships",
       "flags": ["--force"],
       "module": "./commands/update.js",
+      "door": null
+    },
+    {
+      "verb": "retro",
+      "command": "retro",
+      "aliases": [],
+      "argument": "slug, or apply with a slug and the finding index",
+      "preconditions": "the reading form none; apply needs an open finding, a tree with no other change and a commit",
+      "artifact": "one line per finding, or the applied line and its one-path commit",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "retro <spec>",
+      "summary": "Print a specification's retro findings, or stamp one applied",
+      "flags": ["--specs-dir"],
+      "module": "./commands/retro.js",
       "door": null
     }
   ]

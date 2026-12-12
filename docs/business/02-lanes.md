@@ -110,7 +110,8 @@ specification is reviewed by one read-only pass over four inputs — its brief, 
 against the `branch` the specification records (the working tree when it records none) and the
 previous rounds — and a `kind: heavy` one keeps the per-artifact fan-out and the merge pass.
 `speclevel review <slug>` prints the same one line whatever the kind, `review <slug> · <artifact> ·
-load speclevel-review`, and the skill picks the mode from the `kind` field: the command never does.
+run /speclevel-review <slug>`, and the skill picks the mode from the `kind` field: the command never
+does.
 
 The light pass returns `APPROVED` or `CHANGES REQUESTED`, with `BLOCKED` reserved for a brief it cannot
 read, and it refuses a delta round with `LIGHT_REVIEW_STAGED`; the heavy pass keeps the full verdict

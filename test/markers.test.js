@@ -6,6 +6,7 @@ import {
   BRIEF_STATES,
   MARKERS,
   TASK_TYPES,
+  parseBlockedBy,
   parseStateLine,
   parseTaskBlock,
   parseTaskLine,
@@ -29,6 +30,7 @@ test('a plain task parses every default field', () => {
     files: [],
     outputs: [],
     inputs: [],
+    blockedBy: { ids: [], malformed: [] },
     type: null,
     tests: null,
     refs: [],
@@ -113,6 +115,31 @@ test('`none` is an empty list for Outputs and Inputs', () => {
   const marker = parseTaskLine(block, 1);
   assert.deepEqual(marker.outputs, []);
   assert.deepEqual(marker.inputs, []);
+});
+
+test('a task block reads `_BlockedBy:` sorted numerically, as task numbers', () => {
+  const block = [
+    '- [ ] 4. Fourth',
+    '  - _BlockedBy: 10, 2, 1_',
+  ].join('\n');
+  const marker = parseTaskLine(block, 1);
+  assert.deepEqual(marker.blockedBy, { ids: ['1', '2', '10'], malformed: [] });
+
+  const none = parseTaskLine('- [ ] 5. Fifth\n  - _BlockedBy: none_', 1);
+  assert.deepEqual(none.blockedBy, { ids: [], malformed: [] });
+  assert.deepEqual(parseBlockedBy('7').ids, ['7']);
+});
+
+test('a brief reads `_BlockedBy:` in written order, with its `<spec>#<task>` ids intact', () => {
+  const value = 'light-lane#10, store-admin#4';
+  assert.deepEqual(parseBlockedBy(value, 'brief').ids, ['light-lane#10', 'store-admin#4']);
+  assert.deepEqual(parseBlockedBy('none', 'brief'), { ids: [], malformed: [] });
+});
+
+test('a malformed declared blocker is reported, never thrown', () => {
+  assert.deepEqual(parseBlockedBy('1, two_'), { ids: ['1'], malformed: ['two'] });
+  assert.deepEqual(parseBlockedBy('store-admin, #4', 'brief'), { ids: [], malformed: ['store-admin', '#4'] });
+  assert.deepEqual(parseBlockedBy('store-admin#4#5', 'brief').malformed, ['store-admin#4#5']);
 });
 
 test('an unknown _Type or _Tests value reads as null', () => {

@@ -16,6 +16,12 @@ export const REQUIRED_SECTIONS = Object.freeze([
   'Testing',
 ]);
 
+// The extended set, applied only when the primary artifact declares `kind: heavy`. The writer's
+// declaration decides, never the lane a run resolves: a specification written before the lane
+// format declares no `kind` and keeps the five base sections (specs/seams/contracts/seams.md,
+// "When the section is required").
+export const HEAVY_SECTIONS = Object.freeze([...REQUIRED_SECTIONS, 'Seams']);
+
 const CONTRACTS_DIR = 'contracts';
 // A contract reference is a flat `contracts/<name>.md`: one `<name>` segment
 // with no slash or backslash and no dot-only segment. A nested path such as
@@ -101,10 +107,11 @@ function collectRefs(text) {
   return refs;
 }
 
-// Findings for one architecture file. `tree` is the Tree port and `dir` is the
-// specification directory relative to the project root (`specs/<name>`); the
-// only filesystem access is the listing of `<dir>/contracts`.
-export function checkArchitecture({ text, file = 'architecture.md', tree, dir } = {}) {
+// Findings for one architecture file. `tree` is the Tree port, `dir` is the
+// specification directory relative to the project root (`specs/<name>`) and
+// `declared` is the `kind` the primary artifact declares (null when it declares
+// none); the only filesystem access is the listing of `<dir>/contracts`.
+export function checkArchitecture({ text, file = 'architecture.md', tree, dir, declared = null } = {}) {
   const absent = typeof text !== 'string' || text.trim() === '';
   if (absent) {
     return [makeFinding('ARCH_MISSING', file, null, 'architecture.md is missing')];
@@ -112,14 +119,15 @@ export function checkArchitecture({ text, file = 'architecture.md', tree, dir } 
 
   const findings = [];
   const titles = parseSections(text).map((section) => section.title);
-  for (const required of REQUIRED_SECTIONS) {
-    if (!titles.some((title) => title.startsWith(required))) {
+  const required = declared === 'heavy' ? HEAVY_SECTIONS : REQUIRED_SECTIONS;
+  for (const requiredSection of required) {
+    if (!titles.some((title) => title.startsWith(requiredSection))) {
       findings.push(
         makeFinding(
           'ARCH_MISSING_SECTION',
           file,
           null,
-          `architecture.md has no "${required}" section`,
+          `architecture.md has no "${requiredSection}" section`,
         ),
       );
     }

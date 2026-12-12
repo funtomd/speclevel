@@ -56,9 +56,11 @@ function assetRows(text) {
 }
 
 // The schema-profiles-explore rows, appended after the asset rows in the order its two contracts
-// state them: contracts/data-files.md "## Errors" (lane schema, then profile) and
-// contracts/exploration.md "## Errors". A row of that specification whose table has no severity
-// cell - the lane's execution exits - or which is a refusal is not a finding, so it is not here.
+// state them: contracts/data-files.md "## Errors" (lane schema, then profile), contracts/exploration.md
+// "## Errors" and contracts/record.md "## Findings". A row of that specification whose table has no
+// severity cell - the lane's execution exits - or which is a refusal is not a finding, so it is not
+// here. The retro-register contract closes the list: its own eight rows sit after these and before
+// the set contract's one row, because that is where this unit's catalogue block lands.
 const SPEC_TABLES = [
   {
     label: 'specs/schema-profiles-explore/contracts/data-files.md',
@@ -68,17 +70,74 @@ const SPEC_TABLES = [
     label: 'specs/schema-profiles-explore/contracts/exploration.md',
     url: new URL('../specs/schema-profiles-explore/contracts/exploration.md', import.meta.url),
   },
+  {
+    label: 'specs/schema-profiles-explore/contracts/record.md',
+    url: new URL('../specs/schema-profiles-explore/contracts/record.md', import.meta.url),
+  },
+  {
+    label: 'specs/retro-register/contracts/amendments.md',
+    url: new URL('../specs/retro-register/contracts/amendments.md', import.meta.url),
+  },
 ];
 // The four prefixes that specification's codes carry.
-const SPEC_CODE = /^(SCHEMA_|SECTION_|PROFILE_|EXPLORE_)/;
+const SPEC_CODE = /^(SCHEMA_|SECTION_|PROFILE_|EXPLORE_|RECORD_)/;
+
+// The set-unvalued rows, appended last in the union: the counted-set scan is the newest unit to add a
+// row to the catalogue, and the assertion below compares the code list in catalogue order, so a table
+// inserted anywhere earlier breaks it while being correct in itself.
+const SET_TABLE = {
+  label: 'specs/set-unvalued/contracts/sets.md',
+  url: new URL('../specs/set-unvalued/contracts/sets.md', import.meta.url),
+};
+
+// The blocked-frontier rows, appended last for the same reason: the frontier contract is the newest
+// table the catalogue unions. Its table mixes findings with the lane's exits and the executor's
+// refusal, which carry no severity and are therefore not findings.
+const FRONTIER_TABLE = {
+  label: 'specs/blocked-frontier/contracts/frontier.md',
+  url: new URL('../specs/blocked-frontier/contracts/frontier.md', import.meta.url),
+};
+
+// The seam rows, appended last for the same reason: the seam contract is the newest table the
+// catalogue unions. Its table restates the base `ARCH_MISSING_SECTION` row so a reader sees the
+// condition the rule fires on, so only the codes the base table does not already carry are kept.
+const SEAM_TABLE = {
+  label: 'specs/seams/contracts/seams.md',
+  url: new URL('../specs/seams/contracts/seams.md', import.meta.url),
+};
+
+// The normal-form rows, appended last for the same reason: the normal-form contract is the newest
+// table the catalogue unions, and the ordered comparison below breaks if its block is placed
+// anywhere before the seam row.
+const NORMFORM_TABLE = {
+  label: 'specs/spec-normal-form/contracts/normal-form.md',
+  url: new URL('../specs/spec-normal-form/contracts/normal-form.md', import.meta.url),
+};
+
+// The task-width rows, appended last for the same reason: the width contract is the newest table the
+// catalogue unions. Its one Errors table carries both bands of one rule at two severities.
+const WIDTH_TABLE = {
+  label: 'specs/task-width/contracts/width.md',
+  url: new URL('../specs/task-width/contracts/width.md', import.meta.url),
+};
 
 const LIVE_TABLES = TABLES.map(readTable);
 const LIVE_ASSETS = readTable(ASSET_TABLE);
 const LIVE_SPEC = SPEC_TABLES.map(readTable);
+const LIVE_SET = readTable(SET_TABLE);
+const LIVE_FRONTIER = readTable(FRONTIER_TABLE);
+const LIVE_SEAM = readTable(SEAM_TABLE);
+const LIVE_NORMFORM = readTable(NORMFORM_TABLE);
+const LIVE_WIDTH = readTable(WIDTH_TABLE);
 const LIVE_MISSING = [
   ...LIVE_TABLES.map((table) => table.missing),
   LIVE_ASSETS.missing,
   ...LIVE_SPEC.map((table) => table.missing),
+  LIVE_SET.missing,
+  LIVE_FRONTIER.missing,
+  LIVE_SEAM.missing,
+  LIVE_NORMFORM.missing,
+  LIVE_WIDTH.missing,
 ].filter(Boolean);
 
 // The rows of the `## Errors` section that carry a severity, from either table shape -
@@ -126,11 +185,42 @@ test('catalogue matches the union of the contract tables exactly, in order', {
   );
 
   // The expected rows are the concatenation of the three tables, then the four installed-asset
-  // rows of the verb-surface contract, then this specification's own block.
+  // rows of the verb-surface contract, then this specification's own blocks (schema-profiles-explore,
+  // then retro-register), then the set contract's one row, then the frontier contract's block, then
+  // the seam contract's one new row, then the normal-form contract's six rows, then the width
+  // contract's two.
   const assets = assetRows(LIVE_ASSETS.text);
   assert.equal(assets.length, 4, 'the installed-asset table carries the four codes this unit appends');
   const specRows = LIVE_SPEC.flatMap((table) => severityRows(table.text));
-  const rows = [...LIVE_TABLES.flatMap((table) => contractRows(table.text)), ...assets, ...specRows];
+  const setRows = severityRows(LIVE_SET.text);
+  assert.equal(setRows.length, 1, "the set contract's Errors table carries the scan's one code");
+  const frontierRows = severityRows(LIVE_FRONTIER.text);
+  assert.equal(frontierRows.length, 6, "the frontier contract's Errors table carries this unit's six codes");
+  const seamRows = severityRows(LIVE_SEAM.text)
+    .filter((row) => !baseRows.some((base) => base.code === row.code));
+  assert.deepEqual(
+    seamRows.map((row) => row.code),
+    ['SEAM_INCOMPLETE'],
+    'the seam contract adds one code and restates the base row without appending it twice',
+  );
+  const normRows = severityRows(LIVE_NORMFORM.text);
+  assert.equal(
+    normRows.length,
+    6,
+    "the normal-form contract's Errors table carries this unit's six codes",
+  );
+  const widthRows = severityRows(LIVE_WIDTH.text);
+  assert.equal(widthRows.length, 2, "the width contract's Errors table carries the count's two codes");
+  const rows = [
+    ...LIVE_TABLES.flatMap((table) => contractRows(table.text)),
+    ...assets,
+    ...specRows,
+    ...setRows,
+    ...frontierRows,
+    ...seamRows,
+    ...normRows,
+    ...widthRows,
+  ];
   assert.ok(rows.length > baseRows.length, 'the lane and brief tables added rows');
 
   const codes = rows.map((row) => row.code);
@@ -144,10 +234,52 @@ test('catalogue matches the union of the contract tables exactly, in order', {
   }
 });
 
+test('the normal-form rows sit before the width block, at the severities their contract states, once each', {
+  skip: LIVE_NORMFORM.missing ?? false,
+}, () => {
+  const rows = severityRows(LIVE_NORMFORM.text);
+  assert.deepEqual(rows, [
+    { code: 'CLAIM_UNBOUND', severity: 'warn' },
+    { code: 'BINDING_UNRESOLVED', severity: 'critical' },
+    { code: 'CRITERION_ABSOLUTE', severity: 'warn' },
+    { code: 'ALGORITHM_IN_PROSE', severity: 'warn' },
+    { code: 'OWNERSHIP_UNDECLARED', severity: 'critical' },
+    { code: 'TERM_REDEFINED', severity: 'warn' },
+  ]);
+  // The block sits behind the seam row and immediately before the two width rows, which follow it.
+  const WIDTH_ROWS = 2;
+  assert.deepEqual(CATALOGUE.slice(-(rows.length + WIDTH_ROWS), -WIDTH_ROWS), rows);
+  const codes = rows.map((row) => row.code);
+  assert.equal(new Set(CATALOGUE.map((entry) => entry.code)).size, CATALOGUE.length);
+  assert.equal(new Set(codes).size, codes.length, 'no normal-form code appears twice');
+  for (const row of rows) {
+    assert.equal(severityOf(row.code), row.severity);
+  }
+});
+
+test('the task-width rows sit last, at the severities their contract states, once each', {
+  skip: LIVE_WIDTH.missing ?? false,
+}, () => {
+  const rows = severityRows(LIVE_WIDTH.text);
+  assert.deepEqual(rows, [
+    { code: 'TASK_TOO_WIDE', severity: 'warn' },
+    { code: 'TASK_IS_A_WAVE', severity: 'critical' },
+  ]);
+  // Last block in the catalogue, and neither code is repeated anywhere above it.
+  assert.deepEqual(CATALOGUE.slice(-rows.length), rows);
+  const codes = rows.map((row) => row.code);
+  assert.equal(new Set(CATALOGUE.map((entry) => entry.code)).size, CATALOGUE.length);
+  assert.equal(new Set(codes).size, codes.length, 'no width code appears twice');
+  for (const row of rows) {
+    assert.equal(severityOf(row.code), row.severity);
+  }
+});
+
 test('the schema-profiles-explore catalogue is complete and free of duplicates', {
   skip: LIVE_SPEC.map((table) => table.missing).filter(Boolean).join('; ') || false,
 }, () => {
-  const rows = LIVE_SPEC.flatMap((table) => severityRows(table.text));
+  const rows = LIVE_SPEC.flatMap((table) => severityRows(table.text))
+    .filter((row) => SPEC_CODE.test(row.code));
   assert.ok(rows.length > 0, 'both error tables were parsed');
 
   const byCode = (left, right) => (left.code < right.code ? -1 : left.code > right.code ? 1 : 0);

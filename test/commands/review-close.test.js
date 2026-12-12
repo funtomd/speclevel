@@ -88,7 +88,7 @@ test('the closing round is appended once, after the earlier rounds, with its kin
     const { code, stdout } = await review(dir, ['demo', '--close', '--owner', 'agent-3']);
 
     assert.equal(code, 0);
-    assert.equal(stdout, 'review demo --close \u00b7 specs/demo/intent.md \u00b7 load speclevel-review\n');
+    assert.equal(stdout, 'review demo --close \u00b7 specs/demo/intent.md \u00b7 run /speclevel-review demo\n');
     const log = read(dir, 'specs/demo/review.md');
     assert.ok(log.startsWith(textRound), 'every byte of the earlier round is left where it was');
     assert.match(log, /^## Round 2 \u2014 \d{4}-\d{2}-\d{2} \u2014 speclevel-review$/m);

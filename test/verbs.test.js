@@ -4,9 +4,9 @@
 // exists, because a row for a verb that does not exist yet is a lie. The comparison below is
 // Requirement 1.1 — every shipped row is compared with the contract's row as a verb and, for that
 // verb, its argument, preconditions, artifact, skill and exit codes, read from the specification
-// tree rather than restated here. The contract names the whole surface, so the verbs it carries
-// and the table does not yet — `retro` and its siblings — are compared when their rows arrive with
-// the tasks that can honour them; until then the table is the shipped subset.
+// tree rather than restated here. The contract names the whole surface, so a verb it carries before
+// its command ships is compared when its row arrives with the task that can honour it; the one row
+// that text used to reserve, `retro`, has arrived and is compared like every other row.
 //
 // The rest of the file proves the observable consequences: a command token is unique, an alias
 // resolves to its own row, an unknown verb lists the table, a bare call reports the state, a bad
@@ -117,6 +117,11 @@ test('every shipped row is the contract\'s row, field by field', {
   assert.ok(contract.size >= 15, 'the contract\'s verb table was parsed');
 
   for (const row of verbRows()) {
+    if (row.command === 'record') {
+      // The recording verb ships with its own contract (`contracts/record.md`), whose interface line
+      // is its row; the dedicated test below compares it there instead of against this table.
+      continue;
+    }
     const contractRow = contract.get(row.command);
     assert.ok(contractRow, `${row.verb}: the contract's table carries no row for "${row.command}"`);
     assert.deepEqual(row.exit, contractRow.exit, `${row.verb}: exit codes`);
@@ -155,6 +160,89 @@ test('every row carries the shape the dispatch and --help read', () => {
     assert.ok(Array.isArray(row.flags), `${row.verb}: flags`);
     assert.equal(typeof row.module, 'string', `${row.verb}: module`);
     assert.notEqual(row.module, '', `${row.verb}: module`);
+  }
+});
+
+// The recording verb's row is compared with its own contract, not with the verb-surface table: the
+// record contract states its interface as one line. Its absence from the bundled `default` profile
+// would be `PROFILE_UNREACHABLE_VERB` at critical, so the profile is asserted here too.
+const RECORD_CONTRACT = (() => {
+  try {
+    return readFileSync(new URL('../specs/schema-profiles-explore/contracts/record.md', import.meta.url), 'utf8');
+  } catch {
+    return null;
+  }
+})();
+
+test('the record row is the record contract\'s interface and the default profile lists it', () => {
+  const row = findVerb('record');
+  assert.ok(row, 'the table carries the recording verb');
+  assert.equal(row.module, './commands/record.js');
+  assert.equal(row.skill, null, 'the verb calls no model');
+  assert.deepEqual(row.flags, ['--scope', '--specs-dir', '--agreed-by']);
+  assert.deepEqual(row.exit, [0, 2]);
+  if (RECORD_CONTRACT !== null) {
+    assert.ok(RECORD_CONTRACT.includes('speclevel record <spec> --scope <paths>'));
+    assert.equal(`speclevel ${row.usage}`, 'speclevel record <spec> --scope <paths>');
+  }
+
+  const profile = JSON.parse(
+    readFileSync(new URL('../assets/profiles/default.json', import.meta.url), 'utf8'),
+  );
+  assert.ok(profile.verbs.includes('record'), 'the bundled default profile hides the recording verb');
+});
+
+// The row the surface contract reserved now ships with its command. Both forms are one row — the
+// dispatcher splits on the command token, so `apply` is a sub-token and never a second row — and the
+// flag list and the usage string are the row's exact shape.
+test('the retro row carries both forms and the flags its command reads', () => {
+  const row = findVerb('retro');
+  assert.ok(row, 'the table carries the retro row');
+  assert.equal(row.usage, 'retro <spec>');
+  assert.deepEqual(row.flags, ['--specs-dir']);
+  assert.deepEqual(row.exit, [0, 1, 2]);
+  assert.equal(row.module, './commands/retro.js');
+  assert.equal(row.skill, null, 'the verb calls no model');
+  assert.match(row.argument, /apply/);
+  assert.equal(verbCommands().filter((command) => command === 'retro').length, 1);
+});
+
+// The defect this case exists for: the row's `flags` are what the boundary accepts
+// (`collectCommandArgs`), so a flag the command itself parses still fails at the door unless the row
+// declares it. The run is the real binary on a throwaway project, exactly as README and the skill
+// prescribe it, and the frontmatter proves it reached the command.
+test('the real CLI reaches record with --agreed-by and writes the attestation', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-record-cli-'));
+  try {
+    mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
+    writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), [
+      '---',
+      'kind: heavy',
+      'status: grilled',
+      'updated: 2026-12-01',
+      'revision: 1',
+      '---',
+      '',
+      '# Intent: demo',
+      '',
+      'The demo specification.',
+      '',
+    ].join('\n'));
+    writeFileSync(path.join(dir, 'specs', 'demo', 'review.md'), [
+      '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+      '',
+      '**Verdict: APPROVED** \u00b7 0 blockers',
+      '',
+    ].join('\n'));
+
+    const result = cli(dir, ['record', 'demo', '--scope', 'intent.md', '--agreed-by', 'e2e']);
+    assert.equal(result.status, 0, `record exits 0, got ${result.status}: ${result.stderr}`);
+
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    assert.match(text, /^status: approved$/m);
+    assert.match(text, /^agreed_by: e2e$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

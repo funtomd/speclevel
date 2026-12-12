@@ -89,7 +89,10 @@ prints one block per specification and closes with the summary line
 The agent integration `init` writes is the managed block, six skills per agent (the entry `speclevel`
 and the five internal `speclevel-format`, `speclevel-author`, `speclevel-grill`, `speclevel-execute`
 and `speclevel-review`), the `speclevel-review` subagent and, where the convention lists a command
-directory, the `/speclevel` command. From then on the agent works through those skills, and the
+directory, the `/speclevel` and `/speclevel-review` commands. The gate command starts the review in a
+child session as the reviewing agent: opencode holds that isolation in the agent field of its command,
+Claude Code in the command's own text, and codex, which lists no command directory, in neither, so its
+review starts in a new session by hand. From then on the agent works through those skills, and the
 skills call `start`, `plan`, `context`, `claim`, `done` and `release` themselves. The binary never
 starts an agent and never calls a model: run outside an agent session, `speclevel` only validates
 files and moves markers. The command sections below document the commands as the skills run them;
@@ -125,6 +128,7 @@ speclevel schema heavy
 speclevel list
 speclevel show demo
 speclevel review demo
+speclevel record demo --scope intent.md --agreed-by you
 speclevel plan billing
 speclevel next billing
 speclevel go billing
@@ -144,6 +148,7 @@ speclevel release billing 3
 speclevel context billing 3
 speclevel resolve "write a spec for billing"
 speclevel update
+speclevel retro demo
 ```
 
 A bare `speclevel` prints the usage and one summary line per specification and decides nothing. An
@@ -200,12 +205,17 @@ line per specification with its lane, its status, its done and total tasks, the 
 one specification's line. Both read verbs take `--json`. When an agent's account of where the work
 stands is in doubt, `speclevel list` and `speclevel status <name>` are the state report and
 `speclevel next <name>` is the step command: both read the files and call no model. `review <name>`
-prints the line that loads the reviewing skill, and with `--close` the closing round's. It also adds
-`update`, which reinstalls the integration files for the version the binary ships, prints both
-versions and leaves a file the user changed alone until `--force` names it, and `close <name>`,
-which marks a finished specification `done`. `status <name> <state>`
+prints `review <name> · <artifact> · run /speclevel-review <name>`, the command that starts the
+reviewing agent, and with `--close` the closing round's. It also adds `update`, which reinstalls the
+integration files for the version the binary ships, prints both versions and leaves a file the user
+changed alone until `--force` names it, and `close <name>`, which marks a finished specification
+`done`. `status <name> <state>`
 is still the transition, and `status <name> approved` records who approved: it takes an optional `--agreed-by`
-and otherwise falls back to `git config user.name`, then `git config user.email`.
+and otherwise falls back to `git config user.name`, then `git config user.email`. The path a review
+takes is `record <name> --scope <paths> --agreed-by <id>`: it copies the last round into the frontmatter
+and, on `APPROVED` with zero blockers, moves a `grilled` or `in-progress` specification to `approved` with
+that attestor and the round's date — the same record `status <name> approved` writes, so the state it
+produces passes `check` and is accepted by `start`.
 
 Five commands carry a single task from free to done:
 

@@ -11,14 +11,18 @@
 // `expected.json` is one object:
 //
 //   { "codes": [...], "lines": { "CODE": [line, ...] },
-//     "only": "tasks", "runner": "gate|discover|location|refs|assets|lifecycle", "changed": [...] }
+//     "only": "tasks", "runner": "gate|discover|location|refs|assets|lifecycle|normform|ownership",
+//     "changed": [...] }
 //
 //   - `only` narrows the run to one checker, the same way `check --only` does; the
 //     cases that name it hold one defect and no cross-checker echo;
 //   - `runner` picks a project-level entry point instead of `checkTree`: the merge
 //     gate, discovery, the outside-root scan, the source-reference scan, the
-//     installed assets (whose fixture is the project root alone) or one
-//     specification's frontmatter (whose fixture carries `intent.md` at its root);
+//     installed assets (whose fixture is the project root alone), one
+//     specification's frontmatter (whose fixture carries `intent.md` at its root),
+//     the normal form's per-specification entry point or its ownership scan. A
+//     normal-form fixture holds the text that produces its one code and no
+//     project around it, so `only` names there the files the run reads;
 //   - without either key the fixture is checked by the whole pipeline.
 //
 // The last test walks the catalogue: a code no fixture produces fails the suite,
@@ -39,6 +43,8 @@ import { checkGate } from '../src/checker/gate.js';
 import { discoverSpecs } from '../src/checker/discover.js';
 import { scanLocations } from '../src/checker/location.js';
 import { checkRefs } from '../src/checker/refs.js';
+import { checkNormalForm } from '../src/checker/normform.js';
+import { checkOwnership } from '../src/checker/ownership.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CORPUS = path.join(HERE, 'fixtures');
@@ -88,6 +94,16 @@ function findingsFor(files, expected) {
       return checkAssets({ tree });
     case 'lifecycle':
       return checkAttestation({ text: files['intent.md'] ?? '', file: 'intent.md' });
+    case 'normform': {
+      // The text rules are pure, so the fixture carries only the artifact the
+      // rule reads; the term rule also reads the glossary beside it.
+      const artifacts = [].concat(expected.only ?? [])
+        .filter((name) => typeof files[name] === 'string')
+        .map((name) => ({ file: name, text: files[name] }));
+      return checkNormalForm({ artifacts, glossary: files['glossary.md'] ?? null });
+    }
+    case 'ownership':
+      return checkOwnership({ tree, specsDir: expected.only ?? 'specs' });
     default: {
       const { report } = checkTree({
         rootDir: '.',
@@ -153,6 +169,8 @@ const PENDING = {
   EXPLORE_LINK_UNKNOWN: 9,
   EXPLORE_BAD_SLUG: 9,
   EXPLORE_INSIDE_SPECS: 9,
+  // task 20 - src/checker/record.js
+  RECORD_SCOPE_NARROW: 20,
 };
 
 function producedCodes() {

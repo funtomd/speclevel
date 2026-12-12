@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { severityOf } from '../../src/findings.js';
-import { checkTaskBlock, checkBriefBody } from '../../src/checker/prose.js';
+import { checkTaskBlock, checkBriefBody, checkSetParagraphs, RECORD_KINDS } from '../../src/checker/prose.js';
 
 function block(lines) {
   return lines.join('\n');
@@ -245,4 +245,83 @@ test('the checker imports no filesystem, child spawn or global object', () => {
   assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
   assert.equal(/\bprocess\b/.test(source), false);
   assert.equal(/\brequire\s*\(/.test(source), false);
+});
+
+test('a counting paragraph that names nothing is one SET_UNVALUED at the count line, with both remedies', () => {
+  const text = block([
+    'The scope paragraph is ordinary prose.',
+    '',
+    'The report settles seven names and prints them.',
+  ]);
+  const findings = checkSetParagraphs(text, 'intent.md', 'normative');
+
+  assert.deepEqual(outline(findings), [['SET_UNVALUED', 3]]);
+  assert.equal(findings[0].file, 'intent.md');
+  assert.match(findings[0].message, /a count of seven `names` names no values/);
+  assert.match(findings[0].message, /write them as backticked values in this paragraph/);
+  assert.match(findings[0].message, /name the array that owns the set/);
+});
+
+test('a numeral and one allowed adjective fire once per paragraph, at the first count', () => {
+  const text = block([
+    'The report settles 7 frozen names, and later another count of nine kinds.',
+  ]);
+  const findings = checkSetParagraphs(text);
+
+  assert.deepEqual(outline(findings), [['SET_UNVALUED', 1]]);
+  assert.match(findings[0].message, /a count of 7 `names`/);
+});
+
+test('the same paragraph naming at least as many backticked values as it counts is silent', () => {
+  const text = block([
+    'The report settles two names: `alpha` and `beta`, and prints them.',
+  ]);
+  assert.deepEqual(checkSetParagraphs(text, 'intent.md', 'normative'), []);
+});
+
+test('a noun outside the list and a preposition after the count are both silent', () => {
+  assert.deepEqual(
+    checkSetParagraphs(block(['The run covers three artifacts and two lanes.'])),
+    [],
+    'a noun outside the frozen list counts objects, not a closed vocabulary',
+  );
+  assert.deepEqual(
+    checkSetParagraphs(block(['The run covers seven of the values it reads.'])),
+    [],
+    'a preposition after the count ends the run the rule looks for',
+  );
+});
+
+test('a fence, a table row, a heading and a carrier line are not paragraph text', () => {
+  const fenced = block([
+    'A sample:',
+    '',
+    '```',
+    'three names',
+    '```',
+  ]);
+  assert.deepEqual(checkSetParagraphs(fenced), [], 'a count inside a fence is a sample, not a claim');
+  assert.deepEqual(checkSetParagraphs(block(['| three names | x |'])), [], 'a table row belongs to the binding');
+  assert.deepEqual(checkSetParagraphs(block(['### three names'])), [], 'a title counts nothing');
+  assert.deepEqual(checkSetParagraphs(block(['  - Files: three names'])), [], 'a list of paths is a list of paths');
+  assert.deepEqual(checkSetParagraphs(block(['  - Outputs: three names'])), []);
+  assert.deepEqual(checkSetParagraphs(block(['  - Inputs: three names'])), []);
+});
+
+test('a record kind is not scanned', () => {
+  const text = block(['The grill records three names and prints them.']);
+
+  assert.deepEqual([...RECORD_KINDS], ['grill', 'review', 'deviations'], 'the record set is these three and no other');
+  for (const kind of RECORD_KINDS) {
+    assert.deepEqual(checkSetParagraphs(text, `${kind}.md`, kind), [], `${kind} is a record and yields nothing`);
+  }
+  assert.deepEqual(outline(checkSetParagraphs(text, 'intent.md', 'intent')), [['SET_UNVALUED', 1]]);
+});
+
+test('the finding carries the catalogue warn whatever a caller passes', () => {
+  const findings = checkSetParagraphs(block(['The report settles four codes.']));
+
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].severity, 'warn');
+  assert.equal(findings[0].severity, severityOf('SET_UNVALUED'));
 });

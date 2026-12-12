@@ -43,6 +43,11 @@ function notFound(description) {
   return new CliError('E_NOT_FOUND', description, EXIT_ERROR);
 }
 
+// A bare token that names no directory under the root the run searches.
+function specNotFound(description) {
+  return new CliError('E_SPEC_NOT_FOUND', description, EXIT_ERROR);
+}
+
 function notDir(description) {
   return new CliError('E_NOT_DIR', description, EXIT_ERROR);
 }
@@ -211,6 +216,25 @@ function resolvePathRoot(projectRoot, userPath) {
   return { rootDir: projectRoot, specsDir, target: null, search: rel };
 }
 
+// The positional's resolution, in the order `contracts/seams.md` states it: a path that exists
+// keeps the base rule, a token carrying a separator that names nothing stays a path (`E_NOT_FOUND`,
+// exactly as before), and a bare token that names nothing is retried as a name under the root the
+// run searches — `--specs-dir` when the flag is given, the configured `specsDir` otherwise. The
+// retry walks only a root that exists, so a missing root keeps the base `E_NOT_FOUND`.
+function resolvePositional(projectRoot, userPath, specsDirFlag) {
+  if (existsSync(path.resolve(projectRoot, userPath))) {
+    return resolvePathRoot(projectRoot, userPath);
+  }
+  if (/[\\/]/.test(userPath)) {
+    throw notFound(`"${userPath}" does not exist`);
+  }
+  const specsDir = resolveRoots(projectRoot, specsDirFlag);
+  if (!isDirectory(path.join(projectRoot, specsDir, userPath))) {
+    throw specNotFound(`no specification "${userPath}" under "${specsDir}"`);
+  }
+  return { rootDir: projectRoot, specsDir, target: `${specsDir}/${userPath}`, search: null };
+}
+
 // What a positional path points at: one specification, or a directory whose
 // specifications are all checked.
 function resolveTarget(rootDir, tree, userPath, specsDir) {
@@ -320,6 +344,55 @@ function bundledLanes() {
     .filter((name) => name.endsWith('.yaml'))
     .sort()
     .map((name) => ({ file: `${LANE_DIR}/${name}`, text: readFileSync(path.join(BUNDLED_LANES, name), 'utf8') }));
+}
+
+/**
+ * The project data a whole-tree run judges, read from disk: the lane and profile files the project
+ * declares, the bundled lanes that resolve a name it does not declare, and the configured default
+ * workflow. `check` and the `start` gate both build their `checkTree` options from this one answer,
+ * so a specification whose lane falls back to `heavy` is resolved the same way by both — a tree with
+ * no `.speclevel/` produces no lane finding rather than an unknown one.
+ */
+export function projectDataFor(rootDir, tree = createTree(rootDir)) {
+  const data = projectData(tree);
+  return {
+    lanes: data.lanes,
+    profiles: data.profiles,
+    bundledLanes: bundledLanes(),
+    defaultWorkflow: readConfig(rootDir).defaultWorkflow,
+  };
+}
+
+/**
+ * The specification's own mechanical check, refused as `code` when it reports a critical finding.
+ * The project data is read here when the caller passes none, so a tree without `.speclevel/`
+ * resolves a lane that falls back to `heavy` exactly as `check` does — every caller is correct by
+ * construction rather than by remembering to pass the data.
+ */
+export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, code, data }) {
+  const { report } = checkTree({
+    rootDir,
+    specsDir,
+    options: {
+      target: spec.relative,
+      specPathOf: (dir) => path.resolve(rootDir, dir),
+      ...(data ?? projectDataFor(rootDir)),
+    },
+  });
+  if (!(report.summary.critical > 0)) {
+    return;
+  }
+  const first = [...report.checked.flatMap((entry) => entry.findings), ...report.global]
+    .find((finding) => finding.severity === 'critical');
+  const where = first.line === null || first.line === undefined
+    ? String(first.file)
+    : `${first.file}:${first.line}`;
+  throw new CliError(
+    code,
+    `${command} ${slug}: check reports a critical finding: ${where} ${first.code}: ${first.message}`
+      + ` · run: speclevel check ${spec.relative}`,
+    EXIT_FINDINGS,
+  );
 }
 
 // The incremental mode: one checker over one file or one artifact. It validates no data file, but
@@ -541,18 +614,19 @@ export async function run(name, argv, globals = {}) {
   let specsDir;
   let resolvedPath = null;
   if (pathRun) {
-    resolvedPath = resolvePathRoot(rootDir, positional[0]);
+    resolvedPath = resolvePositional(rootDir, positional[0], flags['--specs-dir']);
     effectiveRoot = resolvedPath.rootDir;
     specsDir = resolvedPath.specsDir;
   } else {
     specsDir = resolveRoots(rootDir, flags['--specs-dir']);
   }
   const tree = createTree(effectiveRoot);
-  const data = projectData(tree);
-  const bundle = bundledLanes();
-  const defaultWorkflow = readConfig(effectiveRoot).defaultWorkflow;
+  const data = projectDataFor(effectiveRoot, tree);
+  const { bundledLanes: bundle, defaultWorkflow } = data;
 
-  if (only !== undefined && !SUBSET_ARTIFACTS.includes(only) && !laneArtifactIds(data.lanes).has(only)) {
+  // Any artifact id a *declared* lane defines: the bundled lanes are declared lanes too, so
+  // `--only=review` is accepted in a tree that declares no lane file of its own.
+  if (only !== undefined && !SUBSET_ARTIFACTS.includes(only) && !laneArtifactIds([...bundle, ...data.lanes]).has(only)) {
     throw usage(`--only accepts ${SUBSET_ARTIFACTS.join(', ')} or an artifact id a declared lane defines`);
   }
 

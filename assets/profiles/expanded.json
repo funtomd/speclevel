@@ -12,6 +12,7 @@
     "list",
     "show",
     "review",
+    "record",
     "plan",
     "next",
     "go",
@@ -30,6 +31,7 @@
     "release",
     "context",
     "resolve",
-    "update"
+    "update",
+    "retro"
   ]
 }

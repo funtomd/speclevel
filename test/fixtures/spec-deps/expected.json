@@ -1,0 +1,25 @@
+{
+  "codes": [
+    "KIND_ABSENT",
+    "SPEC_DEP_CYCLE",
+    "SPEC_DEP_UNKNOWN",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "KIND_ABSENT": [
+      null,
+      null
+    ],
+    "SPEC_DEP_CYCLE": [
+      15,
+      17
+    ],
+    "SPEC_DEP_UNKNOWN": [
+      15
+    ],
+    "TASK_STATUS": [
+      null,
+      null
+    ]
+  }
+}

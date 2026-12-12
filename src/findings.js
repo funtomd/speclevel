@@ -166,6 +166,51 @@ const ERROR_TABLE = [
   ['EXPLORE_LINK_UNKNOWN', 'critical'],
   ['EXPLORE_BAD_SLUG', 'critical'],
   ['EXPLORE_INSIDE_SPECS', 'critical'],
+  // From contracts/record.md "## Findings": the one code the recording verb's checker adds, last
+  // because that contract is the third table this specification contributes.
+  ['RECORD_SCOPE_NARROW', 'critical'],
+  // From specs/retro-register/contracts/amendments.md "## Errors": the retro rows, then the three
+  // rows of the rejected register. The register shares the `AMENDMENT_` namespace and nothing else
+  // with the frontmatter family. The table's exits and the grill's skill refusal carry no severity,
+  // so they are not findings and do not enter.
+  ['RETRO_BAD_KIND', 'critical'],
+  ['RETRO_NO_RULE_ID', 'critical'],
+  ['RETRO_NO_STANDARD', 'critical'],
+  ['RETRO_NO_EVIDENCE', 'warn'],
+  ['RETRO_NO_FINDINGS', 'warn'],
+  ['AMENDMENT_NO_TITLE', 'critical'],
+  ['AMENDMENT_NO_REASON', 'critical'],
+  ['AMENDMENT_NO_REOPEN', 'warn'],
+  // From specs/set-unvalued/contracts/sets.md "## Errors": the counted-set scan's one code, appended
+  // last because that contract is the newest table the catalogue unions.
+  ['SET_UNVALUED', 'warn'],
+  // From specs/blocked-frontier/contracts/frontier.md "## Errors": the declared-blocker family and
+  // the specification order, in the contract's own order. Both checkers land their rows here together
+  // because the completeness test compares the table and the catalogue as sets.
+  ['TASK_BLOCKED_BY_UNKNOWN', 'critical'],
+  ['TASK_BLOCKED_BY_SELF', 'critical'],
+  ['TASK_BLOCKED_BY_CYCLE', 'critical'],
+  ['TASK_BLOCKED_BY_FORWARD', 'critical'],
+  ['SPEC_DEP_UNKNOWN', 'critical'],
+  ['SPEC_DEP_CYCLE', 'critical'],
+  // From specs/seams/contracts/seams.md "## Errors": the seam section's one code, appended last
+  // because that contract is the newest table the catalogue unions. The table restates
+  // `ARCH_MISSING_SECTION` for the reader, and that base row is not appended a second time.
+  ['SEAM_INCOMPLETE', 'warn'],
+  // From specs/spec-normal-form/contracts/normal-form.md "## Errors": the six codes of the normal
+  // form, in that table's order, appended last because that contract is the newest table the
+  // catalogue unions.
+  ['CLAIM_UNBOUND', 'warn'],
+  ['BINDING_UNRESOLVED', 'critical'],
+  ['CRITERION_ABSOLUTE', 'warn'],
+  ['ALGORITHM_IN_PROSE', 'warn'],
+  ['OWNERSHIP_UNDECLARED', 'critical'],
+  ['TERM_REDEFINED', 'warn'],
+  // From specs/task-width/contracts/width.md "## Errors": the two bands of the width count, in the
+  // order that table states them, appended last because that contract is the newest table the
+  // catalogue unions.
+  ['TASK_TOO_WIDE', 'warn'],
+  ['TASK_IS_A_WAVE', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(

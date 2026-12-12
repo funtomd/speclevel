@@ -127,6 +127,14 @@ test('the numbered steps keep their order', () => {
   }
 });
 
+test('an open declared blocker stops the run with its own code and releases the task', () => {
+  const source = skill();
+  assert.ok(source.includes('D_NOT_READY'), 'the refusal reports D_NOT_READY');
+  assert.ok(source.includes('D_MANUAL_BLOCKED'), 'an open manual blocker reports the more specific code');
+  assert.match(source, /name the open ids/);
+  assert.match(source, /release the task/);
+});
+
 test('the rationalization table carries four or five excuse rows and a replacement per row', () => {
   const source = skill();
   assert.match(source, /^## Rationalization table$/m);
@@ -182,6 +190,43 @@ test('a bug task reports the diagnosis command and its exit code', () => {
     'the report carries the diagnosis line',
   );
   assert.match(source, /the diagnosis it started from/);
+});
+
+// Requirements 2.1 and 2.2 of the seams specification: a test is never written on a boundary nobody
+// stated, and a heavy task's report states the one seam line the contract adds.
+test('before writing a test the skill reads the seam the behaviour sits on', () => {
+  const source = skill();
+  assert.match(source, /Before writing a test, read the seam the behaviour sits on/);
+  assert.match(source, /its `Status` read\s+as written/, 'the status is read as written');
+  assert.ok(source.includes('D_SEAM_UNCONFIRMED'), 'an unconfirmed seam stops with its own code');
+  assert.match(source, /names the seam \(`### Seam <N>: <name>`, with its status\)/);
+  assert.match(source, /releases\s+the task rather than marking it done/);
+});
+
+test('a heavy task report carries the seams line after the four base lines', () => {
+  const source = skill();
+  assert.ok(source.includes('seams: 1 confirmed, 3 unconfirmed'), 'the line has the contract shape');
+  assert.match(source, /one `<n> <status>` pair per seam its tests rely on/);
+  assert.match(source, /in the order the seams appear in the section/);
+  assert.match(source, /never a fifth line inside it/, 'the line is a paragraph, not a fifth line');
+  assert.match(source, /with no\s+seam section carries no such line/, 'no seam section, no line');
+  assert.match(source, /a `kind: light` task's report and one that declares no `kind`/);
+});
+
+// Both sentences had to move together: one corrected and the other left is the contradiction this
+// test catches, and the four-line example stays the contract's own, verbatim.
+test('both report sentences call the four lines the base and the paragraph the one heavy addition', () => {
+  const source = skill();
+  assert.doesNotMatch(source, /in this shape and no other/, 'the absolute shape sentence is corrected');
+  assert.doesNotMatch(source, /Four lines, one fact each:/, 'the closed four-line sentence is corrected');
+  assert.match(source, /The four lines below are the base/);
+  assert.match(source, /Four lines, one fact each, is the base/);
+  assert.equal(
+    (source.match(/one\s+addition a specification that declares `kind: heavy`/g) || []).length,
+    2,
+    'both sentences name the one addition a heavy specification may make',
+  );
+  assert.ok(source.includes(REPORT), 'the four-line example is still the contract report');
 });
 
 test('with no binding the skill works in place and notes the code instead of failing', () => {

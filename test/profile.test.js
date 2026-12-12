@@ -25,6 +25,13 @@ test('the registry is the dispatcher\'s table: the same names, in the same order
   assert.equal(isImplemented('frobnicate'), isKnown('frobnicate'), 'the two predicates answer alike');
 });
 
+// The recording verb is the one a merge depends on, so a profile that hid it would leave the gate
+// with no step to run: it is in the registry every profile is judged against.
+test('the recording verb is a known, implemented verb', () => {
+  assert.equal(isKnown('record'), true);
+  assert.equal(isImplemented('record'), true);
+});
+
 test('a valid profile parses, and a duplicate or an unknown verb survives unchanged', () => {
   const text = JSON.stringify({ version: 1, name: 'default', verbs: ['check', 'check', 'bogus'] });
   const parsed = parseProfile(text, DEFAULT_FILE);

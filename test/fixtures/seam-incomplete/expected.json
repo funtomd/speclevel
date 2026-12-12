@@ -1,0 +1,11 @@
+{
+  "only": "seams",
+  "codes": [
+    "SEAM_INCOMPLETE"
+  ],
+  "lines": {
+    "SEAM_INCOMPLETE": [
+      23
+    ]
+  }
+}

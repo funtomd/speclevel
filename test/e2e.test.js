@@ -51,6 +51,22 @@ const GIT_ENV = {
 // The em dash the principles rule grammar requires between the title and the statement.
 const DASH = '\u2014';
 
+// The detection reads the home directory and the execution path, so every command in this file is
+// run on one machine: an empty home directory, and a PATH holding the one directory `git` lives in
+// and no agent binary. A host carrying `claude` would otherwise install a kit this file never writes.
+const MACHINE = mkdtempSync(path.join(tmpdir(), 'speclevel-e2e-machine-'));
+
+function executableDirectory(name) {
+  const lookup = process.platform === 'win32'
+    ? spawnSync('where', [name], { encoding: 'utf8', windowsHide: true })
+    : spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' });
+  const first = (lookup.stdout ?? '').split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '');
+  return first === undefined ? null : path.dirname(first);
+}
+
+const GIT_DIRECTORY = executableDirectory('git');
+const MACHINE_PATH = [MACHINE, GIT_DIRECTORY].filter((directory) => directory !== null).join(path.delimiter);
+
 let dir;
 let initialCommit;
 let workCommit;
@@ -72,7 +88,15 @@ function cli(cwd, args) {
   const result = spawnSync(process.execPath, [CLI, ...args], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, ...GIT_ENV, SPECLEVEL_OWNER: '' },
+    env: {
+      ...process.env,
+      ...GIT_ENV,
+      SPECLEVEL_OWNER: '',
+      HOME: MACHINE,
+      USERPROFILE: MACHINE,
+      PATH: MACHINE_PATH,
+      Path: MACHINE_PATH,
+    },
     shell: false,
     windowsHide: true,
   });
@@ -212,6 +236,7 @@ before(() => {
 
 after(() => {
   rmSync(dir, { recursive: true, force: true });
+  rmSync(MACHINE, { recursive: true, force: true });
 });
 
 // Step 1: `init --templates` lays out the workspace, the project copy of the template set and the
@@ -278,6 +303,7 @@ test('a default init copies no template and leaves the scaffolded project commit
       [
         '.gitignore',
         '.opencode/agents/speclevel-review.md',
+        '.opencode/commands/speclevel-review.md',
         '.opencode/commands/speclevel.md',
         '.opencode/skills/explore-spec/SKILL.md',
         '.opencode/skills/speclevel-author/SKILL.md',
@@ -347,6 +373,13 @@ test('new second writes a skeleton and a repeat is refused', () => {
   ]) {
     assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
   }
+
+  // The template's placeholder outputs are the ones every skeleton copies, so two skeletons in one
+  // project would claim the same path; this unit names its own before the whole-tree relation reads
+  // the plans.
+  write(dir, 'specs/second/tasks.md', read(dir, 'specs/second/tasks.md')
+    .replaceAll('src/example.js', 'src/second.js')
+    .replaceAll('test/example.test.js', 'test/second.test.js'));
 
   const again = cli(dir, ['new', 'second']);
   assert.equal(again.status, 1, 'E_SPEC_EXISTS is a refusal and exits 1');
@@ -997,11 +1030,11 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '',
     '| Component | Path | Responsibility |',
     '| --- | --- | --- |',
-    '| writer | `src/example.js` | writes the layout file |',
+    '| writer | `src/authored.js` | writes the layout file |',
     '',
     '## Data Model',
     '',
-    'The layout file `src/example.js` is the only record.',
+    'The layout file `src/authored.js` is the only record.',
     '',
     '## Error Model',
     '',
@@ -1043,8 +1076,8 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '# Tasks: authored',
     '',
     '- [ ] 1. Write the layout file',
-    '  - Files: `src/example.js`, `test/authored.test.js`',
-    '  - Outputs: `src/example.js`, `test/authored.test.js`',
+    '  - Files: `src/authored.js`, `test/authored.test.js`',
+    '  - Outputs: `src/authored.js`, `test/authored.test.js`',
     '  - Inputs: none',
     '  - The task writes the layout file and its owning test.',
     '  - _Type: backend_',
@@ -1054,14 +1087,14 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '- [ ] 2. [M] Record the external account',
     '  - Files: `docs/accounts.md`',
     '  - Outputs: `docs/accounts.md`',
-    '  - Inputs: `src/example.js`',
+    '  - Inputs: `src/authored.js`',
     '  - A person signs up for the account and records the identifier in the note.',
     '  - _Type: docs_',
     '  - _Requirements: 2.1_',
     '  - _Tests: no_',
     '',
     '- [ ] 3. Refuse the empty input',
-    '  - Files: `src/example.js`',
+    '  - Files: `src/authored.js`',
     '  - Outputs: none',
     '  - Inputs: none',
     '  - The writer prints the empty-input code when the input is blank.',
@@ -1178,9 +1211,9 @@ function lightBrief(status = 'draft') {
     '## Acceptance',
     '',
     '1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the',
-    '   same query string (check: `test/link.test.js`).',
+    '   same query string (check: test/link.test.js).',
     '2. WHEN the target page already carries the same parameter THEN THE REDIRECT SHALL keep the',
-    '   request value once (check: `test/link.test.js`).',
+    '   request value once (check: test/link.test.js).',
     '',
     '## Out of Scope',
     '',
@@ -1401,7 +1434,7 @@ test('a light brief with a critical defect is reported with a file:line and exit
     assert.equal(created.status, 0, created.stderr);
 
     const defective = lightBrief('grilled').replace(
-      '   same query string (check: `test/link.test.js`).',
+      '   same query string (check: test/link.test.js).',
       '   same query string.',
     );
     assert.notEqual(defective, lightBrief('grilled'), 'the defect must reach the file');
@@ -2102,17 +2135,228 @@ Nothing else.
 // ---------------------------------------------------------------------------------------------
 // The regression keeper of task 16 (Requirement 12.2). `specs/` is git-ignored, so a porcelain
 // status proves nothing there: the observation this wave can make is the counter line
-// `check specs/speclevel-mvp` prints. The constant was taken on 2026-12-11 at the end of wave 4;
-// a different count means a later task wrote into that specification's tree. The specification is
+// `check specs/speclevel-mvp` prints. The constant was taken on 2026-12-11 at the end of wave 4 and
+// moved 2026-12-12 by the task-width count, which finds seven wide blocks in that closed plan: a
+// different count means a later task wrote into that specification's tree. The specification is
 // a planning artefact a checkout cut from master does not carry, so a run without it skips.
 // ---------------------------------------------------------------------------------------------
 
 const MVP_SPEC = path.join(ROOT, 'specs', 'speclevel-mvp');
-const MVP_SUMMARY = '1 specs, 72 critical, 49 warn, 2 info';
+const MVP_SUMMARY = '1 specs, 73 critical, 58 warn, 2 info';
 
 test('the first specification still prints the counter line recorded at this wave', {
   skip: existsSync(MVP_SPEC) ? false : 'the live specification is absent: specs/speclevel-mvp',
 }, () => {
   const result = cli(ROOT, ['check', 'specs/speclevel-mvp']);
   assert.match(result.stdout, new RegExp(`^${MVP_SUMMARY}$`, 'm'), result.stdout);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Readiness end to end (blocked-frontier task 7; Requirements 2.1, 3.1, 3.2). A task whose declared
+// sibling is still open is not handed out; the moment that sibling is done it is, inside the same
+// wave. A claim on a specification that was never started exits 1 in both lanes. A light plan
+// reports its blocks in the plan shape, the brief's declared set attached to the first of them.
+// ---------------------------------------------------------------------------------------------
+
+test('a blocked task waits for its sibling, a never-started claim refuses in both lanes, and a light plan carries its declared set', () => {
+  const heavy = lightProject('readiness-heavy');
+  const light = lightProject('readiness-light');
+  try {
+    assert.equal(cli(heavy, ['init']).status, 0);
+    write(heavy, 'specs/gate/intent.md', block([
+      '---',
+      'status: in-progress',
+      '---',
+      '',
+      '# Intent: gate',
+    ]));
+    write(heavy, 'specs/gate/tasks.md', block([
+      '# Tasks: gate',
+      '',
+      '- [ ] 1. Open the first block',
+      '  - Files: `src/one.js`',
+      '  - Outputs: none',
+      '  - Inputs: none',
+      '  - Writes the first block.',
+      '  - _BlockedBy: none_',
+      '  - _Type: backend_',
+      '  - _Requirements: 1.1_',
+      '  - _Tests: yes_',
+      '',
+      '- [ ] 2. Open the second block',
+      '  - Files: `src/two.js`',
+      '  - Outputs: none',
+      '  - Inputs: none',
+      '  - Writes the second block.',
+      '  - _BlockedBy: 1_',
+      '  - _Type: backend_',
+      '  - _Requirements: 1.1_',
+      '  - _Tests: yes_',
+      '',
+      '## Task Dependency Graph',
+      '',
+      '```json',
+      '{"waves":[{"id":0,"tasks":["1","2"]}]}',
+      '```',
+    ]));
+    write(heavy, 'specs/draft/intent.md', block([
+      '---',
+      'status: draft',
+      '---',
+      '',
+      '# Intent: draft',
+    ]));
+    write(heavy, 'specs/draft/tasks.md', block([
+      '# Tasks: draft',
+      '',
+      '- [ ] 1. An unstarted block',
+      '  - Files: `src/none.js`',
+      '  - Outputs: none',
+      '  - Inputs: none',
+      '  - Writes nothing.',
+      '  - _BlockedBy: none_',
+      '  - _Type: backend_',
+      '  - _Requirements: 1.1_',
+      '  - _Tests: yes_',
+      '',
+      '## Task Dependency Graph',
+      '',
+      '```json',
+      '{"waves":[{"id":0,"tasks":["1"]}]}',
+      '```',
+    ]));
+    git(heavy, ['add', '-A']);
+    git(heavy, ['commit', '-q', '-m', 'specifications']);
+
+    // The declared sibling is open: the plan calls the second block blocked and hands out the first,
+    // and its refusal is the plan's own — neither task is in the frontier but the ready one.
+    const waiting = cli(heavy, ['plan', 'gate']);
+    assert.equal(waiting.status, 0, waiting.stderr);
+    assert.match(waiting.stdout, /^1 ready wave 0 blocked-by none Open the first block$/m);
+    assert.match(waiting.stdout, /^2 blocked wave 0 blocked-by 1 Open the second block$/m);
+    assert.match(waiting.stdout, /^next: 1$/m);
+    const wavesBefore = waiting.stdout.match(/^wave .*$/gm);
+    assert.deepEqual(wavesBefore, ['wave 0'], 'both blocks sit in one wave');
+
+    const handedOut = cli(heavy, ['next', 'gate']);
+    assert.equal(handedOut.status, 0, handedOut.stderr);
+    assert.equal(handedOut.stdout, `1 Open the first block \u00b7 wave 0 \u00b7 blocked by none\n`);
+
+    // The sibling finishes through the real family: claim, work, done.
+    assert.equal(cli(heavy, ['claim', 'gate', '1', '--owner', 'e2e']).status, 0);
+    write(heavy, 'src/one.js', 'export const one = 1;\n');
+    git(heavy, ['add', '-A']);
+    git(heavy, ['commit', '-q', '-m', 'first block']);
+    const finished = cli(heavy, ['done', 'gate', '1', '--owner', 'e2e']);
+    assert.equal(finished.status, 0, finished.stderr);
+
+    // The blocked task is dispatched without a new wave beginning.
+    const released = cli(heavy, ['plan', 'gate']);
+    assert.equal(released.status, 0, released.stderr);
+    assert.match(released.stdout, /^2 ready wave 0 blocked-by 1 Open the second block$/m);
+    assert.match(released.stdout, /^next: 2$/m);
+    assert.deepEqual(
+      released.stdout.match(/^wave .*$/gm),
+      wavesBefore,
+      'the released task stays in the wave its sibling opened',
+    );
+    const nowHandedOut = cli(heavy, ['next', 'gate']);
+    assert.equal(nowHandedOut.status, 0, nowHandedOut.stderr);
+    assert.equal(nowHandedOut.stdout, `2 Open the second block \u00b7 wave 0 \u00b7 blocked by none\n`);
+
+    // Requirement 3.1: a heavy specification earlier than in-progress refuses the claim, and the
+    // refusal is decided before the first byte is written.
+    const heavyClaim = cli(heavy, ['claim', 'draft', '1', '--owner', 'e2e']);
+    assert.equal(heavyClaim.status, 1, heavyClaim.stdout);
+    assert.match(heavyClaim.stderr, /^E_NOT_STARTED: /);
+    assert.match(read(heavy, 'specs/draft/tasks.md'), /^- \[ \] 1\. An unstarted block$/m);
+    assert.equal(existsSync(path.join(heavy, 'specs', 'draft', 'evidence')), false);
+
+    assert.equal(cli(light, ['init']).status, 0);
+    write(light, 'specs/demo/brief.md', block([
+      '---',
+      'kind: light',
+      'type: change',
+      'status: draft',
+      'branch:',
+      'started:',
+      'shipped:',
+      'updated: 2026-12-12',
+      'verdict:',
+      'reviewed:',
+      'blockers:',
+      '---',
+      '',
+      '# Brief: carry the query string through a redirect',
+      '',
+      'State: open',
+      'Questions: none \u2014 two blocks, and the owner answered both of them.',
+      '_BlockedBy: demo#2',
+      '',
+      '## Behaviour',
+      '',
+      'The first block carries the query string through the redirect; the second records it.',
+      '',
+      '## Acceptance',
+      '',
+      '1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the',
+      '   same query string (check: `test/link.test.js`).',
+      '',
+      '## Out of Scope',
+      '',
+      '- Redirects between hosts.',
+      '',
+      '## Verification',
+      '',
+      '```bash',
+      'npm test',
+      '```',
+    ]));
+    write(light, 'specs/demo/tasks.md', block([
+      '# Tasks: demo',
+      '',
+      '- [ ] 1. Carry the query string through the redirect',
+      '  - Files: `src/link.js`',
+      '  - Outputs: `src/link.js`',
+      '  - Inputs: none',
+      '  - The redirect keeps the request query string, once.',
+      '  - _Type: backend_',
+      '  - _Requirements: 1.1_',
+      '  - _Tests: yes_',
+      '',
+      '- [ ] 2. Record the redirect in the log',
+      '  - Files: `src/log.js`',
+      '  - Outputs: `src/log.js`',
+      '  - Inputs: none',
+      '  - The log names the redirect target.',
+      '  - _Type: backend_',
+      '  - _Requirements: 1.2_',
+      '  - _Tests: yes_',
+      '',
+      '## Task Dependency Graph',
+      '',
+      '```json',
+      '{"waves":[{"id":0,"tasks":["1","2"]}]}',
+      '```',
+    ]));
+
+    // The brief's `_BlockedBy:` reaches the plan as the first block's blocker, and the second block
+    // is what the plan hands out — the light lane's plan shape, one row per block.
+    const planned = cli(light, ['plan', 'demo']);
+    assert.equal(planned.status, 0, planned.stderr);
+    assert.match(planned.stdout, /^1 open wave 0 blocked-by 2 Carry the query string through the redirect$/m);
+    assert.match(planned.stdout, /^2 open wave 0 blocked-by none Record the redirect in the log$/m);
+    assert.match(planned.stdout, /^next: 2$/m);
+
+    // Requirement 3.2: the light lane refuses the same claim, with the same code and exit.
+    const lightClaim = cli(light, ['claim', 'demo', '1', '--owner', 'e2e']);
+    assert.equal(lightClaim.status, 1, lightClaim.stdout);
+    assert.match(lightClaim.stderr, /^E_NOT_STARTED: /);
+    assert.match(read(light, 'specs/demo/brief.md'), /^State: open$/m);
+    assert.match(read(light, 'specs/demo/tasks.md'), /^- \[ \] 1\. Carry the query string through the redirect$/m);
+    assert.equal(existsSync(path.join(light, 'specs', 'demo', 'evidence')), false);
+  } finally {
+    rmSync(heavy, { recursive: true, force: true });
+    rmSync(light, { recursive: true, force: true });
+  }
 });

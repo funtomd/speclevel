@@ -1,0 +1,11 @@
+{
+  "only": "retro",
+  "codes": [
+    "RETRO_BAD_KIND"
+  ],
+  "lines": {
+    "RETRO_BAD_KIND": [
+      5
+    ]
+  }
+}

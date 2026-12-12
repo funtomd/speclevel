@@ -198,7 +198,7 @@ function read(dir, file) {
 function cleanProject(options = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-close-'));
   write(dir, 'principles.md', PRINCIPLES);
-  write(dir, 'specs/demo/intent.md', INTENT);
+  write(dir, 'specs/demo/intent.md', options.intent ?? INTENT);
   write(dir, 'specs/demo/architecture.md', ARCHITECTURE);
   write(dir, 'specs/demo/grill.md', GRILL);
   write(dir, 'specs/demo/contracts/core.md', CONTRACT);
@@ -308,23 +308,36 @@ test('close refuses a specification its own check reports critical, with E_CLOSE
   }
 });
 
+// An absent ledger never reaches this check: `review.md` is required from `approved` on, so the
+// mechanical check refuses it first (E_CLOSE_CHECK, proved beside this test).
 test('close refuses a log with no closing round with E_CLOSE_NO_REVIEW', async () => {
-  for (const log of [null, review('spec-review', 'text')]) {
-    const dir = cleanProject(log === null ? {} : { review: log });
-    try {
-      if (log === null) {
-        rmSync(path.join(dir, 'specs', 'demo', 'review.md'), { force: true });
-      }
-      const sink = capture();
-      await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
-        assert.equal(error.code, 'E_CLOSE_NO_REVIEW');
-        assert.match(error.description, /speclevel review demo --close/);
-        return true;
-      });
-      assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  const dir = cleanProject({ review: review('spec-review', 'text') });
+  try {
+    const sink = capture();
+    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_NO_REVIEW');
+      assert.match(error.description, /speclevel review demo --close/);
+      return true;
+    });
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close refuses a specification with no review ledger with E_CLOSE_CHECK', async () => {
+  const dir = cleanProject();
+  try {
+    rmSync(path.join(dir, 'specs', 'demo', 'review.md'), { force: true });
+    const sink = capture();
+    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_CHECK');
+      assert.match(error.description, /SCHEMA_ARTIFACT_MISSING/);
+      return true;
+    });
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -411,6 +424,20 @@ test('close on an unknown specification is E_SPEC_NOT_FOUND and an extra argumen
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close accepts a lane resolved from the bundled files or the configured default', async () => {
+  // With no `.speclevel/schema/`, both lane selectors resolve from the bundled files, as `check` does.
+  const declared = cleanProject({ intent: INTENT.replace('kind: heavy', 'kind: heavy\nworkflow: heavy') });
+  const configured = cleanProject();
+  write(configured, '.speclevel/config.json', '{"version":1,"defaultWorkflow":"heavy"}\n');
+  try {
+    for (const dir of [declared, configured]) {
+      assert.match((await command(dir, ['demo'])).stdout, /^demo: in-progress -> done$/m);
+    }
+  } finally {
+    for (const dir of [declared, configured]) rmSync(dir, { recursive: true, force: true });
   }
 });
 

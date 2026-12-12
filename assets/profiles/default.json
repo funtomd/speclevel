@@ -5,6 +5,7 @@
     "init",
     "new",
     "check",
+    "record",
     "status",
     "start",
     "ship",

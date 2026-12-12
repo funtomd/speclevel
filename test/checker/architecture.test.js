@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { severityOf } from '../../src/findings.js';
 import { createMemoryTree } from '../../src/tree.js';
 import {
+  HEAVY_SECTIONS,
   REQUIRED_SECTIONS,
   checkArchitecture,
   parseContractRefs,
@@ -112,6 +113,34 @@ test('required sections match by heading prefix and are case sensitive', () => {
     'CLI Surface',
     'Testing',
   ]);
+  assert.deepEqual(HEAVY_SECTIONS, [...REQUIRED_SECTIONS, 'Seams']);
+});
+
+test('the seam section is demanded only when the primary artifact declares kind: heavy', () => {
+  const text = ALL_SECTIONS;
+  const tree = createMemoryTree({});
+
+  const heavy = checkArchitecture({ text, tree, dir: 'specs/x', declared: 'heavy' });
+  assert.deepEqual(codesOf(heavy), ['ARCH_MISSING_SECTION']);
+  assert.equal(heavy[0].message, 'architecture.md has no "Seams" section');
+  assert.equal(heavy[0].line, null);
+  assert.equal(heavy[0].severity, 'warn');
+
+  // An absent, light or invalid declaration keeps the base five-section set: the lane a run
+  // resolves is never the input, or the frozen base specification would gain a warn.
+  for (const declared of [null, 'light', 'medieval', '']) {
+    assert.deepEqual(
+      checkArchitecture({ text, tree, dir: 'specs/x', declared }),
+      [],
+      `declared: ${String(declared)}`,
+    );
+  }
+});
+
+test('a heavy architecture that carries the section satisfies the extended set', () => {
+  const text = `${ALL_SECTIONS}\n\n## Seams\n\nnone \u2014 every behaviour is a unit test over a pure function.`;
+
+  assert.deepEqual(checkArchitecture({ text, tree: createMemoryTree({}), dir: 'specs/x', declared: 'heavy' }), []);
 });
 
 test('one unreferenced contract among two is a single ARCH_UNREFERENCED_CONTRACT', () => {

@@ -16,7 +16,8 @@
 // outside the per-specification loop: `location` (an artifact outside the root)
 // and `principles` (the rules at the repository root, whose mechanical checks
 // walk the whole repository). Their findings belong to no specification and go
-// to `report.global[]`. The reference scan joins them when `--refs` is asked for.
+// to `report.global[]`. The reference scan joins them when `--refs` is asked for,
+// and so does the ownership relation between plans.
 
 import { CATALOGUE, addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
@@ -28,7 +29,9 @@ import { laneFacts } from '../lanes.js';
 import { FRAME, parseLane, resolveLane } from '../schema.js';
 
 import { checkGraph, parseGraph } from './graph.js';
-import { checkSchema } from './schema.js';
+import { checkBlockedBy } from './blockedby.js';
+import { checkSpecDeps } from './deps.js';
+import { checkSchema, missingFindings } from './schema.js';
 import { checkSections } from './sections.js';
 import { checkProfiles } from './profile.js';
 import { checkExplore, scanMisplacedExplore } from './explore.js';
@@ -40,19 +43,25 @@ import { checkIntent, parseRequirements } from './intent.js';
 import { countTotals, checkDerived } from './derived.js';
 import { checkLifecycle, checkAttestation } from './lifecycle.js';
 import { checkArchitecture } from './architecture.js';
+import { checkSeams } from './seams.js';
 import { checkContracts } from './contracts.js';
 import { checkTasks } from './tasks.js';
 import { checkGrill } from './grill.js';
 import { checkReview } from './review.js';
+import { checkRecord } from './record.js';
 import { checkForward } from './forward.js';
 import { checkEvidence } from './evidence.js';
 import { checkStructure } from './structure.js';
 import { checkAmendments } from './amendment.js';
+import { checkRegister } from './register.js';
+import { checkRetro } from './retro.js';
 import { checkDeviations } from './deviations.js';
 import { checkKind } from './kind.js';
 import { checkAssets } from './assets.js';
 import { briefWords, checkBrief, parseBrief } from './brief.js';
-import { checkBriefBody, checkTaskBlock } from './prose.js';
+import { checkBriefBody, checkSetParagraphs, checkTaskBlock, RECORD_KINDS } from './prose.js';
+import { checkNormalForm } from './normform.js';
+import { checkOwnership } from './ownership.js';
 
 // The order in which the checkers run. `refs` closes the list because its
 // findings are project-level and land in `global[]` after every per-spec run.
@@ -60,9 +69,12 @@ export const CHECK_ORDER = Object.freeze([
   'lifecycle',
   'intent',
   'architecture',
+  'seams',
   'contracts',
   'tasks',
   'graph',
+  'blockedby',
+  'deps',
   'grill',
   'review',
   'principles',
@@ -70,21 +82,24 @@ export const CHECK_ORDER = Object.freeze([
   'kind',
   'brief',
   'prose',
+  'normform',
   'forward',
   'evidence',
   'structure',
   'amendment',
   'deviations',
+  'retro',
   'refs',
 ]);
 
 // The checker set each lane runs, in CHECK_ORDER order. The table is the closed
 // one of contracts/lanes.md ("Which checks each lane runs"): the shared set both
 // lanes run, the checkers only the light lane runs, and the ones only the heavy
-// lane runs. The task plan, its graph, the forward reading of that graph and the
-// evidence record run in both lanes, because a light specification carries a plan
-// too; a light unit with no plan runs none of the four, so one absence yields one
-// finding (`TASKS_MISSING` from the kind checker). `gate` is a command flag and
+// lane runs. The task plan, its graph, its declared blockers, the specification
+// order, the forward reading of that graph and the evidence record run in both
+// lanes, because a light specification carries a plan too; a light unit with no
+// plan runs none of them, so one absence yields one finding (`TASKS_MISSING`
+// from the kind checker). `gate` is a command flag and
 // `refs` a project-level scan, so neither is a per-specification checker in these
 // tables. A checker absent from both is a defect of the table, never a silent
 // skip: `runOne` throws on a name it cannot run, and the suite asserts the tables
@@ -94,12 +109,15 @@ export const LANE_CHECKS = Object.freeze({
     'lifecycle',
     'tasks',
     'graph',
+    'blockedby',
+    'deps',
     'review',
     'principles',
     'derived',
     'kind',
     'brief',
     'prose',
+    'normform',
     'forward',
     'evidence',
   ]),
@@ -107,20 +125,25 @@ export const LANE_CHECKS = Object.freeze({
     'lifecycle',
     'intent',
     'architecture',
+    'seams',
     'contracts',
     'tasks',
     'graph',
+    'blockedby',
+    'deps',
     'grill',
     'review',
     'principles',
     'derived',
     'kind',
     'prose',
+    'normform',
     'forward',
     'evidence',
     'structure',
     'amendment',
     'deviations',
+    'retro',
   ]),
 });
 
@@ -134,7 +157,9 @@ export const PROJECT_LEVEL_CHECKS = Object.freeze(['principles', 'refs']);
 // first seven. The conflict is resolved in favour of the CLI contract: all nine are
 // accepted, because the checker map below owns each one. The light lane adds the
 // three names its own checkers own — `brief`, `kind` and `prose` (Requirement 7.3);
-// `review` is in none of the lists and stays `E_USAGE`.
+// `review` is in none of the lists and stays `E_USAGE`. The seam section adds `seams`
+// (specs/seams/contracts/seams.md, "The `--only` value"). The retro joins last, because its checker
+// and its contract landed after every name above it.
 export const SUBSET_ARTIFACTS = Object.freeze([
   'intent',
   'architecture',
@@ -148,6 +173,8 @@ export const SUBSET_ARTIFACTS = Object.freeze([
   'brief',
   'kind',
   'prose',
+  'seams',
+  'retro',
 ]);
 
 // Every artifact name `--file` can infer from a path, mapped to the checker that
@@ -166,6 +193,8 @@ const CHECKER_BY_ARTIFACT = Object.freeze({
   brief: 'brief',
   kind: 'kind',
   prose: 'prose',
+  seams: 'seams',
+  retro: 'retro',
 });
 
 // The artifact a kind finding reports absent, mapped to the checker that would
@@ -216,6 +245,54 @@ function readText(tree, file) {
 
 function join(dir, name) {
   return dir === '' ? name : `${dir}/${name}`;
+}
+
+// The frontmatter block of an artifact, blanked line for line: the normal form reads prose, and a
+// YAML key is not a definition of the term the project glossary holds. Blanking instead of removing
+// keeps every finding on the line the artifact carries.
+function blankFrontmatter(text) {
+  const source = asText(text);
+  const lines = source.split(/\r?\n/);
+  if (lines.length === 0 || lines[0].trim() !== '---') {
+    return source;
+  }
+  let close = -1;
+  for (let index = 1; index < lines.length; index += 1) {
+    if (lines[index].trim() === '---') {
+      close = index;
+      break;
+    }
+  }
+  if (close === -1) {
+    return source;
+  }
+  return lines.map((line, index) => (index <= close ? '' : line)).join('\n');
+}
+
+// The exported names of a source module, read through the tree port: the normal form's declaration
+// resolver asks this of a `(bound: <path>::<symbol>)` span, and the checker never imports the module
+// it judges. A file the port cannot read answers null, which the resolver reports as unreadable.
+const JS_NAMED_EXPORT = /^\s*export\s+(?:async\s+)?(?:function|const|let|class)\s+([A-Za-z_$][\w$]*)/gm;
+const JS_EXPORT_LIST = /^\s*export\s*\{([^}]*)\}/gm;
+
+function exportedNames(tree, file) {
+  const text = readText(tree, file);
+  if (text === null) {
+    return null;
+  }
+  const names = [];
+  for (const match of text.matchAll(JS_NAMED_EXPORT)) {
+    names.push(match[1]);
+  }
+  for (const match of text.matchAll(JS_EXPORT_LIST)) {
+    for (const piece of match[1].split(',')) {
+      const name = piece.trim().split(/\s+as\s+/).pop().trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(name)) {
+        names.push(name);
+      }
+    }
+  }
+  return names;
 }
 
 // The `.md` files directly inside `subdir`, as specification-relative entries.
@@ -348,10 +425,11 @@ function startedOf(text) {
 }
 
 // The task-family checkers a light unit with no plan does not run. The plan's absence is already
-// the kind checker's `TASKS_MISSING`, so running `tasks`, `graph`, `forward` or `evidence` over an
-// empty text would report the same absence a second time under a different code. A declared lane
-// that omits the `tasks` artifact skips the same family for the same reason.
-const TASK_FAMILY_CHECKS = Object.freeze(['tasks', 'graph', 'forward', 'evidence']);
+// the kind checker's `TASKS_MISSING`, so running `tasks`, `graph`, `forward`, `evidence`, or a
+// declared blocker or specification order over an empty text would report the same absence a
+// second time under a different code. A declared lane that omits the `tasks` artifact skips the
+// same family for the same reason.
+const TASK_FAMILY_CHECKS = Object.freeze(['tasks', 'graph', 'blockedby', 'deps', 'forward', 'evidence']);
 
 // The artifact a kind finding reports absent, so a declared lane that omits the artifact keeps the
 // declaration findings (an absent or unknown `kind`) but not the absence the lane does not require.
@@ -441,6 +519,7 @@ export function artifactForPath(target) {
   if (base === 'review.md') return 'review';
   if (base === 'brief.md') return 'brief';
   if (base === 'deviations.md') return 'deviations';
+  if (base === 'retro.md') return 'retro';
   if (base === 'principles.md') return 'principles';
   if (parent === 'contracts' && base.endsWith('.md')) return 'contracts';
   if (parent === 'amendments' && base.endsWith('.md')) return 'amendments';
@@ -474,12 +553,16 @@ function runOne(name, context) {
     requirements,
     contractEntries,
     amendmentEntries,
+    rejectedEntries,
     deviationsText,
+    retroText,
     structureText,
     principlesText,
     artifactEntries,
     readEvidence,
     specNames,
+    unit,
+    started,
   } = context;
 
   switch (name) {
@@ -503,7 +586,9 @@ function runOne(name, context) {
     case 'intent':
       return checkIntent({ text: files.intent });
     case 'architecture':
-      return checkArchitecture({ text: files.architecture, tree, dir });
+      return checkArchitecture({ text: files.architecture, tree, dir, declared: context.declared });
+    case 'seams':
+      return checkSeams({ text: files.architecture, file: 'architecture.md' });
     case 'contracts':
       return checkContracts({
         files: context.contractFile === null
@@ -519,10 +604,29 @@ function runOne(name, context) {
       });
     case 'graph':
       return checkGraph({ text: files.tasks ?? '', tasks: taskSet });
+    case 'blockedby':
+      // The declared blockers of the blocks and of a light brief's `_BlockedBy:` line, the
+      // brief's ids resolved through the tree port.
+      return checkBlockedBy({
+        text: files.tasks ?? '',
+        file: 'tasks.md',
+        spec: dir,
+        tasks: taskSet,
+        tree,
+        brief: files.brief ?? null,
+      });
+    case 'deps':
+      return checkSpecDeps({ text: files.tasks ?? '', file: 'tasks.md', spec: dir, tree });
     case 'grill':
       return checkGrill({ text: files.grill });
     case 'review':
-      return checkReview({ text: files.review });
+      // The ledger's own grammar and the scope the recorded round claims. Both judge the review, so
+      // the one checker entry carries them: a specification with no recorded scope reports nothing
+      // here, and the merge gate's `GATE_NOT_APPROVED` owns the absence of a record.
+      return [
+        ...checkReview({ text: files.review }),
+        ...checkRecord({ dir, files, tree }),
+      ];
     case 'principles':
       return checkPrinciples({ text: principlesText, file: 'principles.md', tree });
     case 'derived':
@@ -548,22 +652,47 @@ function runOne(name, context) {
       });
     case 'prose':
       return runProse(context);
+    case 'normform':
+      // The normal form's three text rules and its term rule, over the same entries the prose
+      // checker reads: a ledger is a record and never read, and the plan is handed over parsed.
+      // The frontmatter block is metadata rather than prose, so it is blanked (not removed) before
+      // the rules read the text: its `kind:` key is not a definition of the glossary's term, and
+      // every finding still reports the line the artifact carries.
+      return checkNormalForm({
+        artifacts: artifactEntries.map((entry) => ({
+          file: entry.file,
+          text: blankFrontmatter(entry.text),
+          kind: RECORD_KINDS.includes(artifactForPath(entry.file)) ? 'record' : 'normative',
+        })),
+        plan: { text: blankFrontmatter(files.tasks ?? ''), tasks: taskSet.items },
+        glossary: readText(tree, 'glossary.md'),
+        unit: { name: unit, started },
+        tree: { has: (path) => tree.exists(path), exportsOf: (path) => exportedNames(tree, path) },
+      });
     case 'forward':
       return checkForward({ text: files.tasks ?? '', tasks: taskSet, graph, tree });
     case 'evidence':
       return checkEvidence({ tasks: taskSet, tree, readEvidence, specDir: dir });
     case 'structure':
       return structureText === null ? [] : checkStructure({ files: artifactEntries, structure: structureText });
-    case 'amendment':
-      return checkAmendments({
+    case 'amendment': {
+      const amendments = checkAmendments({
         files: context.amendmentFile === null
           ? amendmentEntries
           : amendmentEntries.filter((entry) => entry.file === context.amendmentFile),
         currentRevision: revisionOf(context.primary.text),
         taskNumbers: new Set(taskSet.order.map(String)),
       });
+      // The register is the family's second grammar and lives in a subdirectory its amendment reader
+      // never descends into, so the family's own dispatch reads it here: `--only=amendments` reads
+      // both grammars, while `--file` on one amendment stays that one file.
+      const register = context.amendmentFile === null ? checkRegister({ files: rejectedEntries }) : [];
+      return [...amendments, ...register];
+    }
     case 'deviations':
       return checkDeviations({ text: deviationsText, file: 'deviations.md' });
+    case 'retro':
+      return checkRetro({ text: retroText, file: 'retro.md' });
     case 'refs':
       // Project-level: the caller adds it to `global[]` when `--refs` is given.
       return [];
@@ -574,13 +703,19 @@ function runOne(name, context) {
 
 // The prose checker over the lane's text: the behaviour and acceptance sections
 // of a light brief, and every task block of a heavy specification, fed one block
-// at a time with the line its header sits on.
-function runProse({ lane, files, taskSet }) {
+// at a time with the line its header sits on. The counted-set scan runs over every
+// artifact the run already holds with the kind `artifactForPath` returns for it,
+// handed over unchanged: the scan itself knows which of those kinds are records.
+function runProse({ lane, files, taskSet, artifactEntries }) {
+  const findings = [];
+  for (const entry of artifactEntries) {
+    findings.push(...checkSetParagraphs(entry.text, entry.file, artifactForPath(entry.file)));
+  }
   if (lane === 'light') {
-    return checkBriefBody(files.brief ?? '', { file: 'brief.md' });
+    findings.push(...checkBriefBody(files.brief ?? '', { file: 'brief.md' }));
+    return findings;
   }
   const text = files.tasks ?? '';
-  const findings = [];
   for (const start of taskSet.byLine.keys()) {
     const block = blockAt(text, start);
     findings.push(...checkTaskBlock(block.text, { file: 'tasks.md', startLine: block.start }));
@@ -632,19 +767,23 @@ function sectionFindings(context, artifact) {
 // checker of every custom artifact the lane declares.
 function laneFindings(context) {
   const findings = [];
-  for (const finding of checkSchema({
-    lanes: context.lanes,
-    state: context.status,
-    tree: context.tree,
-    dir: context.dir,
-    workflow: context.workflow,
-    defaultWorkflow: context.defaultWorkflow,
-  })) {
-    // The lane is resolved against the project's files *and* the bundled fallback, so a name the
-    // bundled set declares is not unknown even when no project file carries it.
-    if (finding.code === 'SCHEMA_UNKNOWN_LANE' && context.laneObject !== null) {
-      continue;
-    }
+  // The specification's lane is resolved against the bundled fallback too, so a tree with no
+  // `.speclevel/schema/` judges the bundled `heavy` and its review ledger instead of nothing. The
+  // bundled bytes are never a source of findings: only the lane the specification resolved to is.
+  const schemaFindings = context.laneObject === null
+    // An unresolved lane is the one schema verdict the resolved lane object cannot carry.
+    ? checkSchema({
+      lanes: context.lanes,
+      workflow: context.workflow,
+      defaultWorkflow: context.defaultWorkflow,
+    })
+    : missingFindings({
+      lane: context.laneObject,
+      state: context.status,
+      tree: context.tree,
+      dir: context.dir,
+    });
+  for (const finding of schemaFindings) {
     if (SPEC_SCHEMA_CODES.includes(finding.code)) {
       findings.push(finding);
     }
@@ -703,14 +842,18 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   // ever produced from the bundled bytes.
   const parsed = { ...parsedLanes(opts.bundledLanes), ...parsedLanes(lanes) };
   // The lane the specification selects: its `workflow` field, then the project's `defaultWorkflow`,
-  // then the constant `heavy`. Bundled lane files are not read here — the bundled set is a
-  // resolution fallback in the command layer, never a source of findings.
+  // then the constant `heavy`. A bundled lane is a resolution fallback, never a source of findings
+  // about its own bytes: only the artifact set of the lane the specification resolved to is judged.
   const workflow = declaredField(discovered.intent, 'workflow') ?? declaredField(primary.text, 'workflow');
-  const laneObject = resolveLane({
+  const resolved = resolveLane({
     workflow,
     defaultWorkflow: typeof opts.defaultWorkflow === 'string' ? opts.defaultWorkflow : undefined,
     files: parsed,
-  }).lane;
+  });
+  // The lane the specification is actually in: an explicit selection wins, and the constant `heavy`
+  // default yields to the lane the `kind` above already resolved, so a light unit is judged against
+  // the artifact set the run itself selected rather than the heavy review ledger.
+  const laneObject = resolved.source === 'default' ? parsed[lane] ?? resolved.lane : resolved.lane;
   const custom = artifact !== null && !Object.hasOwn(CHECKER_BY_ARTIFACT, artifact)
     ? customArtifact(artifact, laneObject, parsed)
     : null;
@@ -728,7 +871,9 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
 
   const contractEntries = markdownEntries(port, specDir, 'contracts');
   const amendmentEntries = markdownEntries(port, specDir, 'amendments');
+  const rejectedEntries = markdownEntries(port, specDir, 'amendments/rejected');
   const deviationsText = readText(port, `${specDir}/deviations.md`);
+  const retroText = readText(port, `${specDir}/retro.md`);
   const structureText = readText(port, `${specDir}/contracts/spec-format.md`);
   const principlesText = readText(port, 'principles.md');
   const graph = parseGraph(discovered.tasks ?? '');
@@ -805,12 +950,17 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     requirements,
     contractEntries,
     amendmentEntries,
+    rejectedEntries,
     deviationsText,
+    retroText,
     structureText,
     principlesText,
     artifactEntries,
     readEvidence: reader,
     primary,
+    // The `kind` the primary artifact declares, beside the lane it resolves to: the seam section
+    // is demanded by the declaration, never by the lane a run falls back to.
+    declared,
     lane,
     status,
     unit,
@@ -967,6 +1117,10 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
     }
     // The misplaced exploration scan is a property of the specification tree and runs once.
     addGlobalFindings(report, scanMisplacedExplore({ tree, specsDir: search }));
+    // The ownership relation is the project's, not one specification's: a plain run compares every
+    // admitted consumer, a targeted one only the pairs of the target it names, so a start is refused
+    // by the declarations its own plan is missing and by no sibling's.
+    addGlobalFindings(report, checkOwnership({ tree, specsDir: search, target }));
     if (opts.refs === true) {
       addGlobalFindings(report, checkRefs({ tree, specs }));
     }

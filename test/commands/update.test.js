@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import {
   appendFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -26,19 +27,28 @@ const PACKAGE = JSON.parse(readFileSync(new URL('../../package.json', import.met
 const ASSET = (relativePath) => readFileSync(new URL(`../../assets/${relativePath}`, import.meta.url));
 const RECORD = '.speclevel/install.json';
 const SKILL = '.opencode/skills/speclevel-execute/SKILL.md';
+const AGENT = '.opencode/agents/speclevel-review.md';
+const GATE_COMMAND = '.opencode/commands/speclevel-review.md';
 
 // The block's last line is about the machine, so every run in this file is given the same machine:
-// a directory holding a `speclevel` executable, first on PATH.
+// a directory holding a `speclevel` executable, and an empty home directory. The detection reads the
+// home directory and the execution path, so both are pinned and no host binary can be found.
 const BIN = mkdtempSync(path.join(tmpdir(), 'speclevel-update-bin-'));
 writeFileSync(path.join(BIN, 'speclevel'), '#!/bin/sh\n');
-after(() => rmSync(BIN, { recursive: true, force: true }));
+const HOME = mkdtempSync(path.join(tmpdir(), 'speclevel-update-home-'));
+after(() => {
+  rmSync(BIN, { recursive: true, force: true });
+  rmSync(HOME, { recursive: true, force: true });
+});
 
 const ENV = (() => {
-  const value = [BIN, process.env.PATH ?? '', process.env.Path ?? ''].filter((dir) => dir !== '').join(path.delimiter);
+  const value = BIN;
   const env = { ...process.env };
   delete env.Path;
   env.PATH = value;
   env.Path = value;
+  env.HOME = HOME;
+  env.USERPROFILE = HOME;
   return env;
 })();
 
@@ -191,8 +201,67 @@ test('a paragraph the user added to an instruction file survives an update', () 
   }
 });
 
-test('a project with no install this tool wrote is E_NOT_INSTALLED, even with --force', () => {
+test('a project installed before the gate command and the subagent mode receives both', () => {
+  const dir = installed();
+  try {
+    // The integration of the release before this change: the agent carried no mode and the gate
+    // command was never written, so the record of that install names neither.
+    rmSync(file(dir, GATE_COMMAND));
+    const olderAgent =
+      '---\nname: speclevel-review\ndescription: Rehearse one read-only pass.\n---\n\n# Reviewing\n';
+    writtenByAnOlderRelease(dir, AGENT, olderAgent);
+    const before = record(dir);
+    delete before.files[GATE_COMMAND];
+    writeFileSync(file(dir, RECORD), `${JSON.stringify(before, null, 2)}\n`);
+
+    const result = cli(dir, ['update']);
+    assert.equal(result.status, 0, result.stderr);
+    const printed = lines(result);
+    assert.ok(printed.includes(`created ${GATE_COMMAND}`), 'the update writes the command that was absent');
+    assert.ok(printed.includes(`replaced ${AGENT}`), 'the agent the previous release wrote is replaced');
+    assert.deepEqual(
+      readFileSync(file(dir, GATE_COMMAND)),
+      ASSET('commands/opencode/speclevel-review.md'),
+      'the installed command is the asset the binary ships',
+    );
+    assert.match(
+      readFileSync(file(dir, AGENT), 'utf8'),
+      /^mode: subagent$/m,
+      'the agent gains the subagent mode with no edit of its own',
+    );
+    assert.ok(Object.hasOwn(record(dir).files, GATE_COMMAND), 'the record now owns the command');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The record of a project installed before this unit carries no `detected` list: it stays readable,
+// and `update` fills the list from the detection it observes on its own run.
+test('a record written before the field existed gains the detection on its next update', () => {
   const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.claude'), { recursive: true });
+    assert.equal(cli(dir, ['init']).status, 0);
+    const before = record(dir);
+    assert.deepEqual(before.detected, [{ id: 'claude', sources: ['project'] }], 'init records the machine');
+
+    delete before.detected;
+    writeFileSync(file(dir, RECORD), `${JSON.stringify(before, null, 2)}\n`);
+    assert.equal(record(dir).detected, undefined, 'the older record names no detection');
+
+    const result = cli(dir, ['update']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(
+      record(dir).detected,
+      [{ id: 'claude', sources: ['project'] }],
+      'the update fills the list from its own detection',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a project with no install this tool wrote is E_NOT_INSTALLED, even with --force', () => {  const dir = project();
   try {
     for (const args of [['update'], ['update', '--force']]) {
       const result = cli(dir, args);

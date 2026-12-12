@@ -1,7 +1,7 @@
-// Text-only proof of the block skeletons: the eight addable kinds and the six light-lane section
-// skeletons each carry every element their contract declares, are deliberately red until an author
-// fills them, and stay inside the repository boundaries. The structure checker from task 23 is not
-// imported: this test reads text.
+// Text-only proof of the block skeletons: the eight addable kinds, the seven light-lane section
+// skeletons and the two record fragments each carry every element their contract declares, are
+// deliberately red until an author fills them, and stay inside the repository boundaries. The structure
+// checker from task 23 is not imported: this test reads text.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -208,9 +208,11 @@ const KINDS = [
   },
 ];
 
-// The six section skeletons the light lane adds. They are fragments of one brief, not addable
+// The seven section skeletons the light lane adds. They are fragments of one artifact, not addable
 // kinds, so they carry no structure-table row and no tool slot: only their own required element,
-// the shared placeholder marker and the shared repository boundary.
+// the shared placeholder marker and the shared repository boundary. The first six are in the brief
+// contract's block order; `seam.md` is the architecture template's section, which that contract does
+// not order, so it is appended.
 const LIGHT = [
   {
     file: 'behaviour.md',
@@ -241,6 +243,43 @@ const LIGHT = [
     file: 'brief-state.md',
     raw: [/^State: .+$/m],
     filled: [/^State: .+$/m],
+  },
+  {
+    file: 'seam.md',
+    raw: [
+      /^## Seams$/m,
+      /^<!-- .+$/m,
+      /^### Seam <N>: .+$/m,
+      /^- \*\*Interface\.\*\* .+$/m,
+      /^- \*\*Catches\.\*\* .+$/m,
+      /^- \*\*Misses\.\*\* .+$/m,
+      /^- \*\*Status\.\*\* .+$/m,
+    ],
+    filled: [
+      /^## Seams$/m,
+      /^<!-- .+$/m,
+      /^### Seam \d+: .+$/m,
+      /^- \*\*Interface\.\*\* .+$/m,
+      /^- \*\*Catches\.\*\* .+$/m,
+      /^- \*\*Misses\.\*\* .+$/m,
+      /^- \*\*Status\.\*\* .+$/m,
+    ],
+  },
+];
+
+// The two record skeletons the retro and the register add. They are fragments of one artifact each, not
+// addable kinds: no structure-table row, no `add` kind and no tool slot - only their own required
+// element, the shared placeholder marker and the shared repository boundary.
+const RECORDS = [
+  {
+    file: 'retro-finding.md',
+    raw: [/^## Finding <N>$/m],
+    filled: [/^## Finding \d+$/m],
+  },
+  {
+    file: 'rejected-record.md',
+    raw: [/^# Rejected: .+$/m],
+    filled: [/^# Rejected: .+$/m],
   },
 ];
 
@@ -307,15 +346,15 @@ function checkKind(kind) {
   if (kind.extra) kind.extra(filled);
 }
 
-for (const kind of [...KINDS, ...LIGHT]) {
+for (const kind of [...KINDS, ...LIGHT, ...RECORDS]) {
   test(`${kind.file} carries its required elements and is red until filled`, { skip: LIVE_PRINCIPLES.missing || false }, () => {
     checkKind(kind);
   });
 }
 
-test('assets/blocks holds exactly the eight addable block kinds and the six light-lane skeletons', () => {
+test('assets/blocks holds exactly the eight addable block kinds, the seven light-lane skeletons and the two record skeletons', () => {
   const entries = readdirSync(BLOCKS).sort();
-  assert.deepEqual(entries, [...KINDS, ...LIGHT].map((kind) => kind.file).sort());
+  assert.deepEqual(entries, [...KINDS, ...LIGHT, ...RECORDS].map((kind) => kind.file).sort());
   for (const name of entries) {
     assert.ok(statSync(path.join(BLOCKS, name)).isFile(), `${name} is a file`);
   }
@@ -331,5 +370,9 @@ test('every skeleton is a block kind the structure table and the add lane both d
     assert.ok(addable.has(stem), `the add lane names the ${stem} kind`);
     const tableKind = TABLE_KIND[kind.file];
     assert.ok(declared.has(tableKind), `${kind.file} maps to the "${tableKind}" row`);
+  }
+  for (const kind of RECORDS) {
+    const stem = kind.file.replace(/\.md$/, '');
+    assert.ok(!addable.has(stem), `the add lane names no ${stem} kind`);
   }
 });

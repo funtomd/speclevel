@@ -150,3 +150,119 @@ test('the skill stays inside the repository boundaries: no Cyrillic, no forbidde
     assert.doesNotMatch(skill, wholeWord(name), `the skill names "${name}"`);
   }
 });
+
+// The rule of specs/skill-rule/contracts/rule.md: one paragraph that opens with the sentence and
+// names, inside that same paragraph, what fails when the sentence is broken.
+const RULE_SENTENCE =
+  'A task that changes a closed set updates every place that enumerates it in the same diff, and a task that names a count names the values.';
+const RULE_NAMES = ["the project's own binding suite", 'SET_UNVALUED'];
+const RULE_ASSET = 'assets/skills/internal/speclevel-author/SKILL.md';
+
+/** Every run of whitespace as one space: the asset wraps at its own width and the wrapping is not the rule. */
+function flatten(text) {
+  return text.replace(/\s+/g, ' ');
+}
+
+/** The paragraph of the asset that opens with the rule sentence, wrapping intact, or null. */
+function ruleBlock(text) {
+  return text.split(/\n{2,}/).find((block) => flatten(block).trim().startsWith(RULE_SENTENCE)) ?? null;
+}
+
+/** Null when the asset carries the rule whole; otherwise the asset and the half that is missing. */
+function ruleMissing(text) {
+  const block = ruleBlock(text);
+  if (block === null) return { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' };
+  if (!RULE_NAMES.every((name) => flatten(block).includes(name))) {
+    return { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' };
+  }
+  return null;
+}
+
+function hasRule(text) {
+  return ruleMissing(text) === null;
+}
+
+test('the rule is one paragraph: the sentence verbatim, then both mechanism names inside it', () => {
+  const block = ruleBlock(skill);
+  assert.ok(block, `the asset carries the paragraph that opens with the rule sentence: ${RULE_ASSET}`);
+  const wrapped = skill.replace(block, block.replace('closed set updates', 'closed\nset updates'));
+  const reworded = skill.replace(block, block.replace('names the values.', 'names the value.'));
+  const split = skill.replace(block, `${RULE_SENTENCE}\n\n${RULE_NAMES.join(' and ')}`);
+  const unnamed = skill.replace(block, RULE_SENTENCE);
+  const absent = skill.replace(block, 'The rule is gone.');
+  assert.equal(hasRule(skill), true, JSON.stringify(ruleMissing(skill)));
+  assert.deepEqual(
+    [wrapped, reworded, split, unnamed, absent].map(ruleMissing),
+    [
+      null,
+      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
+      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
+      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
+      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
+    ],
+  );
+});
+
+// The rule of specs/task-width/contracts/width.md: one paragraph that opens with the contract's sentence
+// and names, inside that same paragraph, the counted set and the two findings standing alone leans on.
+// The contract is a planning artefact, so its read skips where the directory is absent.
+const WIDTH_CONTRACT = path.join(ROOT, 'specs', 'task-width', 'contracts', 'width.md');
+const WIDTH_ASSET = 'assets/skills/internal/speclevel-author/SKILL.md';
+
+const WIDTH_LIVE = (() => {
+  try {
+    return { text: read(WIDTH_CONTRACT), missing: null };
+  } catch {
+    return { text: null, missing: 'the live specification is absent: specs/task-width/contracts/width.md' };
+  }
+})();
+
+/** The contract's rule quotation, `>` markers stripped, with every run of whitespace collapsed to one space. */
+function widthSentence(contract) {
+  const anchor = contract.indexOf('carries it verbatim:');
+  assert.ok(anchor !== -1, 'the width contract must state the rule as a quotation');
+  const quoted = contract.slice(anchor).match(/^(>[^\n]*\n?)+/m);
+  assert.ok(quoted, 'the width contract must carry the rule in a quotation');
+  return flatten(quoted[0].replace(/^> ?/gm, '').trim());
+}
+
+/** The paragraph of the asset that opens with a sentence once whitespace is collapsed, or null. */
+function paragraphStarting(text, sentence) {
+  return text.split(/\n{2,}/).find((block) => flatten(block).trim().startsWith(sentence)) ?? null;
+}
+
+const WIDTH_NAMES = [
+  'TASK_TOO_WIDE',
+  'TASK_IS_A_WAVE',
+  'counted set',
+  'one verification run',
+  'A block stands alone',
+  'TASK_NO_IO',
+  'GRAPH_UNOWNED_INPUT',
+];
+
+test('the width rule is the contract sentence, verbatim in one paragraph', { skip: WIDTH_LIVE.missing || false }, () => {
+  const sentence = widthSentence(WIDTH_LIVE.text);
+  assert.ok(paragraphStarting(skill, sentence), `the asset carries the width rule verbatim: ${WIDTH_ASSET}`);
+});
+
+test('the width paragraph names both codes, the counted set and the findings of standing alone', { skip: WIDTH_LIVE.missing || false }, () => {
+  const block = paragraphStarting(skill, widthSentence(WIDTH_LIVE.text));
+  assert.ok(block, `the asset carries the width rule paragraph: ${WIDTH_ASSET}`);
+  for (const name of WIDTH_NAMES) {
+    assert.ok(flatten(block).includes(name), `the width paragraph names "${name}"`);
+  }
+});
+
+test('a ceiling is named once: the rule paragraph is its only statement in the asset', () => {
+  for (const ceiling of ['five', 'eight']) {
+    const named = skill.match(new RegExp(`\\b${ceiling}\\b`, 'g')) ?? [];
+    assert.equal(named.length, 1, `the asset states the ceiling "${ceiling}" ${named.length} times`);
+  }
+});
+
+test('the never list refuses to leave a block at a width that is a wave', () => {
+  const never = skill.slice(skill.indexOf('## What it never does'));
+  assert.match(never, /never leaves a block wider than the critical ceiling/, 'the bullet forbids the width');
+  assert.match(flatten(never), /at that width the block is a wave, not a task/, 'the bullet says what that width is');
+});

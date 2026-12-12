@@ -12,12 +12,14 @@ and runs five steps in the order written here.
 
 It is an internal reference, reached only through the `review` verb and never an entry: a person never
 loads it by name, and the verb is the only door. A review a person did not ask for through the verb is
-a review of nothing the lifecycle records.
+a review of nothing the lifecycle records. Where the harness carries no command directory, the review
+still starts in a new session as the reviewing agent, and the `/speclevel-review` command name is given
+for a person who has one.
 
 **A review that edits what it reviews is not a review.** The skill may not edit any artifact:
 `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, every file under `contracts/`, and every
-earlier round of `review.md`. The only writes are one appended round in `specs/<name>/review.md` and
-the three frontmatter fields `verdict`, `reviewed` and `blockers` in `intent.md`. A request to change
+earlier round of `review.md`. The only write is one appended round in `specs/<name>/review.md`; the
+fields the merge gate reads are written by `speclevel record`, never by hand. A request to change
 a specification file is refused with `EDIT_REFUSED`, and the refusal never replaces the verdict line.
 
 **Nothing runs silently.** Every step prints a line with its start time before it blocks, and a line
@@ -56,6 +58,7 @@ pass and its merge pass, and `kind` selects the mode, never the verdict.
 | spec directory | path | `specs/<name>/`, read-only |
 | `check` output | JSON lines | The mechanical layer's report, read first |
 | previous rounds | `review.md` | Context for what was already raised and answered |
+| rejected register | `amendments/rejected/*.md` | One record per refused change, read before the merge pass judges |
 
 A previous round is context, not a proof: a finding it raised may be fixed, and a finding it missed
 stays open until this run cites it.
@@ -107,6 +110,12 @@ task cites, a contract no architecture section names, a grill answer the intent 
 this pass judges the links: a per-artifact pass that found nothing has not proved the specification
 consistent, and a merge pass that skips a link has left the specification unjudged.
 
+Before it judges, the merge pass reads the specification's rejected register: every record under
+`amendments/rejected/`, each one with the reason it was refused. A blocker that repeats a refused
+change, with no new evidence, names the record it repeats — the file it lives in — so the repeat is
+not argued again. The register lifts no finding by itself: new evidence is the only thing that lifts
+the ban, and it is written in the specification with its own citation, beside the change it supports.
+
 ## Step 4 — Write the round
 
 Append a new round to `specs/<name>/review.md`. Never rewrite an earlier round: a round is an
@@ -146,6 +155,10 @@ Everything under the verdict line, in this order:
 Everything after the verdict line is free prose, but the heading and the verdict line are not: the
 checker reads them and refuses a round without a date, an agent or a verdict from the closed list.
 
+The round records the register it read — the records under `amendments/rejected/` the specification
+was judged against, or `none` when it has no register — so the next round knows which refusals were
+in view.
+
 A whole round, as it lands in the file:
 
 ```markdown
@@ -180,7 +193,23 @@ it.
 **Verdict: APPROVED** · mode light · 0 blockers · 4.0 min
 ```
 
-## Step 5 — Return one line
+## Step 5 — Record the round and return one line
+
+Before the line, run the one verb that writes the verdict where the merge gate reads it:
+
+```
+speclevel record <name> --scope <paths> --agreed-by <identity>
+```
+
+`<paths>` is every path this round read — each artifact of the specification and every file under
+`contracts/`, separated by commas. The verb copies the verdict, the date and the blocker count out
+of the last round; it takes none of them from a flag and refuses a round it cannot copy. A refused
+round is a round to fix, never a record to force.
+
+`--agreed-by` is the one value the round cannot supply, and it is the identity `status <name>
+approved --agreed-by` takes. On an `APPROVED` round with zero blockers the verb moves the status to
+`approved` and records that attestor with the round's date, so the state it writes is the one the
+lifecycle accepts; a missing value on that path is refused rather than guessed.
 
 Return exactly one line and nothing else. The calling agent needs no file hunt:
 
@@ -188,19 +217,35 @@ Return exactly one line and nothing else. The calling agent needs no file hunt:
 <VERDICT> · <n> blockers · specs/<name>/review.md
 ```
 
+## An amendment is reviewed as a delta
+
+An amendment is judged on its own, never through the specification it changes. The pass reads three
+things and nothing else: the amendment file, the fragments it names in `## Fragments`, and its
+`evidence`. The whole-specification review is never re-run for an amendment — a re-run would re-judge
+text nobody changed and would hide the one thing worth judging, whether the change is sound against
+the text it names.
+
+The budget is two rounds per revision of the specification, not per session. Round three for the same
+revision is refused rather than paid for, and the residual findings become debt recorded in the
+amendment, the way a specification's second round closes. A round appends its verdict to the
+amendment file under `## Review`, so the history stays with the artifact.
+
+Appending to the amendment is the one write a delta makes outside `review.md`, and it is an append,
+never a rewrite: the amendment's `## Fragments` and its earlier rounds stay byte for byte. The delta
+prints its own start and outcome lines like every other pass, and its answer ends with the same
+single verdict line.
+
 ## The frontmatter of intent.md
 
-After the round is written, write three fields into the frontmatter of `intent.md`: `verdict` (the
-verdict word), `reviewed` (today, `YYYY-MM-DD`) and `blockers` (the blocker count). The frontmatter
-is the machine-readable half of the same verdict, so a CI gate never has to parse prose.
-
-- On `APPROVED` the three fields are green, and the approval itself is the command
-  `status <name> approved --agreed-by ...`: it records the attestor and the date, and refuses while a
-  review lock is open.
-- On `CHANGES REQUESTED` the status the review found is restored, and `blockers` stays above zero.
-- On `BLOCKED` the status the review found is restored as well.
-
-The three fields sit beside the lifecycle ones, as in this specification:
+The merge gate never reads this ledger; it reads the frontmatter of `intent.md`. `speclevel record`
+writes it: the verb copies `verdict`, `reviewed` and `blockers` out of the last round and records the
+`scope` it was given, so no field is typed by hand and no verdict is asserted over a round that says
+otherwise. On `APPROVED` with zero blockers the verb moves `status` to `approved`, records the
+`--agreed-by` attestor and the round's date as `agreed_at`; it refuses an approval with no attestor, a
+specification still in `draft`, and a status later than `in-progress`, so a recorded approval is one
+`check` finds no critical in and `start` accepts.
+On `CHANGES REQUESTED` and `BLOCKED` it leaves the status exactly as the review found it, and
+`blockers` stays above zero. The fields sit beside the lifecycle ones, as in this specification:
 
 ```yaml
 status: grilled
@@ -214,8 +259,9 @@ A specification that contradicts a principle cannot reach `approved`.
 
 ## The four read-only clauses
 
-1. The skill edits no specification file; it may only append to `review.md` and update the
-   frontmatter fields `verdict`, `reviewed` and `blockers`.
+1. The skill edits no specification file; it may only append to `review.md`. The fields the merge gate
+   reads — `verdict`, `reviewed`, `blockers` and `scope` — are written by `speclevel record`, never by the
+   skill and never by hand.
 2. Every blocker is cited as `<file>:<line> — <what is wrong> — <what to do instead>`; a blocker
    without a line number is dropped.
 3. Blockers come first, then non-blockers, then an optional note about missing context.
@@ -252,6 +298,12 @@ skill.
 
 ## The review rubric
 
+A task that changes a closed set updates every place that enumerates it in the same diff, and a task
+that names a count names the values. A diff that breaks either clause is refused by the project's own
+binding suite, which compares the contract's enumeration with the array the code holds and rejects the
+two when they disagree, and by `check`, which reports `SET_UNVALUED` when a count is named without its
+values.
+
 Every `review` principle is a question the merge pass must answer, and the answer is recorded in the
 round whether it passes or fails. Principles 1, 2, 3, 6, 7 and 9 are mechanical: the validator runs
 them and the review does not repeat the work.
@@ -264,3 +316,19 @@ them and the review does not repeat the work.
 
 A finding that touches a repository rule cites it as `violates principle <n>`, so the blocker is
 anchored to a rule instead of a taste.
+
+The merge pass answers two further rubric questions about a seam section and records both answers in
+the round whether they pass or fail, the way it records every principle answer. Neither question is a
+principle: the principle register is closed and this skill adds no rule to it, so an answer here
+never cites `violates principle <n>`.
+
+- **The misses line.** Does each `Misses` line of each seam block name a blind spot the seam can
+  actually produce? A line that says "integration issues", or one that only repeats the `Catches`
+  line, states no blind spot; a formality is a blocker citing the block's heading line.
+- **The `none` claim.** Does a section whose body is the single `none — <reason>` line really stand
+  beside no owning tests? When any task of the same specification declares `_Tests: yes` or
+  `_Tests: mvp`, the `none` line contradicts it, and that is a blocker citing the `none` line.
+
+A failing answer is a blocker ranked with the others and cited as
+`<file>:<line> — <what is wrong> — <what to do instead>`, like every other blocker, and the round
+still ends with exactly one verdict line.

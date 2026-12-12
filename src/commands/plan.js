@@ -18,6 +18,12 @@
 // `blockedBy: [1]` beside `next: 2`. `claim`/`done`/`release` import the same three readers and the
 // same rule (see `src/commands/claim.js`), so the default subject obeys exactly what `next` obeys.
 //
+// `blockedBy` is the union of the derived set (the wave order and the `after` edges) and the
+// declared one (`_BlockedBy:` on a task block and on a light brief), computed once, in
+// `makeBlockedBy`, so the plan and the shared reader behind `next`, `list`, `go` and the `start`
+// batch never answer readiness a second way. `blockedByOpen` is the lane's open subset of it, and
+// `frontier` is every task the plan may hand out in wave order; `next` is its first entry.
+//
 // Wire shape: `src/schema.js` declares the task `number`, the `wave` and every `blockedBy` entry of
 // the `plan` payload as integers, and `next` and `drifted` as decimal strings. The text form is
 // decimal throughout, and the conversion happens once, in `toWire`/`renderText`. A task the graph
@@ -28,12 +34,13 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
+import { carrierBlock } from '../checker/blockedby.js';
 import { parseBrief } from '../checker/brief.js';
 import { parseGraph } from '../checker/graph.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
 import { readText } from '../fs-utils.js';
-import { parseTasks } from '../markers.js';
+import { parseBlockedBy, parseTasks } from '../markers.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
 import { NAME_PATTERN, holdsArtifact } from './new.js';
@@ -115,9 +122,71 @@ function relativePath(projectRoot, target) {
 const BRIEF = 'brief.md';
 const MARKER_STATE = Object.freeze({ ' ': 'open', '~': 'claimed', x: 'done' });
 
+// The brief's `_BlockedBy:` line, above the first `##` heading and outside a fenced block. The
+// marker reader owns the field's value grammar; the line scan mirrors the one
+// `src/checker/blockedby.js` makes, because the brief's text is the plan's own input here.
+const BLOCKED_BY_LINE = /^\s*(?:-\s*)?_BlockedBy:\s*(.*)$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const HEADING = /^##(?:[ \t]|$)/;
+
+function briefBlockedByLine(text) {
+  const lines = String(text).split(/\r?\n/);
+  let fence = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].endsWith('\r') ? lines[index].slice(0, -1) : lines[index];
+    const open = FENCE.exec(line);
+    if (fence !== null) {
+      if (open !== null && open[1][0] === fence.char && open[1].length >= fence.length) {
+        fence = null;
+      }
+      continue;
+    }
+    if (open !== null) {
+      fence = { char: open[1][0], length: open[1].length };
+      continue;
+    }
+    if (HEADING.test(line)) {
+      return null;
+    }
+    const match = BLOCKED_BY_LINE.exec(line);
+    if (match !== null) {
+      return match[1];
+    }
+  }
+  return null;
+}
+
+// The brief's declared set, attached to the first block in wave order — the one rule `carrierBlock`
+// in the checker owns, so the plan and `check` never name two carriers: an id whose specification
+// half names this specification joins that block's blockers as its number; an id naming another
+// specification joins no list, because a number of another plan is no member of this object.
+export function briefBlockedBy(text, specName, tasks, waves) {
+  const declared = new Map();
+  const value = text === null || text === undefined ? null : briefBlockedByLine(text);
+  if (value === null) {
+    return declared;
+  }
+  const first = carrierBlock(tasks, waves);
+  if (first === null) {
+    return declared;
+  }
+  const ids = [];
+  for (const id of parseBlockedBy(value, 'brief').ids) {
+    const cut = id.indexOf('#');
+    const number = id.slice(cut + 1);
+    if (id.slice(0, cut) === specName && /^\d+$/.test(number)) {
+      ids.push(number);
+    }
+  }
+  if (ids.length > 0) {
+    declared.set(first, ids);
+  }
+  return declared;
+}
+
 function readBrief(specDir) {
   const file = path.join(specDir, BRIEF);
-  return existsSync(file) ? parseBrief(readText(file)) : null;
+  return existsSync(file) ? readText(file) : null;
 }
 
 // The marker's three values as the plan's own vocabulary: a light row carries `open`, `claimed` or
@@ -186,10 +255,13 @@ function ascending(a, b) {
 // both the wave order and the `after` edges", and a manual task may stay open indefinitely, so it is
 // exactly what must keep an agent away from the work that depends on it (`contracts/delegation.md`).
 // Inside one wave only an `after` edge orders tasks, so a manual task of the same wave is a
-// dependency only when an edge names it. The memo doubles as the cycle guard, so a broken graph
-// yields a set rather than a hang. Exported with `readWaves`/`readAfter`: the claim family takes the
-// plan's `blockedBy` from here, so the two commands can never disagree about what waits for what.
-export function makeBlockedBy(waves, after, items) {
+// dependency only when an edge names it. The union with the declared half — a block's own
+// `_BlockedBy:` and the brief's set (the `declared` map, keyed by task number) — is computed here and
+// nowhere else, so the plan, the shared reader and the claim family take one set. The memo doubles
+// as the cycle guard, so a broken graph yields a set rather than a hang. Exported with
+// `readWaves`/`readAfter`: the claim family takes the plan's `blockedBy` from here, so the two
+// commands can never disagree about what waits for what.
+export function makeBlockedBy(waves, after, items, declared = null) {
   const waveOf = new Map();
   for (const wave of waves) {
     for (const number of wave.tasks) {
@@ -199,6 +271,7 @@ export function makeBlockedBy(waves, after, items) {
     }
   }
 
+  const extra = declared instanceof Map ? declared : new Map();
   const memo = new Map();
 
   function setOf(number) {
@@ -233,12 +306,72 @@ export function makeBlockedBy(waves, after, items) {
       }
     }
 
+    for (const id of items.get(number)?.blockedBy?.ids ?? []) {
+      set.add(String(id));
+    }
+    for (const id of extra.get(number) ?? []) {
+      set.add(String(id));
+    }
+
     // A cyclic edge must never report the task as its own blocker.
     set.delete(number);
     return set;
   }
 
   return { waveOf, setOf };
+}
+
+// The open subset of a task's blockers: those that are not finished. The heavy lane waits until
+// every blocker is `[x]`; the light lane never waits for a manual block, which the tool never moves.
+export function openBlockers(blockedBy, items, light) {
+  return blockedBy.filter((number) => {
+    const blocker = items.get(number);
+    if (blocker === undefined) {
+      return true;
+    }
+    if (blocker.marker === DONE) {
+      return false;
+    }
+    return !(light && blocker.manual === true);
+  });
+}
+
+// The frontier: every task the plan may hand out, in wave order — waves ascending, each wave's own
+// order, a task the graph places nowhere after every placed one. A manual task, a `claimed` or
+// `done` one and one whose open subset is not empty are never members, whatever their blockers.
+export function frontierOf(waves, rows, items, light) {
+  const byNumber = new Map(rows.map((row) => [row.number, row]));
+  const order = [];
+  const placed = new Set();
+  for (const wave of waves) {
+    for (const number of wave.tasks) {
+      if (placed.has(number)) {
+        continue;
+      }
+      placed.add(number);
+      order.push(number);
+    }
+  }
+  for (const row of rows) {
+    if (!placed.has(row.number)) {
+      order.push(row.number);
+    }
+  }
+
+  return order.filter((number) => {
+    const row = byNumber.get(number);
+    const task = items.get(number);
+    if (row === undefined || task === undefined) {
+      return false;
+    }
+    if (task.manual === true || task.marker !== OPEN) {
+      return false;
+    }
+    if (row.state !== (light ? 'open' : 'ready')) {
+      return false;
+    }
+    return row.blockedByOpen.length === 0;
+  });
 }
 
 // The marker lane's eligibility rule, shared by `next` and the claim family's default subject: a
@@ -285,70 +418,6 @@ function stateOf(task, blockedBy, items, tree) {
   return ready ? 'ready' : 'blocked';
 }
 
-// The first task a worker may take: unchecked (Requirement 29.2 says `unchecked`, so a done or a
-// claimed task is never handed out again), not manual, ready, in wave order — the waves ascending
-// and, inside a wave, the graph's own order. A drifted task is `already-implemented`, never ready,
-// so it is skipped on the way. A task the graph assigns nowhere is outside the wave order and is
-// never `next`.
-function firstNext(waves, rows, items) {
-  const byNumber = new Map(rows.map((row) => [row.number, row]));
-  for (const wave of waves) {
-    for (const number of wave.tasks) {
-      const row = byNumber.get(number);
-      if (row === undefined) {
-        continue;
-      }
-      const task = items.get(number);
-      if (task === undefined || task.manual || task.marker !== OPEN) {
-        continue;
-      }
-      if (row.state !== 'ready') {
-        continue;
-      }
-      return number;
-    }
-  }
-  return null;
-}
-
-// The first task a light plan hands out: the first block whose marker is `[ ]`, which is not manual,
-// and whose every dependency is finished, in wave order — waves ascending and, inside a wave, the
-// graph's own order. A task the graph assigns nowhere is still handed out rather than leaving the
-// plan with nothing to offer, because a plan that answers nothing is the defect this rule exists to
-// remove; the `after` edges are the only dependency it can carry. A task whose dependency is still
-// open is never offered, so the payload's `blockedBy` and its `next` cannot contradict each other.
-function firstOpenTask(waves, rows, items) {
-  const byNumber = new Map(rows.map((row) => [row.number, row]));
-  const seen = new Set();
-
-  const takeable = (number) => {
-    const row = byNumber.get(number);
-    if (row === undefined) {
-      return false;
-    }
-    const task = items.get(number);
-    return task !== undefined
-      && task.manual !== true
-      && task.marker === OPEN
-      && lightEligible(items, row.blockedBy);
-  };
-
-  for (const wave of waves) {
-    for (const number of wave.tasks) {
-      seen.add(number);
-      if (takeable(number)) {
-        return number;
-      }
-    }
-  }
-  for (const row of rows) {
-    if (!seen.has(row.number) && takeable(row.number)) {
-      return row.number;
-    }
-  }
-  return null;
-}
-
 // The payload shape `src/schema.js` declares: integers inside `tasks`, decimal strings beside them.
 function toWire(row) {
   return {
@@ -357,6 +426,7 @@ function toWire(row) {
     wave: row.wave,
     state: row.state,
     blockedBy: row.blockedBy.map((number) => Number(number)),
+    blockedByOpen: row.blockedByOpen.map((number) => Number(number)),
   };
 }
 
@@ -416,12 +486,14 @@ export async function run(name, argv, globals = {}) {
   // The lane is the primary artifact's declaration, read exactly as the checker reads it: only a
   // brief that says `kind: light` makes the lane light; an absent field reads heavy, the way
   // `KIND_ABSENT` reads it, and a heavy specification keeps its plan derived from `tasks.md`.
-  const brief = readBrief(specDir);
+  const briefText = readBrief(specDir);
+  const brief = briefText === null ? null : parseBrief(briefText);
   const light = brief !== null && brief.model.kind === 'light';
 
   let waves;
   let rows;
   let next;
+  let frontier;
   let drifted;
 
   {
@@ -432,7 +504,9 @@ export async function run(name, argv, globals = {}) {
     waves = readWaves(graph);
     const after = readAfter(graph);
     const tree = createTree(projectRoot);
-    const { waveOf, setOf } = makeBlockedBy(waves, after, tasks.items);
+    // The light lane's declared set reaches the union through the same reader the shared plan takes.
+    const declared = light ? briefBlockedBy(briefText, specName, tasks, waves) : null;
+    const { waveOf, setOf } = makeBlockedBy(waves, after, tasks.items, declared);
 
     rows = tasks.order.map((number) => {
       const task = tasks.items.get(number);
@@ -443,13 +517,15 @@ export async function run(name, argv, globals = {}) {
         wave: waveOf.has(number) ? waveOf.get(number) : null,
         state: light ? markerState(task) : stateOf(task, blockedBy, tasks.items, tree),
         blockedBy,
+        blockedByOpen: openBlockers(blockedBy, tasks.items, light),
       };
     });
 
     drifted = light
       ? []
       : rows.filter((row) => row.state === 'already-implemented').map((row) => row.number);
-    next = light ? firstOpenTask(waves, rows, tasks.items) : firstNext(waves, rows, tasks.items);
+    frontier = frontierOf(waves, rows, tasks.items, light);
+    next = frontier.length === 0 ? null : frontier[0];
   }
 
   const payload = {
@@ -458,6 +534,7 @@ export async function run(name, argv, globals = {}) {
     spec: relativePath(projectRoot, specDir),
     waves: waves.map((wave) => wave.id),
     tasks: rows.map(toWire),
+    frontier,
     next,
     drifted,
   };
