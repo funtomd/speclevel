@@ -10,6 +10,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { checkBrief } from '../src/checker/brief.js';
+import { checkRegister, parseRegister } from '../src/checker/register.js';
+import { checkRetro, parseRetro } from '../src/checker/retro.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TEMPLATES = path.join(ROOT, 'assets', 'templates');
@@ -258,6 +260,56 @@ test('the intent template names the heavy lane from birth', () => {
   const text = read(path.join(TEMPLATES, 'intent.md'));
   assert.match(text, /^kind: heavy$/m, 'the intent template declares the heavy lane');
   assert.match(text, /a light specification has no intent/, 'the template says which lane keeps no intent');
+});
+
+test('the retro template carries one mechanical and one judgement finding and passes the retro check', () => {
+  const text = read(path.join(TEMPLATES, 'retro.md'));
+
+  const parsed = parseRetro(text, 'retro.md');
+  assert.deepEqual(
+    parsed.findings.map((finding) => finding.kind),
+    ['mechanical', 'judgement'],
+    'the template carries one finding of each kind',
+  );
+  assert.deepEqual(
+    parsed.findings.map((finding) => finding.proposal.kind),
+    ['rule', 'standard'],
+    'the mechanical proposal is a rule id and the judgement one a standard',
+  );
+  for (const field of ['Kind', 'Evidence', 'Proposal', 'Applied']) {
+    assert.equal(
+      (text.match(new RegExp(`^- \\*\\*${field}\\.\\*\\* `, 'gm')) ?? []).length,
+      2,
+      `each finding carries the ${field} line`,
+    );
+  }
+
+  assert.deepEqual(checkRetro({ text, file: 'retro.md' }), [], 'the template is a valid retro');
+  const unstamped = text.replace(/^- \*\*Applied\.\*\* .*$\n?/gm, '');
+  assert.deepEqual(
+    checkRetro({ text: unstamped, file: 'retro.md' }),
+    [],
+    'the applied line is optional',
+  );
+});
+
+test('the rejected template carries one record with its reopen line and passes the register check', () => {
+  const text = read(path.join(TEMPLATES, 'rejected.md'));
+
+  assert.match(text, /^# Rejected: \S.*$/m, 'the record carries its heading');
+  for (const field of ['Requested', 'Refused', 'Reason', 'Reopen when']) {
+    assert.match(text, new RegExp(`^- \\*\\*${field}\\.\\*\\* \\S`, 'm'), `the record carries ${field}`);
+  }
+  const record = parseRegister(text, 'rejected.md');
+  for (const field of ['requested', 'date', 'by', 'reason', 'reopen']) {
+    assert.ok(record[field], `the record's ${field} is read`);
+  }
+
+  assert.deepEqual(
+    checkRegister({ files: [{ file: 'amendments/rejected/rejected.md', text }] }),
+    [],
+    'the template is a valid record',
+  );
 });
 
 test(
