@@ -180,8 +180,8 @@ test('a ledger with no round and a ledger whose rounds are out of order are both
   }
 });
 
-// The flag itself is the first thing to fix, and the message says so: the same code refuses an
-// incomplete scope, and the message names the flag to pass rather than a path to add.
+// The flag itself is the first thing to fix, and the message says so: a missing `--scope` is its own
+// code, `E_RECORD_NO_SCOPE`, and the message names the flag to pass rather than a path to add.
 test('a round with no scope is refused with the flag it is missing', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
@@ -190,7 +190,7 @@ test('a round with no scope is refused with the flag it is missing', async () =>
       await assert.rejects(
         record(dir, argv),
         (error) => {
-          assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
+          assert.equal(error.code, 'E_RECORD_NO_SCOPE');
           assert.equal(error.exit, 2);
           assert.match(error.description, /no --scope was given; pass --scope/);
           return true;
@@ -198,6 +198,24 @@ test('a round with no scope is refused with the flag it is missing', async () =>
       );
       assert.equal(intentText(dir), before);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The two scope refusals are two facts, and the contract states both codes: the flag is missing, or
+// the list is incomplete. Merging them would leave one of the two documented codes unraised.
+test('a missing --scope and an incomplete scope are two codes', async () => {
+  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
+  try {
+    await assert.rejects(
+      record(dir, ['demo']),
+      (error) => error.code === 'E_RECORD_NO_SCOPE' && error.exit === 2,
+    );
+    await assert.rejects(
+      record(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION]),
+      (error) => error.code === 'E_RECORD_SCOPE_NARROW' && error.exit === 2,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -109,9 +109,10 @@ function findSpec(tree, specsDir, specName) {
   return found;
 }
 
-// The comma-separated paths of `--scope`, trimmed. An absent or empty value refuses under the same
-// code as an incomplete one, with the message saying the true thing: the flag itself is missing, not
-// a path.
+// The comma-separated paths of `--scope`, trimmed. An absent or empty value is its own refusal —
+// `E_RECORD_NO_SCOPE`, the code the recording contract states for it — with the message naming the
+// flag rather than a missing path; a scope that is present but incomplete is `E_RECORD_SCOPE_NARROW`
+// in the checker's comparison below.
 function scopePaths(value) {
   const paths = String(value ?? '')
     .split(',')
@@ -119,7 +120,7 @@ function scopePaths(value) {
     .filter((entry) => entry !== '');
   if (paths.length === 0) {
     throw refusal(
-      'E_RECORD_SCOPE_NARROW',
+      'E_RECORD_NO_SCOPE',
       'record: no --scope was given; pass --scope with the paths this round read, comma-separated',
     );
   }
