@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { severityOf } from '../../src/findings.js';
-import { checkTaskBlock, checkBriefBody, checkSetParagraphs } from '../../src/checker/prose.js';
+import { checkTaskBlock, checkBriefBody, checkSetParagraphs, RECORD_KINDS } from '../../src/checker/prose.js';
 
 function block(lines) {
   return lines.join('\n');
@@ -311,8 +311,11 @@ test('a fence, a table row, a heading and a carrier line are not paragraph text'
 test('a record kind is not scanned', () => {
   const text = block(['The grill records three names and prints them.']);
 
-  assert.deepEqual(checkSetParagraphs(text, 'grill.md', 'record'), []);
-  assert.deepEqual(outline(checkSetParagraphs(text, 'grill.md', 'normative')), [['SET_UNVALUED', 1]]);
+  assert.deepEqual([...RECORD_KINDS], ['grill', 'review', 'deviations'], 'the record set is these three and no other');
+  for (const kind of RECORD_KINDS) {
+    assert.deepEqual(checkSetParagraphs(text, `${kind}.md`, kind), [], `${kind} is a record and yields nothing`);
+  }
+  assert.deepEqual(outline(checkSetParagraphs(text, 'intent.md', 'intent')), [['SET_UNVALUED', 1]]);
 });
 
 test('the finding carries the catalogue warn whatever a caller passes', () => {

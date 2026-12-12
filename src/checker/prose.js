@@ -192,6 +192,12 @@ export const SET_NOUNS = Object.freeze([
   'keys', 'types', 'modes', 'states', 'markers', 'severities',
 ]);
 
+// The artifact kinds that quote what was said rather than state a contract (the grilled log, the
+// review ledger, the deviations ledger): a record's text is never scanned, and this set is the only
+// place that exclusion lives. Its members are the names `artifactForPath` returns, so the dispatch
+// hands the scan that name unchanged.
+export const RECORD_KINDS = Object.freeze(['grill', 'review', 'deviations']);
+
 // The adjectives the contract allows between a count and its noun, and no others.
 const SET_ADJECTIVES = Object.freeze(['frozen', 'closed', 'fixed', 'built-in']);
 
@@ -260,13 +266,13 @@ function setFindingOf(paragraph, file) {
  * Check one normative artifact for a counted set it does not name.
  *
  * `text` is the artifact's whole text, `file` the name a finding reports and `kind` the artifact
- * kind the dispatch assigned: a text handed as a record yields no finding, which is the only place
- * the exclusion of the grilled log, the review ledger and the deviations ledger lives. One finding
- * per paragraph, at the line its count is on; a paragraph that counts nothing, or names at least as
- * many backticked tokens as it counts, is silent.
+ * kind the dispatch assigned: a text handed as a kind in `RECORD_KINDS` yields no finding, which is
+ * the only place the exclusion of the grilled log, the review ledger and the deviations ledger lives.
+ * One finding per paragraph, at the line its count is on; a paragraph that counts nothing, or names
+ * at least as many backticked tokens as it counts, is silent.
  */
 export function checkSetParagraphs(text, file = 'artifact.md', kind = 'normative') {
-  if (kind === 'record') {
+  if (RECORD_KINDS.includes(kind)) {
     return [];
   }
   const source = text === null || text === undefined ? '' : String(text);
