@@ -4,9 +4,9 @@
 // exists, because a row for a verb that does not exist yet is a lie. The comparison below is
 // Requirement 1.1 — every shipped row is compared with the contract's row as a verb and, for that
 // verb, its argument, preconditions, artifact, skill and exit codes, read from the specification
-// tree rather than restated here. The contract names the whole surface, so the verbs it carries
-// and the table does not yet — `retro` and its siblings — are compared when their rows arrive with
-// the tasks that can honour them; until then the table is the shipped subset.
+// tree rather than restated here. The contract names the whole surface, so a verb it carries before
+// its command ships is compared when its row arrives with the task that can honour it; the one row
+// that text used to reserve, `retro`, has arrived and is compared like every other row.
 //
 // The rest of the file proves the observable consequences: a command token is unique, an alias
 // resolves to its own row, an unknown verb lists the table, a bare call reports the state, a bad
@@ -190,6 +190,21 @@ test('the record row is the record contract\'s interface and the default profile
     readFileSync(new URL('../assets/profiles/default.json', import.meta.url), 'utf8'),
   );
   assert.ok(profile.verbs.includes('record'), 'the bundled default profile hides the recording verb');
+});
+
+// The row the surface contract reserved now ships with its command. Both forms are one row — the
+// dispatcher splits on the command token, so `apply` is a sub-token and never a second row — and the
+// flag list and the usage string are the row's exact shape.
+test('the retro row carries both forms and the flags its command reads', () => {
+  const row = findVerb('retro');
+  assert.ok(row, 'the table carries the retro row');
+  assert.equal(row.usage, 'retro <spec>');
+  assert.deepEqual(row.flags, ['--specs-dir']);
+  assert.deepEqual(row.exit, [0, 1, 2]);
+  assert.equal(row.module, './commands/retro.js');
+  assert.equal(row.skill, null, 'the verb calls no model');
+  assert.match(row.argument, /apply/);
+  assert.equal(verbCommands().filter((command) => command === 'retro').length, 1);
 });
 
 // The defect this case exists for: the row's `flags` are what the boundary accepts
