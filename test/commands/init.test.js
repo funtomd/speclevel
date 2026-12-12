@@ -47,6 +47,8 @@ const TEMPLATES = [
   'specs/_template/deviations.md',
   'specs/_template/grill.md',
   'specs/_template/intent.md',
+  'specs/_template/rejected.md',
+  'specs/_template/retro.md',
   'specs/_template/tasks.md',
 ];
 
@@ -322,7 +324,7 @@ test('a hit inside a temporary npx tree or the project node_modules does not cou
   }
 });
 
-test('--templates writes the project copy of the eight artifacts, byte for byte', () => {
+test('--templates writes the project copy of the ten artifacts, byte for byte', () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--templates']);
@@ -352,7 +354,7 @@ test('--templates writes the project copy of the eight artifacts, byte for byte'
     assert.deepEqual(
       [...snapshot(path.join(dir, 'specs', '_template')).keys()].sort(),
       TEMPLATES.map((relative) => relative.replace('specs/_template/', '')).sort(),
-      'the template directory holds exactly the eight artifacts: the base seven and the light brief',
+      'the template directory holds exactly the ten artifacts: the base seven, the light brief and its two registers',
     );
     assert.equal(
       existsSync(path.join(dir, 'specs', '_template', 'principles.md')),
