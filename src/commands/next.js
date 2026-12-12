@@ -19,14 +19,12 @@ import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
 import { readText } from '../fs-utils.js';
 import { parseTasks } from '../markers.js';
-import { createTree } from '../tree.js';
 import { NAME_PATTERN, holdsArtifact } from './new.js';
 import {
   briefBlockedBy, frontierOf, makeBlockedBy, openBlockers, readAfter, readWaves,
 } from './plan.js';
 
 const DONE = 'x';
-const OPEN = ' ';
 const BRIEF = 'brief.md';
 const MARKER_STATE = Object.freeze({ ' ': 'open', '~': 'claimed', x: 'done' });
 
@@ -98,30 +96,10 @@ function readSpecDir(projectRoot, specsDirFlag, specName) {
   return resolveSpec(specsRoot, specName);
 }
 
-// An empty `Outputs:` list proves nothing: `Outputs: none` says the task writes nothing, so it can
-// never be already implemented (the rule `plan` states).
-function allOutputsExist(tree, outputs) {
-  if (outputs.length === 0) {
-    return false;
-  }
-  return outputs.every((output) => {
-    const target = String(output ?? '').trim();
-    if (target === '') {
-      return false;
-    }
-    try {
-      return tree.exists(target) === true;
-    } catch {
-      return false;
-    }
-  });
-}
-
-// The three states `plan` derives for a heavy task, in the same precedence.
-function stateOf(task, blockedBy, items, tree) {
-  if (task.manual !== true && task.marker === OPEN && allOutputsExist(tree, task.outputs)) {
-    return 'already-implemented';
-  }
+// The two states `plan` derives for a heavy task, in the same precedence: an open task stays ready
+// while everything it waits for is done, whatever its outputs say. Existing outputs are `drifted`
+// in the plan, a warning `check` reports, and never finished work.
+function stateOf(blockedBy, items) {
   const ready = blockedBy.every((number) => items.get(number)?.marker === DONE);
   return ready ? 'ready' : 'blocked';
 }
@@ -140,7 +118,6 @@ export function readPlan(specDir, projectRoot) {
   const tasks = parseTasks(text);
   const graph = parseGraph(text);
   const waves = readWaves(graph);
-  const tree = createTree(projectRoot);
 
   const briefText = readBrief(specDir);
   const brief = briefText === null ? null : parseBrief(briefText);
@@ -158,8 +135,8 @@ export function readPlan(specDir, projectRoot) {
       blockedBy,
       blockedByOpen: openBlockers(blockedBy, tasks.items, light),
       // The light lane reads its state from the marker (`open`, `claimed`, `done`), the heavy lane
-      // from the dependency and drift rules — the two vocabularies `plan` prints.
-      state: light ? (MARKER_STATE[task.marker] ?? 'open') : stateOf(task, blockedBy, tasks.items, tree),
+      // from the dependency rule — the two vocabularies `plan` prints.
+      state: light ? (MARKER_STATE[task.marker] ?? 'open') : stateOf(blockedBy, tasks.items),
     };
   });
 

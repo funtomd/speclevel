@@ -320,16 +320,35 @@ test('a manual task joins blockedBy, and only an open non-manual task is drifted
     assert.deepEqual(byNumber.get(6).blockedBy, [1, 2, 3, 4, 5]);
 
     // The manual task's output exists, and it is not drift; the open writer's outputs exist, and
-    // that is drift — even though its own dependencies are open, so it is never `next`.
+    // that is drift — a warning the plan never turns into finished work, so the writer keeps the
+    // state its own open blockers give it.
     assert.equal(byNumber.get(1).state, 'ready');
-    assert.equal(byNumber.get(3).state, 'already-implemented');
+    assert.equal(byNumber.get(3).state, 'blocked');
     assert.equal(byNumber.get(4).state, 'blocked');
 
     assert.equal(payload.next, null);
     assert.deepEqual(payload.drifted, ['3']);
-    // Nothing may be handed out, so the frontier is empty: the drifted task is not a member.
+    // Nothing may be handed out, so the frontier is empty: the writer's open blocker holds it out,
+    // never the outputs that already exist.
     assert.deepEqual(payload.frontier, []);
     assert.deepEqual(byNumber.get(3).blockedByOpen, [1]);
+  });
+});
+
+// The defect this case exists for: a task whose outputs already exist was reported as
+// `already-implemented`, so `next` answered `none` for any task that changes existing code while
+// `claim` accepted the same task. A task with an open marker stays `ready` — the drift is a `check`
+// warning, `TASK_ALREADY_IMPLEMENTED`, and never finished work.
+test('an open task whose outputs already exist stays ready and is the next task', () => {
+  inProject({ markers: { 1: 'x' }, outputs: [...DRIFTED_OUTPUTS] }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+
+    assert.equal(byNumber.get(3).state, 'ready');
+    assert.deepEqual(byNumber.get(3).blockedByOpen, []);
+    assert.deepEqual(payload.drifted, ['3'], 'the existing outputs are still reported as drift');
+    assert.ok(payload.frontier.includes('3'));
+    assert.equal(payload.next, '3');
   });
 });
 
