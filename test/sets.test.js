@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { BINDINGS, ROW_IDS } from './sets.js';
+import { SET_NOUNS } from '../src/checker/prose.js';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(TEST_DIR, '..');
@@ -312,6 +313,12 @@ function absent(...ids) {
 const ROWS_ABSENT = absent('rows');
 const LIVE_ABSENT = absent('only', 'only-usage', 'frame', 'task-types', 'task-tests');
 const SKIP_ABSENT = absent('only-cli', 'only-criterion');
+const SET_ABSENT = absent('count-words', 'set-nouns');
+
+// The contract the two set rows bind, read once: the drift test below copies it and moves one side.
+const SETS_CONTRACT = SET_ABSENT
+  ? null
+  : fs.readFileSync(path.resolve(ROOT, BINDINGS['set-nouns'].contract), 'utf8');
 
 test('the row-set row compares equal and names every row', { skip: ROWS_ABSENT }, async () => {
   const result = await verdict(BINDINGS.rows, ROOT);
@@ -327,6 +334,18 @@ for (const id of ['only', 'only-usage', 'frame', 'task-types', 'task-tests']) {
     assert.deepEqual(result.inContract, result.inCode, `${id} reads the same in both places`);
   });
 }
+
+test('the counted-set rows compare equal, and the row-set row carries both before rows', { skip: SET_ABSENT || ROWS_ABSENT }, async (t) => {
+  for (const id of ['count-words', 'set-nouns']) {
+    const result = await verdict(BINDINGS[id], ROOT);
+    if (result.inContract) t.diagnostic(`${id} reads ${result.inContract.join(', ')}`);
+    assert.equal(result.ok, true, result.message ?? `${id} was not compared`);
+    assert.deepEqual(result.inContract, result.inCode, `${id} reads the same in both places`);
+  }
+  const rows = await verdict(BINDINGS.rows, ROOT);
+  assert.equal(rows.ok, true, rows.message ?? 'rows was not compared');
+  assert.deepEqual(rows.inContract.slice(-3), ['count-words', 'set-nouns', 'rows'], 'the two ids sit before the last row');
+});
 
 test('the two stale rows report their owner, date and repair', { skip: SKIP_ABSENT }, async () => {
   for (const id of ['only-cli', 'only-criterion']) {
@@ -414,6 +433,34 @@ test('a block written across three lines is joined before it is read', async (t)
   const result = await verdict(row, root);
   assert.equal(result.ok, true, result.message);
   assert.deepEqual(result.inContract, ['a', 'b', 'c']);
+});
+
+// The set list is bound in both directions: one side moving alone is drift, and the verdict names
+// both lists by value. Both cases run over a temporary copy and reuse the row's own anchor.
+test('the set list is bound in both directions over a temporary copy', { skip: SET_ABSENT }, async (t) => {
+  const prose = path.resolve(TEST_DIR, BINDINGS['set-nouns'].module);
+  const widened = SETS_CONTRACT.replace('| set noun | `values`', '| set noun | `paragraphs`, `values`');
+  assert.notEqual(widened, SETS_CONTRACT, 'the set noun row is the cell the copy widens');
+  const contract = demoRow(t, widened, [...SET_NOUNS], {
+    id: 'set-nouns',
+    anchor: BINDINGS['set-nouns'].anchor,
+    symbol: 'SET_NOUNS',
+    module: prose,
+  });
+  const added = await verdict(contract.row, contract.root);
+  assert.equal(added.code, 'SET_DRIFT');
+  assert.deepEqual(added.inContract, ['paragraphs', ...SET_NOUNS]);
+  assert.deepEqual(added.inCode, [...SET_NOUNS]);
+
+  const short = SET_NOUNS.slice(0, -1);
+  const constant = demoRow(t, SETS_CONTRACT, short, {
+    id: 'set-nouns',
+    anchor: BINDINGS['set-nouns'].anchor,
+  });
+  const removed = await verdict(constant.row, constant.root);
+  assert.equal(removed.code, 'SET_DRIFT');
+  assert.deepEqual(removed.inContract, [...SET_NOUNS]);
+  assert.deepEqual(removed.inCode, short);
 });
 
 // --- the verdicts that do not compare --------------------------------------
