@@ -1,0 +1,12 @@
+{
+  "runner": "normform",
+  "only": "intent.md",
+  "codes": [
+    "CRITERION_ABSOLUTE"
+  ],
+  "lines": {
+    "CRITERION_ABSOLUTE": [
+      11
+    ]
+  }
+}
