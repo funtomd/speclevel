@@ -1,5 +1,6 @@
 // Text-only proof of the grill skill (Requirements 8.1 and 8.2): the reading that precedes the first
-// question, the bound, the two refusals, the round file of each lane and the answer-to-change rule.
+// question, the bound, the refusals, the round file of each lane, the answer-to-change rule and the
+// rejected register it reads first.
 // The skill is an asset, not code, so this test reads it as text and executes nothing it documents.
 
 import test from 'node:test';
@@ -14,8 +15,8 @@ const CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'princip
 // The heavy lane's own files: the skill reads them before its first question, and grill.md is read as
 // the earlier round's record rather than written over.
 const HEAVY_ARTIFACTS = ['intent.md', 'architecture.md', 'contracts/', 'tasks.md', 'grill.md'];
-// A placeholder in the skill's own text would be a stubbed step; the register is the only step this
-// skill leaves out, and it says so in prose instead of writing a marker for it.
+// A placeholder in the skill's own text would be a stubbed step: every step it names, the register
+// included, is written out instead of being marked.
 const PLACEHOLDER_MARKERS = ['NEEDS CLARIFICATION', 'TBD', 'TODO', 'FIXME', '???'];
 
 /** Read an asset as text with one normalised line ending, so a CRLF checkout reads like an LF one. */
@@ -105,9 +106,18 @@ test('an answer that changes nothing is G_ANSWER_NO_EFFECT, naming the question'
   assert.match(skill, /an answer that changes nothing is not\s+a decision/i);
 });
 
-test('the register step is out of scope and is not stubbed', () => {
-  assert.match(skill, /The register is not here/);
-  assert.ok(skill.includes('G_REJECTED_REPROPOSED'), 'the skill names the refusal another unit owns');
+test('the register step reads its records first and refuses a repeat, naming the record', () => {
+  assert.match(skill, /## The rejected register/);
+  assert.match(skill, /reads every record of the specification before it asks its first question/);
+  assert.match(skill, /`# Rejected: <slug>`/, 'the record heading is spelled out');
+  for (const field of ['Requested.', 'Refused.', 'Reason.', 'Reopen when.']) {
+    assert.ok(skill.includes(field), `the record names its ${field} line`);
+  }
+  assert.ok(skill.includes('G_REJECTED_REPROPOSED'), 'the skill names the refusal it owns');
+  assert.match(skill, /naming the record it repeats/);
+  assert.match(skill, /RESOLVE_TO_<VERB>/, 'the misroute rule id template is spelled out');
+  assert.match(skill, /never edits the phrase table/);
+  assert.match(skill, /New evidence is the only thing that lifts the\s+ban/);
   for (const marker of PLACEHOLDER_MARKERS) {
     assert.equal(skill.includes(marker), false, `the skill leaves no ${marker} stub behind`);
   }
