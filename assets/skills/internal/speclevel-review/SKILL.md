@@ -34,6 +34,7 @@ a defect of the skill, not of the tool.
 | spec directory | path | `specs/<name>/`, read-only |
 | `check` output | JSON lines | The mechanical layer's report, read first |
 | previous rounds | `review.md` | Context for what was already raised and answered |
+| rejected register | `amendments/rejected/*.md` | One record per refused change, read before the merge pass judges |
 
 A previous round is context, not a proof: a finding it raised may be fixed, and a finding it missed
 stays open until this run cites it.
@@ -83,6 +84,12 @@ task cites, a contract no architecture section names, a grill answer the intent 
 this pass judges the links: a per-artifact pass that found nothing has not proved the specification
 consistent, and a merge pass that skips a link has left the specification unjudged.
 
+Before it judges, the merge pass reads the specification's rejected register: every record under
+`amendments/rejected/`, each one with the reason it was refused. A blocker that repeats a refused
+change, with no new evidence, names the record it repeats — the file it lives in — so the repeat is
+not argued again. The register lifts no finding by itself: new evidence is the only thing that lifts
+the ban, and it is written in the specification with its own citation, beside the change it supports.
+
 ## Step 4 — Write the round
 
 Append a new round to `specs/<name>/review.md`. Never rewrite an earlier round: a round is an
@@ -121,6 +128,10 @@ Everything under the verdict line, in this order:
 
 Everything after the verdict line is free prose, but the heading and the verdict line are not: the
 checker reads them and refuses a round without a date, an agent or a verdict from the closed list.
+
+The round records the register it read — the records under `amendments/rejected/` the specification
+was judged against, or `none` when it has no register — so the next round knows which refusals were
+in view.
 
 A whole round, as it lands in the file:
 
