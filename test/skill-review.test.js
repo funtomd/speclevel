@@ -123,6 +123,17 @@ test('step 5 records the round through the verb and returns one line', () => {
   assert.match(step, /copies the verdict, the date and the blocker count out\s+of the last round/i);
   assert.match(step, /exactly one line and nothing else/i);
 });
+
+// The definition the checker compares against, written identically in the skill: the artifacts, the
+// contracts, the task outputs that exist at the time of the round and the amendment fragments.
+// Without the task outputs a correct round over an existing codebase is refused as narrow.
+test('step 5 defines the scope as the checker does', () => {
+  const step = section(skill, '## Step 5 — Record the round and return one line').join('\n');
+  assert.match(step, /every file under\s+`contracts\/`/i);
+  assert.match(step, /every task output path that exists in the tree at the time of the round/i);
+  assert.match(step, /every\s+path an amendment fragment supersedes/i);
+  assert.match(step, /`E_RECORD_SCOPE_NARROW`/);
+});
 // The amendment paragraph of the review contract: a delta is judged on three reads, two rounds per
 // revision, its verdict appended to the amendment itself, and no second whole-specification pass.
 test('an amendment is reviewed as a delta, not as a second whole-specification pass', () => {
