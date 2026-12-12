@@ -563,7 +563,7 @@ A request to a moved page keeps its query string after the redirect.
 
 ## Acceptance
 
-1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the same query string (check: \`test/link.test.js\`).
+1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the same query string (check: test/link.test.js).
 
 ## Out of Scope
 

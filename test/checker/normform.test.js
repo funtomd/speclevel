@@ -183,6 +183,20 @@ test('a vocabulary section and a definitional line fire while an absent term and
   assert.deepEqual(run('## Vocabulary\n\nSome prose.\n', { glossary: null }), []);
 });
 
+test('a term opening a statement defines it, while a wrapped continuation is prose', () => {
+  const glossary = [
+    '| Term | Meaning | Owner |',
+    '| --- | --- | --- |',
+    '| finding | one reported defect and its level | `src/findings.js` |',
+  ].join('\n');
+
+  const wrapped = 'The sentence this rule reads is not the definition of a\nfinding is still global.\n';
+  assert.deepEqual(run(wrapped, { glossary }), []);
+
+  const defined = 'One sentence ends here.\nfinding is one reported defect.\n';
+  assert.deepEqual(marks(run(defined, { glossary })), ['TERM_REDEFINED@2']);
+});
+
 test('the cut-off judges the constant day and later, exempts an earlier start, and a row of EXEMPT is silent', () => {
   const text = 'The suite is frozen and the values are `one` and `two`.\n';
   assert.deepEqual(run(text, { unit: { name: 'old', started: '2026-12-10' } }), []);
