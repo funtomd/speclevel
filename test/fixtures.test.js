@@ -155,6 +155,13 @@ const PENDING = {
   EXPLORE_INSIDE_SPECS: 9,
   // task 20 - src/checker/record.js
   RECORD_SCOPE_NARROW: 20,
+  // tasks 2 and 3 of spec-normal-form - src/checker/normform.js and src/checker/ownership.js
+  CLAIM_UNBOUND: 2,
+  BINDING_UNRESOLVED: 2,
+  CRITERION_ABSOLUTE: 2,
+  ALGORITHM_IN_PROSE: 2,
+  TERM_REDEFINED: 2,
+  OWNERSHIP_UNDECLARED: 3,
 };
 
 function producedCodes() {
