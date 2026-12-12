@@ -16,7 +16,8 @@
 // outside the per-specification loop: `location` (an artifact outside the root)
 // and `principles` (the rules at the repository root, whose mechanical checks
 // walk the whole repository). Their findings belong to no specification and go
-// to `report.global[]`. The reference scan joins them when `--refs` is asked for.
+// to `report.global[]`. The reference scan joins them when `--refs` is asked for,
+// and so does the ownership relation between plans.
 
 import { CATALOGUE, addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
@@ -59,6 +60,8 @@ import { checkKind } from './kind.js';
 import { checkAssets } from './assets.js';
 import { briefWords, checkBrief, parseBrief } from './brief.js';
 import { checkBriefBody, checkSetParagraphs, checkTaskBlock } from './prose.js';
+import { checkNormalForm } from './normform.js';
+import { checkOwnership } from './ownership.js';
 
 // The order in which the checkers run. `refs` closes the list because its
 // findings are project-level and land in `global[]` after every per-spec run.
@@ -79,6 +82,7 @@ export const CHECK_ORDER = Object.freeze([
   'kind',
   'brief',
   'prose',
+  'normform',
   'forward',
   'evidence',
   'structure',
@@ -113,6 +117,7 @@ export const LANE_CHECKS = Object.freeze({
     'kind',
     'brief',
     'prose',
+    'normform',
     'forward',
     'evidence',
   ]),
@@ -132,6 +137,7 @@ export const LANE_CHECKS = Object.freeze({
     'derived',
     'kind',
     'prose',
+    'normform',
     'forward',
     'evidence',
     'structure',
@@ -245,6 +251,54 @@ function readText(tree, file) {
 
 function join(dir, name) {
   return dir === '' ? name : `${dir}/${name}`;
+}
+
+// The frontmatter block of an artifact, blanked line for line: the normal form reads prose, and a
+// YAML key is not a definition of the term the project glossary holds. Blanking instead of removing
+// keeps every finding on the line the artifact carries.
+function blankFrontmatter(text) {
+  const source = asText(text);
+  const lines = source.split(/\r?\n/);
+  if (lines.length === 0 || lines[0].trim() !== '---') {
+    return source;
+  }
+  let close = -1;
+  for (let index = 1; index < lines.length; index += 1) {
+    if (lines[index].trim() === '---') {
+      close = index;
+      break;
+    }
+  }
+  if (close === -1) {
+    return source;
+  }
+  return lines.map((line, index) => (index <= close ? '' : line)).join('\n');
+}
+
+// The exported names of a source module, read through the tree port: the normal form's declaration
+// resolver asks this of a `(bound: <path>::<symbol>)` span, and the checker never imports the module
+// it judges. A file the port cannot read answers null, which the resolver reports as unreadable.
+const JS_NAMED_EXPORT = /^\s*export\s+(?:async\s+)?(?:function|const|let|class)\s+([A-Za-z_$][\w$]*)/gm;
+const JS_EXPORT_LIST = /^\s*export\s*\{([^}]*)\}/gm;
+
+function exportedNames(tree, file) {
+  const text = readText(tree, file);
+  if (text === null) {
+    return null;
+  }
+  const names = [];
+  for (const match of text.matchAll(JS_NAMED_EXPORT)) {
+    names.push(match[1]);
+  }
+  for (const match of text.matchAll(JS_EXPORT_LIST)) {
+    for (const piece of match[1].split(',')) {
+      const name = piece.trim().split(/\s+as\s+/).pop().trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(name)) {
+        names.push(name);
+      }
+    }
+  }
+  return names;
 }
 
 // The `.md` files directly inside `subdir`, as specification-relative entries.
@@ -513,6 +567,8 @@ function runOne(name, context) {
     artifactEntries,
     readEvidence,
     specNames,
+    unit,
+    started,
   } = context;
 
   switch (name) {
@@ -602,6 +658,23 @@ function runOne(name, context) {
       });
     case 'prose':
       return runProse(context);
+    case 'normform':
+      // The normal form's three text rules and its term rule, over the same entries the prose
+      // checker reads: a ledger is a record and never read, and the plan is handed over parsed.
+      // The frontmatter block is metadata rather than prose, so it is blanked (not removed) before
+      // the rules read the text: its `kind:` key is not a definition of the glossary's term, and
+      // every finding still reports the line the artifact carries.
+      return checkNormalForm({
+        artifacts: artifactEntries.map((entry) => ({
+          file: entry.file,
+          text: blankFrontmatter(entry.text),
+          kind: RECORD_ARTIFACTS.includes(entry.file) ? 'record' : 'normative',
+        })),
+        plan: { text: blankFrontmatter(files.tasks ?? ''), tasks: taskSet.items },
+        glossary: readText(tree, 'glossary.md'),
+        unit: { name: unit, started },
+        tree: { has: (path) => tree.exists(path), exportsOf: (path) => exportedNames(tree, path) },
+      });
     case 'forward':
       return checkForward({ text: files.tasks ?? '', tasks: taskSet, graph, tree });
     case 'evidence':
@@ -1052,6 +1125,10 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
     }
     // The misplaced exploration scan is a property of the specification tree and runs once.
     addGlobalFindings(report, scanMisplacedExplore({ tree, specsDir: search }));
+    // The ownership relation is the project's, not one specification's: a plain run compares every
+    // admitted consumer, a targeted one only the pairs of the target it names, so a start is refused
+    // by the declarations its own plan is missing and by no sibling's.
+    addGlobalFindings(report, checkOwnership({ tree, specsDir: search, target }));
     if (opts.refs === true) {
       addGlobalFindings(report, checkRefs({ tree, specs }));
     }

@@ -4,9 +4,13 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 
 import { checkTree, CHECK_ORDER, LANE_CHECKS, SUBSET_ARTIFACTS } from '../../src/checker/index.js';
-import { createMemoryTree } from '../../src/tree.js';
+import { primaryArtifact, readSpecFiles } from '../../src/checker/discover.js';
+import { EXEMPT, SINCE } from '../../src/checker/normform.js';
+import { parseFrontmatter } from '../../src/frontmatter.js';
+import { createMemoryTree, createTree } from '../../src/tree.js';
 
 const PRINCIPLES = `# Principles
 
@@ -179,6 +183,7 @@ function entryOf(report, spec) {
 test('CHECK_ORDER fixes the pipeline order and the subset names the contract allows', () => {
   assert.equal(CHECK_ORDER[0], 'lifecycle');
   assert.equal(CHECK_ORDER[CHECK_ORDER.length - 1], 'refs');
+  assert.equal(CHECK_ORDER[CHECK_ORDER.indexOf('prose') + 1], 'normform', 'the normal form runs after prose');
   assert.ok(Object.isFrozen(CHECK_ORDER));
   assert.deepEqual([...SUBSET_ARTIFACTS], [
     'intent',
@@ -211,6 +216,7 @@ test('the lane tables are the closed set of the lanes contract', () => {
     'kind',
     'brief',
     'prose',
+    'normform',
     'forward',
     'evidence',
   ]);
@@ -223,6 +229,10 @@ test('the lane tables are the closed set of the lanes contract', () => {
   for (const name of ['tasks', 'graph', 'blockedby', 'deps', 'forward', 'evidence']) {
     assert.ok(LANE_CHECKS.light.includes(name), `${name} runs in the light lane`);
     assert.ok(LANE_CHECKS.heavy.includes(name), `${name} runs in the heavy lane`);
+  }
+  // The normal form is a lane checker in both lanes, in run-order position after prose.
+  for (const lane of [LANE_CHECKS.light, LANE_CHECKS.heavy]) {
+    assert.equal(lane[lane.indexOf('prose') + 1], 'normform');
   }
   // A checker outside both tables would never run; only `refs` may sit outside,
   // because it is the project-level scan `--refs` asks for.
@@ -753,4 +763,162 @@ test('the retro subset runs one checker', () => {
 
   assert.equal(report.subset, 'retro');
   assert.deepEqual(findings.map((finding) => finding.code), ['RETRO_BAD_KIND']);
+});
+
+// The normal form, wired into the dispatch: the three text rules run per artifact inside the run
+// that walks it, the ownership relation runs once over the project, and only the catalogue decides
+// a severity. The six are the only codes this unit raises (contracts/normal-form.md, "## Errors").
+const NORMAL_FORM_CODES = Object.freeze([
+  'CLAIM_UNBOUND',
+  'BINDING_UNRESOLVED',
+  'CRITERION_ABSOLUTE',
+  'ALGORITHM_IN_PROSE',
+  'OWNERSHIP_UNDECLARED',
+  'TERM_REDEFINED',
+]);
+
+function normformCodes(report, spec) {
+  const entry = entryOf(report, spec);
+  return entry === undefined
+    ? []
+    : entry.findings.filter((finding) => NORMAL_FORM_CODES.includes(finding.code)).map((finding) => finding.code);
+}
+
+function judgedIntent(name, started) {
+  return `---
+status: grilled
+started: ${started}
+revision: 1
+---
+
+# Intent: ${name}
+
+## Scope
+
+One sentence about ${name}.
+
+The values are frozen: \`one\`, \`two\` and \`three\`.
+`;
+}
+
+test('a unit started before the constant reports none of the six, and the same text after it reports them', () => {
+  const early = check({ 'specs/alpha/intent.md': judgedIntent('alpha', '2026-12-10') });
+  assert.deepEqual(normformCodes(early.report, 'specs/alpha'), [], 'a unit before the cut-off owes nothing');
+
+  const late = check({ 'specs/alpha/intent.md': judgedIntent('alpha', '2026-12-11') });
+  const codes = normformCodes(late.report, 'specs/alpha');
+  assert.deepEqual(codes, ['CLAIM_UNBOUND'], 'the same text on the constant day is judged in full');
+  const finding = entryOf(late.report, 'specs/alpha').findings.find((item) => item.code === 'CLAIM_UNBOUND');
+  assert.equal(finding.severity, 'warn', "the severity is the catalogue's");
+  assert.equal(finding.file, 'intent.md');
+  assert.equal(finding.line, 13, 'the finding sits at the line the paragraph starts on');
+});
+
+// Two units whose plans share one output: the pair is reported once, in the global bucket, at the
+// consuming plan, and a targeted run compares only the consumer it names.
+function ownershipFiles(alphaDeclaration = '') {
+  const intent = (name) => `---
+status: grilled
+started: 2026-12-12
+revision: 1
+---
+
+# Intent: ${name}
+`;
+  const plan = (declaration) => `# Tasks: shared
+
+- [ ] 1. Ship the module
+  - Files: \`src/shared.js\`
+  - Outputs: \`src/shared.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1"]}]}
+\`\`\`
+${declaration}`;
+  return {
+    'specs/alpha/intent.md': intent('alpha'),
+    'specs/alpha/tasks.md': plan(alphaDeclaration),
+    'specs/beta/intent.md': intent('beta'),
+    'specs/beta/tasks.md': plan(''),
+  };
+}
+
+test('a target run reports the colliding pair in the global bucket at the consuming plan', () => {
+  const { report } = check(ownershipFiles(), { target: 'specs/alpha' });
+  const pairs = report.global.filter((finding) => finding.code === 'OWNERSHIP_UNDECLARED');
+
+  assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/alpha']);
+  assert.equal(pairs.length, 1, JSON.stringify(report.global));
+  assert.equal(pairs[0].file, 'specs/alpha/tasks.md');
+  assert.equal(pairs[0].line, null, 'the pair belongs to the plan, not to a line');
+  assert.equal(pairs[0].severity, 'critical');
+  assert.match(pairs[0].message, /shared output/);
+});
+
+test('a declared pair is silent in its own target run while the sibling that owes its own is still reported', () => {
+  const declared = check(ownershipFiles('\nSpec dependsOn: beta\n'), { target: 'specs/alpha' });
+  assert.deepEqual(
+    declared.report.global.filter((finding) => finding.code === 'OWNERSHIP_UNDECLARED'),
+    [],
+    "a unit is refused by the declarations its own plan is missing and by no sibling's",
+  );
+
+  const plain = check(ownershipFiles('\nSpec dependsOn: beta\n'));
+  const pairs = plain.report.global.filter((finding) => finding.code === 'OWNERSHIP_UNDECLARED');
+  assert.equal(pairs.length, 1, JSON.stringify(plain.report.global));
+  assert.equal(pairs[0].file, 'specs/beta/tasks.md', 'the pair lands at the plan that owes the declaration');
+});
+
+// The report over the repository's own tree: this specification's own artifacts fit the normal
+// form, and a unit the cut-off does not admit carries no critical of the six. A checkout cut from
+// the base carries no specification directory, and a test that died there would be red for absence.
+function startedOfSpec(spec) {
+  const primary = primaryArtifact(readSpecFiles(createTree('.'), spec));
+  if (typeof primary.text !== 'string') {
+    return null;
+  }
+  const parsed = parseFrontmatter(primary.text);
+  const started = parsed.ok && typeof parsed.fields.started === 'string' ? parsed.fields.started.trim() : '';
+  return started === '' ? null : started;
+}
+
+function admittedByCutoff(spec) {
+  const started = startedOfSpec(spec);
+  if (started !== null) {
+    return started >= SINCE;
+  }
+  return !EXEMPT.some((row) => row.unit === spec.split('/').pop());
+}
+
+test("the repository's own tree reports no normal-form finding this specification forbids", (t) => {
+  if (!existsSync('specs')) {
+    t.skip('this checkout carries no specification directory');
+    return;
+  }
+  const { report } = checkTree({ rootDir: '.', specsDir: 'specs' });
+
+  assert.deepEqual(normformCodes(report, 'specs/spec-normal-form'), [], 'the unit obeys its own rules');
+  for (const entry of report.checked) {
+    if (admittedByCutoff(entry.spec)) {
+      continue;
+    }
+    assert.deepEqual(
+      entry.findings.filter((finding) => NORMAL_FORM_CODES.includes(finding.code)).map((finding) => finding.code),
+      [],
+      `${entry.spec} is before the cut-off`,
+    );
+  }
+  for (const finding of report.global) {
+    if (!NORMAL_FORM_CODES.includes(finding.code)) {
+      continue;
+    }
+    const spec = finding.file.replace(/\/tasks\.md$/, '');
+    assert.ok(admittedByCutoff(spec), `${finding.code} at ${finding.file} belongs to a unit the cut-off does not admit`);
+  }
 });
