@@ -89,6 +89,21 @@ export function helpText(table = verbTable()) {
   return lines.join('\n');
 }
 
+// One verb's own help: its usage line, its summary and the flags its row names, then the globals
+// every verb accepts. `speclevel <verb> --help` prints it, so a caller reads the exact flags the
+// dispatch accepts instead of guessing from the whole table.
+export function verbHelp(row) {
+  const flags = Array.isArray(row.flags) ? row.flags : [];
+  return [
+    `speclevel ${row.usage}`,
+    `  ${row.summary}`,
+    '',
+    `Flags: ${flags.length === 0 ? 'none' : flags.join(', ')}`,
+    'Global flags: --dir <path>, --json, --help, --version',
+    '',
+  ].join('\n');
+}
+
 // A refusal is a result of a precondition, not a fault: it names the code, the reason and the
 // command that fixes the case.
 function refusal(code, reason, fix) {

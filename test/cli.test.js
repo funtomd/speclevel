@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { main } from '../src/cli.js';
-import { verbCommands } from '../src/verbs.js';
+import { findVerb, verbCommands } from '../src/verbs.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLI = fileURLToPath(new URL('../bin/speclevel.js', import.meta.url));
@@ -129,6 +129,26 @@ test('an unknown flag after the command is a usage error on stderr', () => {
   assert.equal(result.status, 2);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /^E_USAGE: unknown flag '--bogus'/);
+});
+
+// `--help` is a global flag, so every verb accepts it and prints its own usage line and flags at exit
+// 0, before the Node gate, the profile gate or any command module. A flag the row does not carry is
+// still refused, so the per-verb help never widens the surface.
+test('every verb accepts --help and prints its usage line and its flags', () => {
+  for (const command of COMMANDS) {
+    const row = findVerb(command);
+    const result = cli([command, '--help']);
+    assert.equal(result.status, 0, `${command} --help exits 0, got ${result.status}: ${result.stderr}`);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, new RegExp(`^speclevel ${row.usage.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
+    for (const flag of row.flags) {
+      assert.ok(result.stdout.includes(flag), `${command} --help omits ${flag}`);
+    }
+    assert.ok(result.stdout.includes('--help'), `${command} --help omits the global flag`);
+  }
+
+  const refused = cli(['plan', 'demo', '--help', '--bogus']);
+  assert.equal(refused.status, 0, '--help short-circuits before the unknown flag');
 });
 
 test('a global flag is accepted before the command', () => {

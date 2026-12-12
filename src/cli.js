@@ -20,7 +20,7 @@ import { CliError, EXIT_ERROR, EXIT_OK } from './exit.js';
 import { parseProfile, resolveProfile } from './profile.js';
 import { createTree } from './tree.js';
 import { version } from './version.js';
-import { findVerb, helpText, verbCommands, verbTable } from './verbs.js';
+import { findVerb, helpText, verbCommands, verbHelp, verbTable } from './verbs.js';
 
 export { helpText };
 
@@ -355,7 +355,16 @@ export async function main(argv, deps = {}) {
     if (row === null) {
       throw usage(`unknown command '${name}'; expected one of ${verbCommands(table).join(', ')}`);
     }
-    const rest = collectCommandArgs(tokens.slice(commandIndex + 1), row, globals);
+
+    // `--help` is a global flag, so every verb accepts it: the verb's own usage line and flags print
+    // before the Node gate and the profile gate, exactly as the top-level `--help` does, and no
+    // command module is imported for it.
+    const after = tokens.slice(commandIndex + 1);
+    if (after.some((token) => splitFlag(token).name === '--help')) {
+      io.out(verbHelp(row));
+      return EXIT_OK;
+    }
+    const rest = collectCommandArgs(after, row, globals);
 
     if (!(nodeMajor(nodeVersion) >= REQUIRED_NODE_MAJOR)) {
       io.err(`E_NODE_VERSION: Node ${nodeVersion} is not supported; ${REQUIRED_NODE_MAJOR} or newer is required.\n`);
