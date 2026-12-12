@@ -2091,7 +2091,7 @@ Nothing else.
 // ---------------------------------------------------------------------------------------------
 
 const MVP_SPEC = path.join(ROOT, 'specs', 'speclevel-mvp');
-const MVP_SUMMARY = '1 specs, 73 critical, 56 warn, 2 info';
+const MVP_SUMMARY = '1 specs, 73 critical, 58 warn, 2 info';
 
 test('the first specification still prints the counter line recorded at this wave', {
   skip: existsSync(MVP_SPEC) ? false : 'the live specification is absent: specs/speclevel-mvp',
