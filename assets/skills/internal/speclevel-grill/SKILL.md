@@ -84,11 +84,25 @@ same rule, because the log's own check reads a question with no change paragraph
 Both refusals stop the step and name the question, and neither carries an exit code, because the
 skill is an agent asset and not a command.
 
-## The register is not here
+## The rejected register
 
-The rejected register and its refusal `G_REJECTED_REPROPOSED` belong to the unit that owns the
-register, not to this skill. This step neither reads nor writes that register, and it writes no
-placeholder in its place: the register step arrives with the unit that owns it.
+Every decision the specification has refused is one record under `amendments/rejected/`, and the skill
+reads every record of the specification before it asks its first question: a question the register
+answers was already answered by a refusal.
+
+When a round ends with a decision that was rejected, the record is written in the register's grammar:
+one file holding the heading `# Rejected: <slug>` with the change in one line, the `Requested.` line in
+the words that were used, `Refused.` with the ISO date and the author of the refusal, `Reason.` with why
+the change was refused, and `Reopen when.` with the condition that would change the answer, where one is
+known.
+
+A proposal that repeats a refused change with no new evidence stops the step with
+`G_REJECTED_REPROPOSED`, naming the record it repeats. New evidence is the only thing that lifts the
+ban, and the new proposal carries it with its own citation.
+
+A phrasing that misroutes is not a record but a mechanical retro finding whose rule id is
+`RESOLVE_TO_<VERB>`, the verb upper-cased. The skill never edits the phrase table itself: the table
+changes when that proposal is applied.
 
 ## What it never does
 
