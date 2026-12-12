@@ -1,0 +1,12 @@
+{
+  "runner": "normform",
+  "only": "intent.md",
+  "codes": [
+    "BINDING_UNRESOLVED"
+  ],
+  "lines": {
+    "BINDING_UNRESOLVED": [
+      5
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "runner": "normform",
+  "only": "intent.md",
+  "codes": [
+    "TERM_REDEFINED"
+  ],
+  "lines": {
+    "TERM_REDEFINED": [
+      5
+    ]
+  }
+}
