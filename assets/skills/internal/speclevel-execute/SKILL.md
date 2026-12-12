@@ -98,6 +98,18 @@ the result and normalises it with `collect`. With no binding the skill does the 
 the current session, and records `D_NO_BINDING` as a note - not as a failure. A plain agent loses
 only parallelism, nothing else. The skill names no runtime, imports no binding and requires none.
 
+### The seam a behaviour sits on
+
+Before writing a test, read the seam the behaviour sits on: the `## Seams` section of the
+specification's `architecture.md`, matched to the behaviour the test is about, with its `Status` read
+as written, because the skill cannot observe a review. A `confirmed` seam is a boundary the author
+has stated, and a test may be written against it. An `unconfirmed` seam is not agreed yet, so a test
+written now would pin the implementation the author happened to write and pass forever: the run stops
+with `D_SEAM_UNCONFIRMED`, names the seam (`### Seam <N>: <name>`, with its status), and releases
+the task rather than marking it done. The refusal claims no exit code, because the skill is not a
+command. A specification with no `## Seams` section - every `kind: light` specification and every one
+that declares no `kind` - has no seam to read, and this step adds nothing.
+
 ## 6. Verify, then close or release
 
 Run the verification commands of the bundle in order, from the repository root, and keep their
@@ -121,7 +133,9 @@ verification closes a task, and a red one releases it.
 
 ### The report a task returns
 
-Every task ends with one report to the orchestrator, in this shape and no other:
+Every task ends with one report to the orchestrator. The four lines below are the base, and the one
+addition a specification that declares `kind: heavy` may make is the `seams` paragraph after the
+example; there is no other shape.
 
 ```text
 task: 4
@@ -130,7 +144,8 @@ verification: npm test -- test/store/admin.test.js · exit 0
 review: conforms — the diff touches only the files the block declares
 ```
 
-Four lines, one fact each:
+Four lines, one fact each, is the base every report carries; the `seams` paragraph after them is the
+one addition a specification that declares `kind: heavy` may make.
 
 1. the first line is the task number, and nothing else on it;
 2. the second is what changed, as the files the diff touched;
@@ -146,6 +161,20 @@ rewrite the task to fit the diff.
 For a bug task the report also carries the diagnosis it started from, on its own line:
 `Diagnosis: <command> (exit <code>)`. A run that claimed without one cannot produce the line, so
 the omission is visible after the fact.
+
+### The `seams` line of a heavy report
+
+A task of a specification that declares `kind: heavy` adds one line after the four base lines:
+
+```text
+seams: 1 confirmed, 3 unconfirmed
+```
+
+The line holds one `<n> <status>` pair per seam its tests rely on, where `<n>` is the seam's number
+and `<status>` its `Status` word, and the pairs come in the order the seams appear in the section. It
+is the paragraph after the four-line report, never a fifth line inside it. A specification with no
+seam section carries no such line, so a `kind: light` task's report and one that declares no `kind`
+are the same four lines as before.
 
 ## 7. Manual tasks
 
