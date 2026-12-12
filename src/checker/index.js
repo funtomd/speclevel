@@ -28,6 +28,8 @@ import { laneFacts } from '../lanes.js';
 import { FRAME, parseLane, resolveLane } from '../schema.js';
 
 import { checkGraph, parseGraph } from './graph.js';
+import { checkBlockedBy } from './blockedby.js';
+import { checkSpecDeps } from './deps.js';
 import { checkSchema, missingFindings } from './schema.js';
 import { checkSections } from './sections.js';
 import { checkProfiles } from './profile.js';
@@ -66,6 +68,8 @@ export const CHECK_ORDER = Object.freeze([
   'contracts',
   'tasks',
   'graph',
+  'blockedby',
+  'deps',
   'grill',
   'review',
   'principles',
@@ -84,10 +88,11 @@ export const CHECK_ORDER = Object.freeze([
 // The checker set each lane runs, in CHECK_ORDER order. The table is the closed
 // one of contracts/lanes.md ("Which checks each lane runs"): the shared set both
 // lanes run, the checkers only the light lane runs, and the ones only the heavy
-// lane runs. The task plan, its graph, the forward reading of that graph and the
-// evidence record run in both lanes, because a light specification carries a plan
-// too; a light unit with no plan runs none of the four, so one absence yields one
-// finding (`TASKS_MISSING` from the kind checker). `gate` is a command flag and
+// lane runs. The task plan, its graph, its declared blockers, the specification
+// order, the forward reading of that graph and the evidence record run in both
+// lanes, because a light specification carries a plan too; a light unit with no
+// plan runs none of them, so one absence yields one finding (`TASKS_MISSING`
+// from the kind checker). `gate` is a command flag and
 // `refs` a project-level scan, so neither is a per-specification checker in these
 // tables. A checker absent from both is a defect of the table, never a silent
 // skip: `runOne` throws on a name it cannot run, and the suite asserts the tables
@@ -97,6 +102,8 @@ export const LANE_CHECKS = Object.freeze({
     'lifecycle',
     'tasks',
     'graph',
+    'blockedby',
+    'deps',
     'review',
     'principles',
     'derived',
@@ -114,6 +121,8 @@ export const LANE_CHECKS = Object.freeze({
     'contracts',
     'tasks',
     'graph',
+    'blockedby',
+    'deps',
     'grill',
     'review',
     'principles',
@@ -361,10 +370,11 @@ function startedOf(text) {
 }
 
 // The task-family checkers a light unit with no plan does not run. The plan's absence is already
-// the kind checker's `TASKS_MISSING`, so running `tasks`, `graph`, `forward` or `evidence` over an
-// empty text would report the same absence a second time under a different code. A declared lane
-// that omits the `tasks` artifact skips the same family for the same reason.
-const TASK_FAMILY_CHECKS = Object.freeze(['tasks', 'graph', 'forward', 'evidence']);
+// the kind checker's `TASKS_MISSING`, so running `tasks`, `graph`, `forward`, `evidence`, or a
+// declared blocker or specification order over an empty text would report the same absence a
+// second time under a different code. A declared lane that omits the `tasks` artifact skips the
+// same family for the same reason.
+const TASK_FAMILY_CHECKS = Object.freeze(['tasks', 'graph', 'blockedby', 'deps', 'forward', 'evidence']);
 
 // The artifact a kind finding reports absent, so a declared lane that omits the artifact keeps the
 // declaration findings (an absent or unknown `kind`) but not the absence the lane does not require.
@@ -534,6 +544,19 @@ function runOne(name, context) {
       });
     case 'graph':
       return checkGraph({ text: files.tasks ?? '', tasks: taskSet });
+    case 'blockedby':
+      // The declared blockers of the blocks and of a light brief's `_BlockedBy:` line, the
+      // brief's ids resolved through the tree port.
+      return checkBlockedBy({
+        text: files.tasks ?? '',
+        file: 'tasks.md',
+        spec: dir,
+        tasks: taskSet,
+        tree,
+        brief: files.brief ?? null,
+      });
+    case 'deps':
+      return checkSpecDeps({ text: files.tasks ?? '', file: 'tasks.md', spec: dir, tree });
     case 'grill':
       return checkGrill({ text: files.grill });
     case 'review':

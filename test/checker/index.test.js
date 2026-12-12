@@ -202,6 +202,8 @@ test('the lane tables are the closed set of the lanes contract', () => {
     'lifecycle',
     'tasks',
     'graph',
+    'blockedby',
+    'deps',
     'review',
     'principles',
     'derived',
@@ -215,9 +217,9 @@ test('the lane tables are the closed set of the lanes contract', () => {
     [...LANE_CHECKS.heavy].filter((name) => !LANE_CHECKS.light.includes(name)),
     ['intent', 'architecture', 'seams', 'contracts', 'grill', 'structure', 'amendment', 'deviations'],
   );
-  // The four checkers a light plan needs run in both lanes; the ones that stay behind read the
+  // The checkers a light plan needs run in both lanes; the ones that stay behind read the
   // heavy suite alone.
-  for (const name of ['tasks', 'graph', 'forward', 'evidence']) {
+  for (const name of ['tasks', 'graph', 'blockedby', 'deps', 'forward', 'evidence']) {
     assert.ok(LANE_CHECKS.light.includes(name), `${name} runs in the light lane`);
     assert.ok(LANE_CHECKS.heavy.includes(name), `${name} runs in the heavy lane`);
   }
@@ -232,6 +234,25 @@ test('the lane tables are the closed set of the lanes contract', () => {
       `${name} runs in no lane`,
     );
   }
+});
+
+test('a wired report carries the declared-blocker and specification-order findings', () => {
+  const blocked = TASKS.replace('  - _Type: backend_', '  - _BlockedBy: 9_\n  - _Type: backend_');
+  const declared = entryOf(check({ ...CLEAN, 'specs/demo/tasks.md': blocked }).report, 'specs/demo');
+  const unknown = declared.findings.filter((finding) => finding.code === 'TASK_BLOCKED_BY_UNKNOWN');
+
+  assert.equal(unknown.length, 1, JSON.stringify(declared.findings));
+  assert.equal(unknown[0].severity, 'critical');
+
+  const ordered = TASKS.replace(
+    '{"waves":[{"id":1,"tasks":[1]}]}',
+    '{"dependsOn":["ghost"],"waves":[{"id":1,"tasks":[1]}]}',
+  );
+  const deps = entryOf(check({ ...CLEAN, 'specs/demo/tasks.md': ordered }).report, 'specs/demo')
+    .findings.filter((finding) => finding.code === 'SPEC_DEP_UNKNOWN');
+
+  assert.equal(deps.length, 1, 'the dispatcher runs the specification order');
+  assert.equal(deps[0].severity, 'critical');
 });
 
 test('a clean specification produces no warn and no critical finding', () => {
