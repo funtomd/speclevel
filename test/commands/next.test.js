@@ -105,7 +105,7 @@ Nothing else.
 `;
 }
 
-function lightBrief(status = 'approved', state = 'open') {
+function lightBrief(status = 'approved', state = 'open', blockedBy = null) {
   return `---
 kind: light
 type: change
@@ -122,6 +122,7 @@ blockers:
 # Brief: fix the redirect
 
 State: ${state}
+${blockedBy === null ? '' : `\n_BlockedBy: ${blockedBy}`}
 
 ## Behaviour
 
@@ -277,6 +278,60 @@ test('next reads the light lane by its markers', async () => {
     const { code, stdout } = await command(nextRun, dir, 'next', ['demo']);
     assert.equal(code, 0);
     assert.equal(stdout, '1 Carry the query string \u00b7 wave 0 \u00b7 blocked by none\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The plan's own task and open subset, answered by `next` for a light brief whose first block
+// carries an open declared blocker: the union is read once and the two commands agree on it.
+test('next answers the plan\'s task and open subset when a declared blocker holds the first block', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-next-'));
+  try {
+    write(dir, 'specs/demo/brief.md', lightBrief('approved', 'open', 'demo#2'));
+    write(dir, 'specs/demo/tasks.md', `# Tasks: demo
+
+- [ ] 1. Carry the query string
+  - Files: \`src/link.js\`
+  - Outputs: \`src/link.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 2. Keep the target parameter
+  - Files: \`src/query.js\`
+  - Outputs: \`src/query.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.2_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1","2"]}]}
+\`\`\`
+`);
+
+    const planned = spawnSync(
+      process.execPath,
+      [CLI, 'plan', 'demo', '--json', '--dir', dir],
+      { encoding: 'utf8' },
+    );
+    assert.equal(planned.status, 0, planned.stderr);
+    const plan = JSON.parse(planned.stdout);
+    const first = plan.tasks.find((task) => task.number === 1);
+    assert.deepEqual(first.blockedBy, [2]);
+    assert.deepEqual(first.blockedByOpen, [2]);
+    assert.equal(plan.next, '2');
+
+    const sink = capture();
+    await nextRun('next', ['demo'], { dir, json: true, out: sink.out });
+    const answered = JSON.parse(sink.lines.join(''));
+    assert.equal(answered.task, plan.next);
+    const row = plan.tasks.find((task) => String(task.number) === answered.task);
+    assert.deepEqual(answered.blockedByOpen, row.blockedByOpen);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -4,10 +4,11 @@
 //
 // The reading of the plan is shared with the work batch `start` prints, so the deterministic
 // fallback and the batch can never disagree about what is ready. `plan` stays the plan payload's
-// owner and these are its rules (`src/commands/plan.js`): the waves and the `after` edges are its
-// exported readers, and `stateOf`, `firstNext` and `firstOpenTask` are the same three rules stated
-// here because `plan` keeps them private. A test pins `next` to the `plan` payload for the same
-// specification, so a rule that drifts fails there instead of in a coordinator's hands.
+// owner and these are its rules (`src/commands/plan.js`): the waves, the `after` edges, the union of
+// derived and declared blockers, the frontier and the open subset are its exported readers, and
+// `stateOf` is the same rule stated here because `plan` keeps it private. A test pins `next` to the
+// `plan` payload for the same specification, so a rule that drifts fails there instead of in a
+// coordinator's hands.
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -20,7 +21,9 @@ import { readText } from '../fs-utils.js';
 import { parseTasks } from '../markers.js';
 import { createTree } from '../tree.js';
 import { NAME_PATTERN, holdsArtifact } from './new.js';
-import { lightEligible, makeBlockedBy, readAfter, readWaves } from './plan.js';
+import {
+  briefBlockedBy, frontierOf, makeBlockedBy, openBlockers, readAfter, readWaves,
+} from './plan.js';
 
 const DONE = 'x';
 const OPEN = ' ';
@@ -86,7 +89,7 @@ function resolveSpec(specsRoot, specName) {
 // The lane is the primary artifact's declaration, read exactly as `plan` reads it.
 function readBrief(specDir) {
   const file = path.join(specDir, BRIEF);
-  return existsSync(file) ? parseBrief(readText(file)) : null;
+  return existsSync(file) ? readText(file) : null;
 }
 
 function readSpecDir(projectRoot, specsDirFlag, specName) {
@@ -123,63 +126,13 @@ function stateOf(task, blockedBy, items, tree) {
   return ready ? 'ready' : 'blocked';
 }
 
-// The first task a heavy plan hands out: unchecked, not manual, ready, in wave order.
-function firstNext(waves, rows, items) {
-  const byNumber = new Map(rows.map((row) => [row.number, row]));
-  for (const wave of waves) {
-    for (const number of wave.tasks) {
-      const row = byNumber.get(number);
-      if (row === undefined || row.state !== 'ready') {
-        continue;
-      }
-      const task = items.get(number);
-      if (task === undefined || task.manual || task.marker !== OPEN) {
-        continue;
-      }
-      return number;
-    }
-  }
-  return null;
-}
-
-// The first task a light plan hands out: the first open block whose dependencies are finished, in
-// wave order and then in block order, with the graph's unassigned blocks last.
-function firstOpenTask(waves, rows, items) {
-  const byNumber = new Map(rows.map((row) => [row.number, row]));
-  const seen = new Set();
-  const takeable = (number) => {
-    const row = byNumber.get(number);
-    if (row === undefined) {
-      return false;
-    }
-    const task = items.get(number);
-    return task !== undefined
-      && task.manual !== true
-      && task.marker === OPEN
-      && lightEligible(items, row.blockedBy);
-  };
-  for (const wave of waves) {
-    for (const number of wave.tasks) {
-      seen.add(number);
-      if (takeable(number)) {
-        return number;
-      }
-    }
-  }
-  for (const row of rows) {
-    if (!seen.has(row.number) && takeable(row.number)) {
-      return row.number;
-    }
-  }
-  return null;
-}
-
 /**
  * Read the plan of one specification from its `tasks.md` and its wave graph.
  *
- * Returns `{ light, waves, rows, items, next, waveOf }`: `rows` is one entry per block in block
- * order, carrying its number, title, wave, `blockedBy` and state; `next` is the task the plan hands
- * out, a decimal string, or null. Read by `next` and by the work batch `start` prints.
+ * Returns `{ light, waves, rows, items, next, frontier, waveOf }`: `rows` is one entry per block in
+ * block order, carrying its number, title, wave, the union `blockedBy`, its open subset and the
+ * state; `frontier` is the tasks the plan may hand out, in wave order, and `next` is its first entry
+ * (a decimal string, or null). Read by `next` and by the work batch `start` prints.
  */
 export function readPlan(specDir, projectRoot) {
   const tasksFile = path.join(specDir, 'tasks.md');
@@ -187,11 +140,13 @@ export function readPlan(specDir, projectRoot) {
   const tasks = parseTasks(text);
   const graph = parseGraph(text);
   const waves = readWaves(graph);
-  const { waveOf, setOf } = makeBlockedBy(waves, readAfter(graph), tasks.items);
   const tree = createTree(projectRoot);
 
-  const brief = readBrief(specDir);
+  const briefText = readBrief(specDir);
+  const brief = briefText === null ? null : parseBrief(briefText);
   const light = brief !== null && brief.model.kind === 'light';
+  const declared = light ? briefBlockedBy(briefText, path.basename(specDir), tasks, waves) : null;
+  const { waveOf, setOf } = makeBlockedBy(waves, readAfter(graph), tasks.items, declared);
 
   const rows = tasks.order.map((number) => {
     const task = tasks.items.get(number);
@@ -201,26 +156,17 @@ export function readPlan(specDir, projectRoot) {
       title: task.title,
       wave: waveOf.has(number) ? waveOf.get(number) : null,
       blockedBy,
+      blockedByOpen: openBlockers(blockedBy, tasks.items, light),
       // The light lane reads its state from the marker (`open`, `claimed`, `done`), the heavy lane
       // from the dependency and drift rules — the two vocabularies `plan` prints.
       state: light ? (MARKER_STATE[task.marker] ?? 'open') : stateOf(task, blockedBy, tasks.items, tree),
     };
   });
 
-  const next = light
-    ? firstOpenTask(waves, rows, tasks.items)
-    : firstNext(waves, rows, tasks.items);
+  const frontier = frontierOf(waves, rows, tasks.items, light);
+  const next = frontier.length === 0 ? null : frontier[0];
 
-  return { light, waves, rows, items: tasks.items, next, waveOf };
-}
-
-// A task's open blockers: the tasks it waits for that are not `[x]`. A manual task is open — it is
-// never closed by the tool — so it is named here for what it is.
-function openBlockers(row, items) {
-  return row.blockedBy.filter((number) => {
-    const blocker = items.get(number);
-    return blocker === undefined || blocker.marker !== DONE;
-  });
+  return { light, waves, rows, items: tasks.items, next, frontier, waveOf };
 }
 
 // The line `next` prints: the task, its wave and its open blockers. A plan with nothing ready has
@@ -249,7 +195,8 @@ export async function run(name, argv, globals = {}) {
   const number = plan.next;
   const row = number === null ? null : plan.rows.find((candidate) => candidate.number === number) ?? null;
   const wave = row === null ? null : row.wave;
-  const blockers = row === null ? [] : openBlockers(row, plan.items);
+  // The open subset the plan computed from the union, never a second reading of the derived half.
+  const blockers = row === null ? [] : row.blockedByOpen;
 
   if (json) {
     assertShape({ number, row, wave, blockers });
