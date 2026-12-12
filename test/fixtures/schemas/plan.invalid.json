@@ -3,9 +3,10 @@
   "spec": "specs/speclevel-mvp",
   "waves": [{ "wave": 2, "tasks": [15, 16] }],
   "tasks": [
-    { "number": 15, "title": "Payload schemas", "wave": 2, "state": "ready", "blockedBy": [] },
-    { "number": 16, "title": "review.md checker", "wave": 2, "state": "shipping", "blockedBy": [15] }
+    { "number": 15, "title": "Payload schemas", "wave": 2, "state": "ready", "blockedBy": [], "blockedByOpen": [] },
+    { "number": 16, "title": "review.md checker", "wave": 2, "state": "shipping", "blockedBy": [15], "blockedByOpen": [15] }
   ],
+  "frontier": ["15"],
   "next": "15",
   "drifted": []
 }

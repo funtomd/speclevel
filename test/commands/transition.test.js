@@ -1004,6 +1004,59 @@ test('start prints every ready task of the wave, in block order', async () => {
   }
 });
 
+// The batch reads the same union: a task whose declared blocker is open is left out even though the
+// wave order derives nothing between the two.
+function declaredBatchTasks() {
+  return `# Tasks: demo
+
+- [ ] 1. Write the store
+  - Files: \`src/store.js\`
+  - Outputs: \`src/store.js\`
+  - Inputs: none
+  - _BlockedBy: 2
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 2. Write the reader
+  - Files: \`src/read.js\`
+  - Outputs: \`src/read.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 3. Wire the command
+  - Files: \`src/cli.js\`
+  - Outputs: \`src/cli.js\`
+  - Inputs: \`src/store.js\`
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1","2"]},{"id":1,"tasks":["3"]}]}
+\`\`\`
+`;
+}
+
+test('the start batch leaves out a task whose declared blocker is open', async () => {
+  const dir = project('approved');
+  try {
+    write(dir, 'specs/demo/tasks.md', declaredBatchTasks());
+    const { code, stdout } = await command(dir, 'start', ['demo', '--branch', 'feature/store']);
+    assert.equal(code, 0);
+    assert.match(stdout, /^wave 0 \u00b7 1 open$/m);
+    assert.match(stdout, /^2\. Write the reader$/m);
+    assert.equal(stdout.includes('1. Write the store'), false);
+    assert.match(stdout, /^  claim: speclevel claim demo 2$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a wave with nothing ready prints one line and still performs the transition', async () => {
   const dir = project('approved', { branch: '' }, { marker: 'x' });
   try {
