@@ -84,15 +84,25 @@ const SET_TABLE = {
   url: new URL('../specs/set-unvalued/contracts/sets.md', import.meta.url),
 };
 
+// The blocked-frontier rows, appended last for the same reason: the frontier contract is the newest
+// table the catalogue unions. Its table mixes findings with the lane's exits and the executor's
+// refusal, which carry no severity and are therefore not findings.
+const FRONTIER_TABLE = {
+  label: 'specs/blocked-frontier/contracts/frontier.md',
+  url: new URL('../specs/blocked-frontier/contracts/frontier.md', import.meta.url),
+};
+
 const LIVE_TABLES = TABLES.map(readTable);
 const LIVE_ASSETS = readTable(ASSET_TABLE);
 const LIVE_SPEC = SPEC_TABLES.map(readTable);
 const LIVE_SET = readTable(SET_TABLE);
+const LIVE_FRONTIER = readTable(FRONTIER_TABLE);
 const LIVE_MISSING = [
   ...LIVE_TABLES.map((table) => table.missing),
   LIVE_ASSETS.missing,
   ...LIVE_SPEC.map((table) => table.missing),
   LIVE_SET.missing,
+  LIVE_FRONTIER.missing,
 ].filter(Boolean);
 
 // The rows of the `## Errors` section that carry a severity, from either table shape -
@@ -141,17 +151,20 @@ test('catalogue matches the union of the contract tables exactly, in order', {
 
   // The expected rows are the concatenation of the three tables, then the four installed-asset
   // rows of the verb-surface contract, then this specification's own block, then the set contract's
-  // one row.
+  // one row, then the frontier contract's block.
   const assets = assetRows(LIVE_ASSETS.text);
   assert.equal(assets.length, 4, 'the installed-asset table carries the four codes this unit appends');
   const specRows = LIVE_SPEC.flatMap((table) => severityRows(table.text));
   const setRows = severityRows(LIVE_SET.text);
   assert.equal(setRows.length, 1, "the set contract's Errors table carries the scan's one code");
+  const frontierRows = severityRows(LIVE_FRONTIER.text);
+  assert.equal(frontierRows.length, 6, "the frontier contract's Errors table carries this unit's six codes");
   const rows = [
     ...LIVE_TABLES.flatMap((table) => contractRows(table.text)),
     ...assets,
     ...specRows,
     ...setRows,
+    ...frontierRows,
   ];
   assert.ok(rows.length > baseRows.length, 'the lane and brief tables added rows');
 

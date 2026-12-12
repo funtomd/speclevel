@@ -155,6 +155,15 @@ const PENDING = {
   EXPLORE_INSIDE_SPECS: 9,
   // task 20 - src/checker/record.js
   RECORD_SCOPE_NARROW: 20,
+  // blocked-frontier task 2 - src/checker/blockedby.js and, for the two specification-order rows,
+  // src/checker/deps.js. The ledger entries land with the catalogue rows and leave in task 6, when
+  // one fixture directory per family produces every one of the six.
+  TASK_BLOCKED_BY_UNKNOWN: 2,
+  TASK_BLOCKED_BY_SELF: 2,
+  TASK_BLOCKED_BY_CYCLE: 2,
+  TASK_BLOCKED_BY_FORWARD: 2,
+  SPEC_DEP_UNKNOWN: 5,
+  SPEC_DEP_CYCLE: 5,
 };
 
 function producedCodes() {

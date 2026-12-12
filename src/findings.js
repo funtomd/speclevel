@@ -172,6 +172,15 @@ const ERROR_TABLE = [
   // From specs/set-unvalued/contracts/sets.md "## Errors": the counted-set scan's one code, appended
   // last because that contract is the newest table the catalogue unions.
   ['SET_UNVALUED', 'warn'],
+  // From specs/blocked-frontier/contracts/frontier.md "## Errors": the declared-blocker family and
+  // the specification order, in the contract's own order. Both checkers land their rows here together
+  // because the completeness test compares the table and the catalogue as sets.
+  ['TASK_BLOCKED_BY_UNKNOWN', 'critical'],
+  ['TASK_BLOCKED_BY_SELF', 'critical'],
+  ['TASK_BLOCKED_BY_CYCLE', 'critical'],
+  ['TASK_BLOCKED_BY_FORWARD', 'critical'],
+  ['SPEC_DEP_UNKNOWN', 'critical'],
+  ['SPEC_DEP_CYCLE', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(
