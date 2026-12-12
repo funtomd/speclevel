@@ -15,11 +15,15 @@ import { ARTIFACTS } from './discover.js';
 import { makeFinding } from '../findings.js';
 
 // An artifact that lives beside the five main files.
-const EXTRA_ARTIFACTS = Object.freeze(['deviations.md']);
+const EXTRA_ARTIFACTS = Object.freeze(['deviations.md', 'retro.md']);
 
 // Owning directories of the two artifact families that keep their files in a
 // subdirectory of the specification.
 const ARTIFACT_DIRS = Object.freeze(['contracts', 'amendments']);
+
+// The register's own directory, which sits inside the amendment family: a record
+// belongs to `amendments/rejected/` and to no other directory named "rejected".
+const REGISTER_DIR = 'rejected';
 
 // Directories that hold generated or foreign bytes and are never scanned.
 export const SKIPPED_DIRS = Object.freeze(['.git', 'node_modules', 'dist', 'build']);
@@ -61,7 +65,8 @@ function skipped(name) {
 
 /**
  * Whether one path names a specification artifact: one of the flat artifact
- * files, or a `.md` file directly inside `contracts/` or `amendments/`.
+ * files, a `.md` file directly inside `contracts/` or `amendments/`, or one
+ * directly inside the register's `amendments/rejected/` directory.
  */
 export function isArtifactPath(target) {
   const path = normalize(target);
@@ -71,7 +76,11 @@ export function isArtifactPath(target) {
   const parts = path.split('/');
   const base = parts[parts.length - 1];
   const parent = parts.length > 1 ? parts[parts.length - 2] : '';
+  const grandparent = parts.length > 2 ? parts[parts.length - 3] : '';
   if (ARTIFACTS.includes(base) || EXTRA_ARTIFACTS.includes(base)) {
+    return true;
+  }
+  if (parent === REGISTER_DIR && grandparent === 'amendments' && base.endsWith('.md')) {
     return true;
   }
   return ARTIFACT_DIRS.includes(parent) && base.endsWith('.md');

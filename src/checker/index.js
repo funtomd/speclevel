@@ -52,6 +52,8 @@ import { checkForward } from './forward.js';
 import { checkEvidence } from './evidence.js';
 import { checkStructure } from './structure.js';
 import { checkAmendments } from './amendment.js';
+import { checkRegister } from './register.js';
+import { checkRetro } from './retro.js';
 import { checkDeviations } from './deviations.js';
 import { checkKind } from './kind.js';
 import { checkAssets } from './assets.js';
@@ -82,6 +84,7 @@ export const CHECK_ORDER = Object.freeze([
   'structure',
   'amendment',
   'deviations',
+  'retro',
   'refs',
 ]);
 
@@ -134,6 +137,7 @@ export const LANE_CHECKS = Object.freeze({
     'structure',
     'amendment',
     'deviations',
+    'retro',
   ]),
 });
 
@@ -148,7 +152,8 @@ export const PROJECT_LEVEL_CHECKS = Object.freeze(['principles', 'refs']);
 // accepted, because the checker map below owns each one. The light lane adds the
 // three names its own checkers own — `brief`, `kind` and `prose` (Requirement 7.3);
 // `review` is in none of the lists and stays `E_USAGE`. The seam section adds `seams`
-// (specs/seams/contracts/seams.md, "The `--only` value").
+// (specs/seams/contracts/seams.md, "The `--only` value"). The retro joins last, because its checker
+// and its contract landed after every name above it.
 export const SUBSET_ARTIFACTS = Object.freeze([
   'intent',
   'architecture',
@@ -163,6 +168,7 @@ export const SUBSET_ARTIFACTS = Object.freeze([
   'kind',
   'prose',
   'seams',
+  'retro',
 ]);
 
 // Every artifact name `--file` can infer from a path, mapped to the checker that
@@ -182,6 +188,7 @@ const CHECKER_BY_ARTIFACT = Object.freeze({
   kind: 'kind',
   prose: 'prose',
   seams: 'seams',
+  retro: 'retro',
 });
 
 // The artifact a kind finding reports absent, mapped to the checker that would
@@ -464,6 +471,7 @@ export function artifactForPath(target) {
   if (base === 'review.md') return 'review';
   if (base === 'brief.md') return 'brief';
   if (base === 'deviations.md') return 'deviations';
+  if (base === 'retro.md') return 'retro';
   if (base === 'principles.md') return 'principles';
   if (parent === 'contracts' && base.endsWith('.md')) return 'contracts';
   if (parent === 'amendments' && base.endsWith('.md')) return 'amendments';
@@ -497,7 +505,9 @@ function runOne(name, context) {
     requirements,
     contractEntries,
     amendmentEntries,
+    rejectedEntries,
     deviationsText,
+    retroText,
     structureText,
     principlesText,
     artifactEntries,
@@ -598,16 +608,24 @@ function runOne(name, context) {
       return checkEvidence({ tasks: taskSet, tree, readEvidence, specDir: dir });
     case 'structure':
       return structureText === null ? [] : checkStructure({ files: artifactEntries, structure: structureText });
-    case 'amendment':
-      return checkAmendments({
+    case 'amendment': {
+      const amendments = checkAmendments({
         files: context.amendmentFile === null
           ? amendmentEntries
           : amendmentEntries.filter((entry) => entry.file === context.amendmentFile),
         currentRevision: revisionOf(context.primary.text),
         taskNumbers: new Set(taskSet.order.map(String)),
       });
+      // The register is the family's second grammar and lives in a subdirectory its amendment reader
+      // never descends into, so the family's own dispatch reads it here: `--only=amendments` reads
+      // both grammars, while `--file` on one amendment stays that one file.
+      const register = context.amendmentFile === null ? checkRegister({ files: rejectedEntries }) : [];
+      return [...amendments, ...register];
+    }
     case 'deviations':
       return checkDeviations({ text: deviationsText, file: 'deviations.md' });
+    case 'retro':
+      return checkRetro({ text: retroText, file: 'retro.md' });
     case 'refs':
       // Project-level: the caller adds it to `global[]` when `--refs` is given.
       return [];
@@ -788,7 +806,9 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
 
   const contractEntries = markdownEntries(port, specDir, 'contracts');
   const amendmentEntries = markdownEntries(port, specDir, 'amendments');
+  const rejectedEntries = markdownEntries(port, specDir, 'amendments/rejected');
   const deviationsText = readText(port, `${specDir}/deviations.md`);
+  const retroText = readText(port, `${specDir}/retro.md`);
   const structureText = readText(port, `${specDir}/contracts/spec-format.md`);
   const principlesText = readText(port, 'principles.md');
   const graph = parseGraph(discovered.tasks ?? '');
@@ -865,7 +885,9 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     requirements,
     contractEntries,
     amendmentEntries,
+    rejectedEntries,
     deviationsText,
+    retroText,
     structureText,
     principlesText,
     artifactEntries,

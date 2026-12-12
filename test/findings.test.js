@@ -56,9 +56,11 @@ function assetRows(text) {
 }
 
 // The schema-profiles-explore rows, appended after the asset rows in the order its two contracts
-// state them: contracts/data-files.md "## Errors" (lane schema, then profile) and
-// contracts/exploration.md "## Errors". A row of that specification whose table has no severity
-// cell - the lane's execution exits - or which is a refusal is not a finding, so it is not here.
+// state them: contracts/data-files.md "## Errors" (lane schema, then profile), contracts/exploration.md
+// "## Errors" and contracts/record.md "## Findings". A row of that specification whose table has no
+// severity cell - the lane's execution exits - or which is a refusal is not a finding, so it is not
+// here. The retro-register contract closes the list: its own eight rows sit after these and before
+// the set contract's one row, because that is where this unit's catalogue block lands.
 const SPEC_TABLES = [
   {
     label: 'specs/schema-profiles-explore/contracts/data-files.md',
@@ -71,6 +73,10 @@ const SPEC_TABLES = [
   {
     label: 'specs/schema-profiles-explore/contracts/record.md',
     url: new URL('../specs/schema-profiles-explore/contracts/record.md', import.meta.url),
+  },
+  {
+    label: 'specs/retro-register/contracts/amendments.md',
+    url: new URL('../specs/retro-register/contracts/amendments.md', import.meta.url),
   },
 ];
 // The four prefixes that specification's codes carry.
@@ -160,8 +166,9 @@ test('catalogue matches the union of the contract tables exactly, in order', {
   );
 
   // The expected rows are the concatenation of the three tables, then the four installed-asset
-  // rows of the verb-surface contract, then this specification's own block, then the set contract's
-  // one row, then the frontier contract's block, then the seam contract's one new row.
+  // rows of the verb-surface contract, then this specification's own blocks (schema-profiles-explore,
+  // then retro-register), then the set contract's one row, then the frontier contract's block, then
+  // the seam contract's one new row.
   const assets = assetRows(LIVE_ASSETS.text);
   assert.equal(assets.length, 4, 'the installed-asset table carries the four codes this unit appends');
   const specRows = LIVE_SPEC.flatMap((table) => severityRows(table.text));
@@ -200,7 +207,8 @@ test('catalogue matches the union of the contract tables exactly, in order', {
 test('the schema-profiles-explore catalogue is complete and free of duplicates', {
   skip: LIVE_SPEC.map((table) => table.missing).filter(Boolean).join('; ') || false,
 }, () => {
-  const rows = LIVE_SPEC.flatMap((table) => severityRows(table.text));
+  const rows = LIVE_SPEC.flatMap((table) => severityRows(table.text))
+    .filter((row) => SPEC_CODE.test(row.code));
   assert.ok(rows.length > 0, 'both error tables were parsed');
 
   const byCode = (left, right) => (left.code < right.code ? -1 : left.code > right.code ? 1 : 0);

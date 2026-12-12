@@ -560,3 +560,103 @@ test('a bare positional keeps the base E_NOT_FOUND when the root is absent', asy
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The retro and the rejected register, through the same command entry: the retro
+// is its own subset name, the register has none and rides the amendment family's.
+test('--only=retro runs the retro checker alone', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/retro.md', [
+      '# Retro: demo',
+      '',
+      '## Finding 1',
+      '',
+      '- **Kind.** mechanical',
+      '- **Evidence.** `tasks.md:2` \u2014 the block named no owner.',
+      '',
+    ].join('\n'));
+
+    const { code, report } = await check(dir, ['--only=retro', 'specs/demo']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(report.subset, 'retro');
+    assert.deepEqual(codes, ['RETRO_NO_RULE_ID']);
+    assert.equal(code, 1, 'a critical retro finding decides the exit code');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--file resolves a retro to the retro artifact', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/retro.md', [
+      '# Retro: demo',
+      '',
+      '## Finding 1',
+      '',
+      '- **Kind.** mechanical',
+      '- **Evidence.** `tasks.md:2` \u2014 the block named no owner.',
+      '',
+    ].join('\n'));
+
+    const { code, report } = await check(dir, ['--file', 'specs/demo/retro.md']);
+
+    assert.equal(report.subset, 'retro');
+    assert.deepEqual(report.checked[0].findings.map((finding) => finding.code), ['RETRO_NO_RULE_ID']);
+    assert.equal(code, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--only=amendments reads the rejected register beside the amendments', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/amendments/rejected/three-lanes.md', [
+      '# Rejected: three-lanes',
+      '',
+      '- **Requested.** A third lane for defects.',
+      '- **Refused.** 2026-12-07, by the owner.',
+      '- **Reason.** A third lane needs a third rule for choosing it.',
+    ].join('\n'));
+
+    const { code, report } = await check(dir, ['--only=amendments', 'specs/demo']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(report.subset, 'amendments');
+    assert.deepEqual(codes, ['AMENDMENT_NO_REOPEN']);
+    assert.equal(code, 0, 'a warn does not cross the default critical threshold');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a register record is attributed to no artifact name of its own', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/amendments/rejected/three-lanes.md', '# Rejected: three-lanes\n');
+    // The attribution gives a file to a family by its parent alone, so the record is no `--file` target.
+    await usageError(['--file', 'specs/demo/amendments/rejected/three-lanes.md'], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a retro and a register record outside the root are specification artifacts', async () => {
+  const dir = project();
+  try {
+    write(dir, 'docs/retro.md', '# Retro: demo\n');
+    write(dir, 'docs/amendments/rejected/three-lanes.md', '# Rejected: three-lanes\n');
+
+    const { report } = await check(dir, ['specs/demo']);
+    assert.deepEqual(
+      report.global
+        .filter((finding) => finding.code === 'SPEC_OUTSIDE_ROOT')
+        .map((finding) => finding.file),
+      ['docs/amendments/rejected/three-lanes.md', 'docs/retro.md'],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
