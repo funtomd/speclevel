@@ -1,19 +1,22 @@
 // `review <slug>`: the door to the reviewing skill (contracts/review.md; Requirement 12.7 and
 // 12.8 for the two kinds and the two refusals).
 //
-// The text round is a door and nothing more: it checks its precondition and prints the line that
-// names the gate command, `review <slug> · <artifact> · run /speclevel-review <slug>`. The round —
-// its verdict, its blockers and the three frontmatter fields — is the skill's:
+// The text round is a door: it checks its precondition and prints the line that names the gate
+// command, `review <slug> · <artifact> · run /speclevel-review <slug>`. The round — its verdict, its
+// blockers and the three frontmatter fields — is the skill's:
 // `specs/speclevel-mvp/contracts/review.md` states that the skill is the only thing that may call a
-// model. A verdict is a judgement, so the deterministic layer never invents one and the text round
-// writes no file at all.
+// model. A verdict is a judgement, so the deterministic layer never invents one.
 //
 // The command names the agent rather than the skill on purpose: the gate is a separate agent in a
 // child session, with no context of the author it judges, and that isolation is the whole point of
 // the entry point. Every branch prints it, the closing round included, so no branch still promises a
 // skill load (amendment 001 of the first specification, amendment 005 of `verb-surface`).
 //
-// The closing round is the one file the command writes, because `close` compares its `reviewer`
+// The text round opens the gate, so it is the verb that moves a `draft` to `grilled` — the one write
+// a text round makes — under the same grill lock `status <spec> grilled` applies; a status the
+// lifecycle does not know is still refused. The round itself stays the skill's.
+//
+// The closing round is the other file the command writes, because `close` compares its `reviewer`
 // with the claim family's identifier and no model can supply that: the command appends exactly one
 // round, opened with its kind `close` and the reviewer the caller names, and the reviewing skill
 // appends the verdict under that heading (contracts/review.md, "Append-only, and written by the
@@ -33,10 +36,13 @@ import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { writeAtomic } from '../fs-utils.js';
 import { createTree } from '../tree.js';
+import { transition } from '../lifecycle.js';
 import { parseClosures } from './close.js';
+import { assertGrillIsGreen } from './transition.js';
 
 const SKILL = 'speclevel-review';
 const REVIEW_FILE = 'review.md';
+const BRIEF_FILE = 'brief.md';
 
 // The eight states of contracts/lifecycle.md, in ordinal order: the text gate opens at `grilled`
 // and later. Declared here rather than imported from the payload layer, which owns the payload
@@ -148,14 +154,13 @@ function closingRefusal(slug, status) {
   return refusal('E_REVIEW_STATE', `review ${slug} --close: the status is ${named}, not "in-progress"`, fix);
 }
 
-// The refusal the text kind raises: `grilled` or later, and a primary artifact that parses.
+// The refusal the text kind raises for a status that is no lifecycle state at all: `review` moves a
+// draft to `grilled` itself, and a status later than the gate needs no move.
 function textRefusal(slug, status) {
-  const named = status === null ? 'not a lifecycle state' : `"${status}"`;
-  return refusal(
-    'E_REVIEW_STATE',
-    `review ${slug}: the status is ${named}, not "grilled" or later`,
-    `speclevel status ${slug} ${TEXT_GATE_OPENS_AT}`,
-  );
+  if (status === null) {
+    return refusal('E_REVIEW_STATE', `review ${slug}: the primary artifact carries no lifecycle status`);
+  }
+  return refusal('E_REVIEW_STATE', `review ${slug}: the status is "${status}", not a lifecycle state`);
 }
 
 // `--owner` wins; otherwise the environment variable, the same rule the claim family applies, so
@@ -252,8 +257,27 @@ export async function run(name, argv, globals = {}) {
       );
     }
     const at = ordinalOf(status);
-    if (at === null || at < ordinalOf(TEXT_GATE_OPENS_AT)) {
+    if (at === null) {
       throw textRefusal(specName, status);
+    }
+    // The text gate opens at `grilled`, and review is the verb that opens it: a draft moves forward
+    // here instead of being refused with a step the caller would only run to come back. The move is
+    // the guard's own and the lock is the one `status <spec> grilled` applies, so a draft with a
+    // critical grill is still refused rather than walked past.
+    if (status === 'draft') {
+      assertGrillIsGreen({
+        spec: { absolute: path.resolve(projectRoot, spec.dir), relative: spec.dir },
+        primary: { ...primary, light: primary.file === BRIEF_FILE },
+        slug: specName,
+        label: `review ${specName}`,
+      });
+      const moved = transition(primary.text, {
+        target: TEXT_GATE_OPENS_AT,
+        today: new Date().toISOString().slice(0, 10),
+      });
+      if (moved.changed) {
+        writeAtomic(path.resolve(projectRoot, spec.dir, primary.file), moved.text);
+      }
     }
   }
 

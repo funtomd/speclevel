@@ -90,15 +90,18 @@ is `PROSE_PATH` at critical.
 
 ## 3.4 Review: the semantic half
 
-`review spec` opens the reviewing skill and is read-only towards the artifacts: the only writes are one
-appended round in `review.md` and three frontmatter fields. The skill runs `check --json` first, then
-one concurrent pass per artifact, then one merge pass over the links between artifacts.
+`review spec` opens the reviewing skill. Towards the artifacts it is a door: the skill appends one
+round in `review.md` and writes three frontmatter fields, and the command itself writes only the
+`status` a `draft` moves to `grilled`. The skill runs `check --json` first, then one concurrent pass
+per artifact, then one merge pass over the links between artifacts.
 
 ```mermaid
 flowchart TD
-  RV["review spec"] --> P{"Status grilled or later?"}
-  P -->|"no"| X1["E_REVIEW_STATE: status spec grilled"]
-  P -->|"yes"| C1["check --json: one line with the critical count"]
+  RV["review spec"] --> P{"Status?"}
+  P -->|"not a lifecycle state"| X1["E_REVIEW_STATE"]
+  P -->|"draft"| G["Move to grilled, under the grill lock"]
+  P -->|"grilled or later"| C1
+  G --> C1["check --json: one line with the critical count"]
   C1 --> PASS["One read-only pass per artifact, concurrently"]
   PASS --> MERGE["The links pass: a requirement no task cites, a contract no section names"]
   MERGE --> W["Append Round N to review.md"]
