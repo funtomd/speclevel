@@ -113,9 +113,10 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 
 The verb surface is one closed table. `speclevel --help` prints it, an unknown verb is a usage error
 that lists it, and every row states its argument, its preconditions, the artifact it writes, the
-skill it dispatches to and its exit codes. The table names only verbs whose module ships, so the list
-grows with the tool and never advertises a command that would answer an internal error; an authoring
-verb measures its own door before it prints the skill line.
+skill it dispatches to and its exit codes. `speclevel <verb> --help` prints that one verb's usage
+line and flags. The table names only verbs whose module ships, so the list grows with the tool and
+never advertises a command that would answer an internal error; an authoring verb measures its own
+door before it prints the skill line.
 
 ```sh
 speclevel init
@@ -206,7 +207,9 @@ one specification's line. Both read verbs take `--json`. When an agent's account
 stands is in doubt, `speclevel list` and `speclevel status <name>` are the state report and
 `speclevel next <name>` is the step command: both read the files and call no model. `review <name>`
 prints `review <name> · <artifact> · run /speclevel-review <name>`, the command that starts the
-reviewing agent, and with `--close` the closing round's. It also adds `update`, which reinstalls the
+reviewing agent, and with `--close` the closing round's. A `draft` is moved to `grilled` by that same
+call, under the grill lock, so `review` opens the text gate the flow hands it; a status the lifecycle
+does not know is refused. It also adds `update`, which reinstalls the
 integration files for the version the binary ships, prints both versions and leaves a file the user
 changed alone until `--force` names it, and `close <name>`, which marks a finished specification
 `done`. `status <name> <state>`
@@ -215,7 +218,9 @@ and otherwise falls back to `git config user.name`, then `git config user.email`
 takes is `record <name> --scope <paths> --agreed-by <id>`: it copies the last round into the frontmatter
 and, on `APPROVED` with zero blockers, moves a `grilled` or `in-progress` specification to `approved` with
 that attestor and the round's date — the same record `status <name> approved` writes, so the state it
-produces passes `check` and is accepted by `start`.
+produces passes `check` and is accepted by `start`. The scope must be every path the round read —
+the artifacts, `contracts/` and the task outputs that already exist — and `record` refuses a narrow one
+with `E_RECORD_SCOPE_NARROW`, naming every missing path, before it writes a field.
 
 Five commands carry a single task from free to done:
 
@@ -232,7 +237,10 @@ closed, an evidence record per task, `check` with no critical, and a closing rev
 by an agent other than the last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>`
 then records the merged commit and is the only command that writes `shipped`.
 
-`plan` returns the waves, every task's `blockedBy` set and the single next task. `context` prints the
+`plan` returns the waves, every task's `blockedBy` set and the single next task. A task with an open
+marker is ready as soon as everything it waits for is done, even when its declared outputs already
+exist: `check` reports that as the `TASK_ALREADY_IMPLEMENTED` warning, and the plan never treats it
+as finished work. `context` prints the
 bundle a worker needs: the governing requirements, the architecture sections that touch its files, the
 contracts it names, its task block and its verification commands. `claim` writes `evidence/<task>.json`
 and moves the marker to `~`; `done` fills the evidence from the git diff and moves the marker to `x`;
