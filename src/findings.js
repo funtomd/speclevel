@@ -197,6 +197,15 @@ const ERROR_TABLE = [
   // because that contract is the newest table the catalogue unions. The table restates
   // `ARCH_MISSING_SECTION` for the reader, and that base row is not appended a second time.
   ['SEAM_INCOMPLETE', 'warn'],
+  // From specs/spec-normal-form/contracts/normal-form.md "## Errors": the six codes of the normal
+  // form, in that table's order, appended last because that contract is the newest table the
+  // catalogue unions.
+  ['CLAIM_UNBOUND', 'warn'],
+  ['BINDING_UNRESOLVED', 'critical'],
+  ['CRITERION_ABSOLUTE', 'warn'],
+  ['ALGORITHM_IN_PROSE', 'warn'],
+  ['OWNERSHIP_UNDECLARED', 'critical'],
+  ['TERM_REDEFINED', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(
