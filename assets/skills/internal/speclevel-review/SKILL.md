@@ -243,6 +243,12 @@ skill.
 
 ## The review rubric
 
+A task that changes a closed set updates every place that enumerates it in the same diff, and a task
+that names a count names the values. A diff that breaks either clause is refused by the project's own
+binding suite, which compares the contract's enumeration with the array the code holds and rejects the
+two when they disagree, and by `check`, which reports `SET_UNVALUED` when a count is named without its
+values.
+
 Every `review` principle is a question the merge pass must answer, and the answer is recorded in the
 round whether it passes or fails. Principles 1, 2, 3, 6, 7 and 9 are mechanical: the validator runs
 them and the review does not repeat the work.

@@ -31,6 +31,12 @@ artifacts, their order and which of them are required, so it says what the whole
 it exists; `speclevel schema <lane>` prints those records. Reading the lane changes no step of the
 loop below; it decides what the loop writes.
 
+A task that changes a closed set updates every place that enumerates it in the same diff, and a task
+that names a count names the values. A diff that breaks either clause is refused by the project's own
+binding suite, which compares the contract's enumeration with the array the code holds and rejects the
+two when they disagree, and by `check`, which reports `SET_UNVALUED` when a count is named without its
+values.
+
 ## The rule that outranks the rest
 
 **Write a block, run that block's subset, fix what the subset reports, then open the next block.**
