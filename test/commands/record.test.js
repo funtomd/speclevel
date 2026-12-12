@@ -79,11 +79,11 @@ function frontmatter(text) {
 test('an approved round writes the four fields, records the scope and moves the status to approved', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-08', 'CHANGES REQUESTED', 1), round(2, '2026-12-09', 'APPROVED', 0)));
   try {
-    const result = await record(dir, ['demo', '--scope', 'intent.md, tasks.md, contracts/cli.md', '--agreed-by', 'alex']);
+    const result = await record(dir, ['demo', '--scope', 'intent.md, tasks.md, contracts/cli.md, review.md', '--agreed-by', 'alex']);
     assert.equal(result.code, 0);
     assert.equal(
       result.stdout,
-      `record demo \u00b7 round 2 \u00b7 verdict APPROVED \u00b7 reviewed 2026-12-09 \u00b7 blockers 0 \u00b7 scope 3 path(s) \u00b7 status approved\n`,
+      `record demo \u00b7 round 2 \u00b7 verdict APPROVED \u00b7 reviewed 2026-12-09 \u00b7 blockers 0 \u00b7 scope 4 path(s) \u00b7 status approved\n`,
     );
 
     const text = intentText(dir);
@@ -98,7 +98,7 @@ test('an approved round writes the four fields, records the scope and moves the 
         'verdict: APPROVED',
         'reviewed: 2026-12-09',
         'blockers: 0',
-        'scope: intent.md, tasks.md, contracts/cli.md',
+        'scope: intent.md, tasks.md, contracts/cli.md, review.md',
         'agreed_by: alex',
         'agreed_at: 2026-12-09',
         '---',
@@ -114,7 +114,7 @@ test('an approved round writes the four fields, records the scope and moves the 
 test('the two later verdicts record the date and the count and leave the status exactly as it was', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'CHANGES REQUESTED', 2), round(2, '2026-12-10', 'BLOCKED', 1)));
   try {
-    const result = await record(dir, ['demo', '--scope', 'intent.md']);
+    const result = await record(dir, ['demo', '--scope', 'intent.md, review.md']);
     assert.equal(result.code, 0);
     assert.equal(result.stdout.includes('status unchanged'), true);
 
@@ -123,7 +123,7 @@ test('the two later verdicts record the date and the count and leave the status 
     assert.equal(fields.verdict, 'BLOCKED');
     assert.equal(fields.reviewed, '2026-12-10');
     assert.equal(fields.blockers, '1');
-    assert.equal(fields.scope, 'intent.md');
+    assert.equal(fields.scope, 'intent.md, review.md');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -134,7 +134,7 @@ test('an APPROVED that contradicts its own blocker count is a contradiction and 
   try {
     const before = intentText(dir);
     await assert.rejects(
-      record(dir, ['demo', '--scope', 'intent.md']),
+      record(dir, ['demo', '--scope', 'intent.md, review.md']),
       (error) => error.code === 'E_RECORD_CONTRADICTION' && error.exit === 2,
     );
     assert.equal(intentText(dir), before);
@@ -148,7 +148,7 @@ test('a last round with no verdict line is bad and writes nothing', async () => 
   try {
     const before = intentText(dir);
     await assert.rejects(
-      record(dir, ['demo', '--scope', 'intent.md']),
+      record(dir, ['demo', '--scope', 'intent.md, review.md']),
       (error) => error.code === 'E_RECORD_BAD_VERDICT' && error.exit === 2,
     );
     assert.equal(intentText(dir), before);
@@ -163,14 +163,14 @@ test('a ledger with no round and a ledger whose rounds are out of order are both
   try {
     const emptyBefore = intentText(empty);
     await assert.rejects(
-      record(empty, ['demo', '--scope', 'intent.md']),
+      record(empty, ['demo', '--scope', 'intent.md, review.md']),
       (error) => error.code === 'E_RECORD_NO_ROUND',
     );
     assert.equal(intentText(empty), emptyBefore);
 
     const staleBefore = intentText(stale);
     await assert.rejects(
-      record(stale, ['demo', '--scope', 'intent.md']),
+      record(stale, ['demo', '--scope', 'intent.md, review.md']),
       (error) => error.code === 'E_RECORD_NOT_LAST',
     );
     assert.equal(intentText(stale), staleBefore);
@@ -200,7 +200,7 @@ test('a slug no specification carries is E_SPEC_NOT_FOUND at exit 2', async () =
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
     await assert.rejects(
-      record(dir, ['ghost', '--scope', 'intent.md']),
+      record(dir, ['ghost', '--scope', 'intent.md, review.md']),
       (error) => error.code === 'E_SPEC_NOT_FOUND' && error.exit === 2,
     );
   } finally {
@@ -225,7 +225,7 @@ async function refused(dir, argv, code) {
 test('an approval with no --agreed-by is E_RECORD_NO_ATTESTATION and writes nothing', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
-    await refused(dir, ['demo', '--scope', 'intent.md'], 'E_RECORD_NO_ATTESTATION');
+    await refused(dir, ['demo', '--scope', 'intent.md, review.md'], 'E_RECORD_NO_ATTESTATION');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -234,7 +234,7 @@ test('an approval with no --agreed-by is E_RECORD_NO_ATTESTATION and writes noth
 test('an approval from draft is R_NOT_GRILLED even with an attestor, and writes nothing', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'draft');
   try {
-    await refused(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION], 'R_NOT_GRILLED');
+    await refused(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION], 'R_NOT_GRILLED');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -243,7 +243,7 @@ test('an approval from draft is R_NOT_GRILLED even with an attestor, and writes 
 test('an approval from a state later than in-progress is E_RECORD_STATE and writes nothing', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'done');
   try {
-    await refused(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION], 'E_RECORD_STATE');
+    await refused(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION], 'E_RECORD_STATE');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -252,7 +252,7 @@ test('an approval from a state later than in-progress is E_RECORD_STATE and writ
 test('a re-review under way moves in-progress to approved and records the round date', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'in-progress');
   try {
-    const result = await record(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION]);
+    const result = await record(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION]);
     assert.equal(result.code, 0);
     assert.match(result.stdout, /status approved$/m);
 
@@ -454,6 +454,30 @@ test('a scope that omits only task files nobody has written yet leaves check gre
     const narrow = checked.report.checked[0].findings.filter((finding) => finding.code === 'RECORD_SCOPE_NARROW');
     assert.deepEqual(narrow, []);
     assert.equal(checked.report.summary.critical, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The defect this case exists for: the command used to record whatever scope it was given and exit
+// 0, so a narrow round surfaced much later, as a `RECORD_SCOPE_NARROW` finding under `start`. The
+// command now makes the checker's own comparison first and names every path the scope left out.
+test('a scope that omits paths the specification implies is E_RECORD_SCOPE_NARROW and names them all', async () => {
+  const dir = greenProject();
+  try {
+    const before = intentText(dir);
+    await assert.rejects(
+      record(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION]),
+      (error) => {
+        assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
+        assert.equal(error.exit, 2);
+        for (const path of ['architecture.md', 'contracts/core.md', 'tasks.md', 'grill.md', 'review.md']) {
+          assert.ok(error.description.includes(path), `the refusal omits ${path}`);
+        }
+        return true;
+      },
+    );
+    assert.equal(intentText(dir), before, 'a narrow scope writes nothing');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

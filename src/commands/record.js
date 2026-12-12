@@ -9,15 +9,19 @@
 //
 // The write is one `setFields` call: `verdict`, `reviewed`, `blockers` and `scope` join the
 // frontmatter, `updated` moves to today, `status` moves to `approved` only on `APPROVED` with zero
-// blockers, and every other byte of the primary artifact stays where it was. A move to `approved`
-// carries the attestation the lifecycle contract demands — `--agreed-by` and the round's own date as
-// `agreed_at` — and is judged by the same preconditions `status <spec> approved` applies, so a
-// recorded approval is a valid one and `start` does not refuse it. Every refusal writes nothing and
-// exits 2. The command never calls a model: it copies what a reviewer session wrote.
+// blockers, and every other byte of the primary artifact stays where it was. Before anything is
+// written the command makes the checker's own comparison (`missingScopePaths`): a scope that leaves
+// out a path the specification implies is `E_RECORD_SCOPE_NARROW` here, naming every missing path,
+// instead of a `RECORD_SCOPE_NARROW` finding only a later `speclevel start` discovers. A move to
+// `approved` carries the attestation the lifecycle contract demands — `--agreed-by` and the round's
+// own date as `agreed_at` — and is judged by the same preconditions `status <spec> approved` applies,
+// so a recorded approval is a valid one and `start` does not refuse it. Every refusal writes nothing
+// and exits 2. The command never calls a model: it copies what a reviewer session wrote.
 
 import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
+import { missingScopePaths } from '../checker/record.js';
 import { parseRounds, REVIEW_VERDICTS } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_ERROR, EXIT_OK } from '../exit.js';
@@ -91,9 +95,10 @@ function pickName(positionals) {
   return positionals[0];
 }
 
-// The specification, resolved through the one discovery `review` and `list` read.
-function findSpec(projectRoot, specsDir, specName) {
-  const found = discoverSpecs(createTree(projectRoot), specsDir).specs
+// The specification, resolved through the one discovery `review` and `list` read, against the same
+// Tree port the scope comparison walks.
+function findSpec(tree, specsDir, specName) {
+  const found = discoverSpecs(tree, specsDir).specs
     .find((spec) => !spec.empty && (spec.name === specName || spec.dir === specName));
   if (found === undefined) {
     throw new CliError('E_SPEC_NOT_FOUND', `no specification matches '${specName}'`);
@@ -231,10 +236,21 @@ export async function run(name, argv, globals = {}) {
   const config = readConfig(rootDir);
   const projectRoot = path.resolve(rootDir);
   const specsDir = resolveSpecsDir({ flag: specsDirFlag, config });
-  const spec = findSpec(projectRoot, specsDir, specName);
+  const tree = createTree(projectRoot);
+  const spec = findSpec(tree, specsDir, specName);
 
   const primary = primaryArtifact(spec.files);
   const round = lastRound(typeof spec.files.review === 'string' ? spec.files.review : '');
+
+  // The checker's comparison, made before the write: the scope a round was given is the scope the
+  // merge gate will judge, so a narrow one is refused here where the review can still be re-run.
+  const missing = missingScopePaths({ dir: spec.dir, files: spec.files, tree, scope });
+  if (missing.length > 0) {
+    throw refusal(
+      'E_RECORD_SCOPE_NARROW',
+      `record ${specName}: the scope omits ${missing.length} path(s) the specification implies: ${missing.join(', ')}`,
+    );
+  }
 
   const approved = round.verdict === 'APPROVED' && round.blockers === 0;
   const status = currentStatus(primary.text);

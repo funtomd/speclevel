@@ -235,7 +235,7 @@ test('the real CLI reaches record with --agreed-by and writes the attestation', 
       '',
     ].join('\n'));
 
-    const result = cli(dir, ['record', 'demo', '--scope', 'intent.md', '--agreed-by', 'e2e']);
+    const result = cli(dir, ['record', 'demo', '--scope', 'intent.md, review.md', '--agreed-by', 'e2e']);
     assert.equal(result.status, 0, `record exits 0, got ${result.status}: ${result.stderr}`);
 
     const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
