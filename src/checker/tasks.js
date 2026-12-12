@@ -8,6 +8,11 @@
 import { makeFinding } from '../findings.js';
 import { parseTaskBlock, parseTaskLine, parseTasks } from '../markers.js';
 
+// The last value of each width band, so the check fires strictly above them: six to eight is a
+// warning and nine or more is critical (specs/task-width/contracts/width.md).
+export const TASK_PATHS_WARN = 5;
+export const TASK_PATHS_CRITICAL = 8;
+
 const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*(.*)$/;
 const OUTPUTS = /^\s*-\s*Outputs:/;
 const INPUTS = /^\s*-\s*Inputs:/;
@@ -149,6 +154,32 @@ export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null,
   for (const { task, lines: blockLines } of tasksByLine) {
     if (task.files.length === 0) {
       findings.push(makeFinding('TASK_NO_FILES', file, task.line, `task ${task.number} declares no file`));
+    }
+
+    // A block's width is the distinct paths on its Files and Outputs lines; Inputs contributes
+    // nothing, a path named on both lines counts once, and a block with no file line is already
+    // TASK_NO_FILES rather than also a width finding.
+    if (task.files.length > 0) {
+      const counted = new Set([...task.files, ...task.outputs]).size;
+      if (counted > TASK_PATHS_CRITICAL) {
+        findings.push(
+          makeFinding(
+            'TASK_IS_A_WAVE',
+            file,
+            task.line,
+            `task ${task.number} names ${counted} paths across Files and Outputs, more than eight: split it into a wave of tasks, because at that width it already is one`,
+          ),
+        );
+      } else if (counted > TASK_PATHS_WARN) {
+        findings.push(
+          makeFinding(
+            'TASK_TOO_WIDE',
+            file,
+            task.line,
+            `task ${task.number} names ${counted} paths across Files and Outputs, more than five: split the block into a wave of tasks`,
+          ),
+        );
+      }
     }
 
     const hasOutputs = fieldPresent(blockLines, OUTPUTS);

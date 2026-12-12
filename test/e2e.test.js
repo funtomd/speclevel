@@ -2084,13 +2084,14 @@ Nothing else.
 // ---------------------------------------------------------------------------------------------
 // The regression keeper of task 16 (Requirement 12.2). `specs/` is git-ignored, so a porcelain
 // status proves nothing there: the observation this wave can make is the counter line
-// `check specs/speclevel-mvp` prints. The constant was taken on 2026-12-11 at the end of wave 4;
-// a different count means a later task wrote into that specification's tree. The specification is
+// `check specs/speclevel-mvp` prints. The constant was taken on 2026-12-11 at the end of wave 4 and
+// moved 2026-12-12 by the task-width count, which finds seven wide blocks in that closed plan: a
+// different count means a later task wrote into that specification's tree. The specification is
 // a planning artefact a checkout cut from master does not carry, so a run without it skips.
 // ---------------------------------------------------------------------------------------------
 
 const MVP_SPEC = path.join(ROOT, 'specs', 'speclevel-mvp');
-const MVP_SUMMARY = '1 specs, 72 critical, 50 warn, 2 info';
+const MVP_SUMMARY = '1 specs, 73 critical, 56 warn, 2 info';
 
 test('the first specification still prints the counter line recorded at this wave', {
   skip: existsSync(MVP_SPEC) ? false : 'the live specification is absent: specs/speclevel-mvp',
