@@ -53,28 +53,34 @@ function compareFindings(a, b) {
   return 0;
 }
 
-// Wave rank per task number. A graph that did not parse places nothing, so an
-// edge it might have stated cannot be judged and is not invented.
-function waveRanks(graph) {
-  const rankOf = new Map();
+// The graph's waves in wave order, each holding its task numbers as strings in
+// the order the graph lists them. A graph that did not parse places nothing, so
+// an edge it might have stated cannot be judged and is not invented.
+function waveOrder(graph) {
+  const waves = [];
   if (!graph.found || graph.error !== null) {
-    return rankOf;
+    return waves;
   }
-  const waves = graph.waves.map((wave) => {
-    const entry = wave !== null && typeof wave === 'object' && !Array.isArray(wave) ? wave : {};
-    return {
+  for (const raw of Array.isArray(graph.waves) ? graph.waves : []) {
+    const entry = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    waves.push({
       id: String(entry.id),
-      tasks: Array.isArray(entry.tasks) ? entry.tasks : [],
-    };
-  });
+      tasks: Array.isArray(entry.tasks) ? entry.tasks.map((task) => String(task)) : [],
+    });
+  }
   // "Earlier wave" is numeric when every id is a number; otherwise the listed
   // order is the wave order, the same reading `checkGraph` makes.
   if (waves.every((wave) => /^-?[0-9]+$/.test(wave.id))) {
     waves.sort((a, b) => Number(a.id) - Number(b.id));
   }
+  return waves;
+}
+
+// Wave rank per task number, from the waves `waveOrder` returned.
+function waveRanks(waves) {
+  const rankOf = new Map();
   waves.forEach((wave, rank) => {
-    for (const raw of wave.tasks) {
-      const number = String(raw);
+    for (const number of wave.tasks) {
       if (!rankOf.has(number)) {
         rankOf.set(number, rank);
       }
@@ -171,22 +177,28 @@ function cycles(nodes, edges) {
   return found;
 }
 
-// The block the brief's declared set attaches to: the first block in wave
-// order, a block the graph places nowhere counting only after every placed one.
-function firstBlock(parsed, rankOf) {
-  let best = null;
-  let bestRank = Infinity;
-  let bestIndex = Infinity;
-  parsed.order.forEach((number, position) => {
-    const rank = rankOf.get(String(number));
-    const value = rank === undefined ? Infinity : rank;
-    if (value < bestRank || (value === bestRank && position < bestIndex)) {
-      best = String(number);
-      bestRank = value;
-      bestIndex = position;
+// The block a brief's declared set attaches to: the first block in wave order —
+// waves as the graph lists them, and inside one wave the graph's own listing
+// order — a block the graph places nowhere counting only after every placed
+// one, in file order. The one reading the plan and this checker both take.
+export function carrierBlock(tasks, waves) {
+  const placed = new Set();
+  for (const wave of waves) {
+    for (const raw of wave.tasks) {
+      const number = String(raw);
+      placed.add(number);
+      if (tasks.items.has(number)) {
+        return number;
+      }
     }
-  });
-  return best;
+  }
+  for (const raw of tasks.order) {
+    const number = String(raw);
+    if (!placed.has(number)) {
+      return number;
+    }
+  }
+  return null;
 }
 
 function specName(spec) {
@@ -283,7 +295,8 @@ export function checkBlockedBy({
   };
 
   const graph = parseGraph(source);
-  const rankOf = waveRanks(graph);
+  const waves = waveOrder(graph);
+  const rankOf = waveRanks(waves);
 
   // The declared edges of every task block.
   const declared = [];
@@ -367,7 +380,7 @@ export function checkBlockedBy({
     const field = briefLine(brief);
     if (field !== null) {
       const declaredBrief = parseBlockedBy(field.value, 'brief');
-      const self = firstBlock(parsed, rankOf);
+      const self = carrierBlock(parsed, waves);
       const name = specName(spec);
       const root = specRoot(spec);
       for (const piece of declaredBrief.malformed) {

@@ -163,3 +163,30 @@ test('an edge the waves already imply and a brief id of another specification pr
     [],
   );
 });
+
+// The carrier inside one wave is the graph's own listing order, not the file's: wave 0 lists 2 before
+// 1, so 2 carries the brief's declared set even though the file writes 1 first — the same block
+// `plan` names (test/commands/plan.test.js, "the graph's listing order settles the carrier").
+const REORDERED = [
+  '- [ ] 1. First in the file',
+  '- [ ] 2. First in the graph',
+  '- [ ] 3. Later',
+  '',
+  waves('{ "waves": [ { "id": 0, "tasks": ["2", "1"] }, { "id": 1, "tasks": ["3"] } ] }'),
+].join('\n');
+
+test('the graph\'s listing order settles the carrier inside one wave', () => {
+  const tree = createMemoryTree({ 'specs/demo/tasks.md': REORDERED });
+
+  // 2 is the carrier: declaring it on the brief is the self edge, which only the graph's order finds.
+  assert.deepEqual(
+    triples(checkBlockedBy({ text: REORDERED, spec: 'specs/demo', tree, brief: briefOf('demo#2_') })),
+    ['brief.md:7:TASK_BLOCKED_BY_SELF'],
+  );
+
+  // 1 is not the carrier, so its id is an ordinary resolved blocker and produces nothing.
+  assert.deepEqual(
+    checkBlockedBy({ text: REORDERED, spec: 'specs/demo', tree, brief: briefOf('demo#1_') }),
+    [],
+  );
+});
