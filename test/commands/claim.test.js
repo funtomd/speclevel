@@ -221,6 +221,25 @@ test('an unknown task is E_TASK_NOT_FOUND, exit 2', () => {
   });
 });
 
+test('claiming a heavy specification earlier than in-progress is E_NOT_STARTED', () => {
+  withRepo((dir) => {
+    const intent = path.join(dir, 'specs', 'demo', 'intent.md');
+    writeFileSync(intent, '---\nstatus: approved\nupdated: 2026-12-12\n---\n');
+    const before = state(dir);
+
+    assertRefused(dir, claim(dir), 'E_NOT_STARTED', 1, before);
+    assert.equal(evidenceExists(dir, '1'), false);
+
+    // The same claim is allowed once the branch is recorded: the refusal is the status's, not the
+    // fixture's.
+    writeFileSync(intent, '---\nstatus: in-progress\nbranch: feature/demo\nstarted: 2026-12-12\n'
+      + 'updated: 2026-12-12\n---\n');
+    const started = claim(dir);
+    assert.equal(started.status, 0, started.stderr);
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+  });
+});
+
 test('an unknown specification is E_SPEC_NOT_FOUND, exit 2', () => {
   withRepo((dir) => {
     const before = state(dir);
@@ -660,6 +679,44 @@ test('claim without a number skips a task whose dependency is still open', () =>
     assert.match(result.stderr, /^E_NO_SUBJECT_TASK: /m);
     assert.deepEqual(lightSnapshot(dir, '2'), before, 'a refusal wrote nothing');
   }, claimed);
+});
+
+test('claim without a number skips the first block whose declared blocker is still open', () => {
+  const plan = `# Tasks: demo
+
+- [ ] 1. Carry the query string
+  - Files: \`src/link.js\`
+  - Outputs: \`src/link.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 2. Keep the target parameter
+  - Files: \`src/query.js\`
+  - Outputs: \`src/query.js\`
+  - Inputs: \`src/link.js\`
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1","2"]}]}
+\`\`\`
+`;
+  const brief = briefWith([['State: open\n', 'State: open\n\n_BlockedBy: demo#2\n']]);
+  withLightRepo(brief, (dir) => {
+    // The brief's declared id attaches to the first block in wave order; task 2 is still open, so
+    // the plan calls that block blocked and the default claim takes the next one instead.
+    const result = cli(dir, ['claim', 'demo', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#2:   -> ~\n');
+    assert.match(tasksText(dir), /^- \[ \] 1\. Carry the query string$/m, 'the blocked block is untouched');
+    assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
+  }, plan);
 });
 
 test('claim without a number refuses E_NO_SUBJECT_TASK when nothing is open', () => {

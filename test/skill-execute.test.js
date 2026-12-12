@@ -127,6 +127,14 @@ test('the numbered steps keep their order', () => {
   }
 });
 
+test('an open declared blocker stops the run with its own code and releases the task', () => {
+  const source = skill();
+  assert.ok(source.includes('D_NOT_READY'), 'the refusal reports D_NOT_READY');
+  assert.ok(source.includes('D_MANUAL_BLOCKED'), 'an open manual blocker reports the more specific code');
+  assert.match(source, /name the open ids/);
+  assert.match(source, /release the task/);
+});
+
 test('the rationalization table carries four or five excuse rows and a replacement per row', () => {
   const source = skill();
   assert.match(source, /^## Rationalization table$/m);

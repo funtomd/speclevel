@@ -70,6 +70,13 @@ The claim moves the task to `[~]`, records the owner and opens the evidence file
 the report will print, not an alias. Code is read after the claim, never before: the claim is
 what tells every other agent that the task is taken.
 
+A task whose declared blocker is open is never worked. `blockedBy` in the plan is the union of
+the wave order, the `after` edges and the block's own `_BlockedBy:` line, and its open subset is
+the part that is not finished yet: when that subset is not empty, stop the run with
+`D_NOT_READY`, name the open ids, and release the task so no claim of this run stays behind.
+When one of the open ids is a manual task, `D_MANUAL_BLOCKED` is the code that wins and
+`D_NOT_READY` names the rest.
+
 ## 4. Build the bundle
 
 ```

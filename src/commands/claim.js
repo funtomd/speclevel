@@ -36,10 +36,11 @@ import {
   rewriteState,
 } from '../markers.js';
 import { assertValid } from '../schema.js';
-import { lightEligible, makeBlockedBy, readAfter, readWaves } from './plan.js';
+import { briefBlockedBy, lightEligible, makeBlockedBy, readAfter, readWaves } from './plan.js';
 
 const TASKS_FILE = 'tasks.md';
 const BRIEF_FILE = 'brief.md';
+const INTENT_FILE = 'intent.md';
 const DEFAULT_SPECS_DIR = 'specs';
 const COMMANDS = new Set(['claim', 'done', 'release']);
 
@@ -423,12 +424,15 @@ function waveOrderedNumbers(waves, tasks) {
 // and whose owner comment names the caller, and never an unclaimed block. `claim` holds every
 // candidate to the plan's own eligibility rule — a block whose dependency is not finished is never
 // the subject, exactly as `plan` never hands it out — so a default claim cannot reach dependent work
-// early. `done` and `release` are not filtered by eligibility: a block that is already claimed is
-// already in hand, and the contract says the `[~]` they take is the caller's own (contracts/brief.md,
-// the open task).
-function defaultSubject(name, tasks, graph, owner) {
+// early. The blockers are the plan's union of the derived and the declared set, the brief's declared
+// ids handed over exactly as the plan's two readers do, so the default subject can never take a
+// block the plan calls blocked. `done` and `release` are not filtered by eligibility: a block that is
+// already claimed is already in hand, and the contract says the `[~]` they take is the caller's own
+// (contracts/brief.md, the open task).
+function defaultSubject(name, tasks, graph, owner, briefText, specName) {
   const waves = readWaves(graph);
-  const { setOf } = makeBlockedBy(waves, readAfter(graph), tasks.items);
+  const declared = briefBlockedBy(briefText, specName, tasks, waves);
+  const { setOf } = makeBlockedBy(waves, readAfter(graph), tasks.items, declared);
   for (const number of waveOrderedNumbers(waves, tasks)) {
     const task = tasks.items.get(number);
     if (task === undefined) {
@@ -452,6 +456,18 @@ function noSubjectMessage(name) {
   return name === 'claim'
     ? 'the plan holds no open [ ] task to claim'
     : `the plan holds no [~] task claimed by this owner to ${name}`;
+}
+
+// The heavy lane's primary artifact, read for the one status its claim refuses on. A specification
+// without the file, or without a status the lifecycle knows, has nothing to refuse and keeps the
+// base behaviour: only a status earlier than `in-progress` stops the claim.
+function heavyStatus(specDir) {
+  const file = path.join(specDir, INTENT_FILE);
+  if (!existsSync(file)) {
+    return null;
+  }
+  const parsed = parseFrontmatter(readText(file));
+  return parsed.ok && typeof parsed.fields.status === 'string' ? parsed.fields.status : null;
 }
 
 // The state the plan derives once `number` carries `marker`.
@@ -491,7 +507,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
   const requested = task === null || task === undefined ? null : String(task);
   let taskNumber = requested;
   if (taskNumber === null) {
-    taskNumber = defaultSubject(name, plan.tasks, plan.graph, owner);
+    taskNumber = defaultSubject(name, plan.tasks, plan.graph, owner, brief.text, spec);
     if (taskNumber === null) {
       throw new CliError('E_NO_SUBJECT_TASK', noSubjectMessage(name), EXIT_FINDINGS);
     }
@@ -711,6 +727,17 @@ export async function run(name, argv, globals = {}) {
   }
 
   if (name === 'claim') {
+    // The started rule of both lanes: a specification earlier than `in-progress` has no branch and
+    // no task to claim, and the answer is the light lane's own refusal.
+    const status = heavyStatus(specDir);
+    const ordinal = status === null ? null : stateOrdinal(status);
+    if (ordinal !== null && ordinal < stateOrdinal('in-progress')) {
+      throw new CliError(
+        'E_NOT_STARTED',
+        `specification status "${status}" is earlier than in-progress`,
+        EXIT_FINDINGS,
+      );
+    }
     if (found.marker === 'x') {
       throw new CliError('E_TASK_STATE', `task ${taskNumber} is already done`, EXIT_FINDINGS);
     }
