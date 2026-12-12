@@ -59,7 +59,7 @@ import { checkDeviations } from './deviations.js';
 import { checkKind } from './kind.js';
 import { checkAssets } from './assets.js';
 import { briefWords, checkBrief, parseBrief } from './brief.js';
-import { checkBriefBody, checkSetParagraphs, checkTaskBlock } from './prose.js';
+import { checkBriefBody, checkSetParagraphs, checkTaskBlock, RECORD_KINDS } from './prose.js';
 import { checkNormalForm } from './normform.js';
 import { checkOwnership } from './ownership.js';
 
@@ -211,12 +211,6 @@ const CHECKER_OF_ABSENT_CODE = Object.freeze({
 });
 
 const EVIDENCE_DIR = 'evidence';
-
-// The three artifacts that quote what was said rather than state a contract (specs/set-unvalued/
-// contracts/sets.md, "A normative artifact"): the grilled log, the review ledger and the deviations
-// ledger. The counted-set scan is handed every artifact the run holds with its kind, so this list is
-// the dispatch's and never the scan's.
-const RECORD_ARTIFACTS = Object.freeze(['grill.md', 'review.md', 'deviations.md']);
 
 // The two lifecycle states a plain run skips.
 const SKIPPED_STATUSES = new Set(['draft', 'archived']);
@@ -668,7 +662,7 @@ function runOne(name, context) {
         artifacts: artifactEntries.map((entry) => ({
           file: entry.file,
           text: blankFrontmatter(entry.text),
-          kind: RECORD_ARTIFACTS.includes(entry.file) ? 'record' : 'normative',
+          kind: RECORD_KINDS.includes(artifactForPath(entry.file)) ? 'record' : 'normative',
         })),
         plan: { text: blankFrontmatter(files.tasks ?? ''), tasks: taskSet.items },
         glossary: readText(tree, 'glossary.md'),
@@ -710,14 +704,12 @@ function runOne(name, context) {
 // The prose checker over the lane's text: the behaviour and acceptance sections
 // of a light brief, and every task block of a heavy specification, fed one block
 // at a time with the line its header sits on. The counted-set scan runs over every
-// artifact the run already holds, with the kind that artifact carries: the three
-// ledgers of a specification quote what was said, so they are handed over as records
-// and the scan never reads a record's text.
+// artifact the run already holds with the kind `artifactForPath` returns for it,
+// handed over unchanged: the scan itself knows which of those kinds are records.
 function runProse({ lane, files, taskSet, artifactEntries }) {
   const findings = [];
   for (const entry of artifactEntries) {
-    const kind = RECORD_ARTIFACTS.includes(entry.file) ? 'record' : 'normative';
-    findings.push(...checkSetParagraphs(entry.text, entry.file, kind));
+    findings.push(...checkSetParagraphs(entry.text, entry.file, artifactForPath(entry.file)));
   }
   if (lane === 'light') {
     findings.push(...checkBriefBody(files.brief ?? '', { file: 'brief.md' }));
