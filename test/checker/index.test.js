@@ -194,6 +194,7 @@ test('CHECK_ORDER fixes the pipeline order and the subset names the contract all
     'kind',
     'prose',
     'seams',
+    'retro',
   ]);
 });
 
@@ -215,7 +216,7 @@ test('the lane tables are the closed set of the lanes contract', () => {
   ]);
   assert.deepEqual(
     [...LANE_CHECKS.heavy].filter((name) => !LANE_CHECKS.light.includes(name)),
-    ['intent', 'architecture', 'seams', 'contracts', 'grill', 'structure', 'amendment', 'deviations'],
+    ['intent', 'architecture', 'seams', 'contracts', 'grill', 'structure', 'amendment', 'deviations', 'retro'],
   );
   // The checkers a light plan needs run in both lanes; the ones that stay behind read the
   // heavy suite alone.
@@ -684,4 +685,72 @@ test("the prose checker reads the lane's own text", () => {
   );
   const codes = dirty.report.checked[0].findings.map((finding) => finding.code);
   assert.deepEqual(codes, ['PROSE_PATH']);
+});
+
+// The retro and the rejected register are the heavy lane's two newest grammars.
+// The register lives in a subdirectory the amendment family's reader never enters,
+// so the family's check reads it through the directory reader beside the amendments.
+const RETRO = `# Retro: demo
+
+## Finding 1
+
+- **Kind.** opinion
+- **Evidence.** \`tasks.md:41\` \u2014 two task blocks declared the same output path.
+- **Proposal.** checker rule TASK_DUPLICATE_OUTPUT
+`;
+
+const REJECTED = `# Rejected: three-lanes
+
+- **Requested.** A third lane for defects.
+- **Refused.** 2026-12-07.
+- **Reason.** A third lane needs a third rule for choosing it.
+`;
+
+const WITH_RECORDS = {
+  ...CLEAN,
+  'specs/demo/retro.md': RETRO,
+  'specs/demo/amendments/rejected/three-lanes.md': REJECTED,
+};
+
+test('the heavy lane reads a retro and the rejected register', () => {
+  const entry = entryOf(check(WITH_RECORDS).report, 'specs/demo');
+  const retro = entry.findings.filter((finding) => finding.code === 'RETRO_BAD_KIND');
+  const register = entry.findings.filter((finding) => finding.code === 'AMENDMENT_NO_REASON');
+
+  assert.equal(retro.length, 1, JSON.stringify(entry.findings));
+  assert.equal(retro[0].file, 'retro.md');
+  assert.equal(register.length, 1);
+  assert.equal(register[0].file, 'amendments/rejected/three-lanes.md');
+  // The record names no author and no reopen condition, which is a second code, not a second reason.
+  assert.equal(
+    entry.findings.filter((finding) => finding.code === 'AMENDMENT_NO_REOPEN').length,
+    1,
+  );
+});
+
+test('a specification with no retro and no rejected directory reports neither family', () => {
+  const codes = entryOf(check(CLEAN).report, 'specs/demo').findings.map((finding) => finding.code);
+
+  assert.equal(
+    codes.some((code) => code.startsWith('RETRO_') || code.startsWith('AMENDMENT_NO_')),
+    false,
+    JSON.stringify(codes),
+  );
+});
+
+test('--only=amendments reads both grammars of the family', () => {
+  const { report } = check(WITH_RECORDS, { artifact: 'amendments' });
+  const codes = entryOf(report, 'specs/demo').findings.map((finding) => finding.code);
+
+  assert.equal(report.subset, 'amendments');
+  assert.ok(codes.includes('AMENDMENT_NO_REASON'), JSON.stringify(codes));
+  assert.ok(codes.includes('AMENDMENT_NO_REOPEN'), JSON.stringify(codes));
+});
+
+test('the retro subset runs one checker', () => {
+  const { report } = check(WITH_RECORDS, { artifact: 'retro' });
+  const findings = entryOf(report, 'specs/demo').findings;
+
+  assert.equal(report.subset, 'retro');
+  assert.deepEqual(findings.map((finding) => finding.code), ['RETRO_BAD_KIND']);
 });

@@ -1,0 +1,11 @@
+{
+  "only": "retro",
+  "codes": [
+    "RETRO_NO_FINDINGS"
+  ],
+  "lines": {
+    "RETRO_NO_FINDINGS": [
+      null
+    ]
+  }
+}

@@ -169,6 +169,18 @@ const ERROR_TABLE = [
   // From contracts/record.md "## Findings": the one code the recording verb's checker adds, last
   // because that contract is the third table this specification contributes.
   ['RECORD_SCOPE_NARROW', 'critical'],
+  // From specs/retro-register/contracts/amendments.md "## Errors": the retro rows, then the three
+  // rows of the rejected register. The register shares the `AMENDMENT_` namespace and nothing else
+  // with the frontmatter family. The table's exits and the grill's skill refusal carry no severity,
+  // so they are not findings and do not enter.
+  ['RETRO_BAD_KIND', 'critical'],
+  ['RETRO_NO_RULE_ID', 'critical'],
+  ['RETRO_NO_STANDARD', 'critical'],
+  ['RETRO_NO_EVIDENCE', 'warn'],
+  ['RETRO_NO_FINDINGS', 'warn'],
+  ['AMENDMENT_NO_TITLE', 'critical'],
+  ['AMENDMENT_NO_REASON', 'critical'],
+  ['AMENDMENT_NO_REOPEN', 'warn'],
   // From specs/set-unvalued/contracts/sets.md "## Errors": the counted-set scan's one code, appended
   // last because that contract is the newest table the catalogue unions.
   ['SET_UNVALUED', 'warn'],

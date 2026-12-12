@@ -1,0 +1,11 @@
+{
+  "only": "amendments",
+  "codes": [
+    "AMENDMENT_NO_REOPEN"
+  ],
+  "lines": {
+    "AMENDMENT_NO_REOPEN": [
+      1
+    ]
+  }
+}
