@@ -202,3 +202,67 @@ test('the rule is one paragraph: the sentence verbatim, then both mechanism name
     ],
   );
 });
+
+// The rule of specs/task-width/contracts/width.md: one paragraph that opens with the contract's sentence
+// and names, inside that same paragraph, the counted set and the two findings standing alone leans on.
+// The contract is a planning artefact, so its read skips where the directory is absent.
+const WIDTH_CONTRACT = path.join(ROOT, 'specs', 'task-width', 'contracts', 'width.md');
+const WIDTH_ASSET = 'assets/skills/internal/speclevel-author/SKILL.md';
+
+const WIDTH_LIVE = (() => {
+  try {
+    return { text: read(WIDTH_CONTRACT), missing: null };
+  } catch {
+    return { text: null, missing: 'the live specification is absent: specs/task-width/contracts/width.md' };
+  }
+})();
+
+/** The contract's rule quotation, `>` markers stripped, with every run of whitespace collapsed to one space. */
+function widthSentence(contract) {
+  const anchor = contract.indexOf('carries it verbatim:');
+  assert.ok(anchor !== -1, 'the width contract must state the rule as a quotation');
+  const quoted = contract.slice(anchor).match(/^(>[^\n]*\n?)+/m);
+  assert.ok(quoted, 'the width contract must carry the rule in a quotation');
+  return flatten(quoted[0].replace(/^> ?/gm, '').trim());
+}
+
+/** The paragraph of the asset that opens with a sentence once whitespace is collapsed, or null. */
+function paragraphStarting(text, sentence) {
+  return text.split(/\n{2,}/).find((block) => flatten(block).trim().startsWith(sentence)) ?? null;
+}
+
+const WIDTH_NAMES = [
+  'TASK_TOO_WIDE',
+  'TASK_IS_A_WAVE',
+  'counted set',
+  'one verification run',
+  'A block stands alone',
+  'TASK_NO_IO',
+  'GRAPH_UNOWNED_INPUT',
+];
+
+test('the width rule is the contract sentence, verbatim in one paragraph', { skip: WIDTH_LIVE.missing || false }, () => {
+  const sentence = widthSentence(WIDTH_LIVE.text);
+  assert.ok(paragraphStarting(skill, sentence), `the asset carries the width rule verbatim: ${WIDTH_ASSET}`);
+});
+
+test('the width paragraph names both codes, the counted set and the findings of standing alone', { skip: WIDTH_LIVE.missing || false }, () => {
+  const block = paragraphStarting(skill, widthSentence(WIDTH_LIVE.text));
+  assert.ok(block, `the asset carries the width rule paragraph: ${WIDTH_ASSET}`);
+  for (const name of WIDTH_NAMES) {
+    assert.ok(flatten(block).includes(name), `the width paragraph names "${name}"`);
+  }
+});
+
+test('a ceiling is named once: the rule paragraph is its only statement in the asset', () => {
+  for (const ceiling of ['five', 'eight']) {
+    const named = skill.match(new RegExp(`\\b${ceiling}\\b`, 'g')) ?? [];
+    assert.equal(named.length, 1, `the asset states the ceiling "${ceiling}" ${named.length} times`);
+  }
+});
+
+test('the never list refuses to leave a block at a width that is a wave', () => {
+  const never = skill.slice(skill.indexOf('## What it never does'));
+  assert.match(never, /never leaves a block wider than the critical ceiling/, 'the bullet forbids the width');
+  assert.match(flatten(never), /at that width the block is a wave, not a task/, 'the bullet says what that width is');
+});
