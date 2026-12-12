@@ -1,0 +1,19 @@
+{
+  "only": "tasks",
+  "codes": [
+    "TASK_TOO_WIDE",
+    "TASK_IS_A_WAVE",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "TASK_TOO_WIDE": [
+      3
+    ],
+    "TASK_IS_A_WAVE": [
+      12
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

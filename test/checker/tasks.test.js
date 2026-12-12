@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { severityOf } from '../../src/findings.js';
 import { parseRequirements } from '../../src/checker/intent.js';
-import { checkTasks } from '../../src/checker/tasks.js';
+import { TASK_PATHS_CRITICAL, TASK_PATHS_WARN, checkTasks } from '../../src/checker/tasks.js';
 import { parseTasks, rewriteLine } from '../../src/markers.js';
 
 const TASKS = new URL('../../specs/speclevel-mvp/tasks.md', import.meta.url);
@@ -76,6 +76,16 @@ function outline(findings) {
 
 function codes(findings) {
   return findings.map((finding) => finding.code);
+}
+
+// `speclevel-mvp` closed before the width count shipped, and the count has no grandfather field:
+// a repository-wide run still lists that plan's historical wide blocks (specs/task-width/
+// architecture.md, "The historical blocks stay visible"). The two live-plan tests below judge
+// everything the count does not claim.
+const WIDTH_CODES = new Set(['TASK_TOO_WIDE', 'TASK_IS_A_WAVE']);
+
+function withoutWidth(findings) {
+  return findings.filter((finding) => !WIDTH_CODES.has(finding.code));
 }
 
 // Every task line in the fixture, in document order.
@@ -179,6 +189,90 @@ test('TASK_DUPLICATE_OUTPUT is reported at the later task line', () => {
 
   assert.deepEqual(outline(duplicate), [['TASK_DUPLICATE_OUTPUT', lines[1]]]);
   assert.equal(duplicate[0].severity, 'critical');
+});
+
+test('five counted paths are silent and six or eight report TASK_TOO_WIDE', () => {
+  const silent = checkTasks({ text: doc(block(1, { files: ['a', 'b', 'c'], outputs: ['d', 'e'] })) });
+  assert.equal(codes(silent).includes('TASK_TOO_WIDE'), false);
+  assert.equal(codes(silent).includes('TASK_IS_A_WAVE'), false);
+
+  for (const outputs of [['d', 'e', 'f'], ['d', 'e', 'f', 'g', 'h']]) {
+    const findings = checkTasks({ text: doc(block(1, { files: ['a', 'b', 'c'], outputs })) });
+    const wide = findings.filter((finding) => finding.code === 'TASK_TOO_WIDE');
+
+    assert.deepEqual(outline(wide), [['TASK_TOO_WIDE', 7]]);
+    assert.equal(wide[0].severity, 'warn');
+    assert.equal(codes(findings).includes('TASK_IS_A_WAVE'), false);
+  }
+});
+
+test('nine counted paths report TASK_IS_A_WAVE and never TASK_TOO_WIDE beside it', () => {
+  const findings = checkTasks({
+    text: doc(block(1, { files: ['a', 'b', 'c', 'd', 'e'], outputs: ['f', 'g', 'h', 'i'] })),
+  });
+
+  assert.deepEqual(outline(findings), [
+    ['TASK_STATUS', null],
+    ['TASK_IS_A_WAVE', 7],
+  ]);
+  assert.equal(findings[1].severity, 'critical');
+  assert.equal(codes(findings).includes('TASK_TOO_WIDE'), false);
+});
+
+test('a block with no file line is TASK_NO_FILES only, never a width finding', () => {
+  const text = doc(
+    block(1, { omit: ['files'], outputs: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] }),
+  );
+  const findings = checkTasks({ text });
+
+  assert.deepEqual(outline(findings), [
+    ['TASK_STATUS', null],
+    ['TASK_NO_FILES', 7],
+  ]);
+});
+
+test('a path on both lines counts once, and the output and input literals count nothing', () => {
+  const shared = ['a', 'b', 'c', 'd', 'e'];
+  const both = checkTasks({ text: doc(block(1, { files: shared, outputs: shared })) });
+  assert.equal(codes(both).includes('TASK_TOO_WIDE'), false);
+  assert.equal(codes(both).includes('TASK_IS_A_WAVE'), false);
+
+  const none = checkTasks({ text: doc(block(1, { files: shared, outputs: ['none'] })) });
+  assert.equal(codes(none).includes('TASK_TOO_WIDE'), false);
+
+  const inputs = checkTasks({
+    text: doc(
+      block(1, {
+        files: ['a', 'b'],
+        outputs: ['c'],
+        inputs: ['i1', 'i2', 'i3', 'i4', 'i5', 'i6'],
+      }),
+    ),
+  });
+  assert.equal(codes(inputs).includes('TASK_TOO_WIDE'), false);
+});
+
+test('the width constants hold the last value of each band', () => {
+  assert.equal(TASK_PATHS_WARN, 5);
+  assert.equal(TASK_PATHS_CRITICAL, 8);
+});
+
+test('each width message names its count, its ceiling and the remedy', () => {
+  const warn = checkTasks({
+    text: doc(block(1, { files: ['a', 'b', 'c'], outputs: ['d', 'e', 'f'] })),
+  });
+  assert.equal(
+    warn.find((finding) => finding.code === 'TASK_TOO_WIDE').message,
+    'task 1 names 6 paths across Files and Outputs, more than five: split the block into a wave of tasks',
+  );
+
+  const critical = checkTasks({
+    text: doc(block(1, { files: ['a', 'b', 'c', 'd', 'e'], outputs: ['f', 'g', 'h', 'i'] })),
+  });
+  assert.equal(
+    critical.find((finding) => finding.code === 'TASK_IS_A_WAVE').message,
+    'task 1 names 9 paths across Files and Outputs, more than eight: split it into a wave of tasks, because at that width it already is one',
+  );
 });
 
 test('TASK_NO_REQUIREMENTS_REF covers both an absent and an empty line', () => {
@@ -336,10 +430,10 @@ test('the repository tasks.md is structurally clean and reports its own counters
     requirementNumbers: realRequirements(),
   });
 
-  const structural = findings.filter(
+  const structural = withoutWidth(findings).filter(
     (finding) => finding.code !== 'TASK_STATUS' && finding.code !== 'TASK_IN_PROGRESS',
   );
-  assert.deepEqual(structural, [], 'the repository plan carries no structural finding');
+  assert.deepEqual(structural, [], 'the repository plan carries no structural finding outside the width count');
 
   const status = findings.filter((finding) => finding.code === 'TASK_STATUS');
   assert.equal(status.length, 1);
@@ -380,7 +474,7 @@ test('claiming a task on the repository tasks.md reports exactly the two counter
     requirementNumbers: realRequirements(),
   });
   assert.deepEqual(
-    findings.map((finding) => [finding.code, finding.message]),
+    withoutWidth(findings).map((finding) => [finding.code, finding.message]),
     [
       ['TASK_IN_PROGRESS', `claimed ${counts.claimed}`],
       ['TASK_STATUS', `open ${counts.open}, claimed ${counts.claimed}, done ${counts.done}`],

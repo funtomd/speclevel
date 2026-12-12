@@ -206,6 +206,11 @@ const ERROR_TABLE = [
   ['ALGORITHM_IN_PROSE', 'warn'],
   ['OWNERSHIP_UNDECLARED', 'critical'],
   ['TERM_REDEFINED', 'warn'],
+  // From specs/task-width/contracts/width.md "## Errors": the two bands of the width count, in the
+  // order that table states them, appended last because that contract is the newest table the
+  // catalogue unions.
+  ['TASK_TOO_WIDE', 'warn'],
+  ['TASK_IS_A_WAVE', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(
