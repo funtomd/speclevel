@@ -155,9 +155,6 @@ const PENDING = {
   EXPLORE_INSIDE_SPECS: 9,
   // task 20 - src/checker/record.js
   RECORD_SCOPE_NARROW: 20,
-  // seams task 4 - test/fixtures/seam-incomplete/. The row lands with the catalogue and its checker
-  // and leaves with the fixture, so the corpus walk passes in both directions.
-  SEAM_INCOMPLETE: 4,
 };
 
 function producedCodes() {

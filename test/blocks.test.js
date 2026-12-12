@@ -1,4 +1,4 @@
-// Text-only proof of the block skeletons: the eight addable kinds and the six light-lane section
+// Text-only proof of the block skeletons: the eight addable kinds and the seven light-lane section
 // skeletons each carry every element their contract declares, are deliberately red until an author
 // fills them, and stay inside the repository boundaries. The structure checker from task 23 is not
 // imported: this test reads text.
@@ -208,9 +208,11 @@ const KINDS = [
   },
 ];
 
-// The six section skeletons the light lane adds. They are fragments of one brief, not addable
+// The seven section skeletons the light lane adds. They are fragments of one artifact, not addable
 // kinds, so they carry no structure-table row and no tool slot: only their own required element,
-// the shared placeholder marker and the shared repository boundary.
+// the shared placeholder marker and the shared repository boundary. The first six are in the brief
+// contract's block order; `seam.md` is the architecture template's section, which that contract does
+// not order, so it is appended.
 const LIGHT = [
   {
     file: 'behaviour.md',
@@ -241,6 +243,27 @@ const LIGHT = [
     file: 'brief-state.md',
     raw: [/^State: .+$/m],
     filled: [/^State: .+$/m],
+  },
+  {
+    file: 'seam.md',
+    raw: [
+      /^## Seams$/m,
+      /^<!-- .+$/m,
+      /^### Seam <N>: .+$/m,
+      /^- \*\*Interface\.\*\* .+$/m,
+      /^- \*\*Catches\.\*\* .+$/m,
+      /^- \*\*Misses\.\*\* .+$/m,
+      /^- \*\*Status\.\*\* .+$/m,
+    ],
+    filled: [
+      /^## Seams$/m,
+      /^<!-- .+$/m,
+      /^### Seam \d+: .+$/m,
+      /^- \*\*Interface\.\*\* .+$/m,
+      /^- \*\*Catches\.\*\* .+$/m,
+      /^- \*\*Misses\.\*\* .+$/m,
+      /^- \*\*Status\.\*\* .+$/m,
+    ],
   },
 ];
 
@@ -313,7 +336,7 @@ for (const kind of [...KINDS, ...LIGHT]) {
   });
 }
 
-test('assets/blocks holds exactly the eight addable block kinds and the six light-lane skeletons', () => {
+test('assets/blocks holds exactly the eight addable block kinds and the seven light-lane skeletons', () => {
   const entries = readdirSync(BLOCKS).sort();
   assert.deepEqual(entries, [...KINDS, ...LIGHT].map((kind) => kind.file).sort());
   for (const name of entries) {

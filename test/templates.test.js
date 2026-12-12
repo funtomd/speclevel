@@ -239,6 +239,21 @@ test('the brief template is a deliberately red skeleton of the light lane', () =
   );
 });
 
+test('the architecture template carries the seam section between the command surface and the data impact', () => {
+  const text = read(path.join(TEMPLATES, 'architecture.md'));
+
+  const start = text.indexOf('## Seams');
+  assert.notEqual(start, -1, 'the template carries the Seams section');
+  assert.ok(text.indexOf('## CLI Surface') < start, 'the seam section follows the command surface');
+
+  const section = text.slice(start, text.indexOf('## Data Impact'));
+  assert.ok(section.length > 0, 'the seam section precedes the data impact');
+  for (const field of ['Interface', 'Catches', 'Misses', 'Status']) {
+    assert.match(section, new RegExp(`^- \\*\\*${field}\\.\\*\\* `, 'm'), `the example block carries ${field}`);
+  }
+  assert.match(section, /none \u2014 <reason>/, 'the template states the none form with its reason');
+});
+
 test('the intent template names the heavy lane from birth', () => {
   const text = read(path.join(TEMPLATES, 'intent.md'));
   assert.match(text, /^kind: heavy$/m, 'the intent template declares the heavy lane');
