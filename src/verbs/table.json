@@ -453,6 +453,21 @@
       "flags": ["--force"],
       "module": "./commands/update.js",
       "door": null
+    },
+    {
+      "verb": "retro",
+      "command": "retro",
+      "aliases": [],
+      "argument": "slug, or apply with a slug and the finding index",
+      "preconditions": "the reading form none; apply needs an open finding, a tree with no other change and a commit",
+      "artifact": "one line per finding, or the applied line and its one-path commit",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "retro <spec>",
+      "summary": "Print a specification's retro findings, or stamp one applied",
+      "flags": ["--specs-dir"],
+      "module": "./commands/retro.js",
+      "door": null
     }
   ]
 }

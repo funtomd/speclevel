@@ -148,6 +148,7 @@ speclevel release billing 3
 speclevel context billing 3
 speclevel resolve "write a spec for billing"
 speclevel update
+speclevel retro demo
 ```
 
 A bare `speclevel` prints the usage and one summary line per specification and decides nothing. An
