@@ -122,6 +122,22 @@ test('step 5 records the round through the verb and returns one line', () => {
   assert.match(step, /copies the verdict, the date and the blocker count out\s+of the last round/i);
   assert.match(step, /exactly one line and nothing else/i);
 });
+// The amendment paragraph of the review contract: a delta is judged on three reads, two rounds per
+// revision, its verdict appended to the amendment itself, and no second whole-specification pass.
+test('an amendment is reviewed as a delta, not as a second whole-specification pass', () => {
+  const delta = flatten(section(skill, '## An amendment is reviewed as a delta').join('\n'));
+  assert.match(
+    delta,
+    /the amendment file, the fragments it names in `## Fragments`, and its `evidence`/i,
+    'the delta reads the amendment, the fragments it names and its evidence, and nothing else',
+  );
+  assert.match(delta, /whole-specification review is never re-run/i, 'the whole-spec pass is never re-run');
+  assert.match(delta, /two rounds per revision/i, 'the budget is two rounds per revision');
+  assert.match(delta, /appends its verdict to the amendment file/i, 'the verdict lands in the amendment file');
+  const start = skill.indexOf('## An amendment is reviewed as a delta');
+  assert.ok(start > skill.indexOf('## Step 5'), 'the delta section follows the five steps');
+  assert.ok(start < skill.indexOf('## The frontmatter of intent.md'), 'the delta section precedes the frontmatter');
+});
 test('the documented round heading parses against the two real rounds', { skip: REAL_REVIEW_LIVE.missing || false }, () => {
   assert.ok(skill.includes('on <model>'), 'the shape carries the model clause');
   const headings = REAL_REVIEW_LIVE.text
