@@ -35,7 +35,7 @@ function isPlainObject(value) {
 // Resolve one written path to `{ path, directory }`: `path` carries no leading
 // `./`, no backslash, no duplicate slash and no trailing slash, and `directory`
 // records whether the writer marked it as a directory.
-function resolvePath(raw) {
+export function resolvePath(raw) {
   let text = String(raw ?? '').trim().replace(/\\/g, '/');
   let directory = false;
 
@@ -65,7 +65,7 @@ function resolvePath(raw) {
 
 // The map key of a resolved path: a directory keeps its trailing slash so
 // `buildOutputIndex` never returns two different meanings under one key.
-function keyOf(resolved) {
+export function keyOf(resolved) {
   return resolved.directory ? `${resolved.path}/` : resolved.path;
 }
 
@@ -75,7 +75,7 @@ function plainPath(key) {
 
 // Does an output at `outputKey` cover an input at `inputKey`? A directory on
 // either side covers the paths beneath it; otherwise the paths must be equal.
-function covers(outputKey, inputKey) {
+export function covers(outputKey, inputKey) {
   const output = plainPath(outputKey);
   const input = plainPath(inputKey);
   if (output === input) {
