@@ -155,6 +155,27 @@ test('a blocker that touches a rule cites violates principle <n>', () => {
     assert.ok(skill.includes(`violates principle ${number}`), `the rubric carries principle ${number}`);
   }
 });
+// The seam rule: the merge pass owns both judgements, records both answers whether they pass or fail,
+// and neither judgement joins the closed principle register.
+test('the rubric asks the two seam questions in the merge pass and records both answers', () => {
+  const rubric = section(skill, '## The review rubric').join('\n');
+  assert.match(rubric, /merge pass answers two further rubric questions/i, 'the merge pass owns both questions');
+  assert.match(rubric, /each `Misses` line[^.]*blind spot the seam can\s+actually produce/i);
+  assert.match(rubric, /the single `none — <reason>` line really stand\s+beside no owning tests/i);
+  assert.match(rubric, /records both answers[^.]*whether they pass or fail/i, 'a passing answer is recorded too');
+  for (const citation of ["the block's heading line", 'the `none` line']) {
+    assert.ok(rubric.includes(citation), `a failing answer cites ${citation}`);
+  }
+  assert.match(rubric, /neither question is a\s+principle/i);
+  assert.match(rubric, /principle register is closed/i);
+  const rows = tableRows(skill, '## The review rubric');
+  assert.equal(rows.length, 3, `the principle table keeps its ${rows.length} rows`);
+  assert.deepEqual(
+    rows.map((row) => row.split('|')[1].trim()),
+    ['4', '5', '8'],
+    'the principle table still holds principles 4, 5 and 8 and no seam row',
+  );
+});
 test('the rationalization table has four or five rows and the unclear-task rule is carried', () => {
   const rows = tableRows(skill, '## Rationalization table');
   assert.ok(rows.length >= 4 && rows.length <= 5, `the table has ${rows.length} rows`);

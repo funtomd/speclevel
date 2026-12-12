@@ -261,3 +261,19 @@ them and the review does not repeat the work.
 
 A finding that touches a repository rule cites it as `violates principle <n>`, so the blocker is
 anchored to a rule instead of a taste.
+
+The merge pass answers two further rubric questions about a seam section and records both answers in
+the round whether they pass or fail, the way it records every principle answer. Neither question is a
+principle: the principle register is closed and this skill adds no rule to it, so an answer here
+never cites `violates principle <n>`.
+
+- **The misses line.** Does each `Misses` line of each seam block name a blind spot the seam can
+  actually produce? A line that says "integration issues", or one that only repeats the `Catches`
+  line, states no blind spot; a formality is a blocker citing the block's heading line.
+- **The `none` claim.** Does a section whose body is the single `none — <reason>` line really stand
+  beside no owning tests? When any task of the same specification declares `_Tests: yes` or
+  `_Tests: mvp`, the `none` line contradicts it, and that is a blocker citing the `none` line.
+
+A failing answer is a blocker ranked with the others and cited as
+`<file>:<line> — <what is wrong> — <what to do instead>`, like every other blocker, and the round
+still ends with exactly one verdict line.
