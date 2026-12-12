@@ -380,7 +380,7 @@ test('the lane page states both review modes and the one command line that loads
   );
   assert.match(
     text,
-    /`speclevel review <slug>` prints the same one line whatever the kind[^.]*`review <slug> · <artifact> · load speclevel-review`[^.]*the skill picks the mode from the `kind` field/,
+    /`speclevel review <slug>` prints the same one line whatever the kind[^.]*`review <slug> · <artifact> · run \/speclevel-review <slug>`[^.]*the skill picks the mode from the `kind` field/,
     'the lane page does not say the command prints one line whatever the kind',
   );
 });
