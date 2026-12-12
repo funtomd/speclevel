@@ -176,6 +176,17 @@ test('the rubric asks the two seam questions in the merge pass and records both 
     'the principle table still holds principles 4, 5 and 8 and no seam row',
   );
 });
+// The retro-register rule: the merge pass reads the refused decisions before it judges, a repeat of
+// one is a blocker that names the record, and the round says which register it read.
+test('the merge pass reads the rejected register before it judges and names the record a repeat copies', () => {
+  const merge = flatten(section(skill, '## Step 3 — Merge: the links between artifacts').join('\n'));
+  assert.match(merge, /before it judges, the merge pass reads the specification's rejected register/i);
+  assert.ok(merge.includes('`amendments/rejected/`'), 'the pass names the register directory');
+  assert.match(merge, /a blocker that repeats a refused change, with no new evidence, names the record it repeats/i);
+  assert.match(merge, /new evidence is the only thing that lifts the ban/i);
+  assert.match(merge, /it is written in the specification with its own citation/i);
+  assert.match(flatten(skill), /the round records the register it read — the records under `amendments\/rejected\/`/i);
+});
 test('the rationalization table has four or five rows and the unclear-task rule is carried', () => {
   const rows = tableRows(skill, '## Rationalization table');
   assert.ok(rows.length >= 4 && rows.length <= 5, `the table has ${rows.length} rows`);
