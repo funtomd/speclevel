@@ -480,3 +480,83 @@ test('--file resolves a brief to the brief artifact', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+async function refused(argv, dir, code) {
+  await assert.rejects(
+    () => run('check', argv, { dir, json: true, out: () => {} }),
+    (error) => {
+      assert.ok(error instanceof CliError);
+      assert.equal(error.code, code);
+      assert.equal(error.exit, 2);
+      return true;
+    },
+  );
+}
+
+test('--only=seams runs the seam checker alone', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/architecture.md', [
+      '# Architecture: demo',
+      '',
+      '## Components',
+      '',
+      'One command.',
+      '',
+      '## Seams',
+      '',
+      '### Seam 1: the command',
+      '',
+      '- **Interface.** `specs/demo`.',
+      '- **Catches.** the one answer the command prints.',
+      '- **Status.** confirmed',
+      '',
+    ].join('\n'));
+
+    const { code, report } = await check(dir, ['--only=seams', 'specs/demo']);
+    assert.equal(report.subset, 'seams');
+    assert.deepEqual(report.checked[0].findings.map((finding) => finding.code), ['SEAM_INCOMPLETE']);
+    assert.equal(code, 0, 'a warn does not cross the default critical threshold');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a bare positional is retried as a specification name under the root', async () => {
+  const dir = project();
+  try {
+    const { code, report } = await check(dir, ['demo', '--only=tasks']);
+    assert.equal(code, 0);
+    assert.equal(report.checked.length, 1);
+    assert.equal(report.checked[0].spec, 'specs/demo', 'the name resolved to the directory it matches');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a bare positional that matches no directory is E_SPEC_NOT_FOUND at exit 2', async () => {
+  const dir = project();
+  try {
+    await refused(['ghost'], dir, 'E_SPEC_NOT_FOUND');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a positional with a path separator keeps the base E_NOT_FOUND', async () => {
+  const dir = project();
+  try {
+    await refused(['ghost/demo'], dir, 'E_NOT_FOUND');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a bare positional keeps the base E_NOT_FOUND when the root is absent', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-seams-'));
+  try {
+    await refused(['ghost'], dir, 'E_NOT_FOUND');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

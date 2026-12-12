@@ -40,6 +40,7 @@ import { checkIntent, parseRequirements } from './intent.js';
 import { countTotals, checkDerived } from './derived.js';
 import { checkLifecycle, checkAttestation } from './lifecycle.js';
 import { checkArchitecture } from './architecture.js';
+import { checkSeams } from './seams.js';
 import { checkContracts } from './contracts.js';
 import { checkTasks } from './tasks.js';
 import { checkGrill } from './grill.js';
@@ -61,6 +62,7 @@ export const CHECK_ORDER = Object.freeze([
   'lifecycle',
   'intent',
   'architecture',
+  'seams',
   'contracts',
   'tasks',
   'graph',
@@ -108,6 +110,7 @@ export const LANE_CHECKS = Object.freeze({
     'lifecycle',
     'intent',
     'architecture',
+    'seams',
     'contracts',
     'tasks',
     'graph',
@@ -135,7 +138,8 @@ export const PROJECT_LEVEL_CHECKS = Object.freeze(['principles', 'refs']);
 // first seven. The conflict is resolved in favour of the CLI contract: all nine are
 // accepted, because the checker map below owns each one. The light lane adds the
 // three names its own checkers own — `brief`, `kind` and `prose` (Requirement 7.3);
-// `review` is in none of the lists and stays `E_USAGE`.
+// `review` is in none of the lists and stays `E_USAGE`. The seam section adds `seams`
+// (specs/seams/contracts/seams.md, "The `--only` value").
 export const SUBSET_ARTIFACTS = Object.freeze([
   'intent',
   'architecture',
@@ -149,6 +153,7 @@ export const SUBSET_ARTIFACTS = Object.freeze([
   'brief',
   'kind',
   'prose',
+  'seams',
 ]);
 
 // Every artifact name `--file` can infer from a path, mapped to the checker that
@@ -167,6 +172,7 @@ const CHECKER_BY_ARTIFACT = Object.freeze({
   brief: 'brief',
   kind: 'kind',
   prose: 'prose',
+  seams: 'seams',
 });
 
 // The artifact a kind finding reports absent, mapped to the checker that would
@@ -510,7 +516,9 @@ function runOne(name, context) {
     case 'intent':
       return checkIntent({ text: files.intent });
     case 'architecture':
-      return checkArchitecture({ text: files.architecture, tree, dir });
+      return checkArchitecture({ text: files.architecture, tree, dir, declared: context.declared });
+    case 'seams':
+      return checkSeams({ text: files.architecture, file: 'architecture.md' });
     case 'contracts':
       return checkContracts({
         files: context.contractFile === null
@@ -840,6 +848,9 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     artifactEntries,
     readEvidence: reader,
     primary,
+    // The `kind` the primary artifact declares, beside the lane it resolves to: the seam section
+    // is demanded by the declaration, never by the lane a run falls back to.
+    declared,
     lane,
     status,
     unit,

@@ -181,6 +181,10 @@ const ERROR_TABLE = [
   ['TASK_BLOCKED_BY_FORWARD', 'critical'],
   ['SPEC_DEP_UNKNOWN', 'critical'],
   ['SPEC_DEP_CYCLE', 'critical'],
+  // From specs/seams/contracts/seams.md "## Errors": the seam section's one code, appended last
+  // because that contract is the newest table the catalogue unions. The table restates
+  // `ARCH_MISSING_SECTION` for the reader, and that base row is not appended a second time.
+  ['SEAM_INCOMPLETE', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(
