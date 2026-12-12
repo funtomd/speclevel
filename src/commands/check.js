@@ -43,6 +43,11 @@ function notFound(description) {
   return new CliError('E_NOT_FOUND', description, EXIT_ERROR);
 }
 
+// A bare token that names no directory under the root the run searches.
+function specNotFound(description) {
+  return new CliError('E_SPEC_NOT_FOUND', description, EXIT_ERROR);
+}
+
 function notDir(description) {
   return new CliError('E_NOT_DIR', description, EXIT_ERROR);
 }
@@ -209,6 +214,25 @@ function resolvePathRoot(projectRoot, userPath) {
   }
   // A container run keeps the project root and searches under the path.
   return { rootDir: projectRoot, specsDir, target: null, search: rel };
+}
+
+// The positional's resolution, in the order `contracts/seams.md` states it: a path that exists
+// keeps the base rule, a token carrying a separator that names nothing stays a path (`E_NOT_FOUND`,
+// exactly as before), and a bare token that names nothing is retried as a name under the root the
+// run searches — `--specs-dir` when the flag is given, the configured `specsDir` otherwise. The
+// retry walks only a root that exists, so a missing root keeps the base `E_NOT_FOUND`.
+function resolvePositional(projectRoot, userPath, specsDirFlag) {
+  if (existsSync(path.resolve(projectRoot, userPath))) {
+    return resolvePathRoot(projectRoot, userPath);
+  }
+  if (/[\\/]/.test(userPath)) {
+    throw notFound(`"${userPath}" does not exist`);
+  }
+  const specsDir = resolveRoots(projectRoot, specsDirFlag);
+  if (!isDirectory(path.join(projectRoot, specsDir, userPath))) {
+    throw specNotFound(`no specification "${userPath}" under "${specsDir}"`);
+  }
+  return { rootDir: projectRoot, specsDir, target: `${specsDir}/${userPath}`, search: null };
 }
 
 // What a positional path points at: one specification, or a directory whose
@@ -590,7 +614,7 @@ export async function run(name, argv, globals = {}) {
   let specsDir;
   let resolvedPath = null;
   if (pathRun) {
-    resolvedPath = resolvePathRoot(rootDir, positional[0]);
+    resolvedPath = resolvePositional(rootDir, positional[0], flags['--specs-dir']);
     effectiveRoot = resolvedPath.rootDir;
     specsDir = resolvedPath.specsDir;
   } else {

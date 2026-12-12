@@ -164,6 +164,9 @@ const PENDING = {
   TASK_BLOCKED_BY_FORWARD: 2,
   SPEC_DEP_UNKNOWN: 5,
   SPEC_DEP_CYCLE: 5,
+  // seams task 4 - test/fixtures/seam-incomplete/. The row lands with the catalogue and its checker
+  // and leaves with the fixture, so the corpus walk passes in both directions.
+  SEAM_INCOMPLETE: 4,
 };
 
 function producedCodes() {

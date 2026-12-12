@@ -92,17 +92,27 @@ const FRONTIER_TABLE = {
   url: new URL('../specs/blocked-frontier/contracts/frontier.md', import.meta.url),
 };
 
+// The seam rows, appended last for the same reason: the seam contract is the newest table the
+// catalogue unions. Its table restates the base `ARCH_MISSING_SECTION` row so a reader sees the
+// condition the rule fires on, so only the codes the base table does not already carry are kept.
+const SEAM_TABLE = {
+  label: 'specs/seams/contracts/seams.md',
+  url: new URL('../specs/seams/contracts/seams.md', import.meta.url),
+};
+
 const LIVE_TABLES = TABLES.map(readTable);
 const LIVE_ASSETS = readTable(ASSET_TABLE);
 const LIVE_SPEC = SPEC_TABLES.map(readTable);
 const LIVE_SET = readTable(SET_TABLE);
 const LIVE_FRONTIER = readTable(FRONTIER_TABLE);
+const LIVE_SEAM = readTable(SEAM_TABLE);
 const LIVE_MISSING = [
   ...LIVE_TABLES.map((table) => table.missing),
   LIVE_ASSETS.missing,
   ...LIVE_SPEC.map((table) => table.missing),
   LIVE_SET.missing,
   LIVE_FRONTIER.missing,
+  LIVE_SEAM.missing,
 ].filter(Boolean);
 
 // The rows of the `## Errors` section that carry a severity, from either table shape -
@@ -151,7 +161,7 @@ test('catalogue matches the union of the contract tables exactly, in order', {
 
   // The expected rows are the concatenation of the three tables, then the four installed-asset
   // rows of the verb-surface contract, then this specification's own block, then the set contract's
-  // one row, then the frontier contract's block.
+  // one row, then the frontier contract's block, then the seam contract's one new row.
   const assets = assetRows(LIVE_ASSETS.text);
   assert.equal(assets.length, 4, 'the installed-asset table carries the four codes this unit appends');
   const specRows = LIVE_SPEC.flatMap((table) => severityRows(table.text));
@@ -159,12 +169,20 @@ test('catalogue matches the union of the contract tables exactly, in order', {
   assert.equal(setRows.length, 1, "the set contract's Errors table carries the scan's one code");
   const frontierRows = severityRows(LIVE_FRONTIER.text);
   assert.equal(frontierRows.length, 6, "the frontier contract's Errors table carries this unit's six codes");
+  const seamRows = severityRows(LIVE_SEAM.text)
+    .filter((row) => !baseRows.some((base) => base.code === row.code));
+  assert.deepEqual(
+    seamRows.map((row) => row.code),
+    ['SEAM_INCOMPLETE'],
+    'the seam contract adds one code and restates the base row without appending it twice',
+  );
   const rows = [
     ...LIVE_TABLES.flatMap((table) => contractRows(table.text)),
     ...assets,
     ...specRows,
     ...setRows,
     ...frontierRows,
+    ...seamRows,
   ];
   assert.ok(rows.length > baseRows.length, 'the lane and brief tables added rows');
 

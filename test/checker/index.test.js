@@ -193,6 +193,7 @@ test('CHECK_ORDER fixes the pipeline order and the subset names the contract all
     'brief',
     'kind',
     'prose',
+    'seams',
   ]);
 });
 
@@ -212,7 +213,7 @@ test('the lane tables are the closed set of the lanes contract', () => {
   ]);
   assert.deepEqual(
     [...LANE_CHECKS.heavy].filter((name) => !LANE_CHECKS.light.includes(name)),
-    ['intent', 'architecture', 'contracts', 'grill', 'structure', 'amendment', 'deviations'],
+    ['intent', 'architecture', 'seams', 'contracts', 'grill', 'structure', 'amendment', 'deviations'],
   );
   // The four checkers a light plan needs run in both lanes; the ones that stay behind read the
   // heavy suite alone.
@@ -246,6 +247,62 @@ test('a clean specification produces no warn and no critical finding', () => {
   assert.equal(report.summary.critical, 0);
   assert.equal(report.ok, true);
   assert.equal(checked[0].validated, true);
+});
+
+// The declaration selects the section set: a specification that declares `kind: heavy` is asked for
+// `## Seams`, and every other declaration keeps the base five sections. The lane a run resolves is
+// never the input — the frozen base specification and the end-to-end demo declare no `kind`.
+const HEAVY_INTENT = INTENT.replace('status: grilled', 'kind: heavy\nstatus: grilled');
+const HEAVY = { ...CLEAN, 'specs/demo/intent.md': HEAVY_INTENT };
+const SEAM_SECTION = `
+
+## Seams
+
+### Seam 1: the command
+
+- **Interface.** \`specs/demo\`.
+- **Catches.** the one answer the command prints.
+- **Misses.** a caller that needs a second line.
+- **Status.** confirmed
+`;
+
+test('the seam section is demanded of a heavy declaration and withheld from every other', () => {
+  const heavy = entryOf(check(HEAVY).report, 'specs/demo');
+  assert.deepEqual(
+    heavy.findings
+      .filter((finding) => finding.code === 'ARCH_MISSING_SECTION')
+      .map((finding) => finding.message),
+    ['architecture.md has no "Seams" section'],
+  );
+
+  const withSection = entryOf(
+    check({ ...HEAVY, 'specs/demo/architecture.md': `${ARCHITECTURE}${SEAM_SECTION}` }).report,
+    'specs/demo',
+  );
+  assert.deepEqual(
+    withSection.findings.filter((finding) => finding.code === 'ARCH_MISSING_SECTION'),
+    [],
+  );
+
+  const invalid = entryOf(
+    check({ ...CLEAN, 'specs/demo/intent.md': INTENT.replace('status: grilled', 'kind: medieval\nstatus: grilled') }).report,
+    'specs/demo',
+  );
+  assert.ok(invalid.findings.some((finding) => finding.code === 'KIND_UNKNOWN'), 'the declaration is judged');
+  assert.equal(
+    invalid.findings.some((finding) => finding.code === 'ARCH_MISSING_SECTION'),
+    false,
+  );
+
+  // A specification that declares no `kind`, and a light one, are exempt by the rule.
+  for (const files of [CLEAN, LIGHT]) {
+    const entry = entryOf(check(files).report, 'specs/demo');
+    assert.equal(
+      entry.findings.some((finding) => finding.code === 'ARCH_MISSING_SECTION'),
+      false,
+      `${entry.lane}: ${JSON.stringify(entry.findings)}`,
+    );
+  }
 });
 
 test('a duplicate task number is a critical finding with the task line', () => {

@@ -42,6 +42,22 @@ refusal in the code is listed here.
 | --- | --- | --- |
 | `{{name}} run` | NEEDS CLARIFICATION: one row per command and flag | 0 |
 
+## Seams
+
+Every boundary this work's tests sit on, one block per seam: the interface it sits on, what the
+tests catch with it, and the blind spot the same seam can still produce. A seam whose status is
+`unconfirmed` is a boundary nobody has agreed yet, so no test may be written against it.
+
+### Seam 1: the command surface
+
+- **Interface.** `{{name}} run`, the arguments it accepts and the one table they are read from.
+- **Catches.** A call the table refuses, because the command and the check read one table.
+- **Misses.** A caller that reads a field the table does not name; the seam ends at the table.
+- **Status.** unconfirmed
+
+A specification that writes no tests states the section in one line instead of a block — `none — <reason>` — with
+the reason naming what makes every behaviour a unit test. Never write both.
+
 ## Data Impact
 
 Which existing data this work reads, rewrites or deletes, and what a reader keeps after an upgrade.
