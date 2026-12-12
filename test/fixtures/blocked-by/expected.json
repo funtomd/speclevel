@@ -1,0 +1,31 @@
+{
+  "codes": [
+    "KIND_ABSENT",
+    "TASK_BLOCKED_BY_CYCLE",
+    "TASK_BLOCKED_BY_FORWARD",
+    "TASK_BLOCKED_BY_SELF",
+    "TASK_BLOCKED_BY_UNKNOWN",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "KIND_ABSENT": [
+      null
+    ],
+    "TASK_BLOCKED_BY_CYCLE": [
+      3,
+      33
+    ],
+    "TASK_BLOCKED_BY_FORWARD": [
+      3
+    ],
+    "TASK_BLOCKED_BY_SELF": [
+      23
+    ],
+    "TASK_BLOCKED_BY_UNKNOWN": [
+      13
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}
