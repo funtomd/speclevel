@@ -12,6 +12,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { helpText } from '../src/cli.js';
+import { VAGUE_TERMS } from '../src/checker/intent.js';
 import { verbCommands } from '../src/verbs.js';
 
 // core.autocrlf=true on Windows: the index keeps LF and the checkout keeps CRLF, so a document
@@ -27,6 +28,25 @@ const WORKFLOW = normalizeEol(
 );
 const LICENSE = readFileSync(new URL('../LICENSE', import.meta.url), 'utf8');
 const REPO_ROOT = new URL('../', import.meta.url);
+
+// The two business pages that carry the split beside the README: the lane page states the review mode
+// of each kind and the brief grammar, and the routes page keeps the word "lane" for the `kind` field
+// alone.
+const LANES = normalizeEol(
+  readFileSync(new URL('../docs/business/02-lanes.md', import.meta.url), 'utf8'),
+);
+const ROUTES = normalizeEol(
+  readFileSync(new URL('../docs/business/06-delivery-and-changes.md', import.meta.url), 'utf8'),
+);
+const BUSINESS_INDEX = normalizeEol(
+  readFileSync(new URL('../docs/business/README.md', import.meta.url), 'utf8'),
+);
+
+// A page wrapped at eighty columns splits a sentence across lines, so a sentence check reads one
+// flattened copy: a reflow must not fail it and a deleted phrase must.
+function flat(text) {
+  return text.replace(/\s+/g, ' ');
+}
 
 // The sections, in the order the README fixes. `Commands` is the one section the verb table adds:
 // the table's own list is the README's list (Requirement 1.1), so the section that carries it is
@@ -314,5 +334,120 @@ test('the CI workflow only checks paths a clean checkout contains', () => {
       '',
       `the CI workflow checks "${target}", which a clean checkout does not contain`,
     );
+  }
+});
+
+// The split's documentation: the README names the field and points at the page that decides it, the
+// page states what one pass reviews and what a round records, and the change routes keep their own
+// word.
+
+test('the README names the two kind values, the trigger table and the lane page', () => {
+  assert.match(README, /`light` or `heavy`/, 'the README names neither value of the kind field');
+  assert.match(flat(README), /trigger table/, 'the README does not name the trigger table');
+  assert.ok(
+    README.includes('[`docs/business/02-lanes.md`](docs/business/02-lanes.md)'),
+    'the README does not link the lane page',
+  );
+});
+
+test('the README gives the change routes as routes, apart from the kind field', () => {
+  assert.match(
+    section('The specification'),
+    /one of three routes/,
+    'the README does not call the change routes routes',
+  );
+  assert.ok(!/three (change )?lanes/.test(README), 'the README still calls the change routes lanes');
+});
+
+test('the README gives the state report and the step command as the deterministic fallback', () => {
+  const text = section('The specification');
+  assert.match(text, /state report/, 'the README names no state report');
+  assert.match(text, /step command/, 'the README names no step command');
+  assert.match(text, /call no model/, 'the README does not say the fallback calls no model');
+});
+
+test('the lane page states both review modes and the one command line that loads them', () => {
+  const text = flat(LANES);
+  assert.match(
+    text,
+    /`kind: light`[^.]*one read-only pass over four inputs[^.]*its brief[^.]*its plan[^.]*the diff against the `branch`[^.]*previous rounds/,
+    'the lane page does not give the light pass its four inputs',
+  );
+  assert.match(
+    text,
+    /`kind: heavy`[^.]*per-artifact fan-out and the merge pass/,
+    'the lane page does not give the heavy mode its fan-out',
+  );
+  assert.match(
+    text,
+    /`speclevel review <slug>` prints the same one line whatever the kind[^.]*`review <slug> · <artifact> · run \/speclevel-review <slug>`[^.]*the skill picks the mode from the `kind` field/,
+    'the lane page does not say the command prints one line whatever the kind',
+  );
+});
+
+test('the lane page records the mode on the round as an optional field', () => {
+  const text = flat(LANES);
+  assert.match(text, /`mode light` or `mode heavy`/, 'the lane page names neither mode value');
+  assert.match(text, /optional on a round/, 'the lane page does not call the mode optional');
+  assert.match(text, /reports no finding/, 'the lane page does not say a round without a mode is valid');
+});
+
+test('the lane page carries the brief grammar the checker enforces', () => {
+  const text = flat(LANES);
+  for (const heading of ['## Behaviour', '## Acceptance', '## Out of Scope', '## Verification', '## Diagnosis']) {
+    assert.ok(LANES.includes(heading), `the lane page omits the heading "${heading}"`);
+  }
+  assert.match(text, /`State:/, 'the lane page does not show the brief state line');
+  assert.ok(
+    LANES.includes('Questions: none — <reason>.'),
+    'the lane page does not show the no-questions line',
+  );
+  assert.match(text, /`GRILL_MISSING`/, 'the lane page names no finding for a missing question log');
+  assert.match(text, /`_BlockedBy:`/, 'the lane page does not say where the plan line arrives');
+  assert.match(text, /`blocked-frontier`/, 'the lane page does not name the unit the plan line waits on');
+});
+
+test('the lane page names the diagnostic gate and links the worked example', () => {
+  const text = flat(LANES);
+  assert.match(text, /no failing command/, 'the lane page does not state the diagnostic gate');
+  assert.match(text, /`BRIEF_DIAGNOSIS_MISSING`/, 'the lane page names no finding for a brief with no diagnosis');
+  assert.match(text, /`BRIEF_DIAGNOSIS_PASSES`.*`BRIEF_DIAGNOSIS_NO_OUTPUT`/,
+    'the lane page does not name the exit-0 and missing-output findings');
+  assert.match(text, /reported as a warning/, 'the lane page does not say a warn finding leaves the exit at 0');
+  assert.ok(
+    LANES.includes('(../../examples/todo-cli/specs/fix-order/)'),
+    'the lane page does not link the worked light example',
+  );
+});
+
+test('the routes page and its index row call the change routes routes', () => {
+  assert.match(ROUTES, /^# 6\..*three change routes$/m, 'the routes page title still says lanes');
+  assert.match(ROUTES, /^## 6\.4 .*three routes$/m, 'the routes section still says lanes');
+  assert.ok(!/three (change )?lanes/.test(ROUTES), 'the routes page still calls the routes lanes');
+  assert.ok(!/three (change )?lanes/.test(BUSINESS_INDEX), 'the index row still calls the routes lanes');
+  assert.match(
+    BUSINESS_INDEX,
+    /\| \[06-delivery-and-changes\.md\]\(06-delivery-and-changes\.md\) \|[^|]*three routes/,
+    'the index row for the routes page does not say routes',
+  );
+});
+
+// Requirement 5.3: the frozen list is the checker's own, imported rather than copied, so a term added
+// there is refused here on the next run.
+test('no vague term stands where a number or a command belongs', () => {
+  const pages = {
+    'README.md': README,
+    'docs/business/02-lanes.md': LANES,
+    'docs/business/06-delivery-and-changes.md': ROUTES,
+  };
+  assert.ok(VAGUE_TERMS.length > 0, 'the vague-term list is empty');
+  for (const [name, text] of Object.entries(pages)) {
+    for (const term of VAGUE_TERMS) {
+      const pattern = new RegExp(
+        `(^|[^\\p{L}\\p{N}_-])${escapeRegExp(term)}(?![\\p{L}\\p{N}_-])`,
+        'iu',
+      );
+      assert.ok(!pattern.test(text), `${name} uses the vague term "${term}"`);
+    }
   }
 });

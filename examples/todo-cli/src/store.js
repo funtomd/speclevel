@@ -10,6 +10,10 @@ export const STORE_FILE = 'tasks.json';
 export const STORE_UNREADABLE = 'E_STORE_UNREADABLE';
 export const NOT_FOUND = 'E_NOT_FOUND';
 
+// The UTF-8 byte-order mark some editors write belongs to the file's encoding,
+// not to its data, so the read drops it instead of refusing the list.
+const BOM = '\uFEFF';
+
 // A refusal the command surface turns into a message and an exit code.
 export class StoreError extends Error {
   constructor(code, message) {
@@ -47,6 +51,9 @@ export function readStore(file) {
       return [];
     }
     throw new StoreError(STORE_UNREADABLE, `файл ${file} не читается`);
+  }
+  if (text.startsWith(BOM)) {
+    text = text.slice(BOM.length);
   }
 
   let data;
