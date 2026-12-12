@@ -253,6 +253,23 @@ function termAtLineStart(line, terms) {
   return null;
 }
 
+// A line opens a statement when nothing precedes it, or when the previous non-empty line ended a
+// sentence (`.`, `:`, `!`, `?`) or is a heading or a table row. A line whose first word is a term
+// but which continues the previous sentence is prose, and prose defines nothing.
+function opensStatement(lines, index) {
+  for (let above = index - 1; above >= 0; above -= 1) {
+    const line = stripCr(asText(lines[above]));
+    if (line.trim() === '') {
+      continue;
+    }
+    if (HEADING_TITLE.test(line) || TABLE_ROW.test(line)) {
+      return true;
+    }
+    return /[.:!?]$/.test(line.trimEnd());
+  }
+  return true;
+}
+
 function endsParagraph(line) {
   return line.trim() === ''
     || HEADING_TITLE.test(line)
@@ -620,7 +637,7 @@ function termFindings(lines, file, outline, terms) {
       return;
     }
     const term = termAtLineStart(stripCr(asText(raw)), terms);
-    if (term !== null) {
+    if (term !== null && opensStatement(lines, index)) {
       findings.push(makeFinding('TERM_REDEFINED', file, index + 1,
         `this text defines \`${term}\`, which the project glossary already holds; use the term and leave its meaning to glossary.md`));
     }

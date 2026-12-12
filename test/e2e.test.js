@@ -368,6 +368,13 @@ test('new second writes a skeleton and a repeat is refused', () => {
     assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
   }
 
+  // The template's placeholder outputs are the ones every skeleton copies, so two skeletons in one
+  // project would claim the same path; this unit names its own before the whole-tree relation reads
+  // the plans.
+  write(dir, 'specs/second/tasks.md', read(dir, 'specs/second/tasks.md')
+    .replaceAll('src/example.js', 'src/second.js')
+    .replaceAll('test/example.test.js', 'test/second.test.js'));
+
   const again = cli(dir, ['new', 'second']);
   assert.equal(again.status, 1, 'E_SPEC_EXISTS is a refusal and exits 1');
   assert.match(again.stderr, /E_SPEC_EXISTS/);
@@ -1001,11 +1008,11 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '',
     '| Component | Path | Responsibility |',
     '| --- | --- | --- |',
-    '| writer | `src/example.js` | writes the layout file |',
+    '| writer | `src/authored.js` | writes the layout file |',
     '',
     '## Data Model',
     '',
-    'The layout file `src/example.js` is the only record.',
+    'The layout file `src/authored.js` is the only record.',
     '',
     '## Error Model',
     '',
@@ -1047,8 +1054,8 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '# Tasks: authored',
     '',
     '- [ ] 1. Write the layout file',
-    '  - Files: `src/example.js`, `test/authored.test.js`',
-    '  - Outputs: `src/example.js`, `test/authored.test.js`',
+    '  - Files: `src/authored.js`, `test/authored.test.js`',
+    '  - Outputs: `src/authored.js`, `test/authored.test.js`',
     '  - Inputs: none',
     '  - The task writes the layout file and its owning test.',
     '  - _Type: backend_',
@@ -1058,14 +1065,14 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '- [ ] 2. [M] Record the external account',
     '  - Files: `docs/accounts.md`',
     '  - Outputs: `docs/accounts.md`',
-    '  - Inputs: `src/example.js`',
+    '  - Inputs: `src/authored.js`',
     '  - A person signs up for the account and records the identifier in the note.',
     '  - _Type: docs_',
     '  - _Requirements: 2.1_',
     '  - _Tests: no_',
     '',
     '- [ ] 3. Refuse the empty input',
-    '  - Files: `src/example.js`',
+    '  - Files: `src/authored.js`',
     '  - Outputs: none',
     '  - Inputs: none',
     '  - The writer prints the empty-input code when the input is blank.',
@@ -1182,9 +1189,9 @@ function lightBrief(status = 'draft') {
     '## Acceptance',
     '',
     '1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the',
-    '   same query string (check: `test/link.test.js`).',
+    '   same query string (check: test/link.test.js).',
     '2. WHEN the target page already carries the same parameter THEN THE REDIRECT SHALL keep the',
-    '   request value once (check: `test/link.test.js`).',
+    '   request value once (check: test/link.test.js).',
     '',
     '## Out of Scope',
     '',
@@ -1376,7 +1383,7 @@ test('a light brief with a critical defect is reported with a file:line and exit
     assert.equal(created.status, 0, created.stderr);
 
     const defective = lightBrief('grilled').replace(
-      '   same query string (check: `test/link.test.js`).',
+      '   same query string (check: test/link.test.js).',
       '   same query string.',
     );
     assert.notEqual(defective, lightBrief('grilled'), 'the defect must reach the file');
