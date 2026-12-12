@@ -5,8 +5,8 @@
 // The reading of the plan is shared with the work batch `start` prints, so the deterministic
 // fallback and the batch can never disagree about what is ready. `plan` stays the plan payload's
 // owner and these are its rules (`src/commands/plan.js`): the waves, the `after` edges, the union of
-// derived and declared blockers, the frontier and the open subset are its exported readers, and
-// `stateOf` is the same rule stated here because `plan` keeps it private. A test pins `next` to the
+// derived and declared blockers, the frontier, the open subset and `stateOf` are its exported
+// readers, and this module imports them rather than restating one. A test pins `next` to the
 // `plan` payload for the same specification, so a rule that drifts fails there instead of in a
 // coordinator's hands.
 
@@ -21,10 +21,9 @@ import { readText } from '../fs-utils.js';
 import { parseTasks } from '../markers.js';
 import { NAME_PATTERN, holdsArtifact } from './new.js';
 import {
-  briefBlockedBy, frontierOf, makeBlockedBy, openBlockers, readAfter, readWaves,
+  briefBlockedBy, frontierOf, makeBlockedBy, openBlockers, readAfter, readWaves, stateOf,
 } from './plan.js';
 
-const DONE = 'x';
 const BRIEF = 'brief.md';
 const MARKER_STATE = Object.freeze({ ' ': 'open', '~': 'claimed', x: 'done' });
 
@@ -94,14 +93,6 @@ function readSpecDir(projectRoot, specsDirFlag, specName) {
   const config = readConfig(projectRoot);
   const specsRoot = path.resolve(projectRoot, resolveSpecsDir({ flag: specsDirFlag, config }));
   return resolveSpec(specsRoot, specName);
-}
-
-// The two states `plan` derives for a heavy task, in the same precedence: an open task stays ready
-// while everything it waits for is done, whatever its outputs say. Existing outputs are `drifted`
-// in the plan, a warning `check` reports, and never finished work.
-function stateOf(blockedBy, items) {
-  const ready = blockedBy.every((number) => items.get(number)?.marker === DONE);
-  return ready ? 'ready' : 'blocked';
 }
 
 /**

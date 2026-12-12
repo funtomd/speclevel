@@ -132,8 +132,9 @@ test('an unknown flag after the command is a usage error on stderr', () => {
 });
 
 // `--help` is a global flag, so every verb accepts it and prints its own usage line and flags at exit
-// 0, before the Node gate, the profile gate or any command module. A flag the row does not carry is
-// still refused, so the per-verb help never widens the surface.
+// 0, before the Node gate, the profile gate or any command module. `--help` short-circuits the flag
+// check: a later unknown flag is never reached, which is the last assertion below (without `--help`
+// the same flag is still a usage error, the test above).
 test('every verb accepts --help and prints its usage line and its flags', () => {
   for (const command of COMMANDS) {
     const row = findVerb(command);

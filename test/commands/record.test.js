@@ -134,7 +134,7 @@ test('an APPROVED that contradicts its own blocker count is a contradiction and 
   try {
     const before = intentText(dir);
     await assert.rejects(
-      record(dir, ['demo', '--scope', 'intent.md, review.md']),
+      record(dir, ['demo', '--scope', 'intent.md']),
       (error) => error.code === 'E_RECORD_CONTRADICTION' && error.exit === 2,
     );
     assert.equal(intentText(dir), before);
@@ -148,7 +148,7 @@ test('a last round with no verdict line is bad and writes nothing', async () => 
   try {
     const before = intentText(dir);
     await assert.rejects(
-      record(dir, ['demo', '--scope', 'intent.md, review.md']),
+      record(dir, ['demo', '--scope', 'intent.md']),
       (error) => error.code === 'E_RECORD_BAD_VERDICT' && error.exit === 2,
     );
     assert.equal(intentText(dir), before);
@@ -163,14 +163,14 @@ test('a ledger with no round and a ledger whose rounds are out of order are both
   try {
     const emptyBefore = intentText(empty);
     await assert.rejects(
-      record(empty, ['demo', '--scope', 'intent.md, review.md']),
+      record(empty, ['demo', '--scope', 'intent.md']),
       (error) => error.code === 'E_RECORD_NO_ROUND',
     );
     assert.equal(intentText(empty), emptyBefore);
 
     const staleBefore = intentText(stale);
     await assert.rejects(
-      record(stale, ['demo', '--scope', 'intent.md, review.md']),
+      record(stale, ['demo', '--scope', 'intent.md']),
       (error) => error.code === 'E_RECORD_NOT_LAST',
     );
     assert.equal(intentText(stale), staleBefore);
@@ -180,14 +180,21 @@ test('a ledger with no round and a ledger whose rounds are out of order are both
   }
 });
 
-test('a round with no scope is refused rather than recorded', async () => {
+// The flag itself is the first thing to fix, and the message says so: the same code refuses an
+// incomplete scope, and the message names the flag to pass rather than a path to add.
+test('a round with no scope is refused with the flag it is missing', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
     const before = intentText(dir);
     for (const argv of [['demo'], ['demo', '--scope', '  ,  ']]) {
       await assert.rejects(
         record(dir, argv),
-        (error) => error.code === 'E_RECORD_NO_SCOPE' && error.exit === 2,
+        (error) => {
+          assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
+          assert.equal(error.exit, 2);
+          assert.match(error.description, /no --scope was given; pass --scope/);
+          return true;
+        },
       );
       assert.equal(intentText(dir), before);
     }
@@ -200,7 +207,7 @@ test('a slug no specification carries is E_SPEC_NOT_FOUND at exit 2', async () =
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
     await assert.rejects(
-      record(dir, ['ghost', '--scope', 'intent.md, review.md']),
+      record(dir, ['ghost', '--scope', 'intent.md']),
       (error) => error.code === 'E_SPEC_NOT_FOUND' && error.exit === 2,
     );
   } finally {
@@ -211,6 +218,8 @@ test('a slug no specification carries is E_SPEC_NOT_FOUND at exit 2', async () =
 // The approval is earned by the same conditions `status <spec> approved` applies: a state the
 // lifecycle allows, an `APPROVED` last round with zero blockers, and an attestor. A recorded
 // approval that skipped one of them is the approval the checker refuses and `start` will not accept.
+// Each case below also passes a scope that is genuinely narrow (`review.md` is missing), so the code
+// it expects is the proof that the state refusal outranks the scope refusal: one round fixes both.
 const ATTESTATION = ['--agreed-by', 'alex'];
 
 async function refused(dir, argv, code) {
@@ -225,7 +234,7 @@ async function refused(dir, argv, code) {
 test('an approval with no --agreed-by is E_RECORD_NO_ATTESTATION and writes nothing', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
-    await refused(dir, ['demo', '--scope', 'intent.md, review.md'], 'E_RECORD_NO_ATTESTATION');
+    await refused(dir, ['demo', '--scope', 'intent.md'], 'E_RECORD_NO_ATTESTATION');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -234,7 +243,7 @@ test('an approval with no --agreed-by is E_RECORD_NO_ATTESTATION and writes noth
 test('an approval from draft is R_NOT_GRILLED even with an attestor, and writes nothing', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'draft');
   try {
-    await refused(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION], 'R_NOT_GRILLED');
+    await refused(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION], 'R_NOT_GRILLED');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -243,7 +252,7 @@ test('an approval from draft is R_NOT_GRILLED even with an attestor, and writes 
 test('an approval from a state later than in-progress is E_RECORD_STATE and writes nothing', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'done');
   try {
-    await refused(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION], 'E_RECORD_STATE');
+    await refused(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION], 'E_RECORD_STATE');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -459,9 +468,39 @@ test('a scope that omits only task files nobody has written yet leaves check gre
   }
 });
 
+// The gate's missing branch: an output that does exist is the one a complete round must have read.
+// Omitting it has to be refused, and naming it has to pass — otherwise a correct round over an
+// existing codebase is blocked by the very check that exists to catch a narrow one.
+test('a scope that omits an existing task output is refused, and passes once it names it', async () => {
+  const dir = greenProject();
+  const scope = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
+  try {
+    write(dir, 'src/demo.js', 'export const answer = 1;\n');
+
+    const before = intentText(dir);
+    await assert.rejects(
+      record(dir, ['demo', '--scope', scope, ...ATTESTATION]),
+      (error) => {
+        assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
+        assert.equal(error.exit, 2);
+        assert.match(error.description, /src\/demo\.js/);
+        return true;
+      },
+    );
+    assert.equal(intentText(dir), before, 'a narrow scope writes nothing');
+
+    const recorded = await record(dir, ['demo', '--scope', `${scope}, src/demo.js`, ...ATTESTATION]);
+    assert.equal(recorded.code, 0);
+    assert.match(recorded.stdout, /scope 7 path\(s\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The defect this case exists for: the command used to record whatever scope it was given and exit
 // 0, so a narrow round surfaced much later, as a `RECORD_SCOPE_NARROW` finding under `start`. The
-// command now makes the checker's own comparison first and names every path the scope left out.
+// command now makes the checker's own comparison itself, before it writes, and names every missing
+// path.
 test('a scope that omits paths the specification implies is E_RECORD_SCOPE_NARROW and names them all', async () => {
   const dir = greenProject();
   try {

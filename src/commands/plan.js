@@ -410,8 +410,9 @@ function allOutputsExist(tree, outputs) {
 // The two states of the contract, in their own precedence. A task is ready when everything it
 // waits for is done, and blocked when it is not. An open task whose outputs already exist is not a
 // third state: `check` reports it as `TASK_ALREADY_IMPLEMENTED`, a warning, while `claim` accepts
-// the task — so the plan keeps it ready and `next` offers it, never `none`.
-function stateOf(blockedBy, items) {
+// the task — so the plan keeps it ready and `next` offers it, never `none`. Exported because `next`
+// and the `start` batch read the plan through this one rule instead of restating it.
+export function stateOf(blockedBy, items) {
   const ready = blockedBy.every((number) => items.get(number)?.marker === DONE);
   return ready ? 'ready' : 'blocked';
 }
