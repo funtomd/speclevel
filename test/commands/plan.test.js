@@ -20,7 +20,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkBlockedBy } from '../../src/checker/blockedby.js';
 import { validate } from '../../src/schema.js';
+import { createMemoryTree } from '../../src/tree.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
@@ -664,6 +666,58 @@ test('a light plan attaches the brief\'s declared set to the first block in wave
     assert.equal(payload.next, '1');
     assert.deepEqual(payload.frontier, ['1', '2']);
   });
+});
+
+test('the graph\'s listing order settles the carrier, and plan and check name the same block', () => {
+  // Wave 0 lists 2 before 1 while the file writes 1 first: "the first block in wave order" is the
+  // graph's own listing order, so the brief's declared set attaches to 2, not to the file's first.
+  const reordered = `# Tasks: briefed
+
+- [ ] 1. First in the file
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+- [ ] 2. First in the graph
+  - _Type: backend_
+  - _Requirements: 1.2_
+  - _Tests: yes_
+
+- [ ] 3. Later
+  - _Type: backend_
+  - _Requirements: 1.3_
+  - _Tests: yes_
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["2","1"]},{"id":1,"tasks":["3"]}]}
+\`\`\`
+`;
+
+  inBriefProject({ blockedBy: 'briefed#1', tasks: reordered }, (dir) => {
+    const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
+    const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
+
+    assert.deepEqual(byNumber.get(2).blockedBy, [1], 'the graph lists 2 first in wave 0');
+    assert.deepEqual(byNumber.get(1).blockedBy, [], 'the file lists 1 first, which is not the rule');
+    assert.deepEqual(payload.frontier, ['1']);
+  });
+
+  // The checker reads the same carrier: declaring 1 on the brief is an ordinary blocker there, and
+  // only 2 — the graph's first block of wave 0 — is the self edge.
+  const tree = createMemoryTree({ 'specs/briefed/tasks.md': reordered });
+  const findingsFor = (declared) => checkBlockedBy({
+    text: reordered,
+    spec: 'specs/briefed',
+    tree,
+    brief: briefText('open', declared),
+  });
+  assert.deepEqual(findingsFor('briefed#1'), []);
+  assert.deepEqual(
+    findingsFor('briefed#2').map((finding) => finding.code),
+    ['TASK_BLOCKED_BY_SELF'],
+  );
 });
 
 test('a light task carries the same keys as a heavy task', () => {

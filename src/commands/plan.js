@@ -34,6 +34,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
+import { carrierBlock } from '../checker/blockedby.js';
 import { parseBrief } from '../checker/brief.js';
 import { parseGraph } from '../checker/graph.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
@@ -155,27 +156,8 @@ function briefBlockedByLine(text) {
   return null;
 }
 
-// The block the brief's declared set attaches to: the first block in wave order, a block the graph
-// places nowhere counting only after every placed one.
-function firstBlockNumber(tasks, waves) {
-  const placed = new Set();
-  for (const wave of waves) {
-    for (const number of wave.tasks) {
-      placed.add(number);
-      if (tasks.items.has(number)) {
-        return number;
-      }
-    }
-  }
-  for (const number of tasks.order) {
-    if (!placed.has(number)) {
-      return number;
-    }
-  }
-  return null;
-}
-
-// The brief's declared set, attached to the first block in wave order: an id whose specification
+// The brief's declared set, attached to the first block in wave order — the one rule `carrierBlock`
+// in the checker owns, so the plan and `check` never name two carriers: an id whose specification
 // half names this specification joins that block's blockers as its number; an id naming another
 // specification joins no list, because a number of another plan is no member of this object.
 export function briefBlockedBy(text, specName, tasks, waves) {
@@ -184,7 +166,7 @@ export function briefBlockedBy(text, specName, tasks, waves) {
   if (value === null) {
     return declared;
   }
-  const first = firstBlockNumber(tasks, waves);
+  const first = carrierBlock(tasks, waves);
   if (first === null) {
     return declared;
   }
