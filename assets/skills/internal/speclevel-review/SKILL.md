@@ -191,6 +191,24 @@ Return exactly one line and nothing else. The calling agent needs no file hunt:
 <VERDICT> · <n> blockers · specs/<name>/review.md
 ```
 
+## An amendment is reviewed as a delta
+
+An amendment is judged on its own, never through the specification it changes. The pass reads three
+things and nothing else: the amendment file, the fragments it names in `## Fragments`, and its
+`evidence`. The whole-specification review is never re-run for an amendment — a re-run would re-judge
+text nobody changed and would hide the one thing worth judging, whether the change is sound against
+the text it names.
+
+The budget is two rounds per revision of the specification, not per session. Round three for the same
+revision is refused rather than paid for, and the residual findings become debt recorded in the
+amendment, the way a specification's second round closes. A round appends its verdict to the
+amendment file under `## Review`, so the history stays with the artifact.
+
+Appending to the amendment is the one write a delta makes outside `review.md`, and it is an append,
+never a rewrite: the amendment's `## Fragments` and its earlier rounds stay byte for byte. The delta
+prints its own start and outcome lines like every other pass, and its answer ends with the same
+single verdict line.
+
 ## The frontmatter of intent.md
 
 The merge gate never reads this ledger; it reads the frontmatter of `intent.md`. `speclevel record`
