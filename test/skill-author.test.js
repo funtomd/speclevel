@@ -150,3 +150,55 @@ test('the skill stays inside the repository boundaries: no Cyrillic, no forbidde
     assert.doesNotMatch(skill, wholeWord(name), `the skill names "${name}"`);
   }
 });
+
+// The rule of specs/skill-rule/contracts/rule.md: one paragraph that opens with the sentence and
+// names, inside that same paragraph, what fails when the sentence is broken.
+const RULE_SENTENCE =
+  'A task that changes a closed set updates every place that enumerates it in the same diff, and a task that names a count names the values.';
+const RULE_NAMES = ["the project's own binding suite", 'SET_UNVALUED'];
+const RULE_ASSET = 'assets/skills/internal/speclevel-author/SKILL.md';
+
+/** Every run of whitespace as one space: the asset wraps at its own width and the wrapping is not the rule. */
+function flatten(text) {
+  return text.replace(/\s+/g, ' ');
+}
+
+/** The paragraph of the asset that opens with the rule sentence, wrapping intact, or null. */
+function ruleBlock(text) {
+  return text.split(/\n{2,}/).find((block) => flatten(block).trim().startsWith(RULE_SENTENCE)) ?? null;
+}
+
+/** Null when the asset carries the rule whole; otherwise the asset and the half that is missing. */
+function ruleMissing(text) {
+  const block = ruleBlock(text);
+  if (block === null) return { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' };
+  if (!RULE_NAMES.every((name) => flatten(block).includes(name))) {
+    return { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' };
+  }
+  return null;
+}
+
+function hasRule(text) {
+  return ruleMissing(text) === null;
+}
+
+test('the rule is one paragraph: the sentence verbatim, then both mechanism names inside it', () => {
+  const block = ruleBlock(skill);
+  assert.ok(block, `the asset carries the paragraph that opens with the rule sentence: ${RULE_ASSET}`);
+  const wrapped = skill.replace(block, block.replace('closed set updates', 'closed\nset updates'));
+  const reworded = skill.replace(block, block.replace('names the values.', 'names the value.'));
+  const split = skill.replace(block, `${RULE_SENTENCE}\n\n${RULE_NAMES.join(' and ')}`);
+  const unnamed = skill.replace(block, RULE_SENTENCE);
+  const absent = skill.replace(block, 'The rule is gone.');
+  assert.equal(hasRule(skill), true, JSON.stringify(ruleMissing(skill)));
+  assert.deepEqual(
+    [wrapped, reworded, split, unnamed, absent].map(ruleMissing),
+    [
+      null,
+      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
+      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
+      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
+      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
+    ],
+  );
+});
