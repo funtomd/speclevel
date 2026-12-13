@@ -66,6 +66,14 @@ function fixture(dir) {
   write(dir, '.cache/other.js', 'export function alsoHidden() {}\n');
   write(dir, 'specs/other/a.js', 'export function foreign() {}\n');
   write(dir, 'specs/other/b.js', 'export function alsoForeign() {}\n');
+  // The scaffolded intent's example criterion points at this test, so a project with a test file keeps
+  // the baseline a clean pass instead of a false INTENT_CHECK_FILE_MISSING. One file is below the
+  // scan's two-file module threshold, so it adds no module to the measured tree.
+  write(
+    dir,
+    'test/example.test.js',
+    "test('the first command writes the layout');\ntest('a second run reports each file unchanged');\n",
+  );
 }
 
 function project() {
@@ -100,7 +108,6 @@ function read(dir, relative) {
 const EXPECTED_FINDINGS = new Set([
   'INTENT_PLACEHOLDER',
   'INTENT_CHECK_UNNAMED',
-  'INTENT_CHECK_FILE_MISSING',
   'GRILL_TOO_FEW',
   'GRILL_UNANSWERED',
   'TASK_STATUS',

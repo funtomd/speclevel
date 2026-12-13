@@ -414,6 +414,24 @@ test('the incremental mode runs one checker and reports nothing else', () => {
   assert.equal(codes.some((code) => code.startsWith('GRAPH_')), false);
 });
 
+test('the Constitution Check is judged on the full run, never in a --only=tasks subset', () => {
+  const withoutSection = TASKS.replace(/\n## Constitution Check[\s\S]*$/, '\n');
+  const files = { ...CLEAN, 'specs/demo/tasks.md': withoutSection };
+
+  const full = entryOf(check(files).report, 'specs/demo');
+  assert.ok(
+    full.findings.some((finding) => finding.code === 'CONSTITUTION_UNANSWERED'),
+    'the full run reports the missing section',
+  );
+
+  const subset = entryOf(check(files, { artifact: 'tasks' }).report, 'specs/demo');
+  assert.equal(
+    subset.findings.some((finding) => finding.code === 'CONSTITUTION_UNANSWERED'),
+    false,
+    'the incremental tasks run leaves the Constitution Check to the full run',
+  );
+});
+
 test('a specification named as the target is the only one checked', () => {
   const files = {
     'principles.md': PRINCIPLES,

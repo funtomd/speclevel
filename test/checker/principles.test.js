@@ -535,7 +535,7 @@ test('PRINCIPLE_PLACEHOLDER names a rule whose statement is still an unfilled sl
   const [finding] = checkPrinciples({ text }).filter((item) => item.code === 'PRINCIPLE_PLACEHOLDER');
 
   assert.equal(finding.line, 6);
-  assert.equal(severityOf('PRINCIPLE_PLACEHOLDER'), 'critical');
+  assert.equal(severityOf('PRINCIPLE_PLACEHOLDER'), 'warn');
   assert.match(finding.message, /NEEDS CLARIFICATION/);
 });
 

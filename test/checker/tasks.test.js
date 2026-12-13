@@ -405,6 +405,12 @@ test('an optional task still covers its requirement, so COVERAGE is not reported
   assert.equal(codes(findings).includes('COVERAGE_UNCOVERED_REQUIREMENT'), false);
 });
 
+test('a bare acceptance unit reference covers its requirement', () => {
+  const text = doc(block(1, { refs: ['1'] }));
+  const findings = checkTasks({ text, requirementNumbers: ['1'], requirementsFile: 'brief.md' });
+  assert.equal(codes(findings).includes('COVERAGE_UNCOVERED_REQUIREMENT'), false);
+});
+
 test('requirement identifiers compare as strings, not as numbers', () => {
   const ten = checkTasks({ text: doc(block(10, { refs: ['10.1'] })), requirementNumbers: ['10'] });
   assert.equal(codes(ten).includes('TASK_UNKNOWN_REQUIREMENT'), false);

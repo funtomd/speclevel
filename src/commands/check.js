@@ -466,7 +466,7 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
 
 // The merge gate: the specifications a diff touched, judged by their own
 // frontmatter. It ignores `--fail-on` and uses its own rule.
-async function runGate({ rootDir, specsDir, base, json, out, strict = false }) {
+async function runGate({ rootDir, specsDir, base, json, out }) {
   const tree = createTree(rootDir);
   const { entries, findings } = checkGate({ tree, base, specsDir });
 
@@ -490,7 +490,9 @@ async function runGate({ rootDir, specsDir, base, json, out, strict = false }) {
     out(`${specs} specs, ${critical} critical, ${warn} warn, ${info} info\n`);
   }
 
-  return findings.length > 0 || (strict && report.summary.warn > 0) ? EXIT_FINDINGS : EXIT_OK;
+  // The gate fails on any finding it reports, its own critical ones included; `--strict` adds nothing
+  // here, because the gate never runs the full check whose warnings `--strict` would escalate.
+  return findings.length > 0 ? EXIT_FINDINGS : EXIT_OK;
 }
 
 async function runWatch({ rootDir, positional, json, out }) {
@@ -607,7 +609,6 @@ export async function run(name, argv, globals = {}) {
       base: flags['--base'] === undefined ? 'HEAD' : flags['--base'],
       json,
       out,
-      strict,
     });
   }
 

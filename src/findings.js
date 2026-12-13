@@ -92,7 +92,9 @@ const ERROR_TABLE = [
   ['PRINCIPLES_MISSING', 'warn'],
   ['PRINCIPLE_COUNT', 'warn'],
   ['PRINCIPLE_NO_CHECK', 'critical'],
-  ['PRINCIPLE_PLACEHOLDER', 'critical'],
+  // An unfilled register is an adoption state, not a contradiction: the rule is a warning until a
+  // project runs `check --strict`, exactly like INTENT_CHECK_UNNAMED and CONSTITUTION_UNANSWERED.
+  ['PRINCIPLE_PLACEHOLDER', 'warn'],
   ['PRINCIPLE_UNKNOWN_CHECK', 'critical'],
   ['PRINCIPLE_VIOLATED', 'critical'],
   // The plan's answer to the project's own rule register: a tasks.md without its `## Constitution

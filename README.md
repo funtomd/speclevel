@@ -392,8 +392,9 @@ or that still carries blockers, and whose `light` lane the diff itself raises. `
 declared lane, the facts behind it and the triggers that fired, and exits 0 whatever the verdict.
 
 `--strict` is the adoption switch: it makes any warning fail the run, whatever `--fail-on` says. The
-report keeps each finding's own level, so a CI log still shows which lines are warnings. A project that
-wants the guarantees the checkers describe runs `speclevel check specs --strict` in CI.
+report keeps each finding's own level, so a CI log still shows which lines are warnings. Under `--gate`
+every finding already fails the run, so `--strict` adds nothing there. A project that wants the
+guarantees the checkers describe runs `speclevel check specs --strict` in CI.
 
 ## Exit codes
 

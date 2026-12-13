@@ -8,6 +8,7 @@
 // them.
 
 import { makeFinding } from '../findings.js';
+import { resolvePath } from './forward.js';
 
 export const PLACEHOLDER_MARKERS = Object.freeze([
   'NEEDS CLARIFICATION',
@@ -115,11 +116,19 @@ function stripTicks(value) {
   return trimmed;
 }
 
+// The file half of a check is resolved the way a task's `Outputs:` is (`resolvePath`): a leading
+// `./`, a backslash and a duplicate slash are normalised, so a criterion authored on Windows does not
+// produce a false INTENT_CHECK_FILE_MISSING for a file the tree holds under its POSIX spelling.
+function normalizeCheckFile(raw) {
+  return resolvePath(stripTicks(raw)).path;
+}
+
 /**
  * Split a `(check: ...)` value into the file it names and the test-name fragment that proves the
  * criterion: `<file>` or `<file> > <test name fragment>`. The fragment is null when the value
  * carries no separator or an empty one, which is what `INTENT_CHECK_UNNAMED` reports. Backticks
- * around either half are stripped. Returns null when the value itself is null.
+ * around either half are stripped, and the file is normalised to a repository-relative path.
+ * Returns null when the value itself is null.
  */
 export function parseCheckTarget(value) {
   if (value === null || value === undefined) {
@@ -128,9 +137,9 @@ export function parseCheckTarget(value) {
   const text = typeof value === 'string' ? value : String(value);
   const at = text.search(CHECK_SEPARATOR);
   if (at === -1) {
-    return { file: stripTicks(text), test: null };
+    return { file: normalizeCheckFile(text), test: null };
   }
-  const file = stripTicks(text.slice(0, at));
+  const file = normalizeCheckFile(text.slice(0, at));
   const test = stripTicks(text.slice(at + 2));
   return { file, test: test === '' ? null : test };
 }

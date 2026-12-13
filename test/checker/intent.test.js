@@ -228,6 +228,23 @@ test('parseCheckTarget splits the file from the test-name fragment and strips ba
   assert.equal(parseCheckTarget(null), null);
 });
 
+test('a Windows-written or ./-prefixed check path resolves to the same file', () => {
+  assert.deepEqual(parseCheckTarget('`.\\test\\a.test.js` > a finding'), {
+    file: 'test/a.test.js',
+    test: 'a finding',
+  });
+  assert.deepEqual(parseCheckTarget('./test/a.test.js > a finding'), {
+    file: 'test/a.test.js',
+    test: 'a finding',
+  });
+
+  const dotted = replaced(CLEAN, '`test/a.test.js`', '`./test/a.test.js`');
+  assert.deepEqual(checkIntent({ text: dotted, tree: CHECK_TREE }), []);
+
+  const windows = replaced(CLEAN, '`test/a.test.js`', '`.\\test\\a.test.js`');
+  assert.deepEqual(checkIntent({ text: windows, tree: CHECK_TREE }), []);
+});
+
 test('a fragment that names a real test makes the criterion pass through the tree', () => {
   assert.deepEqual(checkIntent({ text: CLEAN, tree: CHECK_TREE }), []);
 });

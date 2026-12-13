@@ -106,8 +106,9 @@ light declaration cannot survive. The gate cannot be combined with `--all`.
 `--fail-on` is `critical` by default, and also takes `warn` and `none`. `--strict` is the adoption
 switch: it fails the run on any warning, whatever `--fail-on` says, while the report keeps each
 finding's own level, so a project that wants the guarantees the checkers describe runs
-`speclevel check specs --strict` in CI. The code is part of the command contract: a script can tell a
-refusal from a fault without reading the message.
+`speclevel check specs --strict` in CI. Under `--gate` every finding already fails the run, so
+`--strict` adds nothing there. The code is part of the command contract: a script can tell a refusal
+from a fault without reading the message.
 
 ## 7.5 Run state: a lock, an event log, a watcher
 
