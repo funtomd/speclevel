@@ -878,7 +878,13 @@ export async function run(name, argv, globals = {}) {
         out(held);
       }
     }
-    out(`${wanted.specName}: ${result.from} -> ${result.to}\n`);
+    // A move to the state the specification already holds is a no-op, and says so: `grilled ->
+    // grilled` is a line that moved nothing.
+    if (name === 'status' && result.from === result.to) {
+      out(`${wanted.specName}: already ${result.to}\n`);
+    } else {
+      out(`${wanted.specName}: ${result.from} -> ${result.to}\n`);
+    }
   }
 
   return EXIT_OK;

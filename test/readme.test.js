@@ -366,6 +366,15 @@ test('the README gives the state report and the step command as the deterministi
   assert.match(text, /call no model/, 'the README does not say the fallback calls no model');
 });
 
+// Item 7 of the lifecycle cleanup: `record` is the one path a normal flow approves by, and
+// `status approved` is described as the manual path for a review outside the ledger.
+test('the README states one path to approved and the manual one for a review outside the ledger', () => {
+  const text = flat(section('The specification'));
+  assert.match(text, /`record <name> --scope <paths> --agreed-by <id>` copies the last review round/);
+  assert.match(text, /`status <name> approved` is the manual path for a review that lives outside the ledger/);
+  assert.match(text, /keeps the state the round found/);
+});
+
 test('the lane page states both review modes and the one command line that loads them', () => {
   const text = flat(LANES);
   assert.match(

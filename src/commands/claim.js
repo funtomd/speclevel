@@ -25,7 +25,7 @@ import { complete, evidencePath, open, read as readEvidence } from '../evidence.
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
-import { changedSince, commitOnly, dirtyPaths, resolveRef, showFileAt } from '../git.js';
+import { changedSince, commitOnly, dirtyPaths, resolveRef, showFileAt, untrackedPaths } from '../git.js';
 import {
   BRIEF_STATES,
   parseStateLine,
@@ -110,14 +110,30 @@ function pickSubject(positionals) {
 
 // `--owner` wins; otherwise the environment variable. An empty value at either
 // level is treated as absent, so `SPECLEVEL_OWNER=` never claims anonymously.
-function resolveOwner(flag) {
+function ownerOrEmpty(flag) {
   const fromEnv = typeof process.env.SPECLEVEL_OWNER === 'string' ? process.env.SPECLEVEL_OWNER.trim() : '';
   const fromFlag = typeof flag === 'string' ? flag.trim() : '';
-  const owner = fromFlag !== '' ? fromFlag : fromEnv;
+  return fromFlag !== '' ? fromFlag : fromEnv;
+}
+
+function noOwner() {
+  return new CliError('E_NO_OWNER', 'pass --owner or set SPECLEVEL_OWNER');
+}
+
+function resolveOwner(flag) {
+  const owner = ownerOrEmpty(flag);
   if (owner === '') {
-    throw new CliError('E_NO_OWNER', 'pass --owner or set SPECLEVEL_OWNER');
+    throw noOwner();
   }
   return owner;
+}
+
+// The owner `done` acts as when no flag names one: the owner the task's own claim recorded. The
+// reader reports a malformed record itself; a task never claimed has no record and keeps the
+// refusal, because no one agreed to close it.
+function inheritedOwner(specDir, taskNumber) {
+  const record = readEvidence(specDir, taskNumber);
+  return record === null ? '' : record.owner;
 }
 
 // The specification directory under the specs root. A name with a separator or a
@@ -243,6 +259,64 @@ function assertClean({ projectRoot, taskFile, recordFile, subjectLine, sameLine 
     return;
   }
   throw new CliError('E_DIRTY', `${relative} has an uncommitted change; commit or revert it first`, EXIT_FINDINGS);
+}
+
+// True when a task line other than the subject moves its marker or its owner: another claim's
+// pending `[~]`, which is never this claim's to carry. Every other difference — a note, a new block,
+// a retitled line — is an authoring edit of the specification, and the claim may commit it. The
+// comparison is by task number, so an inserted or removed line cannot hide a pending marker.
+function foreignPendingMarker(committed, working, subjectLine) {
+  const committedLines = normalizeEol(committed).split('\n');
+  const subject = parseTaskLine(committedLines[subjectLine - 1] ?? '');
+  const subjectNumber = subject === null ? null : subject.number;
+  const before = new Map();
+  for (const line of committedLines) {
+    const task = parseTaskLine(line);
+    if (task !== null) {
+      before.set(task.number, task);
+    }
+  }
+  for (const line of normalizeEol(working).split('\n')) {
+    const task = parseTaskLine(line);
+    if (task === null || task.number === subjectNumber) {
+      continue;
+    }
+    const base = before.get(task.number);
+    if (base !== undefined && (base.marker !== task.marker || base.owner !== task.owner)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `claim`'s cleanliness rule: the specification's own directory may hold uncommitted work, and the
+// claim commit carries it beside the marker and the record, because the very first claim after
+// authoring must not cost a round. Two things are still refused: a dirty path outside the
+// specification's directory (that is the project tree, never this commit's), and another claim's
+// pending marker, which `done` or `release` may still complete. Returns the paths to commit.
+function claimCommitPaths({ projectRoot, specDir, taskFile, subjectLine }) {
+  const specRelative = repositoryPath(projectRoot, specDir);
+  const inside = (file) => file === specRelative || file.startsWith(`${specRelative}/`);
+  const dirty = dirtyPaths(projectRoot);
+  const outside = dirty.filter((file) => !inside(file));
+  if (outside.length > 0) {
+    throw new CliError('E_DIRTY', `${outside[0]} has an uncommitted change; commit or revert it first`, EXIT_FINDINGS);
+  }
+  const relative = repositoryPath(projectRoot, taskFile);
+  if (dirty.includes(relative)) {
+    const committed = showFileAt(relative, 'HEAD', projectRoot);
+    if (committed !== null && foreignPendingMarker(committed, readText(taskFile), subjectLine)) {
+      throw new CliError('E_DIRTY', `${relative} has an uncommitted change; commit or revert it first`, EXIT_FINDINGS);
+    }
+  }
+  return dirty.filter(inside);
+}
+
+// The paths a `done` records as delivered: everything between the claim commit and the working
+// tree — the bookkeeping the claim commit wrote and the work committed or still uncommitted since —
+// plus the untracked files `git diff` cannot see.
+function deliveredFiles(claimCommit, projectRoot) {
+  return [...changedSince(claimCommit, projectRoot), ...untrackedPaths(projectRoot)];
 }
 
 // The light lane's artifact whose frontmatter declares the lane: a `brief.md` whose `kind` is
@@ -371,16 +445,16 @@ function emit({ command, spec, task, from, to, owner, commit, json }) {
 }
 
 // Write the two files, then commit exactly them. `--no-commit` keeps the writes
-// and reports a null commit.
-function commitChange({ projectRoot, taskFile, recordFile, message, noCommit }) {
+// and reports a null commit. `extra` is the specification's own uncommitted work a claim carries.
+function commitChange({ projectRoot, taskFile, recordFile, extra = [], message, noCommit }) {
   if (noCommit) {
     return null;
   }
-  const paths = [repositoryPath(projectRoot, taskFile)];
+  const paths = [repositoryPath(projectRoot, taskFile), ...extra];
   if (existsSync(recordFile)) {
     paths.push(repositoryPath(projectRoot, recordFile));
   }
-  const { sha } = commitOnly(paths, message, projectRoot);
+  const { sha } = commitOnly([...new Set(paths)], message, projectRoot);
   return sha;
 }
 
@@ -478,19 +552,21 @@ function nextPlanState(tasks, number, marker) {
 }
 
 // Write the two files a light move owns — the marker in `tasks.md` and the recomputed state line in
-// the brief — then commit them with the evidence record as one change.
-function commitLight({ projectRoot, plan, briefFile, recordFile, message, noCommit }) {
+// the brief — then commit them with the evidence record as one change, plus the specification's own
+// uncommitted work a claim carries.
+function commitLight({ projectRoot, plan, briefFile, recordFile, extra = [], message, noCommit }) {
   if (noCommit) {
     return null;
   }
   const paths = [
     repositoryPath(projectRoot, plan.file),
     repositoryPath(projectRoot, briefFile),
+    ...extra,
   ];
   if (existsSync(recordFile)) {
     paths.push(repositoryPath(projectRoot, recordFile));
   }
-  return commitOnly(paths, message, projectRoot).sha;
+  return commitOnly([...new Set(paths)], message, projectRoot).sha;
 }
 
 // The light lane's three moves. A light unit carries a plan of its own: `claim`, `done` and
@@ -500,13 +576,15 @@ function commitLight({ projectRoot, plan, briefFile, recordFile, message, noComm
 // optional: without one, `claim` takes the first open task and `done`/`release` the first task this
 // owner claimed, and a plan with no such block is `E_NO_SUBJECT_TASK`.
 function runLight(name, { spec, task, specDir, brief, projectRoot, options, json }) {
-  const owner = resolveOwner(options.owner);
+  let owner = ownerOrEmpty(options.owner);
   const plan = readLightPlan(specDir);
   const relative = repositoryPath(projectRoot, brief.file);
 
   const requested = task === null || task === undefined ? null : String(task);
   let taskNumber = requested;
   if (taskNumber === null) {
+    // The default subject is the block this caller's own marker names, so that form needs the owner.
+    owner = resolveOwner(owner);
     taskNumber = defaultSubject(name, plan.tasks, plan.graph, owner, brief.text, spec);
     if (taskNumber === null) {
       throw new CliError('E_NO_SUBJECT_TASK', noSubjectMessage(name), EXIT_FINDINGS);
@@ -518,11 +596,23 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
   }
   const marker = found.marker;
   const recordFile = evidencePath(specDir, taskNumber);
-  const base = { command: name, spec, task: taskNumber, owner, json };
 
   if (found.manual === true) {
     throw new CliError('E_TASK_MANUAL', `task ${taskNumber} is manual and is not moved by the tool`, EXIT_FINDINGS);
   }
+
+  // `done` acts as the owner its own claim recorded when no flag names one; `claim` and `release`
+  // still demand one up front.
+  if (owner === '') {
+    if (name !== 'done') {
+      throw noOwner();
+    }
+    owner = inheritedOwner(specDir, taskNumber);
+    if (owner === '') {
+      throw noOwner();
+    }
+  }
+  const base = { command: name, spec, task: taskNumber, owner, json };
 
   const { model } = parseBrief(brief.text, { file: relative });
   const state = model.state;
@@ -576,7 +666,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       throw new CliError('E_TASK_CLAIMED', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
     }
 
-    clean();
+    const extra = claimCommitPaths({ projectRoot, specDir, taskFile: plan.file, subjectLine: found.line });
     const claimCommit = resolveRef('HEAD', projectRoot);
     if (claimCommit === null) {
       throw new CliError('E_GIT', 'git could not resolve HEAD to a commit', 2);
@@ -601,6 +691,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       plan,
       briefFile: brief.file,
       recordFile,
+      extra,
       message: `claim ${spec}#${taskNumber}`,
       noCommit: options.noCommit,
     });
@@ -630,7 +721,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
     if (record === null) {
       throw new CliError('E_IO', `${repositoryPath(projectRoot, recordFile)}: there is no evidence record to complete`, 2);
     }
-    const files = relativeOnly(changedSince(`${record.claimCommit}..HEAD`, projectRoot));
+    const files = relativeOnly(deliveredFiles(record.claimCommit, projectRoot));
     const doneAt = isoNow();
     assertValid('evidence', {
       task: record.task,
@@ -717,14 +808,26 @@ export async function run(name, argv, globals = {}) {
   if (found === undefined) {
     throw new CliError('E_TASK_NOT_FOUND', `${TASKS_FILE} defines no task ${task}`, 2);
   }
-  const owner = resolveOwner(options.owner);
+  let owner = ownerOrEmpty(options.owner);
   const taskNumber = String(found.number);
   const recordFile = evidencePath(specDir, taskNumber);
-  const base = { command: name, spec, task: taskNumber, owner, json: globals.json === true };
 
   if (found.manual === true) {
     throw new CliError('E_TASK_MANUAL', `task ${taskNumber} is manual and is not moved by the tool`, EXIT_FINDINGS);
   }
+
+  // `done` acts as the owner its own claim recorded when no flag names one; `claim` and `release`
+  // still demand one up front.
+  if (owner === '') {
+    if (name !== 'done') {
+      throw noOwner();
+    }
+    owner = inheritedOwner(specDir, taskNumber);
+    if (owner === '') {
+      throw noOwner();
+    }
+  }
+  const base = { command: name, spec, task: taskNumber, owner, json: globals.json === true };
 
   if (name === 'claim') {
     // The started rule of both lanes: a specification earlier than `in-progress` has no branch and
@@ -748,7 +851,7 @@ export async function run(name, argv, globals = {}) {
       throw new CliError('E_TASK_CLAIMED', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
     }
 
-    assertClean({ projectRoot, taskFile, recordFile, subjectLine: found.line });
+    const extra = claimCommitPaths({ projectRoot, specDir, taskFile, subjectLine: found.line });
     const claimCommit = resolveRef('HEAD', projectRoot);
     if (claimCommit === null) {
       throw new CliError('E_GIT', 'git could not resolve HEAD to a commit', 2);
@@ -770,6 +873,7 @@ export async function run(name, argv, globals = {}) {
       projectRoot,
       taskFile,
       recordFile,
+      extra,
       message: `claim ${spec}#${taskNumber}`,
       noCommit: options.noCommit,
     });
@@ -799,9 +903,10 @@ export async function run(name, argv, globals = {}) {
     if (record === null) {
       throw new CliError('E_IO', `${repositoryPath(projectRoot, recordFile)}: there is no evidence record to complete`, 2);
     }
-    // The contract is `git diff --name-only <claimCommit>..HEAD` (contracts/cli.md):
-    // the range stops at HEAD, so uncommitted work is never reported as delivered.
-    const files = relativeOnly(changedSince(`${record.claimCommit}..HEAD`, projectRoot));
+    // Everything between the claim commit and the working tree, plus untracked files: the
+    // bookkeeping the claim wrote and the work the task delivered, whether committed or not
+    // (contracts/cli.md, item 5 of the lifecycle cleanup).
+    const files = relativeOnly(deliveredFiles(record.claimCommit, projectRoot));
     const doneAt = isoNow();
     assertValid('evidence', {
       task: record.task,

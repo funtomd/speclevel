@@ -213,6 +213,36 @@ test('claiming without an owner is E_NO_OWNER, exit 2', () => {
   });
 });
 
+// Item 2 of the lifecycle cleanup: `done` acts as the owner its own claim recorded, so one claim is
+// one flag. An explicit flag still wins, and a task no claim ever wrote keeps the refusal.
+test('done without --owner uses the owner the claim recorded', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const result = cli(dir, ['done', 'demo', '1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1: ~ -> x\n');
+    assert.equal(evidence(dir, '1').owner, 'agent-1');
+    assert.match(tasksText(dir), /^- \[x\] 1\. First task$/m);
+  });
+});
+
+test('done on a task no claim recorded still refuses E_NO_OWNER', () => {
+  withRepo((dir) => {
+    // A `[~]` line written by hand carries an owner comment but no evidence record to inherit.
+    writeFileSync(
+      path.join(dir, 'specs', 'demo', 'tasks.md'),
+      tasksText(dir).replace('- [ ] 1. First task', '- [~] 1. First task <!-- owner: agent-1 -->'),
+    );
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'claimed by hand']);
+    const before = state(dir);
+
+    assertRefused(dir, cli(dir, ['done', 'demo', '1']), 'E_NO_OWNER', 2, before);
+  });
+});
+
 test('an unknown task is E_TASK_NOT_FOUND, exit 2', () => {
   withRepo((dir) => {
     const before = state(dir, '99');
@@ -248,9 +278,29 @@ test('an unknown specification is E_SPEC_NOT_FOUND, exit 2', () => {
   });
 });
 
-test('an unrelated edit to tasks.md is E_DIRTY and leaves the file as it was', () => {
+// Item 1 of the lifecycle cleanup: the first claim after authoring carries the specification's own
+// uncommitted work instead of costing a round on `E_DIRTY`.
+test('an edit to tasks.md is committed by the claim instead of refusing it', () => {
   withRepo((dir) => {
-    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An unrelated note.\n`);
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An authoring note.\n`);
+
+    const result = claim(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+    assert.match(tasksText(dir), /^An authoring note\.$/m, 'the edit reached the working copy');
+    assert.deepEqual(touchedFiles(dir), ['specs/demo/evidence/1.json', 'specs/demo/tasks.md']);
+    assert.match(git(dir, ['show', 'HEAD:specs/demo/tasks.md']), /^An authoring note\.$/m,
+      'the claim commit carries the edit');
+    assert.equal(git(dir, ['status', '--porcelain']), '', 'nothing is left uncommitted');
+  });
+});
+
+// The other half of the same rule: the claim commits the specification's own directory and never
+// the project tree, so a dirty path elsewhere still refuses and is named.
+test('a dirty path outside the specification still refuses the claim', () => {
+  withRepo((dir) => {
+    writeFileSync(path.join(dir, 'outside.txt'), 'unrelated work\n');
     const before = state(dir);
 
     assertRefused(dir, claim(dir), 'E_DIRTY', 1, before);
@@ -258,25 +308,23 @@ test('an unrelated edit to tasks.md is E_DIRTY and leaves the file as it was', (
   });
 });
 
-test('an unrelated edit to tasks.md refuses claim, done and release alike', () => {
+test('an unrelated edit to tasks.md refuses done and release alike', () => {
   withRepo((dir) => {
     assert.equal(claim(dir).status, 0);
     writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An unrelated note.\n`);
     const before = state(dir);
 
-    assertRefused(dir, claim(dir, '4', 'agent-2'), 'E_DIRTY', 1, before);
     assertRefused(dir, cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']), 'E_DIRTY', 1, before);
     assertRefused(dir, cli(dir, ['release', 'demo', '1', '--owner', 'agent-1']), 'E_DIRTY', 1, before);
   });
 });
 
-test('claim --no-commit then done succeeds and files hold only committed paths', () => {
+test('claim --no-commit then done succeeds and records the work that is still uncommitted', () => {
   withRepo((dir) => {
     const initial = head(dir);
     const claimed = cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1', '--no-commit']);
     assert.equal(claimed.status, 0, claimed.stderr);
-    // Uncommitted work must not be reported as delivered: the contract reads
-    // `git diff --name-only <claimCommit>..HEAD`.
+    // Item 5: the record names what the task changed, whether it was committed or not.
     mkdirSync(path.join(dir, 'src'), { recursive: true });
     writeFileSync(path.join(dir, 'src', 'wip.js'), 'export const wip = 1;\n');
 
@@ -288,7 +336,11 @@ test('claim --no-commit then done succeeds and files hold only committed paths',
     assert.doesNotMatch(tasksText(dir), /owner:/);
     const record = evidence(dir, '1');
     assert.equal(record.claimCommit, initial);
-    assert.deepEqual(record.files, [], 'no commit happened between claim and done');
+    assert.deepEqual(record.files.slice().sort(), [
+      'specs/demo/evidence/1.json',
+      'specs/demo/tasks.md',
+      'src/wip.js',
+    ]);
   });
 });
 
@@ -383,7 +435,12 @@ test('done moves a claimed task to done, drops the owner and fills the files fro
     assert.equal(record.owner, 'agent-1');
     assert.equal(record.claimCommit, initial);
     assert.match(record.doneAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
-    assert.ok(record.files.includes('src/a.js'), `files: ${JSON.stringify(record.files)}`);
+    // The work the task produced beside the bookkeeping the claim wrote.
+    assert.deepEqual(record.files.slice().sort(), [
+      'specs/demo/evidence/1.json',
+      'specs/demo/tasks.md',
+      'src/a.js',
+    ]);
     assert.ok(record.files.every((file) => !path.isAbsolute(file)));
 
     assert.notEqual(head(dir), beforeDone, 'done created a commit');
@@ -781,6 +838,18 @@ test('done on the last open task writes the state line done', () => {
   });
 });
 
+test('a light done without --owner uses the owner its claim recorded', () => {
+  withLightRepo(BRIEF, (dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const result = cli(dir, ['done', 'demo', '1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1: ~ -> x\n');
+    assert.equal(evidence(dir, '1').owner, 'agent-1');
+  });
+});
+
 test('done and release without a number take the first task this owner claimed', () => {
   withLightRepo(BRIEF, (dir) => {
     assert.equal(claim(dir, '1').status, 0);
@@ -878,25 +947,25 @@ test('a stale state line over a different plan is recomputed on the first move',
   });
 });
 
-test('an unrelated edit to the plan or the brief is E_DIRTY', () => {
+test('an edit to the plan or the brief is committed by the claim, not refused', () => {
   withLightRepo(BRIEF, (dir) => {
-    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An unrelated note.\n`);
-    const before = lightSnapshot(dir, '1');
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An authoring note.\n`);
+
     const result = claim(dir, '1');
 
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /^E_DIRTY: /m);
-    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
+    assert.match(git(dir, ['show', 'HEAD:specs/demo/tasks.md']), /^An authoring note\.$/m);
   });
 
   withLightRepo(BRIEF, (dir) => {
-    writeFileSync(path.join(dir, 'specs', 'demo', 'brief.md'), `${briefText(dir)}An unrelated note.\n`);
-    const before = lightSnapshot(dir, '1');
+    writeFileSync(path.join(dir, 'specs', 'demo', 'brief.md'), `${briefText(dir)}An authoring note.\n`);
+
     const result = claim(dir, '1');
 
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /^E_DIRTY: /m);
-    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(briefText(dir), /^State: claimed$/m);
+    assert.match(git(dir, ['show', 'HEAD:specs/demo/brief.md']), /^An authoring note\.$/m);
   });
 });
 

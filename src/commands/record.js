@@ -8,22 +8,23 @@
 // by reading, so the command accepts no such flag and refuses a round it cannot copy faithfully.
 //
 // The write is one `setFields` call: `verdict`, `reviewed`, `blockers` and `scope` join the
-// frontmatter, `updated` moves to today, `status` moves to `approved` only on `APPROVED` with zero
-// blockers, and every other byte of the primary artifact stays where it was. The checker's own
-// comparison (`missingScopePaths`) runs after the state refusals and before that single write: the
-// state a round is recorded from is the first fact the caller must satisfy (`R_NOT_GRILLED`,
-// `E_RECORD_STATE`, `E_RECORD_NO_ATTESTATION`), so a caller wrong on both hears the state — one
-// round instead of two — and a narrow scope is still `E_RECORD_SCOPE_NARROW` here, naming every
-// missing path, instead of a `RECORD_SCOPE_NARROW` finding only a later `speclevel start`
-// discovers. A move to `approved` carries the attestation the lifecycle contract demands —
-// `--agreed-by` and the round's own date as `agreed_at` — and is judged by the same preconditions
-// `status <spec> approved` applies, so a recorded approval is a valid one and `start` does not
-// refuse it. Every refusal writes nothing and exits 2. The command never calls a model: it copies
-// what a reviewer session wrote.
+// frontmatter, `updated` moves to today, `status` moves to `approved` only from `grilled` — never
+// from a state the work has already left behind — and every other byte of the primary artifact stays
+// where it was. The checker's own comparison (`missingScopePaths`) runs after the state refusals and
+// before that single write: the state a round is recorded from is the first fact the caller must
+// satisfy (`R_NOT_GRILLED`, `E_RECORD_STATE`, `E_RECORD_NO_ATTESTATION`), so a caller wrong on both
+// hears the state — one round instead of two — and a narrow scope is still `E_RECORD_SCOPE_NARROW`
+// here, naming every missing path, instead of a `RECORD_SCOPE_NARROW` finding only a later
+// `speclevel start` discovers. A move to `approved` carries the attestation the lifecycle contract
+// demands — `--agreed-by` and the round's own date as `agreed_at` — and is judged by the same
+// preconditions `status <spec> approved` applies, so a recorded approval is a valid one and `start`
+// does not refuse it. Every refusal writes nothing and exits 2. The command never calls a model: it
+// copies what a reviewer session wrote.
 
 import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
+import { stateOrdinal } from '../checker/lifecycle.js';
 import { missingScopePaths } from '../checker/record.js';
 import { parseRounds, REVIEW_VERDICTS } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
@@ -35,12 +36,6 @@ import { createTree } from '../tree.js';
 const LEDGER = 'review.md';
 const LEVEL_TWO = /^##(?:\s|$)/;
 const VERDICT_TAIL = /^\*\*Verdict:.*?\*\*(.*)$/;
-
-// The two states a recorded approval may leave (`contracts/lifecycle.md`, "The review lock"): the
-// state a review earns `approved` from, and the state a specification under work carries when a
-// later round approves it again. Any other state is a refusal, so `draft` cannot be walked past
-// `R_NOT_GRILLED` and no later state is moved backwards.
-const APPROVABLE = Object.freeze(['grilled', 'in-progress']);
 
 function usage(message) {
   return new CliError('E_USAGE', message, EXIT_ERROR);
@@ -203,9 +198,11 @@ function currentStatus(text) {
 }
 
 // The fields a recorded approval adds, judged before anything is written (`contracts/lifecycle.md`,
-// "The attestation" and "The review lock"): the status moves only from a state the lifecycle allows,
-// and only with the attestor `status <spec> approved` demands. `agreed_at` is the approving round's
-// own date, so the record and its date can never disagree.
+// "The attestation" and "The review lock"): `grilled` is the only state a round moves, and only with
+// the attestor `status <spec> approved` demands. `agreed_at` is the approving round's own date, so the
+// record and its date can never disagree. A status at or past `approved` has already been approved, so
+// a round recorded under work in flight writes its fields and leaves the state alone: rewinding
+// `in-progress` to `approved` is what made `review --close` refuse the work it had just reviewed.
 function approvalFields({ specName, status, agreedBy, round }) {
   if (status === 'draft') {
     throw refusal(
@@ -213,11 +210,14 @@ function approvalFields({ specName, status, agreedBy, round }) {
       `record ${specName}: the status is "draft", earlier than "grilled"`,
     );
   }
-  if (!APPROVABLE.includes(status)) {
+  if (stateOrdinal(status) === null) {
     throw refusal(
       'E_RECORD_STATE',
-      `record ${specName}: the status is "${status ?? ''}", and an approval moves only grilled or in-progress to approved`,
+      `record ${specName}: the status is "${status ?? ''}", not one of the lifecycle states`,
     );
+  }
+  if (status !== 'grilled') {
+    return {};
   }
   const identity = typeof agreedBy === 'string' ? agreedBy.trim() : '';
   if (identity === '') {
@@ -256,7 +256,7 @@ export async function run(name, argv, globals = {}) {
     scope: scope.join(', '),
     updated: new Date().toISOString().slice(0, 10),
   };
-  if (approved && status !== 'approved') {
+  if (approved) {
     Object.assign(patch, approvalFields({ specName, status, agreedBy, round }));
   }
 
@@ -276,7 +276,7 @@ export async function run(name, argv, globals = {}) {
     setFields(typeof primary.text === 'string' ? primary.text : '', patch),
   );
 
-  const recorded = approved ? 'approved' : 'unchanged';
+  const recorded = approved && status === 'grilled' ? 'approved' : 'unchanged';
   out(`record ${specName} \u00b7 round ${round.number} \u00b7 verdict ${round.verdict} \u00b7 reviewed ${round.date} \u00b7 blockers ${round.blockers} \u00b7 scope ${scope.length} path(s) \u00b7 status ${recorded}\n`);
   return EXIT_OK;
 }

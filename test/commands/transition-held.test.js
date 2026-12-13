@@ -82,7 +82,7 @@ test('a live lock prints the held line before the state line and nothing after i
     end(specDir);
     const released = status(dir);
     assert.equal(released.status, 0, released.stderr);
-    assert.equal(released.stdout, 'demo: approved -> approved\n');
+    assert.equal(released.stdout, 'demo: already approved\n');
 
     writeFileSync(
       path.join(specDir, RUN_FILE),
@@ -90,7 +90,7 @@ test('a live lock prints the held line before the state line and nothing after i
     );
     const dead = status(dir);
     assert.equal(dead.status, 0, dead.stderr);
-    assert.equal(dead.stdout, 'demo: approved -> approved\n');
+    assert.equal(dead.stdout, 'demo: already approved\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

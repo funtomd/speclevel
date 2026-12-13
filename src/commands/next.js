@@ -127,7 +127,7 @@ export function readPlan(specDir, projectRoot) {
       blockedByOpen: openBlockers(blockedBy, tasks.items, light),
       // The light lane reads its state from the marker (`open`, `claimed`, `done`), the heavy lane
       // from the dependency rule — the two vocabularies `plan` prints.
-      state: light ? (MARKER_STATE[task.marker] ?? 'open') : stateOf(blockedBy, tasks.items),
+      state: light ? (MARKER_STATE[task.marker] ?? 'open') : stateOf(blockedBy, tasks.items, task.marker),
     };
   });
 

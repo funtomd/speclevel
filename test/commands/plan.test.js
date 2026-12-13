@@ -285,7 +285,7 @@ test('an open manual task in wave 0 blocks every later task and keeps next off t
     assert.equal(result.stdout, [
       'wave 0',
       '1 ready wave 0 blocked-by none Owner review',
-      '2 ready wave 0 blocked-by none Base loader',
+      '2 done wave 0 blocked-by none Base loader',
       'wave 1',
       '3 blocked wave 1 blocked-by 1,2 Drifted writer',
       '4 blocked wave 1 blocked-by 1,2 Next step',
@@ -448,6 +448,23 @@ test('next is null when every ready task is done or claimed', () => {
     assert.deepEqual(payload.frontier, []);
     assert.equal(payload.next, null);
     assert.deepEqual(payload.drifted, []);
+  });
+});
+
+// Item 6 of the lifecycle cleanup: a finished task is never offered as ready, and a fully closed
+// plan hands out nothing.
+test('a done task is reported as done, never ready and never blocked', () => {
+  inProject({ markers: { 1: 'x', 2: 'x', 3: 'x', 4: 'x', 5: 'x', 6: 'x' } }, (dir) => {
+    const result = cli(dir, ['plan', 'demo']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /\bready\b/, 'no finished task is offered again');
+    assert.match(result.stdout, /^1 done wave 0 blocked-by none Owner review$/m);
+    assert.match(result.stdout, /^next: none$/m);
+
+    const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
+    assert.deepEqual(payload.tasks.map((task) => task.state), Array(6).fill('done'));
+    assert.equal(payload.next, null);
   });
 });
 
@@ -766,7 +783,7 @@ test('a heavy specification keeps the waves, the order and next of the heavy pla
     assert.equal(result.stdout, [
       'wave 0',
       '1 ready wave 0 blocked-by none Owner review',
-      '2 ready wave 0 blocked-by none Base loader',
+      '2 done wave 0 blocked-by none Base loader',
       'wave 1',
       '3 blocked wave 1 blocked-by 1,2 Drifted writer',
       '4 blocked wave 1 blocked-by 1,2 Next step',
@@ -788,7 +805,7 @@ test('a heavy specification keeps the waves, the order and next of the heavy pla
     assert.equal(result.stdout, [
       'wave 0',
       '1 ready wave 0 blocked-by none Owner review',
-      '2 ready wave 0 blocked-by none Base loader',
+      '2 done wave 0 blocked-by none Base loader',
       'wave 1',
       '3 blocked wave 1 blocked-by 1,2 Drifted writer',
       '4 blocked wave 1 blocked-by 1,2 Next step',

@@ -217,14 +217,17 @@ does not know is refused. It also adds `update`, which reinstalls the
 integration files for the version the binary ships, prints both versions and leaves a file the user
 changed alone until `--force` names it, and `close <name>`, which marks a finished specification
 `done`. `status <name> <state>`
-is still the transition, and `status <name> approved` records who approved: it takes an optional `--agreed-by`
-and otherwise falls back to `git config user.name`, then `git config user.email`. The path a review
-takes is `record <name> --scope <paths> --agreed-by <id>`: it copies the last round into the frontmatter
-and, on `APPROVED` with zero blockers, moves a `grilled` or `in-progress` specification to `approved` with
-that attestor and the round's date — the same record `status <name> approved` writes, so the state it
-produces passes `check` and is accepted by `start`. The scope must be every path the round read —
-the artifacts, `contracts/` and the task outputs that already exist — and `record` refuses a narrow one
-with `E_RECORD_SCOPE_NARROW`, naming every missing path, before it writes a field.
+is still the transition. One path leads a normal flow to `approved`: `record <name> --scope <paths>
+--agreed-by <id>` copies the last review round into the frontmatter and, on `APPROVED` with zero
+blockers, moves a `grilled` specification to `approved` under that attestor and the round's date, so the
+state it produces passes `check` and is accepted by `start`; a specification already past `approved`
+keeps the state the round found, so a review recorded while work is under way never rewinds the
+lifecycle. The scope must be every path the round read — the artifacts, `contracts/` and the task
+outputs that already exist — and `record` refuses a narrow one with `E_RECORD_SCOPE_NARROW`, naming
+every missing path, before it writes a field. `status <name> approved` is the manual path for a review
+that lives outside the ledger: it takes an optional `--agreed-by` (then `git config user.name`, then
+`git config user.email`) and applies the same locks, so a hand-approved specification carries the record
+`record` would have written.
 
 Five commands carry a single task from free to done:
 

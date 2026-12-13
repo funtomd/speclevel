@@ -211,9 +211,11 @@ the scope before it writes: one that leaves out a required path is `E_RECORD_SCO
 every missing path. A refused round is a round to fix, never a record to force.
 
 `--agreed-by` is the one value the round cannot supply, and it is the identity `status <name>
-approved --agreed-by` takes. On an `APPROVED` round with zero blockers the verb moves the status to
-`approved` and records that attestor with the round's date, so the state it writes is the one the
-lifecycle accepts; a missing value on that path is refused rather than guessed.
+approved --agreed-by` takes. On an `APPROVED` round with zero blockers a `grilled` specification moves
+to `approved` with that attestor and the round's date, so the state it writes is the one the lifecycle
+accepts; a missing value on that path is refused rather than guessed. `status <name> approved
+--agreed-by <who>` remains the manual path for a review that lives outside this ledger; `record` is the
+path a normal flow uses.
 
 Return exactly one line and nothing else. The calling agent needs no file hunt:
 
@@ -244,9 +246,10 @@ single verdict line.
 The merge gate never reads this ledger; it reads the frontmatter of `intent.md`. `speclevel record`
 writes it: the verb copies `verdict`, `reviewed` and `blockers` out of the last round and records the
 `scope` it was given, so no field is typed by hand and no verdict is asserted over a round that says
-otherwise. On `APPROVED` with zero blockers the verb moves `status` to `approved`, records the
-`--agreed-by` attestor and the round's date as `agreed_at`; it refuses an approval with no attestor, a
-specification still in `draft`, and a status later than `in-progress`, so a recorded approval is one
+otherwise. On `APPROVED` with zero blockers the verb moves a `grilled` specification's `status` to
+`approved`, records the `--agreed-by` attestor and the round's date as `agreed_at`, and leaves the state
+of one already past `approved` exactly where the work left it; it refuses an approval with no attestor
+and a specification still in `draft`, so a recorded approval is one
 `check` finds no critical in and `start` accepts.
 On `CHANGES REQUESTED` and `BLOCKED` it leaves the status exactly as the review found it, and
 `blockers` stays above zero. The fields sit beside the lifecycle ones, as in this specification:

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { run as recordRun } from '../../src/commands/record.js';
+import { run as reviewRun } from '../../src/commands/review.js';
 import { run as checkRun } from '../../src/commands/check.js';
 import { run as startRun } from '../../src/commands/transition.js';
 
@@ -55,6 +56,12 @@ function ledgerOf(...rounds) {
 async function record(dir, argv) {
   const printed = [];
   const code = await recordRun('record', argv, { dir, out: (text) => printed.push(text) });
+  return { code, stdout: printed.join('') };
+}
+
+async function review(dir, argv) {
+  const printed = [];
+  const code = await reviewRun('review', argv, { dir, out: (text) => printed.push(text) });
   return { code, stdout: printed.join('') };
 }
 
@@ -270,26 +277,38 @@ test('an approval from draft is R_NOT_GRILLED even with an attestor, and writes 
   }
 });
 
-test('an approval from a state later than in-progress is E_RECORD_STATE and writes nothing', async () => {
-  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'done');
+// Item 4 of the lifecycle cleanup: a round recorded while the work is under way writes its fields
+// and leaves the state alone, so `review --close` still finds the `in-progress` it requires.
+test('an approved round recorded under way keeps in-progress and review --close then works', async () => {
+  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'in-progress');
   try {
-    await refused(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION], 'E_RECORD_STATE');
+    const result = await record(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION]);
+    assert.equal(result.code, 0);
+    assert.match(result.stdout, /status unchanged$/m);
+
+    const fields = frontmatter(intentText(dir));
+    assert.equal(fields.status, 'in-progress');
+    assert.equal(fields.verdict, 'APPROVED');
+    assert.equal(fields.reviewed, '2026-12-09');
+    assert.equal(fields.agreed_by, undefined, 'a record of work under way is no new approval');
+
+    const closing = await review(dir, ['demo', '--close', '--owner', 'agent-2']);
+    assert.equal(closing.code, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('a re-review under way moves in-progress to approved and records the round date', async () => {
-  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'in-progress');
+// A state later than the work is left alone too: the round is recorded, the lifecycle does not move.
+test('an approved round from done records its fields and keeps done', async () => {
+  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'done');
   try {
     const result = await record(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION]);
     assert.equal(result.code, 0);
-    assert.match(result.stdout, /status approved$/m);
 
     const fields = frontmatter(intentText(dir));
-    assert.equal(fields.status, 'approved');
-    assert.equal(fields.agreed_by, 'alex');
-    assert.equal(fields.agreed_at, '2026-12-09', 'the round date, never the wall clock');
+    assert.equal(fields.status, 'done');
+    assert.equal(fields.verdict, 'APPROVED');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

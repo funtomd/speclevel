@@ -187,6 +187,11 @@ test('the documented round heading parses against the two real rounds', { skip: 
   }
   assert.match(headings[0], / on `/, 'the first round names its model after "on"');
 });
+test('the skill states the manual approval path beside the recorded one', () => {
+  assert.match(skill, /`status <name> approved\s*--agreed-by <who>` remains the manual path for a review that lives outside this ledger/);
+  assert.match(skill, /`record` is the\s*path a normal flow uses/);
+});
+
 test('the three verdict words, the recording verb and the status rule are stated', () => {
   for (const verdict of ['APPROVED', 'CHANGES REQUESTED', 'BLOCKED']) {
     assert.ok(skill.includes(verdict), `the skill names ${verdict}`);

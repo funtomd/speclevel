@@ -202,7 +202,7 @@ test('a repeated approval is a no-op that reads no lock', async () => {
     const code = await run('status', ['demo', 'approved', ...ATTESTATION], { dir, out: sink.out });
 
     assert.equal(code, 0);
-    assert.equal(sink.lines.join(''), 'demo: approved -> approved\n');
+    assert.equal(sink.lines.join(''), 'demo: already approved\n');
     assert.equal(read(dir), before, 'the no-op writes nothing');
   } finally {
     rmSync(dir, { recursive: true, force: true });
