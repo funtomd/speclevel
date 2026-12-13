@@ -20,6 +20,28 @@ The library's one loop is `new`, author every block, `check --all`, `review` (th
 round), `start`, then per task `claim` (prints the bundle), work and `done`. This skill runs the
 stretch from `claim` to `done`; the authoring and reviewing skills run the steps before it.
 
+## The loop, as commands
+
+The heavy lane, in order:
+
+```text
+speclevel new <slug>
+speclevel spec <slug>                        # the author writes every block
+speclevel check specs/<slug> --all           # one whole-specification check
+speclevel review <slug>                      # the reviewing agent writes the round
+speclevel start <slug> --branch <branch>
+speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
+speclevel done <slug> <task>
+speclevel close <slug>                       # the last step, once every task is done
+```
+
+The light lane runs the same loop at its own weight, and `close` is the last step there too.
+
+Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
+moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
+block and never as a substitute for reading a finding. `record` is for a round written by hand. A
+second `check` is a defect of the run, not a step.
+
 ## The rule that outranks the rest
 
 The plan chooses the task. The skill never chooses a task itself: not by number, not by the one
@@ -170,7 +192,8 @@ not evidence, a worker's word is not evidence, and "it should work" is not evide
 verification closes a task, and a red one releases it.
 
 When every task is done and no second reviewer exists, `close <spec> --self-review --reason "<why>"`
-closes the specification and records the reason, and `check --strict` fails on that record.
+closes the specification and records the reason, and `check --strict` fails on that record by design,
+so a solo run reaches `done` and never strict-green.
 
 ### The report a task returns
 

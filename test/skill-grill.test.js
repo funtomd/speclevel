@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SKILL = path.join(ROOT, 'assets', 'skills', 'internal', 'speclevel-grill', 'SKILL.md');
+const TEMPLATE = path.join(ROOT, 'assets', 'templates', 'grill.md');
 const CONTRACT = path.join(ROOT, 'specs', 'speclevel-mvp', 'contracts', 'principles.md');
 // The heavy lane's own files: the skill reads them before its first question, and grill.md is read as
 // the earlier round's record rather than written over.
@@ -130,4 +131,33 @@ test('the skill stays inside the repository boundaries: no Cyrillic, no forbidde
   for (const name of names) {
     assert.doesNotMatch(skill, wholeWord(name), `the skill names "${name}"`);
   }
+});
+
+// The shipped template is what an author copies, so it has to carry the two things the skill demands
+// of every round: a `**Recommended.**` paragraph per question, and the floor that a heavy
+// specification answers three questions. The test reads both files: the skill for what it asks, the
+// template for what it ships.
+test('the grill template ships the recommended paragraph and the three-answer floor', () => {
+  assert.ok(existsSync(TEMPLATE), 'assets/templates/grill.md must exist');
+  const template = read(TEMPLATE);
+
+  const headings = template.split('\n').filter((line) => /^### Q\d+\. \S/.test(line));
+  assert.ok(headings.length >= 3, `the template opens ${headings.length} question(s), fewer than the floor allows`);
+
+  const recommended = template
+    .split('\n')
+    .filter((line) => line.startsWith('**Recommended.**'))
+    .map((line) => line.replace('**Recommended.**', '').trim());
+  assert.equal(recommended.length, headings.length, 'every question carries a **Recommended.** paragraph');
+  for (const paragraph of recommended) {
+    assert.ok(paragraph !== '', 'the recommended paragraph carries placeholder text');
+  }
+
+  const floor = template.split('\n').find((line) => line.startsWith('<!--') && line.includes('three answered questions'));
+  assert.ok(floor, 'the template names the three-answer floor in one comment line');
+
+  // The shipped text says what the skill asks, so a copy of the template cannot fall behind the round.
+  assert.match(skill, /every question carries a recommended answer/);
+  assert.match(skill, /asks at least three questions/);
+  assert.match(skill, /\*\*Recommended\.\*\*/);
 });

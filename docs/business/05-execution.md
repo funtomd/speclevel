@@ -99,7 +99,10 @@ flowchart TD
 the task and is still open, fills the evidence from `git diff --name-only CLAIM..HEAD`, rewrites the
 marker to `[x]`, and commits `tasks.md` with the evidence file. `release` returns `[~]` to `[ ]` and
 keeps the evidence record as it stands. A claim is not evidence, a worker's word is not evidence, and
-only a green verification closes a task. A claim refuses a specification whose status is `draft`,
+only a green verification closes a task. When the plan hands out no further task and every block is
+`[x]`, `close <spec>` is the last step of the loop: until it runs, `check` reports
+`LIFECYCLE_STATUS_DRIFT` while every task is done and the status is still `in-progress`, and `close`
+is what clears that finding. A claim refuses a specification whose status is `draft`,
 `grilled` or `approved` — earlier than `in-progress` (`E_NOT_STARTED`): a task cannot be claimed before
 a branch is recorded, in both lanes. Preflight stops only on a missing file: a source that changed
 since the review (`D_PREFLIGHT_STALE_SOURCE`) and a specification older than fourteen days

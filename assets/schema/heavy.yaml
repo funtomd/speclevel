@@ -32,6 +32,8 @@ artifacts:
     required: true
     requires: []
     sections: []
+  # review.md is produced by the review step, never by new: new writes the artifact set without it, and
+  # check reports it as absent only from the approved state onward.
   - id: review
     path: review.md
     kind: file

@@ -12,6 +12,28 @@ reference, reached only through a verb: the author loads it when it opens a bloc
 loads it by name. It writes no specification of its own, because the answers go to the artifact the
 lane keeps and the author writes the rest.
 
+## The loop, as commands
+
+The grill is the loop's first step, and the loop it feeds is short. The heavy lane, in order:
+
+```text
+speclevel new <slug>
+speclevel spec <slug>                        # this round, then the author writes every block
+speclevel check specs/<slug> --all           # one whole-specification check
+speclevel review <slug>                      # the reviewing agent writes the round
+speclevel start <slug> --branch <branch>
+speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
+speclevel done <slug> <task>
+speclevel close <slug>                       # the last step, once every task is done
+```
+
+The light lane runs the same loop at its own weight, and `close` is the last step there too.
+
+Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
+moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
+block and never as a substitute for reading a finding. `record` is for a round written by hand. A
+second `check` is a defect of the run, not a step.
+
 ## Read before the first question
 
 The skill reads the specification's own answers and its brief before it asks its first question, so a

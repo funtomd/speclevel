@@ -109,13 +109,15 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 ```
 
 The whole loop, start to finish, is `new` → author every block → `check --all` → `review` (the
-reviewing agent writes the round) → `start` → per task `claim` (prints the bundle) → work → `done`.
-`new` creates the specification, the authoring skill writes every artifact block, one `check --all`
-reads the whole specification, `review` opens the gate and records the round, `start` opens the
-work, and `claim`, the work and `done` close one task at a time. When the project wants the
-guarantees every checker describes, that same final `check --all` carries `--strict` — the last call
-of the loop, never an extra pass. `record` and `context` stay as the explicit verbs for a round
-written by hand and for re-reading a task's bundle later.
+reviewing agent writes the round) → `start` → per task `claim` (prints the bundle) → work → `done`,
+and `close` as the last step once every task is done. `new` creates the specification, the authoring
+skill writes every artifact block, one `check --all` reads the whole specification, `review` opens the
+gate and records the round, `start` opens the work, `claim`, the work and `done` close one task at a
+time, and `close` reports the finished specification `done` — until it runs, `check` reports
+`LIFECYCLE_STATUS_DRIFT` while every task is done and the status is still `in-progress`. When the
+project wants the guarantees every checker describes, that same final `check --all` carries
+`--strict` — the last call of the loop, never an extra pass. `record` and `context` stay as the
+explicit verbs for a round written by hand and for re-reading a task's bundle later.
 
 ## Commands
 
@@ -353,6 +355,11 @@ finding per missing artifact. Cut the `review` record out of your `.speclevel/sc
 ```text
 .speclevel/schema/heavy.yaml:2 SCHEMA_HEAVY_INCOMPLETE the heavy lane does not declare the frame artifact review
 ```
+
+`required: true` is the whole lane's requirement, not the fresh skeleton's: `new` writes the frame
+set without `review.md`, because the review ledger is produced by `review` and `check` reports it as
+absent only from `approved` onward, so a draft skeleton is never told to create a file nobody asked
+for.
 
 ## A profile is a data file
 
