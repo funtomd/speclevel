@@ -828,18 +828,25 @@ export async function run(name, argv, globals, deps = {}) {
     }
   }
 
+  // A note about the machine is part of the result, so it travels on stdout: a shell turns any stderr
+  // write of a native command into a failure even when the exit code is 0 (PowerShell 5.1), and a run
+  // that created everything it promised must not read as a failed one. Under `--json` stdout carries
+  // the payload and nothing else, so the note is left out there — `detected` in the payload already
+  // names every host the run found.
+  const note = globals?.json === true ? () => {} : out;
+
   // The block's last line is a fact about the machine, so the report says it too: a skill is
   // written once and read in the person's own shell, where a missing command is a missing verb.
   if (commandMissing) {
-    err('note: the speclevel command is not installed; run `npm i -g speclevel` before the first verb\n');
+    note('note: the speclevel command is not installed; run `npm i -g speclevel` before the first verb\n');
   }
 
   // A convention without a command directory cannot receive the pointer, so its invocation form is
   // printed instead — the one place the difference between a slash command and a skill request is
-  // visible to the user. stderr keeps stdout the result stream and the exit code untouched.
+  // visible to the user.
   for (const row of conventions) {
     if (row.commandsDir === null) {
-      err(
+      note(
         `note: ${row.id} has no slash commands; invoke the entry skill as \`$speclevel\` (or ask the agent to use the \`speclevel\` skill).\n`,
       );
     }

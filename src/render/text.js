@@ -10,10 +10,21 @@
 // a dozen identical warnings pays for the sentence once instead of on every later turn. A group of one
 // prints exactly as it always did, and the JSON renderer is untouched — tools still read one element
 // per finding.
+//
+// A finding that restates one specification-level fact per task collapses by code instead, because its
+// sentences differ on purpose: `TASK_ALREADY_IMPLEMENTED` fires on every open task whose outputs exist,
+// so a specification that rewrites five files carries it five times and never loses it. The text says
+// it once, on the first triggering task, with the count it applies to; the JSON keeps one entry per
+// task.
 
 import { SEVERITIES } from '../findings.js';
 
 const PROJECT_HEADING = '<project>';
+
+// One sentence for the whole specification, given how many findings the code carries.
+const SPECIFICATION_WIDE = Object.freeze({
+  TASK_ALREADY_IMPLEMENTED: (count) => `${count} tasks declare outputs that already exist`,
+});
 
 export function renderText(report) {
   const blocks = [];
@@ -57,15 +68,25 @@ function findingLines(findings) {
 }
 
 // The repeated findings of one severity: one group per file, code and message, ordered by file and
-// then by code — the sort no longer carries the line, because a group spans many.
+// then by code — the sort no longer carries the line, because a group spans many. A
+// specification-wide code drops the message from its key, so every task of the specification lands in
+// one group; its sentences are kept in order and the first one stands for a group of one.
 function groupsOf(findings) {
   const groups = new Map();
   for (const finding of findings) {
     const hasLine = finding.line !== null && finding.line !== undefined;
-    const key = [finding.file, finding.code, finding.message, hasLine ? 'line' : 'report'].join('\u0000');
+    const wide = Object.hasOwn(SPECIFICATION_WIDE, finding.code);
+    const key = [finding.file, finding.code, wide ? '' : finding.message, hasLine ? 'line' : 'report'].join('\u0000');
     let group = groups.get(key);
     if (group === undefined) {
-      group = { file: finding.file, code: finding.code, message: finding.message, lines: [], count: 0 };
+      group = {
+        file: finding.file,
+        code: finding.code,
+        message: finding.message,
+        wide,
+        lines: [],
+        count: 0,
+      };
       groups.set(key, group);
     }
     group.count += 1;
@@ -90,7 +111,11 @@ function compareText(left, right) {
 }
 
 function formatGroup(group) {
-  const { file, code, message, lines, count } = group;
+  const { file, code, message, lines, count, wide } = group;
+  if (wide === true) {
+    const first = lines.length === 0 ? file : `${file}:${lines[0]}`;
+    return `${first} ${code} ${count === 1 ? message : SPECIFICATION_WIDE[code](count)}`;
+  }
   if (count === 1) {
     return `${lines.length === 0 ? file : `${file}:${lines[0]}`} ${code} ${message}`;
   }
