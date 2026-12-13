@@ -188,8 +188,9 @@ A state that claims judgement is earned by the artifact behind it: `grilled` ref
 a critical finding; `approved` refuses without a review round, an `APPROVED` verdict and `blockers: 0`,
 and records the attestor and the date; `start` refuses while `check` reports a critical finding; and
 `close` refuses a closing verdict that is not `APPROVED`. A specification declares one of two `kind`
-values, `light` or `heavy`, and `speclevel check --gate` refuses a `light` declaration that the trigger
-table in `src/lane/triggers.json` measures as understated — the rule and its diagram are in
+values, `light` or `heavy`, and `speclevel check --gate --base <ref>` refuses a `light` declaration
+that the trigger table in `src/lane/triggers.json` measures as understated — the rule and its diagram
+are in
 [`docs/business/02-lanes.md`](docs/business/02-lanes.md). The end-to-end business flow is drawn in
 [`docs/business/`](docs/business/README.md): eight chapters from the person's request to the archived
 specification, including the lanes, the grill, the task loop, the change routes and the merge gate.
@@ -413,8 +414,8 @@ guarantees the checkers describe runs `speclevel check specs --strict` in CI.
 ## Migrating to 0.3
 
 A project that carries `principles.md` must give every plan a `## Constitution Check` before its first
-gated task: `check --gate` fails on any finding, warnings included, so an unanswered register is a
-refusal. Add the section to `tasks.md` — one `- <n>. pass` or `- <n>. waived: <reason>` line per rule —
+gated task: `check --gate --base <ref>` fails on any finding, warnings included, so an unanswered
+register is a refusal. Add the section to `tasks.md` — one `- <n>. pass` or `- <n>. waived: <reason>` line per rule —
 and replace the template's angle-bracket placeholders with the project's own answers. Run
 `check --strict` only after the section is in place; before it, `--strict` fails on the very finding the
 section answers.

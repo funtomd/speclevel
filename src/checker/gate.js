@@ -158,9 +158,10 @@ function laneFinding(tree, dir, diff, files) {
  * Judge every specification the diff touched.
  *
  * `changed` bypasses the Tree port's own `gitDiff` (a test passes the path list
- * directly). Returns `{ entries, findings }`, where each entry is
- * `{ dir, status, blockers, findings }` and `findings` is the same objects in
- * one flat list for the caller's summary.
+ * directly). Returns `{ entries, findings, changed }`, where each entry is
+ * `{ dir, status, blockers, findings }`, `findings` is the same objects in one
+ * flat list for the caller's summary, and `changed` is the size of the diff it read
+ * (zero is the legitimate "nothing changed" a gate reports instead of candidates).
  */
 export function checkGate({ tree, base = 'HEAD', specsDir = 'specs', changed } = {}) {
   const root = normalize(specsDir);
@@ -230,6 +231,6 @@ export function checkGate({ tree, base = 'HEAD', specsDir = 'specs', changed } =
   }
 
   const findings = entries.flatMap((entry) => entry.findings);
-  return { entries, findings };
+  return { entries, findings, changed: Array.isArray(rawPaths) ? rawPaths.length : 0 };
 }
 

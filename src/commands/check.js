@@ -468,7 +468,7 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
 // frontmatter. It ignores `--fail-on` and uses its own rule.
 async function runGate({ rootDir, specsDir, base, json, out }) {
   const tree = createTree(rootDir);
-  const { entries, findings } = checkGate({ tree, base, specsDir });
+  const { entries, findings, changed } = checkGate({ tree, base, specsDir });
 
   const report = createReport(version());
   for (const entry of entries) {
@@ -483,6 +483,9 @@ async function runGate({ rootDir, specsDir, base, json, out }) {
   if (json) {
     out(`${renderJson(report)}\n`);
   } else {
+    if (changed === 0) {
+      out(`no changes against ${base}\n`);
+    }
     for (const entry of entries) {
       out(`${entry.dir} ${entry.status === null ? 'null' : entry.status} blockers=${entry.blockers}\n`);
     }
@@ -601,12 +604,17 @@ export async function run(name, argv, globals = {}) {
     if (flags['--all'] === true) {
       throw usage('--gate cannot be combined with --all');
     }
+    // A gate that cannot name the diff it judges used to compare the working tree with HEAD and pass
+    // on an empty report: it judged nothing and reported success. It refuses instead.
+    if (flags['--base'] === undefined || String(flags['--base']).trim() === '') {
+      throw usage('--gate needs --base <ref>, the diff base it judges, for example --gate --base origin/main');
+    }
     requireFrozenOnly();
     const gateSpecsDir = resolveRoots(rootDir, flags['--specs-dir']);
     return runGate({
       rootDir,
       specsDir: gateSpecsDir,
-      base: flags['--base'] === undefined ? 'HEAD' : flags['--base'],
+      base: flags['--base'],
       json,
       out,
     });
