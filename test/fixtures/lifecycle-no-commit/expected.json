@@ -1,10 +1,15 @@
 {
   "codes": [
+    "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "LIFECYCLE_NO_COMMIT",
     "TASK_STATUS"
   ],
   "lines": {
+    "INTENT_CHECK_UNNAMED": [
+      24,
+      25
+    ],
     "KIND_ABSENT": [
       null
     ],

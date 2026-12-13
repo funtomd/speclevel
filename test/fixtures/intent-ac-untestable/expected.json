@@ -1,11 +1,15 @@
 {
   "only": "intent",
   "codes": [
-    "INTENT_AC_UNTESTABLE"
+    "INTENT_AC_UNTESTABLE",
+    "INTENT_CHECK_UNNAMED"
   ],
   "lines": {
     "INTENT_AC_UNTESTABLE": [
       22
+    ],
+    "INTENT_CHECK_UNNAMED": [
+      21
     ]
   }
 }

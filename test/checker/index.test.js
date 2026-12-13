@@ -50,8 +50,8 @@ Nothing beyond that behaviour.
 
 #### Acceptance Criteria
 
-1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
-2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js > the answer).
+2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js > E_EMPTY).
 `;
 
 const ARCHITECTURE = `# Architecture: demo
@@ -156,6 +156,7 @@ const CLEAN = {
   'specs/demo/contracts/core.md': CONTRACT,
   'specs/demo/tasks.md': TASKS,
   'specs/demo/grill.md': GRILL,
+  'test/demo.test.js': "test('the answer', () => {});\ntest('E_EMPTY', () => {});\n",
 };
 
 const CRITICAL = {

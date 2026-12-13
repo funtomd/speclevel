@@ -1,12 +1,17 @@
 {
   "codes": [
     "BLOCK_MALFORMED",
+    "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
     "BLOCK_MALFORMED": [
       1
+    ],
+    "INTENT_CHECK_UNNAMED": [
+      22,
+      23
     ],
     "KIND_ABSENT": [
       null

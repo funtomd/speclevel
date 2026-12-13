@@ -99,6 +99,8 @@ function read(dir, relative) {
 // that `architecture.md` references; `STRUCTURE_UNDECLARED` and `BLOCK_MALFORMED` guard the tables.
 const EXPECTED_FINDINGS = new Set([
   'INTENT_PLACEHOLDER',
+  'INTENT_CHECK_UNNAMED',
+  'INTENT_CHECK_FILE_MISSING',
   'GRILL_TOO_FEW',
   'GRILL_UNANSWERED',
   'TASK_STATUS',

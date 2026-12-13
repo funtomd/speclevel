@@ -1,9 +1,14 @@
 {
   "only": "intent",
   "codes": [
+    "INTENT_CHECK_UNNAMED",
     "INTENT_PLACEHOLDER"
   ],
   "lines": {
+    "INTENT_CHECK_UNNAMED": [
+      23,
+      24
+    ],
     "INTENT_PLACEHOLDER": [
       13
     ]

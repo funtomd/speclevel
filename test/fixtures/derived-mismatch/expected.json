@@ -1,12 +1,17 @@
 {
   "codes": [
     "DERIVED_MISMATCH",
+    "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
     "DERIVED_MISMATCH": [
       25
+    ],
+    "INTENT_CHECK_UNNAMED": [
+      21,
+      22
     ],
     "KIND_ABSENT": [
       null

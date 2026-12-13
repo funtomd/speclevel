@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "INTENT_CHECK_TEST_MISSING"
+  ],
+  "lines": {
+    "INTENT_CHECK_TEST_MISSING": [
+      21
+    ]
+  }
+}

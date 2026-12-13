@@ -1,9 +1,14 @@
 {
   "codes": [
+    "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
+    "INTENT_CHECK_UNNAMED": [
+      21,
+      22
+    ],
     "KIND_ABSENT": [
       null
     ],

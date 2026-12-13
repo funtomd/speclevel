@@ -22,7 +22,7 @@ A specification is a directory `specs/<name>/` holding six artifact kinds:
 
 | File | Holds |
 | --- | --- |
-| `intent.md` | Frontmatter with the lifecycle state, what the product is and why, the wish, `## Scope`, `## Non-Goals`, then numbered `### Requirement <N>:` blocks, each with `#### Acceptance Criteria` and a `(check: <reference>)` on every criterion |
+| `intent.md` | Frontmatter with the lifecycle state, what the product is and why, the wish, `## Scope`, `## Non-Goals`, then numbered `### Requirement <N>:` blocks, each with `#### Acceptance Criteria` and a `(check: <file> > <test name fragment>)` on every criterion |
 | `architecture.md` | Components, data model, error model, CLI surface, data impact and testing strategy |
 | `contracts/<domain>.md` | One public interface per file, with `## Interface`, `## Inputs`, `## Outputs` and an error table under `## Errors` |
 | `tasks.md` | Numbered tasks with file lists and metadata, plus the wave graph |

@@ -1,5 +1,6 @@
 {
   "codes": [
+    "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "TASK_BLOCKED_BY_CYCLE",
     "TASK_BLOCKED_BY_FORWARD",
@@ -8,6 +9,10 @@
     "TASK_STATUS"
   ],
   "lines": {
+    "INTENT_CHECK_UNNAMED": [
+      21,
+      22
+    ],
     "KIND_ABSENT": [
       null
     ],

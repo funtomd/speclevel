@@ -90,7 +90,7 @@ specification leaves it. The flag only widens what is validated; it never weaken
 
 A path the author writes belongs in one of the carriers the format allows and nowhere else: the
 `Files:`, `Outputs:` and `Inputs:` lines of a task block, the `## Verification` and `## Diagnosis`
-blocks of a brief, and the `(check: <reference>)` of an acceptance item. A path copied into behaviour
+blocks of a brief, and the `(check: <file> > <test name fragment>)` of an acceptance item. A path copied into behaviour
 prose is `PROSE_PATH` at critical, and a fenced block outside those two brief blocks is `PROSE_CODE`.
 The rule is singular: the scope of the work is the diff the claim family records, and a second, copied
 path in the prose goes stale the day the work moves.

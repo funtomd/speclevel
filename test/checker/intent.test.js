@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { severityOf } from '../../src/findings.js';
+import { createMemoryTree } from '../../src/tree.js';
 import {
   PLACEHOLDER_MARKERS,
   VAGUE_TERMS,
   checkIntent,
+  parseCheckTarget,
   parseRequirements,
 } from '../../src/checker/intent.js';
 
@@ -29,13 +31,13 @@ It never edits a file.
 
 #### Acceptance Criteria
 
-1. WHEN the check runs THEN it SHALL report a finding (check: \`test/a.test.js\`).
+1. WHEN the check runs THEN it SHALL report a finding (check: \`test/a.test.js\` > a finding at the failing line).
 
 ### Requirement 2: Another check
 
 #### Acceptance Criteria
 
-1. WHEN the check runs THEN it SHALL exit 0 (check: \`test/b.test.js\`).
+1. WHEN the check runs THEN it SHALL exit 0 (check: \`test/b.test.js\` > exit 0).
 `;
 
 const REAL_INTENT = new URL('../../specs/speclevel-mvp/intent.md', import.meta.url);
@@ -176,7 +178,7 @@ test('parseRequirements reads numbers as strings, 1-based lines, references and 
   );
   assert.deepEqual(
     requirements[0].criteria.map((criterion) => [criterion.line, criterion.checkRef, criterion.hasNumber]),
-    [[20, '`test/a.test.js`', true]],
+    [[20, '`test/a.test.js` > a finding at the failing line', true]],
   );
 });
 
@@ -211,6 +213,51 @@ test('the two word lists are frozen and hold the contract tokens', () => {
   for (const term of ['fast', 'user-friendly', 'performant']) {
     assert.equal(VAGUE_TERMS.includes(term), true);
   }
+});
+
+const CHECK_TREE = createMemoryTree({
+  'specs/demo/intent.md': CLEAN,
+  'test/a.test.js': "test('a finding at the failing line', () => {});\n",
+  'test/b.test.js': "test('exit 0', () => {});\n",
+});
+
+test('parseCheckTarget splits the file from the test-name fragment and strips backticks', () => {
+  assert.deepEqual(parseCheckTarget('`test/a.test.js` > a finding'), { file: 'test/a.test.js', test: 'a finding' });
+  assert.deepEqual(parseCheckTarget('test/a.test.js'), { file: 'test/a.test.js', test: null });
+  assert.deepEqual(parseCheckTarget('test/a.test.js >'), { file: 'test/a.test.js', test: null });
+  assert.equal(parseCheckTarget(null), null);
+});
+
+test('a fragment that names a real test makes the criterion pass through the tree', () => {
+  assert.deepEqual(checkIntent({ text: CLEAN, tree: CHECK_TREE }), []);
+});
+
+test('INTENT_CHECK_UNNAMED: a check that names a file but no test, at warn', () => {
+  const text = replaced(
+    CLEAN,
+    '(check: `test/a.test.js` > a finding at the failing line)',
+    '(check: `test/a.test.js`)',
+  );
+  assert.deepEqual(only(checkIntent({ text }), 'INTENT_CHECK_UNNAMED'), [['INTENT_CHECK_UNNAMED', 20]]);
+  assert.equal(severityOf('INTENT_CHECK_UNNAMED'), 'warn');
+});
+
+test('INTENT_CHECK_FILE_MISSING: the named check file does not exist, at critical', () => {
+  const text = replaced(CLEAN, '`test/a.test.js`', '`test/missing.test.js`');
+  assert.deepEqual(
+    only(checkIntent({ text, tree: CHECK_TREE }), 'INTENT_CHECK_FILE_MISSING'),
+    [['INTENT_CHECK_FILE_MISSING', 20]],
+  );
+  assert.equal(severityOf('INTENT_CHECK_FILE_MISSING'), 'critical');
+});
+
+test('INTENT_CHECK_TEST_MISSING: the named test is absent from the file, at critical', () => {
+  const text = replaced(CLEAN, '> a finding at the failing line', '> a test that is not there');
+  assert.deepEqual(
+    only(checkIntent({ text, tree: CHECK_TREE }), 'INTENT_CHECK_TEST_MISSING'),
+    [['INTENT_CHECK_TEST_MISSING', 20]],
+  );
+  assert.equal(severityOf('INTENT_CHECK_TEST_MISSING'), 'critical');
 });
 
 test('the real intent.md of this specification produces none of the eight findings', { skip: LIVE_INTENT.missing || false }, () => {

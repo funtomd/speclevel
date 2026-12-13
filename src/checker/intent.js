@@ -57,6 +57,11 @@ const REQUIREMENT_HEADING = /^###\s+Requirement\s+(\d+):\s*(.*)$/;
 const ACCEPTANCE_HEADING = /^####\s+Acceptance Criteria\s*$/;
 const CRITERION = /^\s*\d+\.\s+\S/;
 const CHECK_REFERENCE = /\(check:\s*([^)]*)\)/;
+// The separator between the file a check names and the test-name fragment that proves the
+// criterion: a `>` with whitespace before it, as `path > test name`. The whitespace guards the split
+// from a `>` that lives inside a check's own text (a quoted `<argument>` in an older command
+// reference), so only the documented `path > test` form is read as the analysed form.
+const CHECK_SEPARATOR = /\s>/;
 
 // A word boundary that keeps `todo-cli` one word: a letter, a digit, `_` or `-`
 // on either side means the match is part of a longer token. `\b` cannot be used
@@ -97,6 +102,37 @@ function checkReference(line) {
   }
   const value = match[1].trim();
   return value === '' ? null : value;
+}
+
+// A check's surrounding pair of backticks is presentation, not path: the old form wrapped the
+// path in one and the new form may wrap either half the same way, so both are stripped before the
+// file is resolved and before the fragment is matched.
+function stripTicks(value) {
+  const trimmed = value.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('`') && trimmed.endsWith('`')) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+/**
+ * Split a `(check: ...)` value into the file it names and the test-name fragment that proves the
+ * criterion: `<file>` or `<file> > <test name fragment>`. The fragment is null when the value
+ * carries no separator or an empty one, which is what `INTENT_CHECK_UNNAMED` reports. Backticks
+ * around either half are stripped. Returns null when the value itself is null.
+ */
+export function parseCheckTarget(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const text = typeof value === 'string' ? value : String(value);
+  const at = text.search(CHECK_SEPARATOR);
+  if (at === -1) {
+    return { file: stripTicks(text), test: null };
+  }
+  const file = stripTicks(text.slice(0, at));
+  const test = stripTicks(text.slice(at + 2));
+  return { file, test: test === '' ? null : test };
 }
 
 function findPlaceholder(line) {
@@ -201,10 +237,18 @@ function compareFindings(a, b) {
  * Check one `intent.md` text and return its findings, sorted by line (null
  * first) then code. A missing or empty text is a single INTENT_MISSING finding:
  * the other checks describe a file that exists.
+ *
+ * `tree` is the Tree port, rooted at the project root. A criterion written as
+ * `(check: <file> > <test>)` resolves `<file>` through it and requires `<test>`
+ * to appear in that file's text; without a tree only the grammar is judged (the
+ * INTENT_CHECK_UNNAMED warning still applies, the two file checks are skipped).
  */
 export function checkIntent(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
   const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'intent.md';
+  const tree = input.tree ?? null;
+  const canRead = tree !== null && tree !== undefined
+    && typeof tree.exists === 'function' && typeof tree.read === 'function';
   const findings = [];
   const seen = new Set();
 
@@ -254,6 +298,43 @@ export function checkIntent(options = {}) {
           'INTENT_AC_UNTESTABLE',
           criterion.line,
           'acceptance criterion names no "(check: ...)" reference',
+        );
+        continue;
+      }
+      const target = parseCheckTarget(criterion.checkRef);
+      if (target.file === '' || target.test === null) {
+        push(
+          'INTENT_CHECK_UNNAMED',
+          criterion.line,
+          'acceptance criterion names a check without a test; write (check: path > test name fragment)',
+        );
+        continue;
+      }
+      if (!canRead) {
+        continue;
+      }
+      const isFile = tree.exists(target.file)
+        && !(typeof tree.isDir === 'function' && tree.isDir(target.file));
+      if (!isFile) {
+        push(
+          'INTENT_CHECK_FILE_MISSING',
+          criterion.line,
+          `acceptance criterion names a check file that does not exist: ${target.file}`,
+        );
+        continue;
+      }
+      let text = null;
+      try {
+        text = tree.read(target.file);
+      } catch {
+        text = null;
+      }
+      // A plain, case-sensitive substring: the fragment is a test's own name, never a pattern.
+      if (typeof text !== 'string' || !text.includes(target.test)) {
+        push(
+          'INTENT_CHECK_TEST_MISSING',
+          criterion.line,
+          `acceptance criterion names a test "${target.test}" that ${target.file} does not contain`,
         );
       }
     }

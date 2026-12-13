@@ -120,7 +120,7 @@ test('the prose rule keeps every path to the file and output lines', () => {
   assert.match(skill, /`Files:`, `Outputs:` and `Inputs:`/, 'the carriers of a path are named');
   assert.ok(skill.includes('`PROSE_PATH`'), 'the path rule names its finding');
   assert.ok(skill.includes('`PROSE_CODE`'), 'the fenced-block rule names its finding');
-  assert.ok(skill.includes('(check: <reference>)'), 'an acceptance item carries its own reference');
+  assert.ok(skill.includes('(check: <file> > <test name fragment>)'), 'an acceptance item carries its own reference and a test name');
   assert.match(skill, /names no file of\s+its own/, 'a task block describes behaviour, not files');
 });
 

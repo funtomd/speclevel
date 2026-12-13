@@ -597,9 +597,10 @@ test('close and ship finish the specification, and check exits 0', () => {
     '',
     '#### Acceptance Criteria',
     '',
-    '1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).',
-    '2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).',
+    '1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js > the answer).',
+    '2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js > E_EMPTY).',
   ]));
+  write(dir, 'test/demo.test.js', "test('the answer', () => {});\ntest('E_EMPTY', () => {});\n");
 
   write(dir, 'specs/demo/architecture.md', block([
     '# Architecture: demo',
@@ -972,8 +973,8 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '',
     '#### Acceptance Criteria',
     '',
-    '1. WHEN the command runs THEN THE TOOL SHALL write the layout file (check: test/authored.test.js).',
-    '2. WHEN the command runs twice THEN THE TOOL SHALL leave the layout file as it is (check: test/authored.test.js).',
+    '1. WHEN the command runs THEN THE TOOL SHALL write the layout file (check: test/authored.test.js > write the layout file).',
+    '2. WHEN the command runs twice THEN THE TOOL SHALL leave the layout file as it is (check: test/authored.test.js > leave the layout file as it is).',
     '',
     '### Requirement 2: The command records the account',
     '',
@@ -981,7 +982,7 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '',
     '#### Acceptance Criteria',
     '',
-    '1. WHEN the account is recorded THEN THE TOOL SHALL write the identifier into the note (check: test/authored.test.js).',
+    '1. WHEN the account is recorded THEN THE TOOL SHALL write the identifier into the note (check: test/authored.test.js > write the identifier into the note).',
     '',
     '### Requirement 3: The command refuses an empty input',
     '',
@@ -989,8 +990,15 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '',
     '#### Acceptance Criteria',
     '',
-    '1. IF the input is empty THEN THE TOOL SHALL print E_EMPTY_INPUT (check: test/authored.test.js).',
+    '1. IF the input is empty THEN THE TOOL SHALL print E_EMPTY_INPUT (check: test/authored.test.js > E_EMPTY_INPUT).',
   ]));
+  write(dir, 'test/authored.test.js', [
+    "test('write the layout file', () => {});",
+    "test('leave the layout file as it is', () => {});",
+    "test('write the identifier into the note', () => {});",
+    "test('E_EMPTY_INPUT', () => {});",
+    '',
+  ].join('\n'));
   const intentGate = cli(dir, ['check', '--only=intent', 'specs/authored']);
   assert.equal(intentGate.status, 0, intentGate.stdout);
 
@@ -1681,7 +1689,7 @@ Nothing else.
 
 #### Acceptance Criteria
 
-1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js > the answer).
 `;
 
 // The exploration file of contracts/exploration.md: four level-two headings in order and the one
@@ -1755,6 +1763,7 @@ test('a project lane with a custom artifact needs no code: check exits 0', () =>
   const project = laneProject('third-lane');
   try {
     write(project, 'specs/demo/intent.md', RESEARCH_INTENT);
+    write(project, 'test/demo.test.js', "test('the answer', () => {});\n");
     write(project, 'specs/demo/research.md', block([
       '# Research: demo',
       '',

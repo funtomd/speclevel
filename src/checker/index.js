@@ -584,7 +584,7 @@ function runOne(name, context) {
         }),
       ];
     case 'intent':
-      return checkIntent({ text: files.intent });
+      return checkIntent({ text: files.intent, tree });
     case 'architecture':
       return checkArchitecture({ text: files.architecture, tree, dir, declared: context.declared });
     case 'seams':

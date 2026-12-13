@@ -34,6 +34,12 @@ const ERROR_TABLE = [
   ['INTENT_NONE_FOUND', 'warn'],
   ['INTENT_NO_AC', 'critical'],
   ['INTENT_AC_UNTESTABLE', 'critical'],
+  // The adoption split for a criterion that names a test: the old "file only" form is a warning
+  // until a project adopts the analysed form, while a written form that points at a missing file or
+  // a missing test is a hard defect. `check --strict` turns the warning into a failure.
+  ['INTENT_CHECK_UNNAMED', 'warn'],
+  ['INTENT_CHECK_FILE_MISSING', 'critical'],
+  ['INTENT_CHECK_TEST_MISSING', 'critical'],
   ['ARCH_MISSING', 'critical'],
   ['ARCH_MISSING_SECTION', 'warn'],
   ['ARCH_UNREFERENCED_CONTRACT', 'critical'],
