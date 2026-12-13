@@ -277,6 +277,17 @@ test('an approval from draft is R_NOT_GRILLED even with an attestor, and writes 
   }
 });
 
+// The guard that stops `record` writing fields into a unit whose status is not a lifecycle state at
+// all: an approval moves nothing it cannot name, and it writes nothing.
+test('an approval from a status outside the lifecycle is E_RECORD_STATE and writes nothing', async () => {
+  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'mystery');
+  try {
+    await refused(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION], 'E_RECORD_STATE');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // Item 4 of the lifecycle cleanup: a round recorded while the work is under way writes its fields
 // and leaves the state alone, so `review --close` still finds the `in-progress` it requires.
 test('an approved round recorded under way keeps in-progress and review --close then works', async () => {

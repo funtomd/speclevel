@@ -547,8 +547,9 @@ test('done demo 1 closes the marker and fills the evidence files', () => {
 
   const evidence = JSON.parse(read(dir, 'specs/demo/evidence/1.json'));
   assert.ok(Array.isArray(evidence.files), 'files must be a list');
-  assert.ok(evidence.files.includes('src/demo.js'), JSON.stringify(evidence.files));
-  assert.ok(evidence.files.includes('specs/demo/tasks.md'), JSON.stringify(evidence.files));
+  // The work the task produced, never the specification's own bookkeeping: the marker and the
+  // evidence file are not changed paths.
+  assert.deepEqual(evidence.files, ['src/demo.js']);
   assert.match(evidence.doneAt, /^\d{4}-\d{2}-\d{2}T/);
 });
 
