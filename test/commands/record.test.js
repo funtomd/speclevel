@@ -652,3 +652,92 @@ test('a split --scope that genuinely omits a path still refuses E_RECORD_SCOPE_N
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The measured defect: an agent names exactly the implied paths and still hears
+// `E_RECORD_SCOPE_NARROW`, because the spelling it typed (absolute, quoted, backslashed, `./`,
+// a list in one token) was never normalised before the comparison. Every honest spelling of the one
+// set now records the same specification-relative scope.
+const SPELLED = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md';
+
+const SPELLINGS = [
+  ['an absolute Windows path', (dir) => ['intent.md', 'architecture.md', 'contracts/core.md', 'tasks.md', 'grill.md']
+    .map((file) => path.join(dir, 'specs', 'demo', file))],
+  ['a quoted path', () => ['"intent.md"', '"architecture.md"', '"contracts/core.md"', '"tasks.md"', '"grill.md"']],
+  ['a backslash path', () => ['specs\\demo\\intent.md', 'specs\\demo\\architecture.md', 'specs\\demo\\contracts\\core.md', 'specs\\demo\\tasks.md', 'specs\\demo\\grill.md']],
+  ['a ./ prefix', () => ['./specs/demo/intent.md', './specs/demo/architecture.md', './specs/demo/contracts/core.md', './specs/demo/tasks.md', './specs/demo/grill.md']],
+  ['a comma list in one token', () => ['intent.md,architecture.md,contracts/core.md,tasks.md,grill.md']],
+  ['a space list in one token', () => ['intent.md architecture.md contracts/core.md tasks.md grill.md']],
+  ['a quoted list in one token', () => ['`intent.md, architecture.md, contracts/core.md, tasks.md, grill.md`']],
+];
+
+for (const [name, entries] of SPELLINGS) {
+  test(`record takes --scope given as ${name}`, async () => {
+    const dir = greenProject();
+    try {
+      const result = await record(dir, ['demo', '--scope', ...entries(dir), ...ATTESTATION]);
+      assert.equal(result.code, 0, result.stdout);
+      assert.match(result.stdout, /scope 5 path\(s\)/);
+      assert.equal(frontmatter(intentText(dir)).scope, SPELLED, 'the stored scope is the normalised spec-relative set');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('record takes --scope repeated, inline, and with a space list on one flag', async () => {
+  const dir = greenProject();
+  try {
+    const result = await record(dir, [
+      'demo',
+      '--scope', 'intent.md',
+      '--scope', 'architecture.md, contracts/core.md',
+      '--scope=tasks.md, grill.md',
+      ...ATTESTATION,
+    ]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.equal(frontmatter(intentText(dir)).scope, SPELLED);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The round a spelling produces is the round: the same files named spec-relative and root-relative
+// give the same line, the same stored scope and the same frontmatter, so a reader cannot tell which
+// one an agent typed.
+test('a spec-relative and a root-relative scope produce the same round', async () => {
+  const specRelative = greenProject();
+  const rootRelative = greenProject();
+  try {
+    const first = await record(specRelative, ['demo', '--scope', SPELLED, ...ATTESTATION]);
+    const second = await record(rootRelative, [
+      'demo',
+      '--scope',
+      'specs/demo/intent.md, specs/demo/architecture.md, specs/demo/contracts/core.md, specs/demo/tasks.md, specs/demo/grill.md',
+      ...ATTESTATION,
+    ]);
+    assert.equal(first.code, 0, first.stdout);
+    assert.equal(second.code, 0, second.stdout);
+    assert.equal(second.stdout, first.stdout, 'the two spellings print the same round line');
+    assert.equal(block(intentText(rootRelative)), block(intentText(specRelative)), 'and write the same fields');
+  } finally {
+    rmSync(specRelative, { recursive: true, force: true });
+    rmSync(rootRelative, { recursive: true, force: true });
+  }
+});
+
+test('a spelling that still omits a path is E_RECORD_SCOPE_NARROW naming it', async () => {
+  const dir = greenProject();
+  try {
+    await assert.rejects(
+      record(dir, ['demo', '--scope', '"intent.md" "architecture.md" "contracts/core.md"', ...ATTESTATION]),
+      (error) => {
+        assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
+        assert.ok(error.description.includes('tasks.md'), 'the refusal names the missing task plan');
+        assert.ok(error.description.includes('grill.md'), 'the refusal names the missing grill log');
+        return true;
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,6 +1,6 @@
 ---
 name: speclevel-review
-description: Rehearse one read-only pass per artifact of a specification and end with one verdict line.
+description: Review a specification in one read-only pass over all its artifacts and end with one verdict line.
 mode: subagent
 ---
 
@@ -15,31 +15,27 @@ is requested, refuse with `EDIT_REFUSED` and keep the verdict line.
 Run `speclevel check --json <spec>` before anything else and print its counters as
 `check: <n> tasks, <c> critical`. The counters frame the review; they decide nothing.
 
-## 2. One read-only pass per artifact
+## 2. One read-only pass over the whole specification
 
-Start one pass for each artifact — `intent.md`, `architecture.md`, `tasks.md`, `grill.md` and every
-file under `contracts/` — and let a pass read its own file plus only the contract files that file
-names. Announce a pass before it blocks, and print its outcome with the elapsed time when it returns:
+Read the whole specification once: every artifact — `intent.md`, `architecture.md`, `tasks.md`,
+`grill.md` — and every file under `contracts/`, in one read. One pass judges each file and the links
+between the files together: a requirement no task cites, a contract no architecture section names, a
+grill answer the intent contradicts. There is no pass per artifact and no separate merge pass. Announce
+the pass before it blocks, and print its outcome with the elapsed time when it returns:
 
 ```
-pass contracts/cli.md start 20:31:07
-pass contracts/cli.md ok 3 findings 41s
+pass start 20:31:07
+pass ok 3 findings 41s
 ```
 
-## 3. The links between the artifacts
-
-After every pass returns, run one more pass over the links: a requirement no task cites, a contract no
-architecture section names, a grill answer the intent contradicts. A per-artifact pass that found
-nothing has not proved the specification consistent.
-
-## 4. Blockers come first
+## 3. Blockers come first
 
 Cite every blocker as `file:line — what is wrong — what to do instead`. A blocker without a line
 number is dropped instead of reported. Blockers come first, then non-blockers, then an optional note
 about missing context. A blocker that touches a `review` principle names its number, for example
 `violates principle 4`, so the finding is anchored to a repository rule rather than to a taste.
 
-## 5. One verdict line
+## 4. One verdict line
 
 End the answer with exactly one line and nothing after it, one of:
 

@@ -28,10 +28,11 @@ with its outcome and elapsed time when it returns. A run that shows no line for 
 a defect of the skill, not of the tool.
 
 The mode is chosen by the `kind` field of the primary artifact's frontmatter, never by the caller:
-`kind: heavy` runs the five steps below as written — one read-only pass per artifact and the merge
-pass over the links — and `kind: light` runs the same steps with the fan-out replaced by one pass. A
-light specification is read in one pass — `brief.md` and `tasks.md`, the diff against the `branch` the
-specification records (the working tree when it records none) and the previous rounds — and both
+both kinds run the five steps below as written, and the specification is read in one read-only pass —
+every artifact and every contract in one read, judged together — so no round starts one pass per
+artifact, and no separate pass judges the links between them. A light specification is read in one
+pass — `brief.md` and `tasks.md`, the diff against the `branch` the specification records (the working
+tree when it records none) and the previous rounds — and both
 artifacts are read in that single pass, never one pass per artifact. The pass opens with the mechanical
 line `check: <n> tasks, <c> critical`, read from the report rather than counted by hand, and asks the
 four questions the mode exists for, each phrased as the defect it looks for: an acceptance criterion
@@ -48,8 +49,9 @@ The round carries its mode after the verdict line, as `mode light` or `mode heav
 in a closing round alike, and the field is optional on a round — every round written before it carries
 none — and always written by this skill. The mode is what the `kind` field declares, and a frontmatter
 that declares no `kind`, or one that is neither value, is read as `heavy` (`KIND_ABSENT` or
-`KIND_UNKNOWN`), so the round is written as `mode heavy`. A heavy specification keeps its per-artifact
-pass and its merge pass, and `kind` selects the mode, never the verdict.
+`KIND_UNKNOWN`), so the round is written as `mode heavy`. A heavy specification is read in the same
+single pass as a light one — every artifact and every contract in one read, with no per-artifact
+fan-out and no separate merge pass — and `kind` selects the mode, never the verdict.
 
 ## Inputs
 
@@ -59,7 +61,7 @@ pass and its merge pass, and `kind` selects the mode, never the verdict.
 | spec directory | path | `specs/<name>/`, read-only |
 | `check` output | JSON lines | The mechanical layer's report, read first |
 | previous rounds | `review.md` | Context for what was already raised and answered |
-| rejected register | `amendments/rejected/*.md` | One record per refused change, read before the merge pass judges |
+| rejected register | `amendments/rejected/*.md` | One record per refused change, read before the pass judges |
 
 A previous round is context, not a proof: a finding it raised may be fixed, and a finding it missed
 stays open until this run cites it.
@@ -82,36 +84,28 @@ check: <n> tasks, <c> critical
 critical count decides nothing here — it only frames the review. Never recount tasks by hand and
 never trust a number the specification states about itself.
 
-## Step 2 — Fan out, one read-only pass per artifact
+## Step 2 — One read-only pass over the whole specification
 
-A light specification does not fan out: it is read in the one pass the preamble describes.
+Read the specification once: every artifact — `intent.md`, `architecture.md`, `tasks.md`, `grill.md` —
+and every file in `contracts/`, in one read, with the previous rounds as context. One pass judges each
+file and the links between the files together, because a fact one artifact states is judged against
+the others in the same breath: a requirement no task cites, a contract no architecture section names,
+a grill answer the intent contradicts. There is no pass per artifact and no separate merge pass; a
+light specification adds its brief, its plan and the diff to this same pass.
 
-Start one pass for each artifact — `intent.md`, `architecture.md`, `tasks.md`, `grill.md` and every
-file in `contracts/` — and run them **concurrently**. All passes start in one batch; no pass waits
-for another, because the artifacts do not depend on each other's reading.
-
-Each pass sees only its own file plus the contract files that file references, and it judges only
-that scope: whether this file says what its own contract requires, not whether the specification as
-a whole is consistent.
-
-Each pass prints a line when it starts and a line when it ends:
+Print one line when the pass starts and one when it ends:
 
 ```
-pass contracts/cli.md start 20:31:07
-pass contracts/cli.md ok 3 findings 41s
+pass start 20:31:07
+pass ok 3 findings 41s
 ```
 
-A pass that cannot read its artifact prints `pass <file> fail <reason>`, and the run ends with
-`BLOCKED`: a specification that cannot be read cannot be judged.
+A pass that cannot read an artifact prints `pass fail <reason>`, and the run ends with `BLOCKED`: a
+specification that cannot be read cannot be judged.
 
-## Step 3 — Merge: the links between artifacts
+## Step 3 — The rejected register, before the verdict
 
-When every pass has returned, run one more pass over the links between artifacts — a requirement no
-task cites, a contract no architecture section names, a grill answer the intent contradicts. Only
-this pass judges the links: a per-artifact pass that found nothing has not proved the specification
-consistent, and a merge pass that skips a link has left the specification unjudged.
-
-Before it judges, the merge pass reads the specification's rejected register: every record under
+Before the pass judges, it reads the specification's rejected register: every record under
 `amendments/rejected/`, each one with the reason it was refused. A blocker that repeats a refused
 change, with no new evidence, names the record it repeats — the file it lives in — so the repeat is
 not argued again. The register lifts no finding by itself: new evidence is the only thing that lifts
@@ -320,8 +314,8 @@ binding suite, which compares the contract's enumeration with the array the code
 two when they disagree, and by `check`, which reports `SET_UNVALUED` when a count is named without its
 values.
 
-Every rule of the project's `principles.md` whose `Check:` line is `review` is a question the merge
-pass must answer, and the answer is recorded in the round whether it passes or fails. The shipped
+Every rule of the project's `principles.md` whose `Check:` line is `review` is a question the pass
+must answer, and the answer is recorded in the round whether it passes or fails. The shipped
 template gives every one of its six rules a `review` question, so the table names all six, keeping
 each number only as a pointer so a renumbered register never sends a blocker at the wrong rule.
 
@@ -337,8 +331,8 @@ each number only as a pointer so a renumbered register never sends a blocker at 
 A finding that touches a repository rule cites it as `violates principle <n>`, so the blocker is
 anchored to a rule instead of a taste.
 
-The merge pass answers two further rubric questions about a seam section and records both answers in
-the round whether they pass or fail, the way it records every principle answer. Neither question is a
+The pass answers two further rubric questions about a seam section and records both answers in the
+round whether they pass or fail, the way it records every principle answer. Neither question is a
 principle: the principle register is closed and this skill adds no rule to it, so an answer here
 never cites `violates principle <n>`.
 

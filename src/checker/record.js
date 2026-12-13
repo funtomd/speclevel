@@ -62,8 +62,13 @@ function clean(raw) {
 export function normalizeScopeEntry(raw, dir) {
   let value = clean(raw);
   const prefix = dir === '' ? '' : `${dir}/`;
-  if (prefix !== '' && value.startsWith(prefix)) {
-    value = value.slice(prefix.length);
+  if (prefix !== '') {
+    const at = value.indexOf(prefix);
+    if (at !== -1) {
+      // A path below the specification names the same file whether it is spec-relative, rooted at the
+      // project or absolute (`C:/repo/specs/demo/intent.md`): its tail below `dir` is the entry.
+      value = value.slice(at + prefix.length);
+    }
   }
   return value;
 }

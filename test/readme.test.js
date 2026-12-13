@@ -384,8 +384,8 @@ test('the lane page states both review modes and the one command line that loads
   );
   assert.match(
     text,
-    /`kind: heavy`[^.]*per-artifact fan-out and the merge pass/,
-    'the lane page does not give the heavy mode its fan-out',
+    /`kind: heavy`[^.]*every artifact and every contract[^.]*never one pass per artifact/,
+    'the lane page does not say the heavy pass is the same single pass',
   );
   assert.match(
     text,

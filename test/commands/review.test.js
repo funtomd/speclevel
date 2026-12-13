@@ -375,6 +375,66 @@ test('review accumulates a repeated --scope', async () => {
   }
 });
 
+// The same table `record` reads, through the door: the two verbs share one parser and one normaliser,
+// so a spelling an agent types must reach the same set whichever verb it names.
+const REVIEW_SPELLINGS = [
+  ['an absolute Windows path', (dir) => [path.join(dir, 'specs', 'demo', 'intent.md'), path.join(dir, 'specs', 'demo', 'review.md')]],
+  ['a quoted path', () => ['"intent.md"', '"review.md"']],
+  ['a backslash path', () => ['specs\\demo\\intent.md', 'specs\\demo\\review.md']],
+  ['a ./ prefix', () => ['./specs/demo/intent.md', './specs/demo/review.md']],
+  ['a comma list in one token', () => ['intent.md,review.md']],
+  ['a space list in one token', () => ['intent.md review.md']],
+  ['a quoted list in one token', () => ['"intent.md, review.md"']],
+];
+
+for (const [name, entries] of REVIEW_SPELLINGS) {
+  test(`review takes --scope given as ${name}`, async () => {
+    const dir = project();
+    try {
+      write(dir, 'specs/demo/review.md', APPROVED_ROUND);
+      const result = await review(dir, ['demo', '--scope', ...entries(dir), '--agreed-by', 'alex']);
+      assert.equal(result.code, 0, result.stdout);
+      const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+      assert.match(text, /^scope: intent\.md, review\.md$/m, 'the stored scope is the normalised spec-relative set');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('review takes an inline --scope=a,b as one set', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', APPROVED_ROUND);
+    const result = await review(dir, ['demo', '--scope=specs/demo/intent.md,specs/demo/review.md', '--agreed-by', 'alex']);
+    assert.equal(result.code, 0, result.stdout);
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    assert.match(text, /^scope: intent\.md, review\.md$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('review still refuses a scope that genuinely omits a path', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', APPROVED_ROUND);
+    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    await assert.rejects(
+      review(dir, ['demo', '--scope', '"review.md" "specs/demo/review.md"', '--agreed-by', 'alex']),
+      (error) => {
+        assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
+        assert.equal(error.exit, 2);
+        assert.ok(error.description.includes('intent.md'), 'the refusal names the missing intent');
+        return true;
+      },
+    );
+    assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before, 'a narrow scope writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The recording path judges the state: an APPROVED round copied onto a `draft` would approve a
 // specification that was never grilled, so the same refusal `record` raises stops it before a byte
 // is written. The code path was right but unpinned; this pins it.

@@ -49,7 +49,8 @@ function refusal(code, description) {
 
 // Collect the entries of one `--scope` flag at `index`: an inline `--scope=a,b` value, or every
 // following token that is not a flag. PowerShell turns an unquoted comma list into separate argv
-// entries (`--scope a.md b.md c.md`), so several tokens are one honest spelling of the same set.
+// entries (`--scope a.md b.md c.md`) and hands a quoted one over as a single token, so both are one
+// honest spelling of the same set; `scopePaths` flattens each entry on commas and spaces.
 // Returns the raw entries and the index of the last token consumed. Exported so `review` reads its
 // scope by the same rule.
 export function consumeScope(tokens, index) {
@@ -136,17 +137,18 @@ function findSpec(tree, specsDir, specName) {
   return found;
 }
 
-// The raw `--scope` entries, flattened: every entry may be a comma list, and several entries are the
-// same as one. The absent or empty value is its own refusal — `E_RECORD_NO_SCOPE`, the code the
-// recording contract states for it — naming the flag rather than a missing path. A scope that is
-// present but incomplete is `E_RECORD_SCOPE_NARROW` in the checker's comparison. The paths are
-// normalised against the specification directory later, once it is known. Exported so the `review`
-// verb reads its scope the same way.
+// The raw `--scope` entries, flattened: every entry may be a comma list, a space list or one path,
+// and several entries are the same as one. The quotes an agent wraps around a path or a whole list
+// are shell decoration, so they are stripped before the split. The absent or empty value is its own
+// refusal — `E_RECORD_NO_SCOPE`, the code the recording contract states for it — naming the flag
+// rather than a missing path. A scope that is present but incomplete is `E_RECORD_SCOPE_NARROW` in
+// the checker's comparison. The paths are normalised against the specification directory later, once
+// it is known. Exported so the `review` verb reads its scope the same way.
 export function scopePaths(value) {
   const raw = Array.isArray(value) ? value : [value];
   const paths = raw
-    .flatMap((entry) => String(entry ?? '').split(','))
-    .map((entry) => entry.trim().replace(/[`"']/g, ''))
+    .flatMap((entry) => String(entry ?? '').replace(/[`"']/g, '').split(/[,\s]+/))
+    .map((entry) => entry.trim())
     .filter((entry) => entry !== '');
   if (paths.length === 0) {
     throw refusal(
