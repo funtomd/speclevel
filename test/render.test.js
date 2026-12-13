@@ -145,3 +145,63 @@ test('renderText names the principle register instead of counting zero specs', (
 
   assert.match(renderText(report), /^principle register, 0 critical, 1 warn, 0 info$/m);
 });
+
+// The text renderer groups what repeats: one line per file, code and message, with the count and the
+// line numbers, so a cell carrying a dozen identical warnings pays for the sentence once.
+test('renderText collapses three identical findings into one counted line', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/x', [
+    makeFinding('INTENT_CHECK_UNNAMED', 'intent.md', 41, 'write (check: path > text in the file)'),
+    makeFinding('INTENT_CHECK_UNNAMED', 'intent.md', 21, 'write (check: path > text in the file)'),
+    makeFinding('INTENT_CHECK_UNNAMED', 'intent.md', 22, 'write (check: path > text in the file)'),
+  ], {});
+  sortReport(report);
+
+  assert.deepEqual(renderText(report).split('\n'), [
+    'specs/x',
+    'intent.md INTENT_CHECK_UNNAMED x3 write (check: path > text in the file): lines 21, 22, 41',
+    '',
+    '1 specs, 0 critical, 3 warn, 0 info',
+  ]);
+});
+
+test('renderText keeps two codes in one file on two lines, ordered by code', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/x', [
+    makeFinding('TASK_NO_TYPE', 'tasks.md', 12, 'task 3 has no _Type_ line'),
+    makeFinding('TASK_DUP_NUMBER', 'tasks.md', 23, 'task number 3 repeats'),
+  ], {});
+  sortReport(report);
+
+  assert.deepEqual(renderText(report).split('\n').slice(1, 3), [
+    'tasks.md:23 TASK_DUP_NUMBER task number 3 repeats',
+    'tasks.md:12 TASK_NO_TYPE task 3 has no _Type_ line',
+  ]);
+});
+
+test('renderText never merges findings whose sentences differ', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/x', [
+    makeFinding('CONSTITUTION_UNANSWERED', 'tasks.md', 12, 'rule 1 is not answered in the Constitution Check'),
+    makeFinding('CONSTITUTION_UNANSWERED', 'tasks.md', 14, 'rule 2 is not answered in the Constitution Check'),
+  ], {});
+  sortReport(report);
+
+  const lines = renderText(report).split('\n').filter((line) => line.includes('CONSTITUTION_UNANSWERED'));
+  assert.equal(lines.length, 2, lines.join('\n'));
+});
+
+test('renderJson keeps one element per finding while the text groups them', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/x', [
+    makeFinding('INTENT_CHECK_UNNAMED', 'intent.md', 21, 'write (check: path > text in the file)'),
+    makeFinding('INTENT_CHECK_UNNAMED', 'intent.md', 22, 'write (check: path > text in the file)'),
+    makeFinding('INTENT_CHECK_UNNAMED', 'intent.md', 41, 'write (check: path > text in the file)'),
+  ], {});
+  sortReport(report);
+
+  const parsed = JSON.parse(renderJson(report));
+  assert.equal(parsed.report.checked[0].findings.length, 3, 'the JSON contract is one element per finding');
+  assert.deepEqual(parsed.report, report);
+  assert.equal(renderText(report).split('\n').filter((line) => line.includes('INTENT_CHECK_UNNAMED')).length, 1);
+});
