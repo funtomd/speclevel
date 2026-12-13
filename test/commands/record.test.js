@@ -581,3 +581,74 @@ test('a round heading written with a hyphen is recorded, not refused for a missi
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The scope flag accepts every honest spelling of one set (the defect the speed-loop cell hit):
+// project-root-relative paths, a comma list PowerShell split into separate argv entries, and a
+// repeated flag all normalise to the same specification-relative set before the comparison.
+
+const SCOPE = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
+
+test('a project-root-relative --scope records the same set as the spec-relative one', async () => {
+  const dir = greenProject();
+  try {
+    const rootRelative = 'specs/demo/intent.md, specs/demo/architecture.md, specs/demo/contracts/core.md, specs/demo/tasks.md, specs/demo/grill.md, specs/demo/review.md';
+    const result = await record(dir, ['demo', '--scope', rootRelative, ...ATTESTATION]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.match(result.stdout, /scope 6 path\(s\)/);
+    assert.equal(frontmatter(intentText(dir)).scope, SCOPE, 'the stored scope is the normalised spec-relative set');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unquoted --scope split into separate arguments records every entry', async () => {
+  const dir = greenProject();
+  try {
+    const split = ['intent.md', 'architecture.md', 'contracts/core.md', 'tasks.md', 'grill.md', 'review.md'];
+    const result = await record(dir, ['demo', '--scope', ...split, ...ATTESTATION]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.match(result.stdout, /scope 6 path\(s\)/);
+    assert.equal(frontmatter(intentText(dir)).scope, SCOPE);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a repeated --scope accumulates into one set', async () => {
+  const dir = greenProject();
+  try {
+    const result = await record(dir, [
+      'demo',
+      '--scope', 'intent.md',
+      '--scope', 'architecture.md, contracts/core.md',
+      '--scope', 'tasks.md', 'grill.md', 'review.md',
+      ...ATTESTATION,
+    ]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.match(result.stdout, /scope 6 path\(s\)/);
+    assert.equal(frontmatter(intentText(dir)).scope, SCOPE);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a split --scope that genuinely omits a path still refuses E_RECORD_SCOPE_NARROW', async () => {
+  const dir = greenProject();
+  try {
+    const before = intentText(dir);
+    await assert.rejects(
+      record(dir, ['demo', '--scope', 'intent.md', 'architecture.md', ...ATTESTATION]),
+      (error) => {
+        assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
+        assert.equal(error.exit, 2);
+        for (const path of ['contracts/core.md', 'tasks.md', 'grill.md']) {
+          assert.ok(error.description.includes(path), `the refusal omits ${path}`);
+        }
+        return true;
+      },
+    );
+    assert.equal(intentText(dir), before, 'a narrow scope writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

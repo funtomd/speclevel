@@ -48,7 +48,8 @@ function readText(tree, file) {
 
 // A scope entry as the checker compares it: no backticks or quotes, '/' separators, no leading
 // './', no `:line` suffix and no specification-directory prefix, so `specs/x/intent.md`,
-// `x/intent.md` and `intent.md` are one path.
+// `x/intent.md` and `intent.md` are one path. Exported so the recording command normalises a
+// `--scope` entry by the same rule before it stores the field and compares it.
 function clean(raw) {
   return String(raw ?? '')
     .replace(/[`"']/g, '')
@@ -58,7 +59,7 @@ function clean(raw) {
     .trim();
 }
 
-function normalize(raw, dir) {
+export function normalizeScopeEntry(raw, dir) {
   let value = clean(raw);
   const prefix = dir === '' ? '' : `${dir}/`;
   if (prefix !== '' && value.startsWith(prefix)) {
@@ -151,7 +152,7 @@ export function missingScopePaths({ dir = '', files = null, tree = null, scope =
   const discovered = files !== null && files !== undefined && typeof files === 'object'
     ? files
     : readSpecFiles(tree, specDir);
-  const recorded = (Array.isArray(scope) ? scope : []).map((entry) => normalize(entry, specDir));
+  const recorded = (Array.isArray(scope) ? scope : []).map((entry) => normalizeScopeEntry(entry, specDir));
   return requiredPaths(discovered, tree, specDir)
     .filter((path) => !recorded.some((entry) => entry === path || entry.endsWith(`/${path}`)));
 }

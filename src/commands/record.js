@@ -25,7 +25,7 @@ import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
 import { stateOrdinal } from '../checker/lifecycle.js';
-import { missingScopePaths } from '../checker/record.js';
+import { missingScopePaths, normalizeScopeEntry } from '../checker/record.js';
 import { parseRounds, REVIEW_VERDICTS } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_ERROR, EXIT_OK } from '../exit.js';
@@ -47,11 +47,39 @@ function refusal(code, description) {
   return new CliError(code, description, EXIT_ERROR);
 }
 
+// Collect the entries of one `--scope` flag at `index`: an inline `--scope=a,b` value, or every
+// following token that is not a flag. PowerShell turns an unquoted comma list into separate argv
+// entries (`--scope a.md b.md c.md`), so several tokens are one honest spelling of the same set.
+// Returns the raw entries and the index of the last token consumed. Exported so `review` reads its
+// scope by the same rule.
+export function consumeScope(tokens, index) {
+  const token = String(tokens[index] ?? '');
+  const equals = token.indexOf('=');
+  if (equals !== -1) {
+    const inline = token.slice(equals + 1);
+    if (inline === '') {
+      throw usage("missing value for '--scope'");
+    }
+    return { entries: [inline], last: index };
+  }
+  const entries = [];
+  let cursor = index + 1;
+  while (cursor < tokens.length && !String(tokens[cursor]).startsWith('-')) {
+    entries.push(String(tokens[cursor]));
+    cursor += 1;
+  }
+  if (entries.length === 0) {
+    throw usage("missing value for '--scope'");
+  }
+  return { entries, last: cursor - 1 };
+}
+
 // The slug, `--scope`, the `--agreed-by` attestation and this command's `--specs-dir`. A flag the row
-// does not carry is a usage error, and a missing value is one too.
+// does not carry is a usage error, and a missing value is one too. A repeated `--scope` accumulates,
+// so `--scope a --scope b` and `--scope a b` and `--scope a,b` are one set.
 function parseArgs(argv) {
   const positionals = [];
-  let scope;
+  const scopeEntries = [];
   let specsDir;
   let agreedBy;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
@@ -59,15 +87,19 @@ function parseArgs(argv) {
     const token = tokens[index];
     const equals = token.indexOf('=');
     const name = token.startsWith('-') && equals !== -1 ? token.slice(0, equals) : token;
-    const inline = token.startsWith('-') && equals !== -1 ? token.slice(equals + 1) : undefined;
-    if (name === '--scope' || name === '--specs-dir' || name === '--agreed-by') {
+    if (name === '--scope') {
+      const { entries, last } = consumeScope(tokens, index);
+      scopeEntries.push(...entries);
+      index = last;
+      continue;
+    }
+    if (name === '--specs-dir' || name === '--agreed-by') {
+      const inline = equals !== -1 ? token.slice(equals + 1) : undefined;
       const value = inline !== undefined ? inline : tokens[index + 1];
       if (value === undefined) {
         throw usage(`missing value for '${name}'`);
       }
-      if (name === '--scope') {
-        scope = value;
-      } else if (name === '--specs-dir') {
+      if (name === '--specs-dir') {
         specsDir = value;
       } else {
         agreedBy = value;
@@ -80,7 +112,7 @@ function parseArgs(argv) {
     }
     positionals.push(token);
   }
-  return { positionals, scope, specsDir, agreedBy };
+  return { positionals, scope: scopeEntries.length > 0 ? scopeEntries : undefined, specsDir, agreedBy };
 }
 
 function pickName(positionals) {
@@ -104,13 +136,16 @@ function findSpec(tree, specsDir, specName) {
   return found;
 }
 
-// The comma-separated paths of `--scope`, trimmed. An absent or empty value is its own refusal —
-// `E_RECORD_NO_SCOPE`, the code the recording contract states for it — with the message naming the
-// flag rather than a missing path; a scope that is present but incomplete is `E_RECORD_SCOPE_NARROW`
-// in the checker's comparison below. Exported so the `review` verb reads its scope the same way.
+// The raw `--scope` entries, flattened: every entry may be a comma list, and several entries are the
+// same as one. The absent or empty value is its own refusal — `E_RECORD_NO_SCOPE`, the code the
+// recording contract states for it — naming the flag rather than a missing path. A scope that is
+// present but incomplete is `E_RECORD_SCOPE_NARROW` in the checker's comparison. The paths are
+// normalised against the specification directory later, once it is known. Exported so the `review`
+// verb reads its scope the same way.
 export function scopePaths(value) {
-  const paths = String(value ?? '')
-    .split(',')
+  const raw = Array.isArray(value) ? value : [value];
+  const paths = raw
+    .flatMap((entry) => String(entry ?? '').split(','))
     .map((entry) => entry.trim().replace(/[`"']/g, ''))
     .filter((entry) => entry !== '');
   if (paths.length === 0) {
@@ -250,13 +285,24 @@ export function recordRound({ projectRoot, tree, spec, specName, scope, agreedBy
   const primary = primaryArtifact(spec.files);
   const round = lastRound(typeof spec.files.review === 'string' ? spec.files.review : '');
 
+  // Normalise every entry to the specification-relative form the checker compares: a root-relative
+  // path, a backslash path, a `:line` suffix or a `./` prefix all name the same file as the bare
+  // spec-relative one, so the stored scope and the comparison count the same set.
+  const normalised = [];
+  for (const entry of Array.isArray(scope) ? scope : []) {
+    const path = normalizeScopeEntry(entry, spec.dir);
+    if (path !== '' && !normalised.includes(path)) {
+      normalised.push(path);
+    }
+  }
+
   const approved = round.verdict === 'APPROVED' && round.blockers === 0;
   const status = currentStatus(primary.text);
   const patch = {
     verdict: round.verdict,
     reviewed: round.date,
     blockers: round.blockers,
-    scope: scope.join(', '),
+    scope: normalised.join(', '),
     updated: new Date().toISOString().slice(0, 10),
   };
   if (approved) {
@@ -266,7 +312,7 @@ export function recordRound({ projectRoot, tree, spec, specName, scope, agreedBy
   // The checker's comparison, made after the state refusals and before the one write: a caller wrong
   // on both the state and the scope hears the state first, so one round fixes both, and a narrow
   // scope still refuses before a single byte lands.
-  const missing = missingScopePaths({ dir: spec.dir, files: spec.files, tree, scope });
+  const missing = missingScopePaths({ dir: spec.dir, files: spec.files, tree, scope: normalised });
   if (missing.length > 0) {
     throw refusal(
       'E_RECORD_SCOPE_NARROW',
@@ -280,7 +326,7 @@ export function recordRound({ projectRoot, tree, spec, specName, scope, agreedBy
   );
 
   const recorded = approved && status === 'grilled' ? 'approved' : 'unchanged';
-  return `${verb} ${specName} \u00b7 round ${round.number} \u00b7 verdict ${round.verdict} \u00b7 reviewed ${round.date} \u00b7 blockers ${round.blockers} \u00b7 scope ${scope.length} path(s) \u00b7 status ${recorded}\n`;
+  return `${verb} ${specName} \u00b7 round ${round.number} \u00b7 verdict ${round.verdict} \u00b7 reviewed ${round.date} \u00b7 blockers ${round.blockers} \u00b7 scope ${normalised.length} path(s) \u00b7 status ${recorded}\n`;
 }
 
 export async function run(name, argv, globals = {}) {

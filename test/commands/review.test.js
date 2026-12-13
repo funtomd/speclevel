@@ -328,3 +328,49 @@ test('review stays the door when the ledger carries no round or no approval', as
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The scope flag takes every honest spelling through `review` too: the door command parses its own
+// argv, so the root-relative, split and repeated forms are proved here as well as through `record`.
+const APPROVED_ROUND = [
+  '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+  '',
+  '**Verdict: APPROVED** \u00b7 0 blockers',
+  '',
+].join('\n');
+
+async function recordsWith(scopeArgs) {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', APPROVED_ROUND);
+    const result = await review(dir, ['demo', '--scope', ...scopeArgs, '--agreed-by', 'alex']);
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    return { ...result, text };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('review records a project-root-relative --scope', async () => {
+  const { code, stdout, text } = await recordsWith(['specs/demo/intent.md, specs/demo/review.md']);
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /status approved$/m);
+  assert.match(text, /^scope: intent\.md, review\.md$/m, 'the stored scope is normalised');
+});
+
+test('review records an unquoted --scope split into separate arguments', async () => {
+  const { code, stdout } = await recordsWith(['intent.md', 'review.md']);
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /status approved$/m);
+});
+
+test('review accumulates a repeated --scope', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', APPROVED_ROUND);
+    const { code, stdout } = await review(dir, ['demo', '--scope', 'intent.md', '--scope', 'review.md', '--agreed-by', 'alex']);
+    assert.equal(code, 0, stdout);
+    assert.match(stdout, /status approved$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

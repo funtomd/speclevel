@@ -44,7 +44,7 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { writeAtomic } from '../fs-utils.js';
 import { createTree } from '../tree.js';
 import { transition } from '../lifecycle.js';
-import { approvingRound, recordRound, scopePaths } from './record.js';
+import { approvingRound, consumeScope, recordRound, scopePaths } from './record.js';
 import { parseClosures } from './close.js';
 import { assertGrillIsGreen } from './transition.js';
 
@@ -79,9 +79,9 @@ function refusal(code, description, fix) {
 // for every verb — is refused below rather than silently ignored.
 function parseArgs(argv) {
   const positionals = [];
+  const scopeEntries = [];
   let specsDir;
   let owner;
-  let scope;
   let agreedBy;
   let kind = null;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
@@ -113,17 +113,10 @@ function parseArgs(argv) {
       owner = token.slice('--owner='.length);
       continue;
     }
-    if (token === '--scope') {
-      const value = tokens[index + 1];
-      if (value === undefined) {
-        throw usage("missing value for '--scope'");
-      }
-      scope = value;
-      index += 1;
-      continue;
-    }
-    if (token.startsWith('--scope=')) {
-      scope = token.slice('--scope='.length);
+    if (token === '--scope' || token.startsWith('--scope=')) {
+      const { entries, last } = consumeScope(tokens, index);
+      scopeEntries.push(...entries);
+      index = last;
       continue;
     }
     if (token === '--agreed-by') {
@@ -151,7 +144,7 @@ function parseArgs(argv) {
     }
     positionals.push(token);
   }
-  return { positionals, specsDir, owner, scope, agreedBy, kind: kind ?? KIND_TEXT };
+  return { positionals, specsDir, owner, scope: scopeEntries.length > 0 ? scopeEntries : undefined, agreedBy, kind: kind ?? KIND_TEXT };
 }
 
 function pickName(positionals) {
