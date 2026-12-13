@@ -129,8 +129,8 @@ The library's one loop is `new`, author every block, `check --all`, `review` (th
 round), `start`, then per task `claim` (prints the bundle), work and `done`. This skill writes every
 block and runs the one check; the review and execution skills take it from there.
 
-The heavy lane, one command to open the skeleton, one to open the author, and one whole-specification
-check after every block is written:
+The heavy lane: one command to open the skeleton, one to open the author, then one whole-specification
+check, run once, when all blocks are written:
 
 ```text
 speclevel new store-admin
