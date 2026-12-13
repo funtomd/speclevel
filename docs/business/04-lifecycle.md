@@ -106,7 +106,7 @@ flowchart LR
   AP --> CK2["check: LIFECYCLE_NO_ATTESTATION when agreed_by or agreed_at is missing"]
   SV --> CK3["check: LIFECYCLE_NO_COMMIT"]
   SU --> CK4["check: LIFECYCLE_NO_SUPERSEDED_BY"]
-  DO --> CK5["check: LIFECYCLE_STATUS_DRIFT while every task is done and the status is still earlier than shipped"]
+  DO --> CK5["check: LIFECYCLE_STATUS_DRIFT while every task is done and the status is still in-progress"]
 ```
 
 An unknown `status`, a bad date, an unknown `verdict`, a malformed `blockers` value and a status that
@@ -127,9 +127,9 @@ per check it ran, and `start` prints the batch it opened.
 ## 4.6 Measured notes
 
 - The guard and the checker both carry eight states, with `done` between `in-progress` and `shipped`;
-  `close` writes it and `ship` leaves it. `check` reports `LIFECYCLE_STATUS_DRIFT` at warn on a closed
-  `done` specification because every task is done and `done` is still earlier than `shipped`; the
-  state is valid, and `ship` clears the warn.
+  `close` writes it and `ship` leaves it. `check` reports `LIFECYCLE_STATUS_DRIFT` at warn while every
+  task is done and the status is still `in-progress` — the work is finished but `close` has not run;
+  a `done` specification is the closed state and reports nothing.
 - `archive` and `status spec archived` run the same facts: the command loads the task list, the
   amendments and the mechanical check for any target of `archived`, so both doors refuse with
   `E_ARCHIVE_BLOCKED` and `E_AMEND_OPEN` alike. A probe on a fresh template confirmed it: `status

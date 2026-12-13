@@ -1,5 +1,8 @@
 ---
-status: grilled
+status: in-progress
+branch: work/demo
+agreed_by: alex
+agreed_at: 2026-12-07
 updated: 2026-12-07
 revision: 1
 ---

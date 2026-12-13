@@ -179,8 +179,22 @@ test('the three verdict words, the recording verb and the status rule are stated
 });
 test('a blocker that touches a rule cites violates principle <n>', () => {
   assert.ok(skill.includes('violates principle <n>'));
-  for (const number of ['4', '5', '8']) {
+  for (const number of ['2', '4', '5', '8']) {
     assert.ok(skill.includes(`violates principle ${number}`), `the rubric carries principle ${number}`);
+  }
+});
+
+test('every rubric reference names the template rule whose statement matches its topic', () => {
+  const rubric = section(skill, '## The review rubric').join('\n');
+  const template = read(path.join(ROOT, 'assets', 'templates', 'principles.md'));
+  const rules = new Map(
+    [...template.matchAll(/^(\d+)\. \*\*(.+?)\*\* — /gm)].map((match) => [match[1], match[2].trim()]),
+  );
+  const refs = [...rubric.matchAll(/^\|\s*(\d+)\s*—\s*([^|]+?)\s*\|/gm)];
+
+  assert.ok(refs.length >= 4, 'the rubric names its review rules');
+  for (const [, number, topic] of refs) {
+    assert.equal(rules.get(number), topic, `principle ${number} is "${topic}" in the shipped register`);
   }
 });
 // The seam rule: the merge pass owns both judgements, records both answers whether they pass or fail,
@@ -197,11 +211,11 @@ test('the rubric asks the two seam questions in the merge pass and records both 
   assert.match(rubric, /neither question is a\s+principle/i);
   assert.match(rubric, /principle register is closed/i);
   const rows = tableRows(skill, '## The review rubric');
-  assert.equal(rows.length, 3, `the principle table keeps its ${rows.length} rows`);
+  assert.equal(rows.length, 4, `the principle table keeps its ${rows.length} rows`);
   assert.deepEqual(
     rows.map((row) => row.split('|')[1].trim()),
-    ['4', '5', '8'],
-    'the principle table still holds principles 4, 5 and 8 and no seam row',
+    ['2 — Permissions and roles', '4 — State transitions', '5 — Budgets', '8 — Rollout and rollback'],
+    'the principle table names its four review rules and no seam row',
   );
 });
 // The retro-register rule: the merge pass reads the refused decisions before it judges, a repeat of

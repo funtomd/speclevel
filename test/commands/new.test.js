@@ -75,6 +75,39 @@ test('new creates the five artifacts with the slug and today\'s ISO date substit
   });
 });
 
+test('a fresh spec is clean apart from the placeholders the author must fill', () => {
+  inProject((dir) => {
+    // `init` writes the project register; copy the shipped one so the Constitution Check is demanded.
+    writeFileSync(
+      path.join(dir, 'principles.md'),
+      readFileSync(path.join(ROOT, 'assets', 'templates', 'principles.md')),
+    );
+    assert.equal(cli(dir, ['store-admin']).status, 0);
+
+    const checked = spawnSync(
+      process.execPath,
+      [CLI, 'check', 'specs/store-admin', '--all', '--json', '--dir', dir],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    const events = checked.stdout
+      .trim()
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line));
+    const report = events[events.length - 1].report;
+    const codes = [
+      ...new Set(report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code))),
+    ].sort();
+
+    assert.equal(codes.includes('CONSTITUTION_UNANSWERED'), false, 'the shipped plan answers the register');
+    assert.deepEqual(
+      codes,
+      ['GRILL_TOO_FEW', 'GRILL_UNANSWERED', 'INTENT_CHECK_UNNAMED', 'INTENT_PLACEHOLDER', 'TASK_STATUS'],
+      'only the placeholders the author must fill remain',
+    );
+  });
+});
+
 test('a second run without --force is E_SPEC_EXISTS and changes nothing', () => {
   inProject((dir) => {
     assert.equal(cli(dir, ['store-admin']).status, 0);

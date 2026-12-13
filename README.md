@@ -379,7 +379,9 @@ speclevel check --file specs/demo/tasks.md
 ```
 
 `--only` names an artifact — `intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`,
-`principles`, `amendments` or `deviations` — and `--file` infers the same checker from the path. For a
+`principles`, `amendments` or `deviations` — and `--file` infers the same checker from the path.
+`principles` is the project-level rule register: `--only=principles` judges the whole register and
+counts no specification, so its summary names the register rather than reading `0 specs`. For a
 pull request, the merge gate judges the specifications the diff touched:
 
 ```sh

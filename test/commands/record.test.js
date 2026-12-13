@@ -542,3 +542,20 @@ test('a scope that omits paths the specification implies is E_RECORD_SCOPE_NARRO
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a round heading written with a hyphen is recorded, not refused for a missing date', async () => {
+  const ledger = [
+    '## Round 1 - 2026-12-09 - speclevel-review on `model`',
+    '',
+    '**Verdict: APPROVED** \u00b7 0 blockers',
+    '',
+  ].join('\n');
+  const dir = project(ledger);
+  try {
+    const result = await record(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.match(result.stdout, /reviewed 2026-12-09/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

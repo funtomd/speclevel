@@ -3,7 +3,6 @@
     "CONSTITUTION_UNANSWERED",
     "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
-    "LIFECYCLE_STATUS_DRIFT",
     "TASK_EVIDENCE_MISSING",
     "TASK_STATUS"
   ],
@@ -16,9 +15,6 @@
       22
     ],
     "KIND_ABSENT": [
-      null
-    ],
-    "LIFECYCLE_STATUS_DRIFT": [
       null
     ],
     "TASK_EVIDENCE_MISSING": [

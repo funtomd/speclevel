@@ -137,3 +137,11 @@ test('renderJson without subset adds no subset key', () => {
   const parsed = JSON.parse(renderJson(sampleReport()));
   assert.equal(Object.hasOwn(parsed.report, 'subset'), false);
 });
+
+test('renderText names the principle register instead of counting zero specs', () => {
+  const report = createReport('0.1.0');
+  report.subset = 'principles';
+  addGlobalFindings(report, [makeFinding('PRINCIPLE_COUNT', 'principles.md', null, 'too few rules')]);
+
+  assert.match(renderText(report), /^principle register, 0 critical, 1 warn, 0 info$/m);
+});
