@@ -68,8 +68,9 @@ flowchart TD
 `amendments`, `deviations`, plus the light lane's `brief`, `kind` and `prose`. `--file` infers the
 same checker from the path. `principles` is project-level: `--only=principles` judges the whole
 register and counts no specification, so its summary names the register rather than reading
-`0 specs`. A subset run is milliseconds, with no model call and no network: it is the loop the author
-runs after every block.
+`0 specs`. A subset run is milliseconds, with no model call and no network: it narrows a single
+finding, never a step of the loop. The author writes every block and then runs one whole-specification
+`check --all`, the loop `03-authoring.md` states.
 
 A whole-specification run (one target) takes that specification's `.run.json` lock and announces each
 stage before it blocks; a subset run, a gate and a project-wide run take no lock and write nothing.

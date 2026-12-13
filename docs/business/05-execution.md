@@ -65,9 +65,9 @@ batch is never printed for a red specification.
 `go <spec>` (alias `implement`) is the dispatch door: it refuses with `R_APPROVED` unless the status
 is `approved`, and with `R_NO_READY_TASK` unless the plan hands out a task, then prints
 `go <spec> · load speclevel-execute`. It moves nothing itself; the skill it loads runs the `plan`,
-`claim`, `context`, verification and `done` steps below. `start` is the state door, and after it the
-status is `in-progress`, so `go` is not re-entered for a started specification — the batch is claimed
-directly.
+`claim`, verification and `done` steps below, and `claim` prints the bundle the work reads. `start`
+is the state door, and after it the status is `in-progress`, so `go` is not re-entered for a started
+specification — the batch is claimed directly.
 
 ## 5.3 The task loop
 
@@ -85,7 +85,7 @@ flowchart TD
   C1 -->|"x"| D4["E_TASK_STATE: already done"]
   C1 -->|"claimed by another"| D5["E_TASK_CLAIMED"]
   C1 -->|"open"| WR["Marker [ ], write [~] with the owner and evidence/TASK.json"]
-  WR --> CTX["context spec TASK: the bundle"]
+  WR --> CTX["The bundle the claim printed"]
   CTX --> WORK["Work, or delegate through the optional binding"]
   WORK --> VER["Run the bundle's verification commands in order"]
   VER -->|"every command exits 0"| RVD["Review the diff against Files and Outputs"]

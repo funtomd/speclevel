@@ -19,7 +19,8 @@ for a person who has one.
 **A review that edits what it reviews is not a review.** The skill may not edit any artifact:
 `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, every file under `contracts/`, and every
 earlier round of `review.md`. The only write is one appended round in `specs/<name>/review.md`; the
-fields the merge gate reads are written by `speclevel record`, never by hand. A request to change
+fields the merge gate reads are written by `speclevel review --scope` (or `speclevel record` for a
+round written by hand or by another agent), never by hand. A request to change
 a specification file is refused with `EDIT_REFUSED`, and the refusal never replaces the verdict line.
 
 **Nothing runs silently.** Every step prints a line with its start time before it blocks, and a line

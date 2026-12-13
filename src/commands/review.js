@@ -73,10 +73,11 @@ function refusal(code, description, fix) {
 }
 
 // `--dir` is lifted by the command boundary; what remains here is the slug, this command's
-// `--specs-dir`, its one kind flag `--close` and the `--owner` a closing round records. The review
-// row of `contracts/cli.md` carries only `--close`, so a text-kind flag or `--json` is not a flag it
-// accepts: the boundary answers `--text` with a usage error, and `--json` — which the boundary lifts
-// for every verb — is refused below rather than silently ignored.
+// `--specs-dir`, its one kind flag `--close`, the `--scope` and `--agreed-by` a recording round
+// copies, and the `--owner` a closing round records. The review row of `contracts/cli.md` carries
+// those flags, so a text-kind flag is not one it accepts: the boundary answers `--text` with a usage
+// error, and `--json` — which the boundary lifts for every verb — is refused below rather than
+// silently ignored.
 function parseArgs(argv) {
   const positionals = [];
   const scopeEntries = [];
@@ -246,6 +247,13 @@ export async function run(name, argv, globals = {}) {
 
   const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, agreedBy, kind } = parseArgs(argv);
   const specName = pickName(positionals);
+
+  // `--scope` records a text round and `--close` opens the closing round; the two are different
+  // acts, and a closing round writes no field of the specification, so a scope beside `--close`
+  // would be dropped silently. It is refused instead, naming both flags.
+  if (kind === KIND_CLOSE && scopeFlag !== undefined) {
+    throw usage("review takes one kind: '--close' and '--scope' cannot be combined");
+  }
 
   const config = readConfig(rootDir);
   const projectRoot = path.resolve(rootDir);

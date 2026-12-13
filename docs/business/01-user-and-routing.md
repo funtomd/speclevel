@@ -43,7 +43,7 @@ sequenceDiagram
   E->>C: speclevel spec billing
   C-->>E: spec billing - load speclevel-author
   E->>S: load speclevel-author
-  S->>C: new, check subsets, add blocks
+  S->>C: new, spec, write every block, check --all
 ```
 
 Three outcomes of a resolution, and no fourth:

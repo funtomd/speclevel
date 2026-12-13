@@ -374,3 +374,50 @@ test('review accumulates a repeated --scope', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The recording path judges the state: an APPROVED round copied onto a `draft` would approve a
+// specification that was never grilled, so the same refusal `record` raises stops it before a byte
+// is written. The code path was right but unpinned; this pins it.
+test('review --scope on a draft refuses R_NOT_GRILLED and writes nothing', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/draft/review.md', APPROVED_ROUND);
+    const before = readFileSync(path.join(dir, 'specs', 'draft', 'intent.md'), 'utf8');
+    const sink = capture();
+    await assert.rejects(
+      reviewRun('review', ['draft', '--scope', 'intent.md', '--agreed-by', 'alex'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'R_NOT_GRILLED');
+        assert.equal(error.exit, 2);
+        return true;
+      },
+    );
+    assert.equal(sink.lines.join(''), '', 'a refused recording prints nothing');
+    assert.equal(readFileSync(path.join(dir, 'specs', 'draft', 'intent.md'), 'utf8'), before, 'a refused recording writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// `--close` opens the closing round and `--scope` records a text round; a scope beside `--close`
+// would be dropped silently, so the combination is a usage error naming both flags.
+test('review --close --scope is E_USAGE naming both flags', async () => {
+  const dir = project();
+  try {
+    const sink = capture();
+    await assert.rejects(
+      reviewRun('review', ['started', '--close', '--scope', 'intent.md', '--owner', 'agent-3'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'E_USAGE');
+        assert.equal(error.exit, 2);
+        assert.match(error.description, /--close/);
+        assert.match(error.description, /--scope/);
+        return true;
+      },
+    );
+    assert.equal(sink.lines.join(''), '');
+    assert.equal(existsSync(path.join(dir, 'specs', 'started', 'review.md')), false, 'a refused call writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

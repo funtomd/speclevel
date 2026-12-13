@@ -1,8 +1,9 @@
 // The documented loop, walked end to end on a real two-task specification, with every specification
-// tool call counted: `new` -> author every block -> one `check --all` -> `review` (the agent writes
-// the round) -> `start` -> per task `claim` (prints the bundle) / work / `done`. The proof is that the
-// loop reaches `approved` and closes both tasks with the call count the speed loop promises, and that
-// `record` and a second `context` call are not part of it.
+// tool call counted: `new` -> `spec` (the author's door, where "author every block" lives) -> one
+// `check --all` -> `review` (the agent writes the round) -> `start` -> per task `claim` (prints the
+// bundle) / work / `done`. The proof is that the loop reaches `approved` and closes both tasks with
+// the call count the speed loop promises, and that `record` and a second `context` call are not part
+// of it.
 //
 // Every `speclevel` invocation is recorded; `git` and the file writes the author and the worker make
 // are not tool calls, so the count is the number of times the agent had to call the tool.
@@ -190,7 +191,7 @@ function frontmatterValue(text, field) {
   return new RegExp(`^${field}:\\s*(.*)$`, 'm').exec(text)?.[1] ?? null;
 }
 
-test('the documented loop reaches approved and a done task in nine tool calls on a two-task spec', () => {
+test('the documented loop reaches approved and a done task in ten tool calls on a two-task spec', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-speed-loop-'));
   const calls = [];
   const run = (args) => {
@@ -209,9 +210,11 @@ test('the documented loop reaches approved and a done task in nine tool calls on
     assert.equal(run(['init']).status, 0, 'init sets the project up');
     calls.length = 0; // `init` is project setup, not a step of the loop.
 
-    // 1. new -> the skeleton.
+    // 1. new -> the skeleton, then the author's door opens the heavy suite.
     const created = run(['new', 'demo']);
     assert.equal(created.status, 0, created.stderr);
+    const authored = run(['spec', 'demo']);
+    assert.equal(authored.status, 0, authored.stderr);
 
     // The author fills every block; the skeleton's example contract and placeholders are replaced.
     rmSync(path.join(dir, 'specs', 'demo'), { recursive: true, force: true });
@@ -259,10 +262,11 @@ test('the documented loop reaches approved and a done task in nine tool calls on
     assert.match(read(dir, 'specs/demo/tasks.md'), /^- \[x\] 1\. Print the answer$/m);
     assert.match(read(dir, 'specs/demo/tasks.md'), /^- \[x\] 2\. Print the empty-input error$/m);
 
-    // The loop: new, check --all, review (door), review (record), start, claim/work/done twice.
-    assert.equal(calls.length, 9, `the loop needs nine tool calls: ${calls.join(' | ')}`);
+    // The loop: new, spec (the author's door), check --all, review (door), review (record), start,
+    // then claim/work/done twice. Ten tool calls: "author every block" is work, not a call.
+    assert.equal(calls.length, 10, `the loop needs ten tool calls: ${calls.join(' | ')}`);
     assert.deepEqual(calls.map((call) => call.split(' ')[0]), [
-      'new', 'check', 'review', 'review', 'start', 'claim', 'done', 'claim', 'done',
+      'new', 'spec', 'check', 'review', 'review', 'start', 'claim', 'done', 'claim', 'done',
     ]);
     assert.equal(calls.some((call) => call.startsWith('record')), false, 'the loop needs no record');
     assert.equal(calls.some((call) => call.startsWith('context')), false, 'the loop needs no separate context');

@@ -34,7 +34,7 @@ flowchart TD
   AGREE --> APPR["status spec approved with the attestation"]
   APPR --> START["start spec --branch: status in-progress"]
   APPR --> GO["go spec (alias implement): loads the executing skill"]
-  START --> LOOP["Task loop: plan, claim, context, work, verify, done"]
+  START --> LOOP["Task loop: plan, claim (prints the bundle), work, verify, done"]
   GO --> LOOP
   LOOP --> LOOP
   LOOP -->|"no ready task"| CLOSE["close: status done"]
