@@ -295,6 +295,33 @@ test('a check file no open task declares is INTENT_CHECK_FILE_MISSING at once', 
   );
 });
 
+test('an existing file whose test an open task will add is silent, and TEST_MISSING once the task is done', () => {
+  const text = replaced(CLEAN, '> exit 0', '> a test the task will add');
+
+  assert.deepEqual(
+    checkIntent({ text, tree: CHECK_TREE, tasks: [{ outputs: ['test/b.test.js'], done: false }] }),
+    [],
+  );
+  assert.deepEqual(
+    only(
+      checkIntent({ text, tree: CHECK_TREE, tasks: [{ outputs: ['test/b.test.js'], done: true }] }),
+      'INTENT_CHECK_TEST_MISSING',
+    ),
+    [['INTENT_CHECK_TEST_MISSING', 26]],
+  );
+});
+
+test('an existing file no task declares whose test is absent is TEST_MISSING at once', () => {
+  const text = replaced(CLEAN, '> exit 0', '> a test that is not there');
+  assert.deepEqual(
+    only(
+      checkIntent({ text, tree: CHECK_TREE, tasks: [{ outputs: ['test/other.js'], done: false }] }),
+      'INTENT_CHECK_TEST_MISSING',
+    ),
+    [['INTENT_CHECK_TEST_MISSING', 26]],
+  );
+});
+
 test('INTENT_CHECK_TEST_MISSING: the named test is absent from the file, at critical', () => {
   const text = replaced(CLEAN, '> a finding at the failing line', '> a test that is not there');
   assert.deepEqual(
