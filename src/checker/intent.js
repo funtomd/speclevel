@@ -123,6 +123,23 @@ function normalizeCheckFile(raw) {
   return resolvePath(stripTicks(raw)).path;
 }
 
+// A criterion whose file does not exist yet is silent while an open task declares it in `Outputs:`:
+// the test a criterion names is written by the task, not by the spec author, so authoring must not be
+// blocked by a file the plan already promises. Once that task is marked done the deferral ends and a
+// still-missing file is critical; a path no open task declares is critical at once.
+function deferredByOpenTask(file, tasks) {
+  if (!Array.isArray(tasks)) {
+    return false;
+  }
+  return tasks.some((task) => {
+    if (task === null || typeof task !== 'object' || task.done === true) {
+      return false;
+    }
+    const outputs = Array.isArray(task.outputs) ? task.outputs : [];
+    return outputs.some((output) => normalizeCheckFile(output) === file);
+  });
+}
+
 /**
  * Split a `(check: ...)` value into the file it names and the test-name fragment that proves the
  * criterion: `<file>` or `<file> > <test name fragment>`. The fragment is null when the value
@@ -256,6 +273,7 @@ export function checkIntent(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
   const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'intent.md';
   const tree = input.tree ?? null;
+  const tasks = input.tasks ?? null;
   const canRead = tree !== null && tree !== undefined
     && typeof tree.exists === 'function' && typeof tree.read === 'function';
   const findings = [];
@@ -325,6 +343,9 @@ export function checkIntent(options = {}) {
       const isFile = tree.exists(target.file)
         && !(typeof tree.isDir === 'function' && tree.isDir(target.file));
       if (!isFile) {
+        if (deferredByOpenTask(target.file, tasks)) {
+          continue;
+        }
         push(
           'INTENT_CHECK_FILE_MISSING',
           criterion.line,

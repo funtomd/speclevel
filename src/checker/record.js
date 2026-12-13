@@ -4,9 +4,10 @@
 // The recording verb writes what the round read; this checker is the judge of whether that was
 // everything. A round reads the artifacts of the specification, every file under `contracts/`, the
 // task output paths that exist in the tree at the time of the round, and the paths its amendments
-// fragment — the one definition, stated identically in the review skill's `SKILL.md`. A scope
-// smaller than that set is `RECORD_SCOPE_NARROW` at critical, so a delta-only round becomes
-// detectable instead of discouraged.
+// fragment — the one definition, stated identically in the review skill's `SKILL.md`. The review
+// ledger itself is excluded: it is written by the round, so requiring it would make every recorded
+// scope narrow. A scope smaller than that set is `RECORD_SCOPE_NARROW` at critical, so a delta-only
+// round becomes detectable instead of discouraged.
 //
 // A path a task writes is required only once it exists in the tree: a pre-implementation round
 // cannot have read a file nobody has written yet, so requiring it would make the criterion
@@ -146,9 +147,8 @@ function requiredPaths(files, tree, dir) {
   if (asText(files.grill) !== null) {
     add('grill.md');
   }
-  if (asText(files.review) !== null) {
-    add('review.md');
-  }
+  // The review ledger is written by the round that records this scope, so requiring it would make
+  // every recorded round narrow by construction. It is read as context, never as a required read.
   for (const path of taskPaths(files.tasks)) {
     if (existsIn(tree, clean(path))) {
       add(path);

@@ -7,6 +7,15 @@
 
 const OPENING = '---';
 
+const BOM = '\uFEFF';
+
+// A byte-order mark is an encoding artefact, not the file's first character. A BOM-led artifact must
+// be read exactly like a clean one, so every reader and writer drops it before the block scan; the
+// writer guard in `fs-utils.writeAtomic` refuses to put one back.
+export function stripBom(text) {
+  return typeof text === 'string' && text.startsWith(BOM) ? text.slice(1) : text;
+}
+
 // Returns the first line break at or after `from` as { index, end }, where
 // `index` is its first character and `end` is the first character after it.
 // CRLF is a single break; a lone CR is accepted as one too.
@@ -82,7 +91,7 @@ function renderValue(value) {
 // Anything unparsable returns `{ fields: {}, bodyStart: 0, ok: false }` and never
 // throws.
 export function parseFrontmatter(text) {
-  const block = scan(text);
+  const block = scan(stripBom(text));
   if (!block) return { fields: {}, bodyStart: 0, ok: false };
   return {
     fields: Object.fromEntries(block.fields),
@@ -108,7 +117,7 @@ export function stringifyBlock(fields, eol = '\n') {
 // line ending it already used, and a text without a block receives one at the
 // very start.
 export function setFields(text, patch) {
-  const input = typeof text === 'string' ? text : '';
+  const input = stripBom(typeof text === 'string' ? text : '');
   const values = toEntries(patch).map(([key, value]) => [key, renderValue(value)]);
   const block = scan(input);
 

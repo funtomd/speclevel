@@ -15,7 +15,7 @@ flowchart TD
   T --> B["blockedBy per task: every task of every earlier wave, plus every after edge"]
   T --> O["Outputs of each task"]
   O --> EX{"All outputs already exist?"}
-  EX -->|"yes, and the task is open and not manual"| DR["drifted: a TASK_ALREADY_IMPLEMENTED warning"]
+  EX -->|"yes, and the task is open and not manual"| DR["drifted: an informational TASK_ALREADY_IMPLEMENTED note"]
   W --> R{"Every blockedBy task is done?"}
   R -->|"yes"| RD["ready"]
   R -->|"no"| BL["blocked"]
@@ -26,8 +26,8 @@ flowchart TD
 A light specification is planned the same way from its own plan: its brief is the description and its
 `tasks.md` is the work. The light row's state comes from the marker (`open`, `claimed`, `done`); the
 heavy row's from the dependency reading above. A task with an open marker stays `ready` while
-everything it waits for is done, even when its outputs already exist: that difference is `drifted`, a
-warning, and the marker alone says a task is finished. In both lanes `next` is gated by
+everything it waits for is done, even when its outputs already exist: that difference is `drifted`,
+an informational note, and the marker alone says a task is finished. In both lanes `next` is gated by
 `blockedBy`, so a payload can never carry `blockedBy: [1]` beside `next: 2`. A task the graph assigns
 to no wave keeps `wave: null` and is listed under `wave none`; `--json` refuses such a specification
 because the schema does not declare a null wave.

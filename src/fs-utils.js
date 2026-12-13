@@ -53,8 +53,11 @@ export function writeAtomic(filePath, text) {
   const base = path.basename(filePath);
   const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const temp = path.join(parent, `.${base}.${suffix}.tmp`);
+  // Refuse to write a byte-order mark: it is an encoding artefact a reader must strip, so this tool
+  // never adds one to an artifact it writes.
+  const clean = typeof text === 'string' && text.startsWith('\uFEFF') ? text.slice(1) : text;
   try {
-    writeFileSync(temp, text, 'utf8');
+    writeFileSync(temp, clean, 'utf8');
     renameSync(temp, filePath);
   } catch (error) {
     try {

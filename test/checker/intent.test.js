@@ -268,6 +268,33 @@ test('INTENT_CHECK_FILE_MISSING: the named check file does not exist, at critica
   assert.equal(severityOf('INTENT_CHECK_FILE_MISSING'), 'critical');
 });
 
+test('a criterion whose file an open task will write is silent, and critical once the task is done', () => {
+  const text = replaced(CLEAN, '`test/a.test.js`', '`test/future.test.js`');
+
+  assert.deepEqual(
+    checkIntent({ text, tree: CHECK_TREE, tasks: [{ outputs: ['test/future.test.js'], done: false }] }),
+    [],
+  );
+  assert.deepEqual(
+    only(
+      checkIntent({ text, tree: CHECK_TREE, tasks: [{ outputs: ['test/future.test.js'], done: true }] }),
+      'INTENT_CHECK_FILE_MISSING',
+    ),
+    [['INTENT_CHECK_FILE_MISSING', 20]],
+  );
+});
+
+test('a check file no open task declares is INTENT_CHECK_FILE_MISSING at once', () => {
+  const text = replaced(CLEAN, '`test/a.test.js`', '`test/future.test.js`');
+  assert.deepEqual(
+    only(
+      checkIntent({ text, tree: CHECK_TREE, tasks: [{ outputs: ['test/other.js'], done: false }] }),
+      'INTENT_CHECK_FILE_MISSING',
+    ),
+    [['INTENT_CHECK_FILE_MISSING', 20]],
+  );
+});
+
 test('INTENT_CHECK_TEST_MISSING: the named test is absent from the file, at critical', () => {
   const text = replaced(CLEAN, '> a finding at the failing line', '> a test that is not there');
   assert.deepEqual(

@@ -208,6 +208,9 @@ test('a round with no scope is refused with the flag it is missing', async () =>
 test('a missing --scope and an incomplete scope are two codes', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
+    // One more implied path so a scope that names only the intent is genuinely incomplete: the review
+    // ledger is never required, so intent.md alone would be a complete scope on the minimal project.
+    write(dir, 'specs/demo/tasks.md', '# Plan\n');
     await assert.rejects(
       record(dir, ['demo']),
       (error) => error.code === 'E_RECORD_NO_SCOPE' && error.exit === 2,
@@ -528,7 +531,7 @@ test('a scope that omits paths the specification implies is E_RECORD_SCOPE_NARRO
       (error) => {
         assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
         assert.equal(error.exit, 2);
-        for (const path of ['architecture.md', 'contracts/core.md', 'tasks.md', 'grill.md', 'review.md']) {
+        for (const path of ['architecture.md', 'contracts/core.md', 'tasks.md', 'grill.md']) {
           assert.ok(error.description.includes(path), `the refusal omits ${path}`);
         }
         return true;

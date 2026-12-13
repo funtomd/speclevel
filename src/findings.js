@@ -64,7 +64,7 @@ const ERROR_TABLE = [
   ['TASK_NO_TYPE', 'warn'],
   ['TASK_NO_TESTS', 'critical'],
   ['TASK_EVIDENCE_MISSING', 'warn'],
-  ['TASK_ALREADY_IMPLEMENTED', 'warn'],
+  ['TASK_ALREADY_IMPLEMENTED', 'info'],
   ['GRAPH_NO_HEADING', 'warn'],
   ['GRAPH_NO_JSON', 'critical'],
   ['GRAPH_UNCLOSED_JSON', 'critical'],

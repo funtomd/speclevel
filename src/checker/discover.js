@@ -3,7 +3,7 @@
 // status policy — skipping a draft or an archived spec is the command's decision.
 
 import { makeFinding } from '../findings.js';
-import { parseFrontmatter } from '../frontmatter.js';
+import { parseFrontmatter, stripBom } from '../frontmatter.js';
 
 export const ARTIFACTS = Object.freeze([
   'intent.md',
@@ -39,7 +39,7 @@ function readArtifact(tree, dir, name) {
   if (!tree.exists(file) || tree.isDir(file)) {
     return null;
   }
-  return tree.read(file);
+  return stripBom(tree.read(file));
 }
 
 function holdsArtifact(tree, dir) {

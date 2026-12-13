@@ -290,6 +290,14 @@ test('a clean specification produces no warn and no critical finding', () => {
   assert.equal(checked[0].validated, true);
 });
 
+test('a leading byte-order mark is read exactly like a clean artifact', () => {
+  const plain = entryOf(check(CLEAN).report, 'specs/demo');
+  const bom = entryOf(check({ ...CLEAN, 'specs/demo/intent.md': `\uFEFF${INTENT}` }).report, 'specs/demo');
+
+  assert.deepEqual(bom.findings, plain.findings);
+  assert.equal(bom.findings.some((finding) => finding.code === 'LIFECYCLE_NO_FRONTMATTER'), false);
+});
+
 // The declaration selects the section set: a specification that declares `kind: heavy` is asked for
 // `## Seams`, and every other declaration keeps the base five sections. The lane a run resolves is
 // never the input — the frozen base specification and the end-to-end demo declare no `kind`.

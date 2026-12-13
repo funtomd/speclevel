@@ -242,8 +242,8 @@ then records the merged commit and is the only command that writes `shipped`.
 
 `plan` returns the waves, every task's `blockedBy` set and the single next task. A task with an open
 marker is ready as soon as everything it waits for is done, even when its declared outputs already
-exist: `check` reports that as the `TASK_ALREADY_IMPLEMENTED` warning, and the plan never treats it
-as finished work. `context` prints the
+exist: `check` reports that as an informational `TASK_ALREADY_IMPLEMENTED` note, and the plan never
+treats it as finished work. `context` prints the
 bundle a worker needs: the governing requirements, the architecture sections that touch its files, the
 contracts it names, its task block and its verification commands. `claim` writes `evidence/<task>.json`
 and moves the marker to `~`; `done` fills the evidence from the git diff and moves the marker to `x`;

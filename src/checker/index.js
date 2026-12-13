@@ -584,7 +584,16 @@ function runOne(name, context) {
         }),
       ];
     case 'intent':
-      return checkIntent({ text: files.intent, tree });
+      return checkIntent({
+        text: files.intent,
+        tree,
+        // A criterion's test may be written by a task, so the intent checker sees which paths an
+        // open task promises in `Outputs:` and defers a missing file it will fill in.
+        tasks: [...taskSet.items.values()].map((task) => ({
+          outputs: task.outputs,
+          done: task.marker === 'x',
+        })),
+      });
     case 'architecture':
       return checkArchitecture({ text: files.architecture, tree, dir, declared: context.declared });
     case 'seams':
