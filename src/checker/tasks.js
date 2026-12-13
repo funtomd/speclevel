@@ -6,7 +6,8 @@
 // `1`, not to a numeric `1.1`.
 
 import { makeFinding } from '../findings.js';
-import { parseTaskBlock, parseTaskLine, parseTasks } from '../markers.js';
+import { TASK_TESTS, parseTaskBlock, parseTaskLine, parseTasks } from '../markers.js';
+import { PLACEHOLDER_MARKERS } from './intent.js';
 
 // The last value of each width band, so the check fires strictly above them: six to eight is a
 // warning and nine or more is critical (specs/task-width/contracts/width.md).
@@ -17,7 +18,6 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*(.*)$/;
 const OUTPUTS = /^\s*-\s*Outputs:/;
 const INPUTS = /^\s*-\s*Inputs:/;
 const TYPE = /^\s*-\s*_Type:/;
-const TESTS = /^\s*-\s*_Tests:/;
 
 function splitLines(text) {
   return String(text ?? '').split(/\r?\n/);
@@ -60,6 +60,25 @@ function fencedLines(lines) {
 
 function fieldPresent(blockLines, pattern) {
   return blockLines.some((line) => pattern.test(line.replace(/\r$/, '')));
+}
+
+// The raw value of the `_Tests:` line, or null when the block carries none. The trailing `_` of the
+// markdown-italic form (`_Tests: yes_`) is grammar, not value, exactly as markers.js reads it; a
+// placeholder marker in the value (`TBD`, `NEEDS CLARIFICATION`, ...) is the author's unanswered
+// slot, so the fresh block an `add` appends stays red by its requirement line alone.
+function testValue(blockLines) {
+  for (const line of blockLines) {
+    const match = /^\s*-\s*_Tests:\s*(.*)$/.exec(line.replace(/\r$/, ''));
+    if (match !== null) {
+      const value = match[1].trim();
+      return value.endsWith('_') ? value.slice(0, -1).trimEnd() : value;
+    }
+  }
+  return null;
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDER_MARKERS.some((marker) => value.includes(marker));
 }
 
 // A task marked `- [ ]*` or carrying `(optional)` in its title may be left unbuilt, so it is not
@@ -124,9 +143,13 @@ function taskBlocks(lines, parsed) {
   return blocks;
 }
 
-export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null, tasks, requirementsFile = 'intent.md' } = {}) {
+export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null, tasks, requirementsFile = 'intent.md', evidence = 'required' } = {}) {
   const source = text === null || text === undefined ? '' : String(text);
   const lines = splitLines(source);
+  // A `_Tests:` line is a requirement only under `evidence: required`; the mode's default here is the
+  // strict reading, so a caller that names none keeps today's check. `checkSpec` passes the mode it
+  // read from the primary artifact.
+  const testsRequired = evidence !== 'optional';
   const requirementSource = typeof requirementsFile === 'string' && requirementsFile !== ''
     ? requirementsFile
     : 'intent.md';
@@ -250,11 +273,26 @@ export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null,
       findings.push(makeFinding('TASK_NO_TYPE', file, task.line, `task ${task.number} declares no _Type:`));
     }
     // An optional task and a documentation task may be left unbuilt or write no code, so neither is
-    // required to declare a test line.
-    if (!fieldPresent(blockLines, TESTS) && !isOptionalTask(task, blockLines[0]) && !isDocsTask(task)) {
-      findings.push(
-        makeFinding('TASK_NO_TESTS', file, task.line, `task ${task.number} declares no _Tests:`),
-      );
+    // required to declare a test line. Under `evidence: optional` the line itself is optional; a value
+    // outside yes, no and mvp is still a defect in either mode, an unanswered placeholder is not.
+    const testsValue = testValue(blockLines);
+    const legalTests = testsValue !== null
+      && (TASK_TESTS.includes(testsValue) || isPlaceholder(testsValue));
+    if (!isOptionalTask(task, blockLines[0]) && !isDocsTask(task)) {
+      if (testsRequired && testsValue === null) {
+        findings.push(
+          makeFinding('TASK_NO_TESTS', file, task.line, `task ${task.number} declares no _Tests:`),
+        );
+      } else if (testsValue !== null && !legalTests) {
+        findings.push(
+          makeFinding(
+            'TASK_NO_TESTS',
+            file,
+            task.line,
+            `task ${task.number} declares no legal _Tests: (yes, no or mvp)`,
+          ),
+        );
+      }
     }
 
     if (task.marker === '~' && task.owner === null) {

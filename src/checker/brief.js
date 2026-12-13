@@ -18,7 +18,10 @@ const TITLE = /^#[ \t]+Brief:[ \t]*(.*)$/;
 const SECTION = /^##[ \t]+(.+?)[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const ACCEPTANCE_ITEM = /^ {0,3}(\d+)\.\s+(\S.*)$/;
-const CHECK_REFERENCE = /\(\s*check:\s*([^)]*)\)/;
+// The proof a light acceptance item may name: a check (`(check: ...)`) or an observable
+// (`(observable: <text>)`), the two forms the heavy lane also accepts. Both satisfy the proof rule;
+// a light brief never resolves a path, so the captured text carries whichever form was written.
+const CHECK_REFERENCE = /\(\s*(?:check|observable):\s*([^)]*)\)/;
 const DIAGNOSIS_LINE = /^\s*(?:-\s*)?(Command|Exit|Observed):[ \t]*(.*)$/;
 const REQUIRED_SECTIONS = Object.freeze(['Behaviour', 'Acceptance', 'Out of Scope', 'Verification']);
 const LIFECYCLE_FIELDS = Object.freeze([
@@ -434,7 +437,7 @@ export function parseBrief(text, options = {}) {
         'BRIEF_AC_UNTESTABLE',
         file,
         item.line,
-        `acceptance item ${item.id} names no "(check: ...)" reference`,
+        `acceptance item ${item.id} names no proof; write (check: ...) or (observable: ...)`,
       ));
     }
   }

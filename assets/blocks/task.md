@@ -6,3 +6,4 @@
   - _Type: TBD
   - _Requirements: TBD
   - _Tests: TBD
+  <!-- `_Tests:` is expected only by `evidence: required`; in the default optional mode the line may be omitted. -->
