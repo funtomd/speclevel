@@ -233,6 +233,11 @@ const ERROR_TABLE = [
   // every pass, so its requirement and task counts are capped. A warn, because a genuinely large
   // feature stays legal and `--strict` is the switch for a project that wants the cap to fail.
   ['SPEC_TOO_LARGE', 'warn'],
+  // From the scoped-rules unit, appended last for the same reason: a rule whose `Scope:` names no path
+  // the specification's tasks touch, and an amendment that paraphrases the heading of a requirement it
+  // changes after that requirement shipped.
+  ['PRINCIPLE_SCOPE_UNUSED', 'warn'],
+  ['AMEND_HEADER_DRIFT', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(

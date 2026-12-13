@@ -38,7 +38,7 @@ import { checkExplore, scanMisplacedExplore } from './explore.js';
 import { discoverSpecs, isSpecDir, normalizeSpecsDir, primaryArtifact, readSpecFiles, specStatus } from './discover.js';
 import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
-import { checkPrinciples, checkConstitution, parseRules } from './principles.js';
+import { checkPrinciples, checkPrincipleScopes, checkConstitution, parseRules } from './principles.js';
 import { checkIntent, parseRequirements } from './intent.js';
 import { countTotals, checkDerived } from './derived.js';
 import { checkLifecycle, checkAttestation } from './lifecycle.js';
@@ -703,6 +703,8 @@ function runOne(name, context) {
           : amendmentEntries.filter((entry) => entry.file === context.amendmentFile),
         currentRevision: revisionOf(context.primary.text),
         taskNumbers: new Set(taskSet.order.map(String)),
+        status: context.status,
+        intent: files.intent ?? null,
       });
       // The register is the family's second grammar and lives in a subdirectory its amendment reader
       // never descends into, so the family's own dispatch reads it here: `--only=amendments` reads
@@ -1032,6 +1034,14 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       file: 'tasks.md',
       principles: principlesText,
       lane,
+    }));
+    // A rule's `Scope:` is judged against the paths this specification's tasks name: a scope that
+    // matches nothing is a rule filtered out of every task here, and a register whose rules carry no
+    // scope, or a specification whose plan has no tasks, reports nothing.
+    findings.push(...checkPrincipleScopes({
+      principles: principlesText,
+      tasks: taskSet.items,
+      file: 'principles.md',
     }));
     // The exploration link is a property of the specification, judged on the full run only; an
     // incremental run stays one checker and one `subset`.
