@@ -45,11 +45,14 @@ const CHECK_LINE = /^\s*Check:(.*)$/;
 const MECHANICAL_CHECK = /^mechanical(?:\s+(\S.*))?$/;
 const REVIEW_CHECK = /^review(?:\s+(\S.*))?$/;
 const FENCED_BLOCK = /```[a-zA-Z]*\r?\n([\s\S]*?)\r?\n```/;
-// The plan's `## Constitution Check`: one `- <n>. pass` or `- <n>. waived: <reason>` line per rule.
+// The plan's `## Constitution Check`: one `- <n>. pass`, `- <n>. pass: <why>` or
+// `- <n>. waived: <reason>` line per rule.
 const CONSTITUTION_HEADING = /^##\s+Constitution Check\s*$/;
 const CONSTITUTION_ENTRY = /^\s*-\s*(\d+)\.\s+(.*)$/;
 const H2 = /^##(?:\s|$)/;
 const WAIVED = /^waived\s*:\s*(.*)$/;
+// A rule may be answered `pass` alone or `pass: <why>`; the reason is optional, the answer is not.
+const PASSED = /^pass\s*:\s*(.*)$/;
 // An unfilled slot the shipped templates leave for the author: an angle-bracket placeholder such as
 // `<state this project's dependency rule>`. A statement or a waived reason that still holds one is
 // the template text, not an answer.
@@ -711,10 +714,11 @@ function readConstitutionSection(text) {
     }
     const body = match[2].trim();
     const waived = WAIVED.exec(body);
+    const passed = PASSED.exec(body);
     entries.push({
       number: match[1],
       line: index + 1,
-      pass: body === 'pass',
+      pass: body === 'pass' || (passed !== null && passed[1].trim() !== ''),
       waived: waived !== null,
       reason: waived === null ? '' : waived[1].trim(),
     });
@@ -724,8 +728,8 @@ function readConstitutionSection(text) {
 
 /**
  * Check a plan's answer to the project's own rule register: `tasks.md` carries one
- * `- <n>. pass` or `- <n>. waived: <reason>` line per numbered rule of `principles.md`
- * the specification's lane requires.
+ * `- <n>. pass`, `- <n>. pass: <why>` or `- <n>. waived: <reason>` line per numbered rule of
+ * `principles.md` the specification's lane requires.
  *
  * `lane` is the specification's own lane, `light` or `heavy` (the default). A light lane requires
  * the rules marked `(light)` in the register; a heavy lane requires all of them. An answer to a rule

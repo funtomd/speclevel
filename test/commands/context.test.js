@@ -260,6 +260,54 @@ test('a task with no contract renders the empty-section note and 4.1 selects req
   });
 });
 
+// The bench read "no contract is named" while the task's `Inputs:` line named one that exists: the
+// contract is a file the task reads, so the bundle prints it whichever line names it.
+test('a contract named on the Inputs line is printed in the contract section', () => {
+  inProject((dir) => {
+    const tasks = TASKS.replace(
+      '- [ ] 4. Second fixture task\n  - Files: `src/one.js`\n  - Outputs: `src/one.js`\n  - Inputs: none',
+      '- [ ] 4. Second fixture task\n  - Files: `src/one.js`\n  - Outputs: `src/one.js`\n  - Inputs: `contracts/other.md`',
+    );
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
+
+    const result = cli(dir, ['context', 'demo', '4']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /# Contract: other/);
+    assert.doesNotMatch(result.stdout, /_No contract is named by this task\._/);
+    assert.doesNotMatch(result.stdout, /# Contract: cli/, 'only the contract the task names is printed');
+
+    const json = cli(dir, ['context', 'demo', '4', '--json']);
+    const lines = json.stdout.trimEnd().split('\n');
+    assert.deepEqual(JSON.parse(lines[lines.length - 1]).contracts, ['contracts/other.md']);
+  });
+});
+
+// The defect this case exists for: the verification list was headed by the architecture, so the
+// command that proves the task and the heading that claimed where it came from both disagreed with
+// `tasks.md`, which is where a task's own verification commands live.
+test('the task\'s own verification commands come first, and the heading names tasks.md', () => {
+  inProject((dir) => {
+    const tasks = `${TASKS}\n## Verification\n\n\`\`\`bash\nnode --test test/own.test.js\n\`\`\`\n`;
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
+
+    const result = cli(dir, ['context', 'demo', '35']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /## Verification - specs\/demo\/tasks\.md/);
+    const own = result.stdout.indexOf('node --test test/own.test.js');
+    const shared = result.stdout.indexOf('node --test test/a.test.js');
+    assert.notEqual(own, -1, 'the task\'s own command is missing');
+    assert.ok(own < shared, 'the task\'s own command comes before the architecture\'s');
+
+    const json = cli(dir, ['context', 'demo', '35', '--json']);
+    const lines = json.stdout.trimEnd().split('\n');
+    assert.deepEqual(JSON.parse(lines[lines.length - 1]).verification.commands, [
+      'node --test test/own.test.js',
+      'node --test test/a.test.js',
+      'echo done',
+    ]);
+  });
+});
+
 test('--json prints one payload that validates against the bundle schema', () => {
   inProject((dir) => {
     const result = cli(dir, ['context', 'demo', '35', '--json']);

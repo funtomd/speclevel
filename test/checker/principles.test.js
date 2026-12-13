@@ -592,6 +592,18 @@ test('CONSTITUTION_UNANSWERED judges the plan against the rules it answers', () 
   assert.equal(noReason.length, 1);
   assert.match(noReason[0].message, /waived without a reason/);
 
+  // A `pass` may carry its reason, which is still a `pass`; an empty one is not an answer.
+  assert.deepEqual(
+    checkConstitution({
+      tasks: planWith('- 1. pass: the rule does not apply here\n- 2. pass'),
+      principles: TWO_RULES,
+    }),
+    [],
+  );
+  const emptyPass = checkConstitution({ tasks: planWith('- 1. pass:\n- 2. pass'), principles: TWO_RULES });
+  assert.equal(emptyPass.length, 1);
+  assert.match(emptyPass[0].message, /rule 1/);
+
   // A project without principles.md keeps its behaviour.
   assert.deepEqual(checkConstitution({ tasks: planWith('- 1. pass'), principles: null }), []);
 });

@@ -250,7 +250,8 @@ function selectCommands(architectureText, title) {
 }
 
 // The contracts the task names: existing ones verbatim, and the names of those
-// that are absent so the section can say so instead of refusing.
+// that are absent so the section can say so instead of refusing. A task names a contract on its
+// `Files:` line or on its `Inputs:` line, and both are paths it reads, so both count.
 function selectContracts(files, contractTexts) {
   const byPath = new Map();
   for (const entry of contractTexts) {
@@ -298,7 +299,7 @@ function renderVerification(commands, checks) {
 
 // The five section descriptors, in contract order. `body` empty means the
 // section has nothing to show and `note` stands in for it.
-function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks }) {
+function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks, verificationSource }) {
   const at = (name) => (specDir === '' ? name : `${specDir}/${name}`);
   const requirementBody = requirementBlocks.map((block) => block.text).filter(Boolean).join('\n\n');
   const architectureBody = architecture.map((section) => section.text).filter(Boolean).join('\n\n');
@@ -350,7 +351,7 @@ function buildSections({ specDir, requirementBlocks, architecture, contracts, bl
     {
       key: 'verification',
       title: 'Verification',
-      source: at('architecture.md'),
+      source: at(verificationSource),
       body: renderVerification(commands, checks),
       note: '_No verification command is declared for this task._',
     },
@@ -394,13 +395,19 @@ export function buildBundle(options = {}) {
   const evidence = normalizeEvidence(input.evidence);
 
   const taskFiles = task && Array.isArray(task.files) ? task.files.map(String) : [];
+  const taskInputs = task && Array.isArray(task.inputs) ? task.inputs.map(String) : [];
   const files = evidence === null ? taskFiles : evidence.files;
   const blockText = taskBlockWithEvidence(taskBlockText(taskText, task), evidence);
   const selection = requirementSelection(blockText, task);
   const requirementBlocks = selectRequirements(intentText, selection);
   const architecture = selectArchitecture(architectureText, taskFiles);
-  const contracts = selectContracts(taskFiles, contractTexts);
-  const commands = selectCommands(architectureText, 'Verification');
+  const contracts = selectContracts(dedupe([...taskFiles, ...taskInputs]), contractTexts);
+  // The task's own `## Verification` section is the one that proves it, so its commands come first;
+  // the architecture's section follows as the specification-wide fallback, and the heading names the
+  // document the commands came from.
+  const ownCommands = selectCommands(taskText, 'Verification');
+  const commands = dedupe([...ownCommands, ...selectCommands(architectureText, 'Verification')]);
+  const verificationSource = ownCommands.length > 0 ? 'tasks.md' : 'architecture.md';
   const checks = dedupe(requirementBlocks.flatMap((block) => block.checks));
 
   const payload = {
@@ -420,6 +427,7 @@ export function buildBundle(options = {}) {
     blockText,
     commands,
     checks,
+    verificationSource,
   });
 
   return payload;

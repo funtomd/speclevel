@@ -141,6 +141,9 @@ Report the failing command verbatim - the command line, its exit code and its ou
 not evidence, a worker's word is not evidence, and "it should work" is not evidence: only a green
 verification closes a task, and a red one releases it.
 
+When every task is done and no second reviewer exists, `close <spec> --self-review --reason "<why>"`
+closes the specification and records the reason, and `check --strict` fails on that record.
+
 ### The report a task returns
 
 Every task ends with one report to the orchestrator. The four lines below are the base, and the one

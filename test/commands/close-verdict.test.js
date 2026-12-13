@@ -213,7 +213,9 @@ async function refusal(reviewText, named) {
       assert.equal(error.code, 'E_CLOSE_VERDICT');
       assert.equal(error.exit, 1);
       assert.ok(error.description.includes(named), `the message names ${named}: ${error.description}`);
-      assert.match(error.description, /speclevel review demo --close/);
+      // The verdict of a closing round is the reviewing agent's, and the round already exists, so
+      // `review --close` would be refused: the line names the skill that appends the verdict.
+      assert.match(error.description, /run: \/speclevel-review demo$/);
       return true;
     });
     assert.deepEqual(sink.lines, [], 'the refusal comes before any output');

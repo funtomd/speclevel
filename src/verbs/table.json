@@ -148,7 +148,7 @@
       "artifact": "a round and, for a text round, the three frontmatter fields",
       "skill": "speclevel-review",
       "exit": [0, 1, 2],
-      "usage": "review <spec> [--close] [--scope <paths>]",
+      "usage": "review <spec> [--close --owner <name>] [--scope <paths>]",
       "summary": "Print the line that starts the reviewing agent, or copy its APPROVED round with --scope; --close opens the closing round",
       "flags": ["--close", "--self-review", "--reason", "--scope", "--agreed-by", "--specs-dir", "--owner"],
       "module": "./commands/review.js",

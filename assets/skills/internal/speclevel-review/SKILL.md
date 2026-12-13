@@ -179,6 +179,9 @@ frontmatter field of the specification: the state a closing round enables is wri
 not by a review. A round without a verdict is a closing review nobody judged, and `close` refuses
 it.
 
+When no second reviewer exists, `close <name> --self-review --reason "<why>"` closes and records the
+reason in the closing round, and `check --strict` fails on that record.
+
 ```markdown
 ## Round 3 — 2026-12-09 — speclevel-review
 

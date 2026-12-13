@@ -273,7 +273,9 @@ speclevel release <spec> <task>
 When the last task is done, `speclevel close <name>` checks the specification's own completeness — every task
 closed, an evidence record per task, `check` with no critical, and a closing review with an `APPROVED` verdict
 by an agent other than the last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>`
-then records the merged commit and is the only command that writes `shipped`.
+then records the merged commit and is the only command that writes `shipped`. When no second reviewer exists,
+`close <name> --self-review --reason "<why>"` closes and records the reason in the closing round, and
+`check --strict` fails on that record.
 
 `plan` returns the waves, every task's `blockedBy` set and the single next task. A task with an open
 marker is ready as soon as everything it waits for is done, even when its declared outputs already

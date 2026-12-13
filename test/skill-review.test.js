@@ -209,6 +209,16 @@ test('the documented round heading parses against the two real rounds', { skip: 
   }
   assert.match(headings[0], / on `/, 'the first round names its model after "on"');
 });
+// The solo close has to be findable from the skill a session reads: a bench cell closed every task
+// and then never learned the flag existed, because nothing it read named it.
+test('the skill names the solo close, with its reason and the strict check', () => {
+  assert.match(
+    skill,
+    /`close <name> --self-review --reason "<why>"` closes and records the\s+reason in the closing round/,
+  );
+  assert.match(skill, /`check --strict` fails on that record/);
+});
+
 test('the skill states the manual approval path beside the recorded one', () => {
   assert.match(skill, /`status <name> approved\s*--agreed-by <who>` remains the manual path for a review that lives outside this ledger/);
   assert.match(skill, /`review` is the\s*path a normal flow uses/);

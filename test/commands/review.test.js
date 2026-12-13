@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { run as reviewRun } from '../../src/commands/review.js';
-import { findVerb } from '../../src/verbs.js';
+import { findVerb, verbHelp } from '../../src/verbs.js';
 
 function write(dir, file, text) {
   const full = path.join(dir, file);
@@ -262,6 +262,9 @@ test('review refuses --text and --json as unknown flags and advertises neither',
     assert.deepEqual(findVerb('review').flags, [
       '--close', '--self-review', '--reason', '--scope', '--agreed-by', '--specs-dir', '--owner',
     ]);
+    // A closing round cannot be opened without a reviewer, so the verb's own usage line names the
+    // flag that supplies one: the help a person reads is where the flag has to be found.
+    assert.match(verbHelp(findVerb('review')), /--close --owner <name>/);
 
     for (const [argv, globals] of [
       [['demo', '--text'], {}],

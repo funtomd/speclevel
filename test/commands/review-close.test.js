@@ -131,7 +131,8 @@ test('no reviewer at all is E_NO_OWNER and writes nothing', async () => {
     const sink = capture();
     await assert.rejects(reviewRun('review', ['demo', '--close'], { dir, out: sink.out }), (error) => {
       assert.equal(error.code, 'E_NO_OWNER');
-      assert.match(error.description, /--owner|SPECLEVEL_OWNER/);
+      assert.match(error.description, /--owner <name>/);
+      assert.match(error.description, /SPECLEVEL_OWNER/);
       return true;
     });
     assert.equal(sink.lines.join(''), '');

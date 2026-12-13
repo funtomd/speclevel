@@ -223,7 +223,7 @@ function resolveReviewer(flag) {
   const fromFlag = typeof flag === 'string' ? flag.trim() : '';
   const reviewer = fromFlag !== '' ? fromFlag : fromEnv;
   if (reviewer === '') {
-    throw new CliError('E_NO_OWNER', 'a closing round names its reviewer: pass --owner or set SPECLEVEL_OWNER');
+    throw new CliError('E_NO_OWNER', 'a closing round names its reviewer: pass --owner <name> or set SPECLEVEL_OWNER');
   }
   // The identifier lands on one field line of `review.md`; a line break would write a second field.
   if (/[\r\n]/.test(reviewer)) {

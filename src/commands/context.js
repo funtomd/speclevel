@@ -128,8 +128,8 @@ export function buildTaskBundle({ projectRoot, tree, specDir, spec, taskNumber }
   const evidence = readEvidenceFiles(path.resolve(projectRoot, specDir), task.number);
 
   const contractTexts = [];
-  for (const target of task.files) {
-    if (!CONTRACT_REF.test(target)) {
+  for (const target of [...task.files, ...task.inputs]) {
+    if (!CONTRACT_REF.test(target) || contractTexts.some((entry) => entry.path === target)) {
       continue;
     }
     const file = `${specDir}/${target}`;

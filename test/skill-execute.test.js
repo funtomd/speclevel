@@ -61,6 +61,14 @@ test('the skill spells out the five commands in their exact forms', () => {
   assert.ok(source.includes('--json'), 'the plan is asked for with --json');
 });
 
+// The solo close has to be findable from the skill a session reads: a bench cell closed every task
+// and then never learned the flag existed, because nothing it read named it.
+test('the skill names the solo close, with its reason and the strict check', () => {
+  const source = skill();
+  assert.match(source, /`close <spec> --self-review --reason "<why>"`\s+closes the specification and records the reason/);
+  assert.match(source, /`check --strict` fails on that record/);
+});
+
 test('the plan chooses the task and the skill says it never chooses one itself', () => {
   const source = skill();
   assert.match(source, /never chooses a task itself/);

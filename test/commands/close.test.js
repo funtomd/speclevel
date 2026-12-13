@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { run as closeRun } from '../../src/commands/close.js';
+import { run as reviewRun } from '../../src/commands/review.js';
 import { run as statusRun } from '../../src/commands/transition.js';
 import { CliError } from '../../src/exit.js';
 
@@ -235,6 +236,23 @@ async function refusal(dir, argv, code) {
   assert.equal(read(dir, 'specs/demo/intent.md'), before, 'a refusal writes nothing');
 }
 
+// The `run:` line a refusal prints is the next call a person makes, so it is read back and invoked
+// exactly as printed: a line naming a command the next call refuses fails the test, not the person.
+function printedRun(description) {
+  const at = description.indexOf('run: ');
+  assert.notEqual(at, -1, `no "run:" line in "${description}"`);
+  const tokens = description.slice(at + 'run: '.length).trim().split(/\s+/);
+  assert.equal(tokens[0], 'speclevel', `the run line does not name the binary: ${tokens[0]}`);
+  return tokens.slice(1);
+}
+
+async function invokePrinted(dir, tokens) {
+  const sink = capture();
+  const [verb, ...args] = tokens;
+  const runner = verb === 'close' ? closeRun : reviewRun;
+  return { code: await runner(verb, args, { dir, out: sink.out }), stdout: sink.lines.join('') };
+}
+
 test('close runs the five checks and writes status done', async () => {
   const dir = cleanProject();
   try {
@@ -319,7 +337,7 @@ test('close refuses a log with no closing round with E_CLOSE_NO_REVIEW', async (
     const sink = capture();
     await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
       assert.equal(error.code, 'E_CLOSE_NO_REVIEW');
-      assert.match(error.description, /speclevel review demo --close/);
+      assert.match(error.description, /run: speclevel review demo --close --owner <name>/);
       return true;
     });
     assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
@@ -483,25 +501,68 @@ test('--self-review closes on a stamped round when the reason agrees', async () 
 test('a stamped round written by the author still refuses without --self-review', async () => {
   const dir = cleanProject({ review: review('alex', 'close', 'one session') });
   try {
-    await refusal(dir, ['demo'], 'E_CLOSE_SELF_REVIEW');
+    const sink = capture();
+    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_SELF_REVIEW');
+      assert.match(error.description, /run: speclevel close demo --self-review --reason <why>/);
+      return true;
+    });
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('--self-review refuses a round that carries no stamp, as the rule always did', async () => {
+// The defect the cell measured: the printed advice named `review --close`, which that same call
+// refuses because the closing round already exists. Each line is invoked here as printed.
+test('every printed run: line is a command the next call accepts', async () => {
+  const noRound = cleanProject({ review: review('spec-review', 'text') });
+  try {
+    let tokens;
+    await assert.rejects(closeRun('close', ['demo'], { dir: noRound, out: () => {} }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_NO_REVIEW');
+      tokens = printedRun(error.description);
+      return true;
+    });
+    const result = await invokePrinted(noRound, tokens);
+    assert.equal(result.code, 0, `"${tokens.join(' ')}" was refused`);
+    assert.match(read(noRound, 'specs/demo/review.md'), /^- kind: close$/m);
+  } finally {
+    rmSync(noRound, { recursive: true, force: true });
+  }
+
+  const authorRound = cleanProject({ review: review('alex') });
+  try {
+    let tokens;
+    await assert.rejects(closeRun('close', ['demo'], { dir: authorRound, out: () => {} }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_SELF_REVIEW');
+      tokens = printedRun(error.description);
+      return true;
+    });
+    const result = await invokePrinted(authorRound, tokens);
+    assert.equal(result.code, 0, `"${tokens.join(' ')}" was refused`);
+    assert.match(read(authorRound, 'specs/demo/intent.md'), /^status: done$/m);
+  } finally {
+    rmSync(authorRound, { recursive: true, force: true });
+  }
+});
+
+// The wall the bench hit: a round the author wrote had to be edited by hand before `close` would
+// take it. The flag writes its own stamp into that round, so one command closes.
+test('--self-review stamps the round the author wrote and closes', async () => {
   const dir = cleanProject({ review: review('alex') });
   try {
-    const sink = capture();
-    await assert.rejects(
-      closeRun('close', ['demo', '--self-review', '--reason', 'one session'], { dir, out: sink.out }),
-      (error) => {
-        assert.equal(error.code, 'E_CLOSE_SELF_REVIEW');
-        assert.match(error.description, /written by alex, who closed task 1/);
-        return true;
-      },
-    );
-    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+    const { code, stdout } = await command(dir, [
+      'demo', '--self-review', '--reason', 'one session, no second agent was reachable',
+    ]);
+    assert.equal(code, 0);
+    assert.match(stdout, /^demo: in-progress -> done$/m);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
+    const log = read(dir, 'specs/demo/review.md');
+    assert.match(log, /^- kind: close$/m);
+    assert.match(log, /^- reviewer: alex$/m);
+    assert.match(log, /^- self-review: one session, no second agent was reachable$/m);
+    assert.equal(log.match(/^- self-review:/gm).length, 1, 'one stamp, in the round that was written');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
