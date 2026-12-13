@@ -391,14 +391,18 @@ speclevel lane <spec>
 or that still carries blockers, and whose `light` lane the diff itself raises. `lane` prints the
 declared lane, the facts behind it and the triggers that fired, and exits 0 whatever the verdict.
 
+`--strict` is the adoption switch: it makes any warning fail the run, whatever `--fail-on` says. The
+report keeps each finding's own level, so a CI log still shows which lines are warnings. A project that
+wants the guarantees the checkers describe runs `speclevel check specs --strict` in CI.
+
 ## Exit codes
 
 The exit code is part of the command contract:
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | The command did what was asked; for `check`, no finding at or above `--fail-on` |
-| 1 | `check` found a finding at or above `--fail-on`, or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`) |
+| 0 | The command did what was asked; for `check`, no finding that fails the run (`--fail-on`, or any warning under `--strict`) |
+| 1 | `check` found a finding that fails the run (`--fail-on`, or any warning under `--strict`), or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`) |
 | 2 | An execution error, such as a usage error, a missing path or an unwritable file |
 
 ## The worked example

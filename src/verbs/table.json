@@ -89,7 +89,7 @@
       "summary": "Validate one specification or all of them",
       "flags": [
         "--specs-dir", "--fail-on", "--all", "--file", "--only",
-        "--refs", "--gate", "--base", "--watch", "--no-color"
+        "--refs", "--gate", "--base", "--watch", "--no-color", "--strict"
       ],
       "module": "./commands/check.js",
       "door": null

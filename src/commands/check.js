@@ -26,7 +26,7 @@ import { parseLane, FRAME } from '../schema.js';
 import { createTree } from '../tree.js';
 import { version } from '../version.js';
 
-const BOOLEAN_FLAGS = new Set(['--all', '--refs', '--gate', '--watch', '--no-color']);
+const BOOLEAN_FLAGS = new Set(['--all', '--refs', '--gate', '--watch', '--no-color', '--strict']);
 const VALUE_FLAGS = new Set(['--specs-dir', '--fail-on', '--file', '--only', '--base']);
 const FAIL_ON = Object.freeze(['critical', 'warn', 'none']);
 
@@ -466,7 +466,7 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
 
 // The merge gate: the specifications a diff touched, judged by their own
 // frontmatter. It ignores `--fail-on` and uses its own rule.
-async function runGate({ rootDir, specsDir, base, json, out }) {
+async function runGate({ rootDir, specsDir, base, json, out, strict = false }) {
   const tree = createTree(rootDir);
   const { entries, findings } = checkGate({ tree, base, specsDir });
 
@@ -490,7 +490,7 @@ async function runGate({ rootDir, specsDir, base, json, out }) {
     out(`${specs} specs, ${critical} critical, ${warn} warn, ${info} info\n`);
   }
 
-  return findings.length > 0 ? EXIT_FINDINGS : EXIT_OK;
+  return findings.length > 0 || (strict && report.summary.warn > 0) ? EXIT_FINDINGS : EXIT_OK;
 }
 
 async function runWatch({ rootDir, positional, json, out }) {
@@ -570,10 +570,14 @@ export async function run(name, argv, globals = {}) {
     throw usage('check takes at most one path');
   }
 
-  const failOn = flags['--fail-on'] === undefined ? 'critical' : flags['--fail-on'];
-  if (!FAIL_ON.includes(failOn)) {
-    throw usage(`unknown --fail-on value "${failOn}"`);
+  const failOnFlag = flags['--fail-on'];
+  if (failOnFlag !== undefined && !FAIL_ON.includes(failOnFlag)) {
+    throw usage(`unknown --fail-on value "${failOnFlag}"`);
   }
+  // `--strict` is the adoption switch: any warning fails the run, whatever `--fail-on` says. The
+  // report itself keeps every finding's own level, so a CI log still shows which are warnings.
+  const strict = flags['--strict'] === true;
+  const failOn = strict ? 'warn' : (failOnFlag === undefined ? 'critical' : failOnFlag);
 
   const only = flags['--only'];
   // `--only` is the frozen set plus any artifact id a declared lane defines; the lane files live in
@@ -603,6 +607,7 @@ export async function run(name, argv, globals = {}) {
       base: flags['--base'] === undefined ? 'HEAD' : flags['--base'],
       json,
       out,
+      strict,
     });
   }
 
