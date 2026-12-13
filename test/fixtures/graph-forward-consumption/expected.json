@@ -1,11 +1,15 @@
 {
   "codes": [
+    "CONSTITUTION_UNANSWERED",
     "GRAPH_FORWARD_CONSUMPTION",
     "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
+    "CONSTITUTION_UNANSWERED": [
+      null
+    ],
     "GRAPH_FORWARD_CONSUMPTION": [
       3
     ],

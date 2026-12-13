@@ -645,6 +645,14 @@ test('close and ship finish the specification, and check exits 0', () => {
     '```json',
     '{"waves":[{"id":0,"tasks":["1"]}]}',
     '```',
+    '',
+    '## Constitution Check',
+    '',
+    '- 1. pass',
+    '- 2. pass',
+    '- 3. pass',
+    '- 4. pass',
+    '- 5. pass',
   ]));
 
   write(dir, 'specs/demo/grill.md', block([
@@ -1118,6 +1126,14 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
     '  "after": { "2": ["1"] }',
     '}',
     '```',
+    '',
+    '## Constitution Check',
+    '',
+    '- 1. pass',
+    '- 2. pass',
+    '- 3. pass',
+    '- 4. pass',
+    '- 5. pass',
   ]));
   const tasksGate = cli(dir, ['check', '--only=tasks', 'specs/authored']);
   assert.equal(tasksGate.status, 0, tasksGate.stdout);

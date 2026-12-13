@@ -118,6 +118,14 @@ const TASKS = `# Tasks: demo
 \`\`\`json
 {"waves":[{"id":1,"tasks":[1]}]}
 \`\`\`
+
+## Constitution Check
+
+- 1. pass
+- 2. pass
+- 3. pass
+- 4. pass
+- 5. pass
 `;
 
 const DUPLICATE_TASKS = `${TASKS}
@@ -528,6 +536,14 @@ const LIGHT_TASKS = `# Tasks: demo
 \`\`\`json
 {"waves":[{"id":0,"tasks":["1"]}]}
 \`\`\`
+
+## Constitution Check
+
+- 1. pass
+- 2. pass
+- 3. pass
+- 4. pass
+- 5. pass
 `;
 
 const LIGHT_GRILL = `# Grill: demo

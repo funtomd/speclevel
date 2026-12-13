@@ -1,5 +1,6 @@
 {
   "codes": [
+    "CONSTITUTION_UNANSWERED",
     "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "SPEC_DEP_CYCLE",
@@ -7,6 +8,10 @@
     "TASK_STATUS"
   ],
   "lines": {
+    "CONSTITUTION_UNANSWERED": [
+      null,
+      null
+    ],
     "INTENT_CHECK_UNNAMED": [
       21,
       21,

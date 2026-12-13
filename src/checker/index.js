@@ -38,7 +38,7 @@ import { checkExplore, scanMisplacedExplore } from './explore.js';
 import { discoverSpecs, isSpecDir, normalizeSpecsDir, primaryArtifact, readSpecFiles, specStatus } from './discover.js';
 import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
-import { checkPrinciples, parseRules } from './principles.js';
+import { checkPrinciples, checkConstitution, parseRules } from './principles.js';
 import { checkIntent, parseRequirements } from './intent.js';
 import { countTotals, checkDerived } from './derived.js';
 import { checkLifecycle, checkAttestation } from './lifecycle.js';
@@ -995,6 +995,14 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       : sectionFindings(context, custom);
   } else {
     findings = [...runAll(context), ...laneFindings(context)];
+    // The plan answers the project's own rule register: the Constitution Check is judged on the full
+    // run, beside the tasks it belongs to, and only when both the register and the plan exist. An
+    // incremental run stays one checker and one `subset`, so `--only=tasks` never grows this finding.
+    findings.push(...checkConstitution({
+      tasks: discovered.tasks ?? '',
+      file: 'tasks.md',
+      principles: principlesText,
+    }));
     // The exploration link is a property of the specification, judged on the full run only; an
     // incremental run stays one checker and one `subset`.
     findings.push(...checkExplore({

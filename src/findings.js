@@ -92,8 +92,13 @@ const ERROR_TABLE = [
   ['PRINCIPLES_MISSING', 'warn'],
   ['PRINCIPLE_COUNT', 'warn'],
   ['PRINCIPLE_NO_CHECK', 'critical'],
+  ['PRINCIPLE_PLACEHOLDER', 'critical'],
   ['PRINCIPLE_UNKNOWN_CHECK', 'critical'],
   ['PRINCIPLE_VIOLATED', 'critical'],
+  // The plan's answer to the project's own rule register: a tasks.md without its `## Constitution
+  // Check`, or one that leaves a rule unanswered or waives it without a reason, is a warning until a
+  // project adopts `check --strict`.
+  ['CONSTITUTION_UNANSWERED', 'warn'],
   ['DERIVED_MISMATCH', 'critical'],
   ['TASK_NO_IO', 'critical'],
   ['TASK_DUPLICATE_OUTPUT', 'critical'],

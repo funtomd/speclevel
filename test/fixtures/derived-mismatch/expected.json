@@ -1,11 +1,15 @@
 {
   "codes": [
+    "CONSTITUTION_UNANSWERED",
     "DERIVED_MISMATCH",
     "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
+    "CONSTITUTION_UNANSWERED": [
+      null
+    ],
     "DERIVED_MISMATCH": [
       25
     ],

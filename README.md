@@ -161,11 +161,14 @@ carry it prints the verb list with one question instead of guessing.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
-requirements. `architecture.md` holds the components, the data model, the error model, the CLI surface
-and the testing strategy. `contracts/*.md` fix the interfaces and every error code with the condition
-that raises it. `tasks.md` is the plan: one numbered block per task with its files, inputs, outputs and
-wave. `grill.md` records the questions that changed the scope. `review.md` logs each semantic round.
-`amendments/` and `deviations.md` record a change to a specification that is already approved.
+requirements, each acceptance criterion naming the test that proves it as
+`(check: <file> > <test name fragment>)`. `architecture.md` holds the components, the data model, the
+error model, the CLI surface and the testing strategy. `contracts/*.md` fix the interfaces and every
+error code with the condition that raises it. `tasks.md` is the plan: one numbered block per task with
+its files, inputs, outputs and wave, plus a `## Constitution Check` that answers the project's rules,
+one line per rule. `grill.md` records the questions that changed the scope. `review.md` logs each
+semantic round. `amendments/` and `deviations.md` record a change to a specification that is already
+approved.
 
 A specification moves forward through eight states — `draft`, `grilled`, `approved`, `in-progress`,
 `done`, `shipped`, `archived` and `superseded` — and its frontmatter is written by `status`, `start`,

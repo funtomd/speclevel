@@ -41,6 +41,11 @@ const CHECK_LINE = /^\s*Check:(.*)$/;
 const MECHANICAL_CHECK = /^mechanical(?:\s+(\S.*))?$/;
 const REVIEW_CHECK = /^review(?:\s+(\S.*))?$/;
 const FENCED_BLOCK = /```[a-zA-Z]*\r?\n([\s\S]*?)\r?\n```/;
+// The plan's `## Constitution Check`: one `- <n>. pass` or `- <n>. waived: <reason>` line per rule.
+const CONSTITUTION_HEADING = /^##\s+Constitution Check\s*$/;
+const CONSTITUTION_ENTRY = /^\s*-\s*(\d+)\.\s+(.*)$/;
+const H2 = /^##(?:\s|$)/;
+const WAIVED = /^waived\s*:\s*(.*)$/;
 
 const CYRILLIC = /[\u0400-\u04FF]/;
 // A localised artefact: the Russian README beside the English one, and the
@@ -585,6 +590,14 @@ export function checkPrinciples(options = {}) {
   }
 
   for (const rule of rules) {
+    if (rule.statement.includes('NEEDS CLARIFICATION')) {
+      push(
+        'PRINCIPLE_PLACEHOLDER',
+        rule.line,
+        `principle ${rule.number} (${rule.title}) still holds the placeholder "NEEDS CLARIFICATION"`,
+      );
+    }
+
     if (rule.check === null) {
       push(
         'PRINCIPLE_NO_CHECK',
@@ -639,6 +652,124 @@ export function checkPrinciples(options = {}) {
         'PRINCIPLE_VIOLATED',
         rule.line,
         `principle ${rule.number} (${rule.title}) — ${rule.check.value} — ${reason}`,
+      );
+    }
+  }
+
+  findings.sort(compareFindings);
+  return findings;
+}
+
+// The `## Constitution Check` section of a plan: the heading line and every `- <n>. ...` entry under
+// it, up to the next level-two heading. A line that names no id is prose, not an answer.
+function readConstitutionSection(text) {
+  const lines = asText(text).split(/\r?\n/);
+  let heading = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (CONSTITUTION_HEADING.test(lines[index].replace(/\r$/, ''))) {
+      heading = index;
+      break;
+    }
+  }
+  if (heading === -1) {
+    return null;
+  }
+  const entries = [];
+  for (let index = heading + 1; index < lines.length; index += 1) {
+    const line = lines[index].replace(/\r$/, '');
+    if (H2.test(line)) {
+      break;
+    }
+    const match = CONSTITUTION_ENTRY.exec(line);
+    if (match === null) {
+      continue;
+    }
+    const body = match[2].trim();
+    const waived = WAIVED.exec(body);
+    entries.push({
+      number: match[1],
+      line: index + 1,
+      pass: body === 'pass',
+      waived: waived !== null,
+      reason: waived === null ? '' : waived[1].trim(),
+    });
+  }
+  return { line: heading + 1, entries };
+}
+
+/**
+ * Check a plan's answer to the project's own rule register: `tasks.md` carries one
+ * `- <n>. pass` or `- <n>. waived: <reason>` line per numbered rule of `principles.md`.
+ *
+ * The section is demanded only when `principles.md` exists — a project without the file keeps its
+ * current behaviour — and only when the plan itself exists. A missing section, a rule the section
+ * leaves out, an id `principles.md` does not define and a `waived` with no reason are
+ * CONSTITUTION_UNANSWERED on `tasks.md`.
+ */
+export function checkConstitution(options = {}) {
+  const input = options !== null && typeof options === 'object' ? options : {};
+  const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'tasks.md';
+  const tasks = asText(input.tasks);
+  const principles = input.principles;
+  if (tasks.trim() === '' || principles === null || principles === undefined || asText(principles).trim() === '') {
+    return [];
+  }
+  const rules = readRules(asText(principles));
+  if (rules.length === 0) {
+    return [];
+  }
+
+  const findings = [];
+  const section = readConstitutionSection(tasks);
+  if (section === null) {
+    findings.push(
+      makeFinding('CONSTITUTION_UNANSWERED', file, null, 'tasks.md has no "## Constitution Check" section'),
+    );
+    return findings;
+  }
+
+  const known = new Set(rules.map((rule) => String(rule.number)));
+  const answered = new Set();
+  for (const entry of section.entries) {
+    if (!known.has(entry.number)) {
+      findings.push(
+        makeFinding(
+          'CONSTITUTION_UNANSWERED',
+          file,
+          entry.line,
+          `Constitution Check answers rule ${entry.number}, which principles.md does not define`,
+        ),
+      );
+      continue;
+    }
+    if (answered.has(entry.number)) {
+      continue;
+    }
+    answered.add(entry.number);
+    if (entry.pass || (entry.waived && entry.reason !== '')) {
+      continue;
+    }
+    findings.push(
+      makeFinding(
+        'CONSTITUTION_UNANSWERED',
+        file,
+        entry.line,
+        entry.waived
+          ? `rule ${entry.number} is waived without a reason`
+          : `rule ${entry.number} is not answered with "pass" or "waived: <reason>"`,
+      ),
+    );
+  }
+
+  for (const rule of rules) {
+    if (!answered.has(String(rule.number))) {
+      findings.push(
+        makeFinding(
+          'CONSTITUTION_UNANSWERED',
+          file,
+          null,
+          `rule ${rule.number} is not answered in the Constitution Check`,
+        ),
       );
     }
   }
