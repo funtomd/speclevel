@@ -42,6 +42,9 @@ const MAX_RULES = 9;
 const RULE_LINE = /^(\d+)\. \*\*(.+?)\*\*( \(light\))?\s*(?:\u2014|-{1,2})\s+(.*)$/;
 // A `Check:` line inside a rule block.
 const CHECK_LINE = /^\s*Check:(.*)$/;
+// The optional third line of a rule: `Scope: <glob>[, <glob>...]`, the paths the rule applies to.
+// A rule without one is project-wide.
+const SCOPE_LINE = /^\s*Scope:(.*)$/;
 const MECHANICAL_CHECK = /^mechanical(?:\s+(\S.*))?$/;
 const REVIEW_CHECK = /^review(?:\s+(\S.*))?$/;
 const FENCED_BLOCK = /```[a-zA-Z]*\r?\n([\s\S]*?)\r?\n```/;
@@ -232,9 +235,22 @@ function toInternalRule(block) {
   let open = true;
   let checkLine = null;
   let check = null;
+  let scopeLine = null;
+  let scopeGlobs = null;
   const extraChecks = [];
 
   for (const entry of block.body) {
+    const rawScope = SCOPE_LINE.exec(entry.text);
+    if (rawScope !== null) {
+      if (scopeLine === null) {
+        scopeLine = entry.line;
+        scopeGlobs = rawScope[1]
+          .split(',')
+          .map((glob) => glob.trim())
+          .filter((glob) => glob !== '');
+      }
+      continue;
+    }
     const rawCheck = CHECK_LINE.exec(entry.text);
     if (rawCheck !== null) {
       if (checkLine === null) {
@@ -262,6 +278,7 @@ function toInternalRule(block) {
     light: block.light,
     statement,
     check,
+    scope: scopeLine === null ? null : { globs: scopeGlobs, line: scopeLine },
     line: block.line,
     checkLine,
     extraChecks,
@@ -303,7 +320,9 @@ function readRules(text) {
  * `{ kind: 'mechanical'|'review', value }`, or null when the block carries no
  * Check line (or a line that names neither kind; the caller reports that).
  * `light` is true when the line marked the rule `(light)`, which the light lane
- * must answer.
+ * must answer. `scope` is the list of globs a `Scope:` line names, or null when
+ * the rule has none (and is therefore project-wide); `scopeLine` is the 1-based
+ * line that Scope: sits on, or null.
  */
 export function parseRules(text) {
   return readRules(text).map((rule) => ({
@@ -315,6 +334,8 @@ export function parseRules(text) {
       rule.check === null || rule.check.kind === 'unknown'
         ? null
         : { kind: rule.check.kind, value: rule.check.value },
+    scope: rule.scope === null ? null : [...rule.scope.globs],
+    scopeLine: rule.scope === null ? null : rule.scope.line,
     line: rule.line,
   }));
 }
@@ -811,6 +832,147 @@ export function checkConstitution(options = {}) {
         ),
       );
     }
+  }
+
+  findings.sort(compareFindings);
+  return findings;
+}
+
+// One `Scope:` glob as a regular expression, or null when it is not a pattern this check can use.
+// The grammar is the narrow one the template documents: `*` fills one path segment, `**` stands for
+// zero or more whole segments, `?` is one character inside a segment. Anything else - an absolute
+// path, a backslash, a doubled separator, `**` inside a segment - matches nothing instead of being
+// guessed at, and the checker reports it as unusable.
+function globPattern(glob) {
+  const text = asText(glob).trim();
+  if (text === '' || text.startsWith('/') || text.endsWith('/') || text.includes('\\') || text.includes('//')) {
+    return null;
+  }
+
+  let source = '';
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === '*') {
+      if (text[index + 1] !== '*') {
+        source += '[^/]*';
+        index += 1;
+        continue;
+      }
+      if (source !== '' && !source.endsWith('/')) {
+        return null;
+      }
+      if (text[index + 2] === '/') {
+        // `**/`: zero or more whole segments.
+        source += '(?:.*/)?';
+        index += 3;
+        continue;
+      }
+      if (index + 2 !== text.length) {
+        return null;
+      }
+      // A trailing `/**`: the directory itself and everything under it.
+      source = source === '' ? '.*' : `${source.slice(0, -1)}(?:/.*)?`;
+      index = text.length;
+      continue;
+    }
+    if (char === '?') {
+      source += '[^/]';
+      index += 1;
+      continue;
+    }
+    source += char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    index += 1;
+  }
+  return new RegExp(`^${source}$`);
+}
+
+// The paths a plan's tasks name: every `Files:` and `Outputs:` entry of every block.
+function taskPaths(tasks) {
+  const list = tasks instanceof Map
+    ? [...tasks.values()]
+    : Array.isArray(tasks)
+      ? tasks
+      : [];
+  const paths = [];
+  for (const task of list) {
+    if (task === null || typeof task !== 'object') {
+      continue;
+    }
+    for (const group of [task.files, task.outputs]) {
+      if (Array.isArray(group)) {
+        paths.push(...group.filter((path) => typeof path === 'string' && path !== ''));
+      }
+    }
+  }
+  return paths;
+}
+
+/**
+ * Judge every `Scope:` line of `principles.md` against the paths one specification's tasks name.
+ *
+ * A rule with no `Scope:` line is project-wide and never reports here. A rule whose globs match no
+ * path of the specification says the author filtered the rule out of every task in this
+ * specification, which is `PRINCIPLE_SCOPE_UNUSED` at the Scope: line; a glob the pattern grammar
+ * cannot read is reported there too, because it matches nothing. The check runs only when the
+ * specification has tasks, so a fresh skeleton reports nothing.
+ *
+ * `tasks` is the task set a plan parses to (a `Map` of number to task, or an array of tasks); only
+ * each task's `files` and `outputs` are read.
+ */
+export function checkPrincipleScopes(options = {}) {
+  const input = options !== null && typeof options === 'object' ? options : {};
+  const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'principles.md';
+  const count = input.tasks instanceof Map
+    ? input.tasks.size
+    : Array.isArray(input.tasks)
+      ? input.tasks.length
+      : 0;
+  if (count === 0) {
+    return [];
+  }
+
+  const paths = taskPaths(input.tasks);
+  const findings = [];
+  for (const rule of readRules(asText(input.principles))) {
+    if (rule.scope === null) {
+      continue;
+    }
+    const subject = `principle ${rule.number} (${rule.title})`;
+    const usable = [];
+    for (const glob of rule.scope.globs) {
+      const pattern = globPattern(glob);
+      if (pattern === null) {
+        findings.push(makeFinding(
+          'PRINCIPLE_SCOPE_UNUSED',
+          file,
+          rule.scope.line,
+          `${subject} has a Scope: glob "${glob}" that is not a usable pattern, so it matches no path`,
+        ));
+        continue;
+      }
+      usable.push(pattern);
+    }
+    if (usable.length === 0) {
+      if (rule.scope.globs.length === 0) {
+        findings.push(makeFinding(
+          'PRINCIPLE_SCOPE_UNUSED',
+          file,
+          rule.scope.line,
+          `${subject} has a Scope: line that names no glob, so it matches no path`,
+        ));
+      }
+      continue;
+    }
+    if (usable.some((pattern) => paths.some((path) => pattern.test(path)))) {
+      continue;
+    }
+    findings.push(makeFinding(
+      'PRINCIPLE_SCOPE_UNUSED',
+      file,
+      rule.scope.line,
+      `${subject} is scoped to ${rule.scope.globs.join(', ')}, which no path of this specification's tasks names`,
+    ));
   }
 
   findings.sort(compareFindings);

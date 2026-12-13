@@ -229,6 +229,11 @@ const ERROR_TABLE = [
   // author's own `self-review` stamp is an `info` observation, and `check --strict` escalates it so a
   // project that forbids self-closing turns it into a failure.
   ['REVIEW_SELF_CLOSED', 'info'],
+  // From the scoped-rules unit, appended last for the same reason: a rule whose `Scope:` names no path
+  // the specification's tasks touch, and an amendment that paraphrases the heading of a requirement it
+  // changes after that requirement shipped.
+  ['PRINCIPLE_SCOPE_UNUSED', 'warn'],
+  ['AMEND_HEADER_DRIFT', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(
