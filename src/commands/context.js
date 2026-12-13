@@ -111,20 +111,11 @@ function readEvidenceFiles(specDir, task) {
   return { files: record.files.map(String), source: `evidence/${task}.json` };
 }
 
-export async function run(name, argv, globals) {
-  const { positionals, specsDir, out } = parseArgs(argv);
-  const { spec, task: taskNumber } = pickArgs(positionals);
-
-  const config = readConfig(globals.dir);
-  const projectRoot = path.resolve(globals.dir);
-  const resolvedSpecsDir = resolveSpecsDir({ flag: specsDir, config });
-  const tree = createTree(projectRoot);
-  const specDir = specDirectory(projectRoot, resolvedSpecsDir, spec);
-
-  if (!tree.isDir(specDir)) {
-    throw new CliError('E_SPEC_NOT_FOUND', `no specification named '${spec}' under ${resolvedSpecsDir}`);
-  }
-
+// One task's bundle, read from disk through the Tree port: the files it needs, the parsed
+// task block, its evidence and the contracts it names, assembled and validated. `context`
+// prints it and `claim` prints it for the task it just took, so both answer the same bytes
+// for the same task.
+export function buildTaskBundle({ projectRoot, tree, specDir, spec, taskNumber }) {
   const intentText = readSpecFile(tree, `${specDir}/intent.md`);
   const architectureText = readSpecFile(tree, `${specDir}/architecture.md`);
   const taskText = readSpecFile(tree, `${specDir}/tasks.md`);
@@ -149,6 +140,24 @@ export async function run(name, argv, globals) {
 
   const payload = buildBundle({ specName: spec, specDir, intentText, architectureText, taskText, task, contractTexts, evidence });
   assertValid('bundle', payload);
+  return payload;
+}
+
+export async function run(name, argv, globals) {
+  const { positionals, specsDir, out } = parseArgs(argv);
+  const { spec, task: taskNumber } = pickArgs(positionals);
+
+  const config = readConfig(globals.dir);
+  const projectRoot = path.resolve(globals.dir);
+  const resolvedSpecsDir = resolveSpecsDir({ flag: specsDir, config });
+  const tree = createTree(projectRoot);
+  const specDir = specDirectory(projectRoot, resolvedSpecsDir, spec);
+
+  if (!tree.isDir(specDir)) {
+    throw new CliError('E_SPEC_NOT_FOUND', `no specification named '${spec}' under ${resolvedSpecsDir}`);
+  }
+
+  const payload = buildTaskBundle({ projectRoot, tree, specDir, spec, taskNumber });
 
   const text = globals.json
     ? `${JSON.stringify({ event: 'result', command: 'context', spec, ...payload })}\n`

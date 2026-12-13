@@ -7,30 +7,32 @@ Sources: `assets/skills/internal/speclevel-author/SKILL.md`,
 
 ## 3.1 The loop that outranks the rest
 
-A block is written, that block's own subset is run, the findings are fixed, and only then does the next
-block open. A whole-artifact draft validated afterwards is not this procedure.
+Every block is written, then one whole-specification check reads them together, and the findings are
+fixed in the block that owns each one before the check runs again. A turn per block is not this
+procedure; a subset is a narrowing tool for one finding, never a step of the loop.
 
 ```mermaid
 flowchart TD
   N["new spec --kind heavy or --kind light"] --> S["Verb opens the author: spec, task or fix"]
-  S --> B["Write one block"]
-  B --> SUB["Run that block's subset: check --only=ARTIFACT --all"]
-  SUB --> CR{"Critical findings?"}
+  S --> B["Write every block"]
+  B --> ALL["One whole-specification check: check --all"]
+  ALL --> CR{"Critical findings?"}
   CR -->|"yes"| F["Fix in the block that owns the finding"]
-  F --> SUB
-  CR -->|"no"| MORE{"More blocks?"}
-  MORE -->|"yes"| B
-  MORE -->|"no"| ALL["Whole-specification check --all"]
-  ALL --> GR["status spec grilled"]
+  F --> ALL
+  CR -->|"no"| GR["status spec grilled"]
 ```
 
-| Lane | The artifact set | The subsets the block loop runs |
+| Lane | The artifact set | The one check |
 | --- | --- | --- |
-| heavy | intent, architecture, contracts, tasks and their waves, grill log | `--only=intent`, `--only=architecture`, `--only=contracts`, `--only=tasks`, `--only=graph`, `--only=grill` |
-| light | brief first, the plan second | `--only=brief`, `--only=tasks`, `--only=graph` |
+| heavy | intent, architecture, contracts, tasks and their waves, grill log | `speclevel check specs/<slug> --all` |
+| light | brief first, the plan second | `speclevel check specs/<slug> --all` |
 
-A fresh specification is `draft`, and a plain `check` skips drafts and archives; that is why every
-subset in the loop carries `--all`. The flag widens what is validated; it never weakens a checker.
+`--only=intent`, `--only=architecture`, `--only=contracts`, `--only=tasks`, `--only=graph`,
+`--only=grill`, `--only=brief` and `--only=principles` narrow that one check to a single artifact when
+a finding needs isolating.
+
+A fresh specification is `draft`, and a plain `check` skips drafts and archives; that is why the loop's
+one check carries `--all`. The flag widens what is validated; it never weakens a checker.
 
 A field left for the author carries a placeholder marker: `NEEDS CLARIFICATION`, `TBD`, `TODO`,
 `FIXME` or `???`. The skeleton is deliberately red, and a block is green only when every marker
@@ -120,8 +122,8 @@ command falls back to), and `start` refuses a specification that is neither `app
 
 ## 3.5 What the author never does
 
-- It never drafts a whole artifact and validates it afterwards.
-- It never opens a block while the previous subset is red.
+- It never runs a subset as a step of the loop; a subset only isolates one finding.
+- It never writes a block on top of a finding it has not fixed in the block that owns it.
 - It never states a count of a list it could reference.
 - It never leaves a placeholder inside a block it calls finished.
 - It never writes a file the verb did not open, and it never loads itself: a verb names it.

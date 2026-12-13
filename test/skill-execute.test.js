@@ -107,6 +107,16 @@ test('a bug brief without a failing diagnosis stops the run before the first cla
   assert.match(source, /records a command that already fails/);
 });
 
+test('claim prints the bundle and context is the later re-read', () => {
+  const source = skill();
+  assert.match(
+    source,
+    /the same call, prints the bundle `context` prints for the\s+task/,
+    'the skill says claim prints the bundle',
+  );
+  assert.match(source, /To read the bundle again later/, 'context is the re-read, not the first read');
+});
+
 test('the numbered steps keep their order', () => {
   const source = skill();
   const headings = [

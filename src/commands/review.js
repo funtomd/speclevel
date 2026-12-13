@@ -2,10 +2,17 @@
 // 12.8 for the two kinds and the two refusals).
 //
 // The text round is a door: it checks its precondition and prints the line that names the gate
-// command, `review <slug> · <artifact> · run /speclevel-review <slug>`. The round — its verdict, its
-// blockers and the three frontmatter fields — is the skill's:
-// `specs/speclevel-mvp/contracts/review.md` states that the skill is the only thing that may call a
-// model. A verdict is a judgement, so the deterministic layer never invents one.
+// command, `review <slug> · <artifact> · run /speclevel-review <slug>`. The round — its verdict and
+// its blockers — is the skill's: `specs/speclevel-mvp/contracts/review.md` states that the skill is
+// the only thing that may call a model. A verdict is a judgement, so the deterministic layer never
+// invents one.
+//
+// The same verb records the round it judged: when the ledger already carries an `APPROVED` round
+// with zero blockers and the caller passes `--scope`, `review` copies that round's fields into the
+// frontmatter and moves a `grilled` specification to `approved` — the behaviour `record` has, so the
+// normal flow needs no separate `record`. The command never writes the round itself; the agent wrote
+// it, and `review` copies it. A ledger with no round, or a round that is not `APPROVED`, falls through
+// to the door exactly as before, and `record` stays the explicit verb for a hand-written round.
 //
 // The command names the agent rather than the skill on purpose: the gate is a separate agent in a
 // child session, with no context of the author it judges, and that isolation is the whole point of
@@ -37,6 +44,7 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { writeAtomic } from '../fs-utils.js';
 import { createTree } from '../tree.js';
 import { transition } from '../lifecycle.js';
+import { approvingRound, recordRound, scopePaths } from './record.js';
 import { parseClosures } from './close.js';
 import { assertGrillIsGreen } from './transition.js';
 
@@ -73,6 +81,8 @@ function parseArgs(argv) {
   const positionals = [];
   let specsDir;
   let owner;
+  let scope;
+  let agreedBy;
   let kind = null;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
   for (let index = 0; index < tokens.length; index += 1) {
@@ -103,6 +113,32 @@ function parseArgs(argv) {
       owner = token.slice('--owner='.length);
       continue;
     }
+    if (token === '--scope') {
+      const value = tokens[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--scope'");
+      }
+      scope = value;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith('--scope=')) {
+      scope = token.slice('--scope='.length);
+      continue;
+    }
+    if (token === '--agreed-by') {
+      const value = tokens[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--agreed-by'");
+      }
+      agreedBy = value;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith('--agreed-by=')) {
+      agreedBy = token.slice('--agreed-by='.length);
+      continue;
+    }
     if (token === '--close') {
       if (kind !== null) {
         throw refusal('E_REVIEW_KIND', `review takes one kind, and '${token}' names a second`);
@@ -115,7 +151,7 @@ function parseArgs(argv) {
     }
     positionals.push(token);
   }
-  return { positionals, specsDir, owner, kind: kind ?? KIND_TEXT };
+  return { positionals, specsDir, owner, scope, agreedBy, kind: kind ?? KIND_TEXT };
 }
 
 function pickName(positionals) {
@@ -129,8 +165,8 @@ function pickName(positionals) {
 }
 
 // The specification, resolved through the one discovery `list` and `show` read.
-function findSpec(projectRoot, specsDir, specName) {
-  const found = discoverSpecs(createTree(projectRoot), specsDir).specs
+function findSpec(tree, specsDir, specName) {
+  const found = discoverSpecs(tree, specsDir).specs
     .find((spec) => !spec.empty && (spec.name === specName || spec.dir === specName));
   if (found === undefined) {
     throw new CliError('E_SPEC_NOT_FOUND', `no specification matches '${specName}'`);
@@ -215,13 +251,14 @@ export async function run(name, argv, globals = {}) {
     throw usage("unknown flag '--json'");
   }
 
-  const { positionals, specsDir: specsDirFlag, owner, kind } = parseArgs(argv);
+  const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, agreedBy, kind } = parseArgs(argv);
   const specName = pickName(positionals);
 
   const config = readConfig(rootDir);
   const projectRoot = path.resolve(rootDir);
   const specsDir = resolveSpecsDir({ flag: specsDirFlag, config });
-  const spec = findSpec(projectRoot, specsDir, specName);
+  const tree = createTree(projectRoot);
+  const spec = findSpec(tree, specsDir, specName);
 
   const primary = primaryArtifact(spec.files);
   const artifact = `${spec.dir}/${primary.file}`;
@@ -249,6 +286,16 @@ export async function run(name, argv, globals = {}) {
     const reviewFile = path.resolve(projectRoot, spec.dir, REVIEW_FILE);
     writeAtomic(reviewFile, appendRound(spec.files.review, closingRoundText(number, date, reviewer)));
   } else {
+    // `review` records its own round: when the ledger already carries an `APPROVED` round with zero
+    // blockers and the caller passes the scope, the same verb copies the round into the fields the
+    // merge gate reads and moves a `grilled` specification to `approved`. The command never writes
+    // the round itself — the agent wrote it — and a ledger with no round or no approval falls through
+    // to the door exactly as before. `record` stays the explicit verb for a hand-written round.
+    if (scopeFlag !== undefined && approvingRound(typeof spec.files.review === 'string' ? spec.files.review : '')) {
+      const scope = scopePaths(scopeFlag);
+      out(recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' }));
+      return EXIT_OK;
+    }
     if (!parsed.ok) {
       throw refusal(
         'E_REVIEW_STATE',

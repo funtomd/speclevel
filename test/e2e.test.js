@@ -1340,7 +1340,8 @@ test('a light specification is created, claimed, checked and shipped through its
 
     const claimed = cli(project, ['claim', 'demo', '1', '--owner', 'e2e']);
     assert.equal(claimed.status, 0, claimed.stderr);
-    assert.equal(claimed.stdout.trim(), 'demo#1:   -> ~');
+    assert.equal(claimed.stdout.split('\n')[0], 'demo#1:   -> ~', 'the result line opens the output');
+    assert.match(claimed.stdout, /^## Task - specs\/demo\/tasks\.md$/m, 'the claim prints the bundle too');
     assert.match(
       read(project, 'specs/demo/tasks.md'),
       /^- \[~\] 1\. Carry the query string through the redirect <!-- owner: e2e -->$/m,

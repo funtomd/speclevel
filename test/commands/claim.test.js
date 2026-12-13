@@ -141,8 +141,14 @@ function assertRefused(dir, result, code, exit, before, task = '1') {
 
 function assertUnchanged(dir, result, stdout, before) {
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, stdout);
+  assert.equal(resultLine(result.stdout), stdout);
   assert.deepEqual(state(dir), before, 'an unchanged answer wrote nothing');
+}
+
+// `claim` prints its result line and then the bundle `context` prints; the result line is the first.
+function resultLine(stdout) {
+  const end = stdout.indexOf('\n');
+  return end === -1 ? stdout : stdout.slice(0, end + 1);
 }
 
 test('claim marks the task, appends the owner comment and opens the evidence record', () => {
@@ -151,7 +157,7 @@ test('claim marks the task, appends the owner comment and opens the evidence rec
     const result = claim(dir);
 
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'demo#1:   -> ~\n');
+    assert.equal(resultLine(result.stdout), 'demo#1:   -> ~\n');
     assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
 
     const record = evidence(dir, '1');
@@ -701,7 +707,7 @@ test('claim 2 marks that task in the plan and rewrites the state line in the sam
     const result = claim(dir, '2');
 
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'demo#2:   -> ~\n');
+    assert.equal(resultLine(result.stdout), 'demo#2:   -> ~\n');
     assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
     assert.match(tasksText(dir), /^- \[ \] 1\. Carry the query string$/m, 'task 1 is untouched');
     assert.deepEqual(changedLines(beforeTasks, tasksText(dir)), [{
@@ -734,7 +740,7 @@ test('claim without a number takes the first open task whose dependency is finis
     const run = () => cli(dir, ['claim', 'demo', '--owner', 'agent-1']);
     const first = run();
     assert.equal(first.status, 0, first.stderr);
-    assert.equal(first.stdout, 'demo#1:   -> ~\n');
+    assert.equal(resultLine(first.stdout), 'demo#1:   -> ~\n');
     assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
     assert.match(briefText(dir), /^State: claimed$/m);
 
@@ -748,7 +754,7 @@ test('claim without a number takes the first open task whose dependency is finis
     assert.equal(cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']).status, 0);
     const second = run();
     assert.equal(second.status, 0, second.stderr);
-    assert.equal(second.stdout, 'demo#2:   -> ~\n');
+    assert.equal(resultLine(second.stdout), 'demo#2:   -> ~\n');
     assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
     assert.match(briefText(dir), /^State: claimed$/m);
   });
@@ -798,7 +804,7 @@ test('claim without a number skips the first block whose declared blocker is sti
     const result = cli(dir, ['claim', 'demo', '--owner', 'agent-1']);
 
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'demo#2:   -> ~\n');
+    assert.equal(resultLine(result.stdout), 'demo#2:   -> ~\n');
     assert.match(tasksText(dir), /^- \[ \] 1\. Carry the query string$/m, 'the blocked block is untouched');
     assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
   }, plan);
@@ -823,7 +829,7 @@ test('claiming the same task twice is unchanged; another owner is E_TASK_CLAIMED
 
     const second = claim(dir, '1');
     assert.equal(second.status, 0, second.stderr);
-    assert.equal(second.stdout, 'demo#1: ~ -> ~\n');
+    assert.equal(resultLine(second.stdout), 'demo#1: ~ -> ~\n');
     assert.deepEqual(lightSnapshot(dir, '1'), before, 'an unchanged answer wrote nothing');
 
     const foreign = claim(dir, '1', 'agent-2');
@@ -1074,5 +1080,22 @@ test('a bug brief whose diagnosis records a failing command is claimable', () =>
     assert.equal(result.status, 0, result.stderr);
     assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
     assert.match(briefText(dir), /^State: claimed$/m);
+  });
+});
+
+// Item 3 of the speed loop: `claim` prints the bundle `context` prints for the same task, so the
+// executor needs `claim` alone and `context` stays only for re-reading a task later.
+test('claim prints the bundle context prints for the same task', () => {
+  withRepo((dir) => {
+    const claimed = claim(dir, '1');
+    assert.equal(claimed.status, 0, claimed.stderr);
+    const line = resultLine(claimed.stdout);
+    assert.equal(line, 'demo#1:   -> ~\n');
+    const bundle = claimed.stdout.slice(line.length);
+
+    const context = cli(dir, ['context', 'demo', '1']);
+    assert.equal(context.status, 0, context.stderr);
+    assert.equal(bundle, context.stdout, 'the bundle claim prints is byte-identical to context');
+    assert.match(bundle, /^## Requirements - specs\/demo\/intent\.md$/m, 'the bundle carries the sections');
   });
 });

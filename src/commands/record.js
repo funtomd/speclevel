@@ -107,8 +107,8 @@ function findSpec(tree, specsDir, specName) {
 // The comma-separated paths of `--scope`, trimmed. An absent or empty value is its own refusal —
 // `E_RECORD_NO_SCOPE`, the code the recording contract states for it — with the message naming the
 // flag rather than a missing path; a scope that is present but incomplete is `E_RECORD_SCOPE_NARROW`
-// in the checker's comparison below.
-function scopePaths(value) {
+// in the checker's comparison below. Exported so the `review` verb reads its scope the same way.
+export function scopePaths(value) {
   const paths = String(value ?? '')
     .split(',')
     .map((entry) => entry.trim().replace(/[`"']/g, ''))
@@ -190,6 +190,20 @@ function lastRound(text) {
   return { number: round.number, date: round.date, verdict: round.verdict, blockers };
 }
 
+// True when the ledger's last round is an approval with zero blockers to copy: the one round the
+// `review` verb records on its own, so the normal flow reaches `approved` without a separate
+// `record`. Every other ledger — no round, a round that is not `APPROVED`, a malformed or
+// out-of-order one — answers false and leaves the caller's own behaviour unchanged.
+export function approvingRound(text) {
+  let round;
+  try {
+    round = lastRound(typeof text === 'string' ? text : '');
+  } catch {
+    return false;
+  }
+  return round.verdict === 'APPROVED' && round.blockers === 0;
+}
+
 // The status the primary artifact carries, or null when its block cannot be read. The approval move
 // is judged from it, so a block that names no state is a state no move may leave.
 function currentStatus(text) {
@@ -203,17 +217,17 @@ function currentStatus(text) {
 // record and its date can never disagree. A status at or past `approved` has already been approved, so
 // a round recorded under work in flight writes its fields and leaves the state alone: rewinding
 // `in-progress` to `approved` is what made `review --close` refuse the work it had just reviewed.
-function approvalFields({ specName, status, agreedBy, round }) {
+function approvalFields({ specName, status, agreedBy, round, verb = 'record' }) {
   if (status === 'draft') {
     throw refusal(
       'R_NOT_GRILLED',
-      `record ${specName}: the status is "draft", earlier than "grilled"`,
+      `${verb} ${specName}: the status is "draft", earlier than "grilled"`,
     );
   }
   if (stateOrdinal(status) === null) {
     throw refusal(
       'E_RECORD_STATE',
-      `record ${specName}: the status is "${status ?? ''}", not one of the lifecycle states`,
+      `${verb} ${specName}: the status is "${status ?? ''}", not one of the lifecycle states`,
     );
   }
   if (status !== 'grilled') {
@@ -223,10 +237,50 @@ function approvalFields({ specName, status, agreedBy, round }) {
   if (identity === '') {
     throw refusal(
       'E_RECORD_NO_ATTESTATION',
-      `record ${specName}: an approval records its attestor; pass --agreed-by <identity>`,
+      `${verb} ${specName}: an approval records its attestor; pass --agreed-by <identity>`,
     );
   }
   return { status: 'approved', agreed_by: identity, agreed_at: round.date };
+}
+
+// The recording core `record` and the approving `review` share: copy the last round's fields, judge
+// the state, check the scope and write once, then return the line the caller prints. Every refusal
+// writes nothing and is the one `record` states; `verb` only names the caller in the message.
+export function recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb = 'record' }) {
+  const primary = primaryArtifact(spec.files);
+  const round = lastRound(typeof spec.files.review === 'string' ? spec.files.review : '');
+
+  const approved = round.verdict === 'APPROVED' && round.blockers === 0;
+  const status = currentStatus(primary.text);
+  const patch = {
+    verdict: round.verdict,
+    reviewed: round.date,
+    blockers: round.blockers,
+    scope: scope.join(', '),
+    updated: new Date().toISOString().slice(0, 10),
+  };
+  if (approved) {
+    Object.assign(patch, approvalFields({ specName, status, agreedBy, round, verb }));
+  }
+
+  // The checker's comparison, made after the state refusals and before the one write: a caller wrong
+  // on both the state and the scope hears the state first, so one round fixes both, and a narrow
+  // scope still refuses before a single byte lands.
+  const missing = missingScopePaths({ dir: spec.dir, files: spec.files, tree, scope });
+  if (missing.length > 0) {
+    throw refusal(
+      'E_RECORD_SCOPE_NARROW',
+      `${verb} ${specName}: the scope omits ${missing.length} path(s) the specification implies: ${missing.join(', ')}`,
+    );
+  }
+
+  writeAtomic(
+    path.resolve(projectRoot, spec.dir, primary.file),
+    setFields(typeof primary.text === 'string' ? primary.text : '', patch),
+  );
+
+  const recorded = approved && status === 'grilled' ? 'approved' : 'unchanged';
+  return `${verb} ${specName} \u00b7 round ${round.number} \u00b7 verdict ${round.verdict} \u00b7 reviewed ${round.date} \u00b7 blockers ${round.blockers} \u00b7 scope ${scope.length} path(s) \u00b7 status ${recorded}\n`;
 }
 
 export async function run(name, argv, globals = {}) {
@@ -244,39 +298,6 @@ export async function run(name, argv, globals = {}) {
   const tree = createTree(projectRoot);
   const spec = findSpec(tree, specsDir, specName);
 
-  const primary = primaryArtifact(spec.files);
-  const round = lastRound(typeof spec.files.review === 'string' ? spec.files.review : '');
-
-  const approved = round.verdict === 'APPROVED' && round.blockers === 0;
-  const status = currentStatus(primary.text);
-  const patch = {
-    verdict: round.verdict,
-    reviewed: round.date,
-    blockers: round.blockers,
-    scope: scope.join(', '),
-    updated: new Date().toISOString().slice(0, 10),
-  };
-  if (approved) {
-    Object.assign(patch, approvalFields({ specName, status, agreedBy, round }));
-  }
-
-  // The checker's comparison, made after the state refusals and before the one write: a caller wrong
-  // on both the state and the scope hears the state first, so one round fixes both, and a narrow
-  // scope still refuses before a single byte lands.
-  const missing = missingScopePaths({ dir: spec.dir, files: spec.files, tree, scope });
-  if (missing.length > 0) {
-    throw refusal(
-      'E_RECORD_SCOPE_NARROW',
-      `record ${specName}: the scope omits ${missing.length} path(s) the specification implies: ${missing.join(', ')}`,
-    );
-  }
-
-  writeAtomic(
-    path.resolve(projectRoot, spec.dir, primary.file),
-    setFields(typeof primary.text === 'string' ? primary.text : '', patch),
-  );
-
-  const recorded = approved && status === 'grilled' ? 'approved' : 'unchanged';
-  out(`record ${specName} \u00b7 round ${round.number} \u00b7 verdict ${round.verdict} \u00b7 reviewed ${round.date} \u00b7 blockers ${round.blockers} \u00b7 scope ${scope.length} path(s) \u00b7 status ${recorded}\n`);
+  out(recordRound({ projectRoot, tree, spec, specName, scope, agreedBy }));
   return EXIT_OK;
 }

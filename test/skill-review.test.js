@@ -141,7 +141,8 @@ test('step 4 documents the round heading shape the checker reads', () => {
 });
 test('step 5 records the round through the verb and returns one line', () => {
   assert.ok(skill.includes(RETURN_SHAPE));
-  assert.ok(skill.includes('speclevel record <name> --scope <paths>'), 'step 5 runs the recording verb');
+  assert.ok(skill.includes('speclevel review <name> --scope <paths>'), 'step 5 records through the review verb');
+  assert.ok(skill.includes('speclevel record <name> --scope <paths>'), 'record stays the explicit verb for a hand round');
   const step = section(skill, '## Step 5 — Record the round and return one line').join('\n');
   assert.match(step, /copies the verdict, the date and the blocker count out\s+of the last round/i);
   assert.match(step, /exactly one line and nothing else/i);
@@ -189,7 +190,7 @@ test('the documented round heading parses against the two real rounds', { skip: 
 });
 test('the skill states the manual approval path beside the recorded one', () => {
   assert.match(skill, /`status <name> approved\s*--agreed-by <who>` remains the manual path for a review that lives outside this ledger/);
-  assert.match(skill, /`record` is the\s*path a normal flow uses/);
+  assert.match(skill, /`review` is the\s*path a normal flow uses/);
 });
 
 test('the three verdict words, the recording verb and the status rule are stated', () => {

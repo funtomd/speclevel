@@ -23,6 +23,8 @@ import { parseAmendment } from '../amend.js';
 import { parseBrief } from '../checker/brief.js';
 import { parseGraph } from '../checker/graph.js';
 import { stateOrdinal } from '../checker/lifecycle.js';
+import { buildTaskBundle } from './context.js';
+import { renderBundle } from '../context.js';
 import { complete, evidencePath, open, read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
@@ -38,6 +40,7 @@ import {
   rewriteState,
 } from '../markers.js';
 import { assertValid } from '../schema.js';
+import { createTree } from '../tree.js';
 import { briefBlockedBy, lightEligible, makeBlockedBy, readAfter, readWaves } from './plan.js';
 
 const TASKS_FILE = 'tasks.md';
@@ -371,6 +374,19 @@ function isoNow() {
   return new Date().toISOString();
 }
 
+// The bundle `context` would print for the task just claimed, so the executor needs no second call.
+// The JSON result a machine reads is unchanged: the Markdown bundle follows the result line only in
+// the text mode, where a person or an agent reads it.
+function printBundle({ projectRoot, specDir, spec, taskNumber, json }) {
+  if (json) {
+    return;
+  }
+  const tree = createTree(projectRoot);
+  const relative = path.relative(projectRoot, specDir).split(path.sep).join('/');
+  const payload = buildTaskBundle({ projectRoot, tree, specDir: relative, spec, taskNumber });
+  process.stdout.write(renderBundle(payload));
+}
+
 // True when an amendment names this task and is neither applied nor rejected.
 // The status set is the contract's four; a malformed status is treated as open,
 // because the change has not been settled.
@@ -665,7 +681,9 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
     }
     if (marker === '~') {
       if (found.owner === owner) {
-        return unchanged({ ...base, marker });
+        const code = unchanged({ ...base, marker });
+        printBundle({ projectRoot, specDir, spec, taskNumber, json });
+        return code;
       }
       throw new CliError('E_TASK_CLAIMED', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
     }
@@ -704,6 +722,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       noCommit: options.noCommit,
     });
     emit({ ...base, from: marker, to: '~', commit });
+    printBundle({ projectRoot, specDir, spec, taskNumber, json });
     return EXIT_OK;
   }
 
@@ -854,7 +873,9 @@ export async function run(name, argv, globals = {}) {
     }
     if (found.marker === '~') {
       if (found.owner === owner) {
-        return unchanged({ ...base, marker: '~' });
+        const code = unchanged({ ...base, marker: '~' });
+        printBundle({ projectRoot, specDir, spec, taskNumber, json: globals.json === true });
+        return code;
       }
       throw new CliError('E_TASK_CLAIMED', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
     }
@@ -885,6 +906,7 @@ export async function run(name, argv, globals = {}) {
       noCommit: options.noCommit,
     });
     emit({ ...base, from: ' ', to: '~', commit });
+    printBundle({ projectRoot, specDir, spec, taskNumber, json: globals.json === true });
     return EXIT_OK;
   }
 

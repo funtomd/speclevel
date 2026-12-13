@@ -16,6 +16,10 @@ execute, because the plan the verb read is the run's whole premise.
 
 Argument: `<spec>` - the directory name under `specs/`.
 
+The library's one loop is `new`, author every block, `check --all`, `review` (the agent writes the
+round), `start`, then per task `claim` (prints the bundle), work and `done`. This skill runs the
+stretch from `claim` to `done`; the authoring and reviewing skills run the steps before it.
+
 ## The rule that outranks the rest
 
 The plan chooses the task. The skill never chooses a task itself: not by number, not by the one
@@ -65,10 +69,13 @@ the brief records a command that already fails.
 speclevel claim <spec> <task> --owner <id>
 ```
 
-The claim moves the task to `[~]`, records the owner and opens the evidence file
-`specs/<spec>/evidence/<task>.json`. The owner is the agent id of this run - the exact identity
-the report will print, not an alias. Code is read after the claim, never before: the claim is
-what tells every other agent that the task is taken.
+The claim moves the task to `[~]`, records the owner, opens the evidence file
+`specs/<spec>/evidence/<task>.json` and, in the same call, prints the bundle `context` prints for the
+task — the requirement blocks it names, the architecture sections that mention its files, the contract
+files it names, its task block and its verification commands. The owner is the agent id of this run -
+the exact identity the report will print, not an alias. Code is read after the claim, never before:
+the claim is what tells every other agent that the task is taken, and it hands over the working set in
+one step.
 
 A task whose declared blocker is open is never worked. `blockedBy` in the plan is the union of
 the wave order, the `after` edges and the block's own `_BlockedBy:` line, and its open subset is
@@ -79,15 +86,18 @@ When one of the open ids is a manual task, `D_MANUAL_BLOCKED` is the code that w
 
 ## 4. Build the bundle
 
+The bundle is the working set the claim printed: the requirement blocks the task names, the architecture
+sections that mention its files, the contract files it names, the task block and the verification
+commands. Work from it. Open a file outside it only when the bundle points at that file. When evidence
+exists for the task, the bundle lists the files recorded there instead of the task's `Files:` line,
+because evidence is what the task really touched.
+
+To read the bundle again later — after the claim, in a later session, or when re-reading the task — the
+same bundle is one command:
+
 ```
 speclevel context <spec> <task>
 ```
-
-The bundle is the working set: the requirement blocks the task names, the architecture sections
-that mention its files, the contract files it names, the task block and the verification
-commands. Work from the bundle. Open a file outside it only when the bundle points at that file.
-When evidence exists for the task, the bundle lists the files recorded there instead of the
-task's `Files:` line, because evidence is what the task really touched.
 
 ## 5. Delegate, or work in place
 

@@ -198,8 +198,14 @@ it.
 Before the line, run the one verb that writes the verdict where the merge gate reads it:
 
 ```
-speclevel record <name> --scope <paths> --agreed-by <identity>
+speclevel review <name> --scope <paths> --agreed-by <identity>
 ```
+
+The round is already in the ledger, so the same `review` verb you opened the gate with now copies it:
+on an `APPROVED` round with zero blockers it writes the fields and moves a `grilled` specification to
+`approved`, and on any other round it behaves exactly as the door. `speclevel record <name> --scope <paths>`
+remains the explicit verb for a round written by hand or by another agent; the normal flow needs
+`review` alone.
 
 `<paths>` is every path this round read: each artifact of the specification, every file under
 `contracts/`, and every path an amendment fragment supersedes — the one definition the checker compares
@@ -215,7 +221,7 @@ every missing path. A refused round is a round to fix, never a record to force.
 approved --agreed-by` takes. On an `APPROVED` round with zero blockers a `grilled` specification moves
 to `approved` with that attestor and the round's date, so the state it writes is the one the lifecycle
 accepts; a missing value on that path is refused rather than guessed. `status <name> approved
---agreed-by <who>` remains the manual path for a review that lives outside this ledger; `record` is the
+--agreed-by <who>` remains the manual path for a review that lives outside this ledger; `review` is the
 path a normal flow uses.
 
 Return exactly one line and nothing else. The calling agent needs no file hunt:
@@ -245,7 +251,8 @@ single verdict line.
 ## The frontmatter of intent.md
 
 The merge gate never reads this ledger; it reads the frontmatter of `intent.md`. `speclevel record`
-writes it: the verb copies `verdict`, `reviewed` and `blockers` out of the last round and records the
+writes it, and the normal flow writes the same fields by `speclevel review --scope`: the verb copies
+`verdict`, `reviewed` and `blockers` out of the last round and records the
 `scope` it was given, so no field is typed by hand and no verdict is asserted over a round that says
 otherwise. On `APPROVED` with zero blockers the verb moves a `grilled` specification's `status` to
 `approved`, records the `--agreed-by` attestor and the round's date as `agreed_at`, and leaves the state
@@ -268,8 +275,8 @@ A specification that contradicts a principle cannot reach `approved`.
 ## The four read-only clauses
 
 1. The skill edits no specification file; it may only append to `review.md`. The fields the merge gate
-   reads — `verdict`, `reviewed`, `blockers` and `scope` — are written by `speclevel record`, never by the
-   skill and never by hand.
+   reads — `verdict`, `reviewed`, `blockers` and `scope` — are written by `speclevel review` (the
+   normal flow) or `speclevel record` (a hand round), never by the skill and never by hand.
 2. Every blocker is cited as `<file>:<line> — <what is wrong> — <what to do instead>`; a blocker
    without a line number is dropped.
 3. Blockers come first, then non-blockers, then an optional note about missing context.

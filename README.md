@@ -103,11 +103,19 @@ In practice you ask the agent in plain words, and the skill runs the commands:
 ```text
 You:    Execute the specification demo.
 Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
-        speclevel claim demo 3 --owner agent-1
-        speclevel context demo 3               # requirements, contracts and files of task 3
-        ... edits the files, runs the task's verification commands ...
+        speclevel claim demo 3 --owner agent-1       # claims it and prints task 3's bundle
+        ... reads the bundle, edits the files, runs the task's verification commands ...
         speclevel done demo 3
 ```
+
+The whole loop, start to finish, is `new` → author every block → `check --all` → `review` (the
+reviewing agent writes the round) → `start` → per task `claim` (prints the bundle) → work → `done`.
+`new` creates the specification, the authoring skill writes every artifact block, one `check --all`
+reads the whole specification, `review` opens the gate and records the round, `start` opens the
+work, and `claim`, the work and `done` close one task at a time. When the project wants the
+guarantees every checker describes, that same final `check --all` carries `--strict` — the last call
+of the loop, never an extra pass. `record` and `context` stay as the explicit verbs for a round
+written by hand and for re-reading a task's bundle later.
 
 ## Commands
 
@@ -225,15 +233,17 @@ does not know is refused. It also adds `update`, which reinstalls the
 integration files for the version the binary ships, prints both versions and leaves a file the user
 changed alone until `--force` names it, and `close <name>`, which marks a finished specification
 `done`. `status <name> <state>`
-is still the transition. One path leads a normal flow to `approved`: `record <name> --scope <paths>
---agreed-by <id>` copies the last review round into the frontmatter and, on `APPROVED` with zero
-blockers, moves a `grilled` specification to `approved` under that attestor and the round's date, so the
-state it produces passes `check` and is accepted by `start`; a specification already past `approved`
+is still the transition. The normal flow reaches `approved` through `review <name> --scope <paths>
+--agreed-by <id>`, which copies the round the reviewing agent wrote and, on `APPROVED` with zero
+blockers, moves a `grilled` specification to `approved` under that attestor and the round's date.
+`record <name> --scope <paths> --agreed-by <id>` copies the last review round into the frontmatter and
+does the same for a round written by hand or by another agent, so the state it produces passes `check`
+and is accepted by `start`; a specification already past `approved`
 keeps the state the round found, so a review recorded while work is under way never rewinds the
 lifecycle. The scope must be every path the round read — the artifacts of the specification and every
 file under `contracts/`, plus any path an amendment fragments; a task's own outputs are guarded by `done`
 and its evidence record, never by the scope, because the code a round approves may not exist yet — and
-`record` refuses a narrow one with `E_RECORD_SCOPE_NARROW`, naming every missing path, before it writes
+the verb refuses a narrow one with `E_RECORD_SCOPE_NARROW`, naming every missing path, before it writes
 a field. `status <name> approved` is the manual path for a review that lives outside the ledger: it takes
 an optional `--agreed-by` (then `git config user.name`, then `git config user.email`) and applies the
 same locks, so a hand-approved specification carries the record `record` would have written.
@@ -256,11 +266,12 @@ then records the merged commit and is the only command that writes `shipped`.
 `plan` returns the waves, every task's `blockedBy` set and the single next task. A task with an open
 marker is ready as soon as everything it waits for is done, even when its declared outputs already
 exist: `check` reports that as an informational `TASK_ALREADY_IMPLEMENTED` note, and the plan never
-treats it as finished work. `context` prints the
-bundle a worker needs: the governing requirements, the architecture sections that touch its files, the
-contracts it names, its task block and its verification commands. `claim` writes `evidence/<task>.json`
-and moves the marker to `~`; `done` fills the evidence from the git diff and moves the marker to `x`;
-`release` returns the marker to `[ ]`.
+treats it as finished work. `claim` writes `evidence/<task>.json`, moves the marker to `~` and prints
+the task's bundle in the same call: the governing requirements, the architecture sections that touch
+its files, the contracts it names, its task block and its verification commands, so the worker needs
+`claim` alone. `context` prints that same bundle again, byte for byte, for a task a later session
+re-reads; `done` fills the evidence from the git diff and moves the marker to `x`; `release` returns
+the marker to `[ ]`.
 
 A change to a specification that is already approved is not a new `kind` and not a new specification: it
 takes one of three routes:

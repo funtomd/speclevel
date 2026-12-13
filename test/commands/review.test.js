@@ -259,7 +259,7 @@ test('an unknown name answers E_SPEC_NOT_FOUND at exit 2', async () => {
 test('review refuses --text and --json as unknown flags and advertises neither', async () => {
   const dir = project();
   try {
-    assert.deepEqual(findVerb('review').flags, ['--close', '--specs-dir', '--owner']);
+    assert.deepEqual(findVerb('review').flags, ['--close', '--scope', '--agreed-by', '--specs-dir', '--owner']);
 
     for (const [argv, globals] of [
       [['demo', '--text'], {}],
@@ -273,6 +273,57 @@ test('review refuses --text and --json as unknown flags and advertises neither',
       });
       assert.equal(sink.lines.join(''), '', 'a refused call prints nothing');
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Item 2 of the speed loop: `review` records its own round. The agent writes the round; when it is
+// APPROVED with zero blockers and the caller passes the scope, the same verb copies the fields and
+// moves the status, so the loop needs no separate `record`.
+test('review copies an APPROVED round into the fields and moves a grilled specification to approved', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', [
+      '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+      '',
+      '**Verdict: APPROVED** \u00b7 0 blockers',
+      '',
+    ].join('\n'));
+    const { code, stdout } = await review(dir, ['demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex']);
+    assert.equal(code, 0);
+    assert.equal(
+      stdout,
+      'review demo \u00b7 round 1 \u00b7 verdict APPROVED \u00b7 reviewed 2026-12-09 \u00b7 blockers 0 \u00b7 scope 2 path(s) \u00b7 status approved\n',
+    );
+
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    assert.match(text, /^status: approved$/m);
+    assert.match(text, /^verdict: APPROVED$/m);
+    assert.match(text, /^reviewed: 2026-12-09$/m);
+    assert.match(text, /^blockers: 0$/m);
+    assert.match(text, /^agreed_by: alex$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A round that is absent or not APPROVED behaves exactly as today: the door line prints and nothing
+// is written, so a re-review after a rejection still opens the gate instead of copying a rejection.
+test('review stays the door when the ledger carries no round or no approval', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', [
+      '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+      '',
+      '**Verdict: CHANGES REQUESTED** \u00b7 1 blockers',
+      '',
+    ].join('\n'));
+    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    const { code, stdout } = await review(dir, ['demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'review demo \u00b7 specs/demo/intent.md \u00b7 run /speclevel-review demo\n');
+    assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
