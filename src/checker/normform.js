@@ -75,7 +75,9 @@ const NUMBERED = /^ {0,3}\d+[.)](?:\s|$)/;
 const STEP = NUMBERED;
 const TASK_CARRIER = /^\s*-\s*(?:Files|Outputs|Inputs):/;
 const BACKTICKED = /`([^`\n]*)`/g;
-const SPAN = /\((check|bound):\s*`([^`\s<]+)`([^)\n]*)\)/g;
+// A span names its path either in backticks or, for `bound:`, bare; `check:` keeps the backticks,
+// because a contract states `(check: cmd: ...)` and a bare reading would claim `cmd:` as a path.
+const SPAN = /\((check|bound):\s*(?:`([^`\s<]+)`|([^`\s<()]+))([^)\n]*)\)/g;
 const BASELINE = new RegExp(
   `^\\s*(?:;\\s*baseline\\s+\\d+\\s+on\\s+(\\d{4}-\\d{2}-\\d{2})\\s+(${DIRECTION_WORDS.join('|')}))?\\s*$`,
 );
@@ -130,10 +132,11 @@ function carriesClaimWord(text) {
 /**
  * The declaration spans of one line, or of a text's first line.
  *
- * A span is `(check:` or `(bound:` followed by a backticked path that holds no
- * whitespace and never begins with `<`, then an optional baseline clause, then
- * `)`. Everything else - the grammar samples of a contract, a quoted prefix, a
- * `<path>` placeholder - declares nothing and is not a span.
+ * A span is `(check:` or `(bound:` followed by a path that holds no whitespace and
+ * never begins with `<` — written in backticks, or bare after `bound:` — then an
+ * optional baseline clause, then `)`. Everything else - the grammar samples of a
+ * contract, a quoted prefix, a `<path>` placeholder - declares nothing and is not
+ * a span.
  */
 export function spansOf(text) {
   const line = asText(text);
@@ -141,11 +144,14 @@ export function spansOf(text) {
   SPAN.lastIndex = 0;
   let match;
   while ((match = SPAN.exec(line)) !== null) {
-    const base = BASELINE.exec(match[3]);
+    const target = match[2] ?? match[3];
+    if (match[2] === undefined && match[1] === 'check') {
+      continue;
+    }
+    const base = BASELINE.exec(match[4]);
     if (base === null) {
       continue;
     }
-    const target = match[2];
     const at = target.indexOf('::');
     spans.push({
       raw: match[0],

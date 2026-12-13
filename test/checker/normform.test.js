@@ -253,6 +253,22 @@ test('the span parser reads a baseline clause and ignores the grammar samples', 
   assert.deepEqual(spansOf('(bound: `src/x.js`; baseline soon)'), []);
 });
 
+// The defect the message exposed: it told the author to write `(bound: <path>)`, the parser required
+// backticks, so the author's bare path was rejected as an unbound claim. Both forms bind now.
+test('a bound declaration accepts a bare path as well as a backticked one', () => {
+  const claim = 'The set of `a` and `b` is frozen';
+  for (const form of ['(bound: app/x.ts)', '(bound: `app/x.ts`)']) {
+    assert.deepEqual(run(`${claim} ${form}.`, { tree: OPEN_TREE }), [], `${form} binds the claim`);
+  }
+  assert.deepEqual(marks(run(`${claim}.`)), ['CLAIM_UNBOUND@1'], 'an unbound claim still fires');
+
+  const [bare] = spansOf('(bound: app/x.ts::run)');
+  assert.equal(bare.kind, 'bound');
+  assert.equal(bare.path, 'app/x.ts');
+  assert.equal(bare.symbol, 'run');
+  assert.deepEqual(spansOf('(check: app/x.ts)'), [], 'a bare check is not a declaration');
+});
+
 test('the paragraph walk and the value-run reader split at list items and conjunctions', () => {
   assert.deepEqual(
     paragraphsOf('one\ntwo\n- a\n- b\n\nthree\n').map((paragraph) => paragraph.start),
