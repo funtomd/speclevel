@@ -66,7 +66,7 @@ function templateRules() {
   const lines = text.split('\n');
   const rules = [];
   for (let index = 0; index < lines.length; index += 1) {
-    const head = /^(\d+)\. \*\*(.+?)\*\* — /.exec(lines[index]);
+    const head = /^(\d+)\. \*\*(.+?)\*\*(?: \(light\))? — /.exec(lines[index]);
     if (head === null) continue;
     let kind = null;
     for (let next = index + 1; next < lines.length; next += 1) {
@@ -234,7 +234,7 @@ test('every rubric reference names the template rule whose statement matches its
   const rubric = section(skill, '## The review rubric').join('\n');
   const template = read(path.join(ROOT, 'assets', 'templates', 'principles.md'));
   const rules = new Map(
-    [...template.matchAll(/^(\d+)\. \*\*(.+?)\*\* — /gm)].map((match) => [match[1], match[2].trim()]),
+    [...template.matchAll(/^(\d+)\. \*\*(.+?)\*\*(?: \(light\))? — /gm)].map((match) => [match[1], match[2].trim()]),
   );
   const refs = [...rubric.matchAll(/^\|\s*(\d+)\s*—\s*([^|]+?)\s*\|/gm)];
 

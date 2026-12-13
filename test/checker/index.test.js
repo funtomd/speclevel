@@ -513,6 +513,74 @@ test('the Constitution Check is judged on the full run, never in a --only=tasks 
   );
 });
 
+// The lane the primary artifact declares decides how many rules the plan must answer: a light unit
+// answers the rules marked `(light)` only, and a heavy unit answers the whole register.
+test('the Constitution Check follows the lane the kind declares', () => {
+  const register = `# Principles
+
+1. **One** (light) — the first rule.
+   Check: review Is the first rule kept?
+
+2. **Two** — the second rule.
+   Check: review Is the second rule kept?
+`;
+  const tasks = `# Tasks: demo
+
+- [ ] 1. Print the answer
+  - Files: \`src/demo.js\`
+  - Outputs: \`src/demo.js\`
+  - Inputs: none
+  - The command prints the answer.
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Constitution Check
+
+- 1. pass
+`;
+  const brief = `---
+kind: light
+status: draft
+---
+
+# Brief: demo
+
+## Behaviour
+
+A request to a moved page keeps its query string.
+
+## Acceptance
+
+1. WHEN a request reaches a moved page THE REDIRECT SHALL carry the query string (check: \`src/demo.js\`).
+
+## Out of Scope
+
+- Redirects between hosts.
+
+## Verification
+
+\`\`\`bash
+npm test
+\`\`\`
+`;
+  const files = (text) => ({ 'principles.md': register, 'specs/demo/brief.md': text, 'specs/demo/tasks.md': tasks });
+
+  const light = entryOf(check(files(brief), { all: true }).report, 'specs/demo');
+  assert.equal(light.lane, 'light');
+  assert.equal(
+    light.findings.some((finding) => finding.code === 'CONSTITUTION_UNANSWERED'),
+    false,
+    'a light plan answering the marked rule is complete',
+  );
+
+  const heavy = entryOf(check(files(brief.replace('kind: light\n', '')), { all: true }).report, 'specs/demo');
+  assert.equal(heavy.lane, 'heavy');
+  const unanswered = heavy.findings.filter((finding) => finding.code === 'CONSTITUTION_UNANSWERED');
+  assert.equal(unanswered.length, 1);
+  assert.match(unanswered[0].message, /rule 2 is not answered in the Constitution Check, which a heavy specification requires/);
+});
+
 test('a specification named as the target is the only one checked', () => {
   const files = {
     'principles.md': PRINCIPLES,

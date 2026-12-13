@@ -46,6 +46,7 @@ file follows the waves.
 Every rule of the project's `principles.md` is answered here, one line per rule id in order. The
 author replaces each waiver with the project's own reason, or with `pass`. `- 4. pass` answers rule 4
 with no caveat; `- 4. waived: <reason>` is a rule this project does not need, with the reason stated.
+A light specification answers only the rules marked `(light)` in `principles.md`; a heavy one answers every rule.
 
 - 1. waived: <reason why this project does not need rule 1>
 - 2. waived: <reason why this project does not need rule 2>

@@ -186,6 +186,11 @@ needs after the sixth, each with its own `review` question: observability, data 
 language are the three the shipped register leaves out, because they did not earn their cost in the
 measurement rather than because they do not matter.
 
+A rule marked `(light)` after its title sets the floor a light specification answers, while a heavy
+one answers the whole register; the shipped floor is dependencies, error conditions and state
+transitions. The marker is optional and positional in the rule itself, so a project moves it to the
+rules its own light work must answer.
+
 A specification moves forward through eight states — `draft`, `grilled`, `approved`, `in-progress`,
 `done`, `shipped`, `archived` and `superseded` — and its frontmatter is written by `status`, `start`,
 `close` and `ship` for the forward transitions, and by `raise --kind scope-change` when a

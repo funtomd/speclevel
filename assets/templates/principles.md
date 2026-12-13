@@ -9,16 +9,20 @@ rules, so a project that needs a rule this register leaves out — observability
 and language are the three we left out — adds it as a further line, numbered six or seven, with its
 own question.
 
-1. **Dependencies** — <state this project's dependency rule>
+A rule marked `(light)` after its title is part of the light lane's floor: a light specification
+answers every marked rule, and a heavy one answers all of them. The marker is optional — a rule
+without it is heavy-only — and a project may move it to the rules its own light work must answer.
+
+1. **Dependencies** (light) — <state this project's dependency rule>
    Check: review Does the change add a dependency this project has not agreed to keep?
 
 2. **Permissions and roles** — <state who may act, and in which role>
    Check: review Does the change let a caller do what its role does not allow?
 
-3. **Error conditions** — <state the error rule this project keeps>
+3. **Error conditions** (light) — <state the error rule this project keeps>
    Check: review Does every error state the condition that raises it, and its exit?
 
-4. **State transitions** — <state the states and the events that move them>
+4. **State transitions** (light) — <state the states and the events that move them>
    Check: review Does the change reach a state without naming the event that moves it there?
 
 5. **Budgets** — <state this project's performance, contrast and translation budgets>

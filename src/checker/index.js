@@ -1011,10 +1011,12 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     // The plan answers the project's own rule register: the Constitution Check is judged on the full
     // run, beside the tasks it belongs to, and only when both the register and the plan exist. An
     // incremental run stays one checker and one `subset`, so `--only=tasks` never grows this finding.
+    // The lane decides how many rules the plan must answer: a light unit answers the marked rules.
     findings.push(...checkConstitution({
       tasks: discovered.tasks ?? '',
       file: 'tasks.md',
       principles: principlesText,
+      lane,
     }));
     // The exploration link is a property of the specification, judged on the full run only; an
     // incremental run stays one checker and one `subset`.
