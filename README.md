@@ -455,7 +455,7 @@ The exit code is part of the command contract:
 | Exit | Meaning |
 | --- | --- |
 | 0 | The command did what was asked; for `check`, no finding that fails the run (`--fail-on`, or any warning under `--strict`) |
-| 1 | `check` found a finding that fails the run (`--fail-on`, or any warning under `--strict`), or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`) |
+| 1 | `check` found a finding that fails the run (`--fail-on`, or any warning under `--strict`), or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`, `D_NOT_READY`) |
 | 2 | An execution error, such as a usage error, a missing path or an unwritable file |
 
 ## The worked example

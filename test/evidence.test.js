@@ -4,12 +4,12 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { EVIDENCE_DIR, complete, evidencePath, isValid, open, read } from '../src/evidence.js';
+import { EVIDENCE_DIR, complete, evidencePath, isValid, open, read, release } from '../src/evidence.js';
 import { CliError } from '../src/exit.js';
 
 const CLAIMED_AT = '2026-12-07T09:15:00.000Z';
 const DONE_AT = '2026-12-07T10:40:00.000Z';
-const FIELDS = ['task', 'owner', 'claimedAt', 'claimCommit', 'doneAt', 'files'];
+const FIELDS = ['task', 'owner', 'claimedAt', 'claimCommit', 'doneAt', 'files', 'attempts'];
 
 function withSpecDir(body) {
   const specDir = mkdtempSync(path.join(tmpdir(), 'speclevel-evidence-'));
@@ -45,10 +45,18 @@ test('read returns null when no record exists and the path is evidence/<task>.js
   });
 });
 
-test('open then read round-trips every field and keeps the six keys in order', () => {
+test('open then read round-trips every field and keeps the seven keys in order', () => {
   withSpecDir((specDir) => {
     const written = open(specDir, '14', { owner: 'agent-4', claimCommit: 'abc1234', claimedAt: CLAIMED_AT });
-    const expected = { task: '14', owner: 'agent-4', claimedAt: CLAIMED_AT, claimCommit: 'abc1234', doneAt: null, files: [] };
+    const expected = {
+      task: '14',
+      owner: 'agent-4',
+      claimedAt: CLAIMED_AT,
+      claimCommit: 'abc1234',
+      doneAt: null,
+      files: [],
+      attempts: [{ owner: 'agent-4', at: CLAIMED_AT, outcome: 'claimed', reason: null }],
+    };
     assert.deepEqual(written, expected);
     assert.deepEqual(read(specDir, '14'), expected);
 
@@ -83,6 +91,10 @@ test('complete sets doneAt and the file list while preserving the claim', () => 
       claimCommit: 'abc1234',
       doneAt: DONE_AT,
       files: ['src/evidence.js', 'test/evidence.test.js'],
+      attempts: [
+        { owner: 'agent-4', at: CLAIMED_AT, outcome: 'claimed', reason: null },
+        { owner: 'agent-4', at: DONE_AT, outcome: 'done', reason: null },
+      ],
     });
     assert.deepEqual(read(specDir, '14'), record);
   });
@@ -157,4 +169,57 @@ test('isValid rejects a wrong type in every field, one case per field', () => {
   const { files, ...missing } = base;
   assert.equal(isValid(missing), false, 'a missing key is invalid');
   assert.equal(isValid({ ...missing, files }), true);
+});
+
+test('release appends the attempt the run left and keeps the newest five', () => {
+  withSpecDir((specDir) => {
+    open(specDir, '14', { owner: 'agent-4', claimCommit: 'abc1234', claimedAt: CLAIMED_AT });
+    for (let round = 0; round < 6; round += 1) {
+      release(specDir, '14', { at: `2026-12-07T1${round}:00:00.000Z`, reason: `round ${round}` });
+    }
+
+    const record = read(specDir, '14');
+
+    assert.equal(record.attempts.length, 5, 'the cap keeps five entries');
+    assert.deepEqual(
+      record.attempts.map((attempt) => attempt.reason),
+      ['round 1', 'round 2', 'round 3', 'round 4', 'round 5'],
+      'the oldest entry is the one dropped',
+    );
+    assert.equal(record.owner, 'agent-4', 'the claim is untouched');
+  });
+});
+
+test('a record written before attempts existed still reads, and gains one on the next write', () => {
+  withSpecDir((specDir) => {
+    writeRaw(specDir, '14', JSON.stringify({
+      task: '14', owner: 'agent-4', claimedAt: CLAIMED_AT, claimCommit: 'abc1234', doneAt: null, files: [],
+    }));
+
+    const record = read(specDir, '14');
+    assert.deepEqual(record.attempts, [], 'an absent history is an empty one, not a fault');
+
+    const completed = complete(specDir, '14', { doneAt: DONE_AT, files: [] });
+    assert.deepEqual(completed.attempts.map((attempt) => attempt.outcome), ['done']);
+  });
+});
+
+test('release records nothing when there is no readable record to carry the attempt', () => {
+  withSpecDir((specDir) => {
+    assert.equal(release(specDir, '14', { at: CLAIMED_AT, reason: 'no record' }), null);
+    assert.equal(existsSync(evidencePath(specDir, '14')), false, 'no record is created by a release');
+
+    writeRaw(specDir, '15', '{"task":"15",');
+    assert.equal(release(specDir, '15', { at: CLAIMED_AT, reason: 'malformed' }), null, 'a fault is not a refusal');
+  });
+});
+
+test('isValid accepts a history of attempts and rejects one outside the shape', () => {
+  const base = { task: '14', owner: 'agent-4', claimedAt: CLAIMED_AT, claimCommit: 'abc1234', doneAt: null, files: [] };
+  const attempt = { owner: 'agent-4', at: CLAIMED_AT, outcome: 'claimed', reason: null };
+  assert.equal(isValid({ ...base, attempts: [attempt] }), true);
+  assert.equal(isValid({ ...base, attempts: [{ ...attempt, outcome: 'paused' }] }), false, 'an unknown outcome');
+  assert.equal(isValid({ ...base, attempts: [{ ...attempt, at: 7 }] }), false, 'a wrong type');
+  assert.equal(isValid({ ...base, attempts: 'claimed' }), false, 'not an array');
+  assert.equal(isValid({ ...base, attempts: Array.from({ length: 6 }, () => attempt) }), false, 'over the cap');
 });

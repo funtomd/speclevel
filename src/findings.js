@@ -229,6 +229,10 @@ const ERROR_TABLE = [
   // author's own `self-review` stamp is an `info` observation, and `check --strict` escalates it so a
   // project that forbids self-closing turns it into a failure.
   ['REVIEW_SELF_CLOSED', 'info'],
+  // The size guard, appended last because it is the newest code: a specification is read whole on
+  // every pass, so its requirement and task counts are capped. A warn, because a genuinely large
+  // feature stays legal and `--strict` is the switch for a project that wants the cap to fail.
+  ['SPEC_TOO_LARGE', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(

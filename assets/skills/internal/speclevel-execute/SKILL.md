@@ -26,14 +26,23 @@ The plan chooses the task. The skill never chooses a task itself: not by number,
 that looks smallest, not by the one that was mentioned last. `next` from `speclevel plan` is the
 only source of work. When the plan returns `next: null` the run stops and says so.
 
-## 1. Ask the plan
+## 1. Ask the plan, once
 
 ```
 speclevel plan <spec> --json
 ```
 
-The plan carries `waves`, with every task's number, state and `blockedBy`, and one `next`. Take
-`next` and nothing else. A task whose `blockedBy` holds an open manual task is reported with that
+The plan carries `waves`, with every task's number, state and `blockedBy`, and one `next`. Read it
+once at the start, for the wave picture. It is never asked again after a `done`: `next` carries the
+same task with its wave and its open blockers, for a seventh of the payload.
+
+```
+speclevel next <spec> --json
+```
+
+`next` answers the same `next` field, its wave and its open blockers.
+
+A task whose `blockedBy` holds an open manual task is reported with that
 dependency and is never `next`: report the blocking task number and stop.
 
 A light specification is planned the same way: its brief is the description and its `tasks.md` is
@@ -68,6 +77,21 @@ the brief records a command that already fails.
 ```
 speclevel claim <spec> <task> --owner <id>
 ```
+
+When the plan already named the task - every task after the first - the same claim takes it without
+repeating the number:
+
+```
+speclevel claim <spec> --next --owner <id>
+```
+
+`--next` claims the task `next` reported, prints the same bundle, and refuses `D_NOT_READY` with the
+open ids when nothing is ready. It takes no number: a `--next` and a `<task>` together are a usage
+error, because one fact decides which task a run takes.
+
+A claim prints the attempts a previous run left on the task before the bundle, one line each -
+`attempt 2: released 2026-12-13 by bench-worker - <reason>` - so a second run starts from why the
+first one stopped. A first claim prints nothing extra.
 
 The claim moves the task to `[~]`, records the owner, opens the evidence file
 `specs/<spec>/evidence/<task>.json` and, in the same call, prints the bundle `context` prints for the
@@ -129,13 +153,17 @@ output. A task closes only when every command exited zero:
 speclevel done <spec> <task>
 ```
 
-`done` records the files the task touched, and the skill asks `plan` again for the next task.
+`done` records the files the task touched; the next task comes from `speclevel next <spec> --json`,
+or from the next `claim --next`, never from a fresh `plan`.
 
 When a verification command fails, do not close the task:
 
 ```
-speclevel release <spec> <task>
+speclevel release <spec> <task> --reason "<why>"
 ```
+
+The reason is what the next claim prints, so it says which command failed and how; without `--reason`
+the release still works and records `no reason given`.
 
 Report the failing command verbatim - the command line, its exit code and its output. A claim is
 not evidence, a worker's word is not evidence, and "it should work" is not evidence: only a green
@@ -208,7 +236,7 @@ first; code is written against a clear task and never against a guess.
 | The excuse | Why it is wrong | Do this instead |
 | --- | --- | --- |
 | "It is one file, the claim can wait." | The claim is what stops a second agent from taking the same task; an unclaimed edit is work that may be thrown away. | `speclevel claim` before the first read. |
-| "The plan already said 7, so 7 is confirmed." | The plan was true when it was read; `done` changes it, and a stale number can already be claimed. | Ask `plan` for `next` again. |
+| "The plan already said 7, so 7 is confirmed." | The plan was true when it was read; `done` changes it, and a stale number can already be claimed. | Ask `next` for the current task again, not `plan`. |
 | "Preflight passed yesterday." | Files move, branches merge, and yesterday's tree is not today's. | Run preflight and print its lines. |
 | "I know what the code looks like, the bundle can wait." | The bundle is the specification's own reading of the task; memory of the code is not a requirement. | Build the bundle before reading code. |
 | "I will just start the next task I can see." | A task picked by hand ignores `blockedBy`, the waves, and the manual marker. | Use only `next` from the plan. |

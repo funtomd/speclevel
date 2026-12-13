@@ -1,0 +1,15 @@
+{
+  "only": "tasks",
+  "codes": [
+    "SPEC_TOO_LARGE",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "SPEC_TOO_LARGE": [
+      null
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

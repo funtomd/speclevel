@@ -294,6 +294,22 @@ export const SCHEMAS = Object.freeze({
       claimCommit: 'string/null',
       doneAt: 'string/null',
       files: 'string[]',
+      // The task's history, optional because a record written before the field existed still reads;
+      // the newest five only, so the file does not grow with every release.
+      attempts: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['owner', 'at', 'outcome'],
+          keys: {
+            owner: 'string',
+            at: 'string',
+            outcome: 'string',
+            reason: 'string/null',
+          },
+          closed: { outcome: ['claimed', 'released', 'done'] },
+        },
+      },
     },
   },
 

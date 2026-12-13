@@ -518,3 +518,36 @@ test('the checker imports no filesystem, child spawn or global object', () => {
   assert.equal(/\bprocess\b/.test(source), false);
   assert.equal(/\brequire\s*\(/.test(source), false);
 });
+
+// The size guard: twelve requirements and twenty tasks are legal, and one more of either is the
+// SPEC_TOO_LARGE warning that names the count and the ceiling.
+test('twelve requirements stay quiet and a thirteenth is SPEC_TOO_LARGE', () => {
+  const twelve = Array.from({ length: 12 }, (_, index) => String(index + 1));
+
+  const quiet = checkTasks({ text: doc(block(1)), requirementNumbers: twelve });
+  assert.equal(codes(quiet).includes('SPEC_TOO_LARGE'), false, 'twelve requirements are legal');
+
+  const loud = checkTasks({ text: doc(block(1)), requirementNumbers: [...twelve, '13'] })
+    .filter((finding) => finding.code === 'SPEC_TOO_LARGE');
+  assert.equal(loud.length, 1);
+  assert.equal(loud[0].file, 'intent.md', 'the finding is filed on the requirements it counted');
+  assert.equal(loud[0].line, null);
+  assert.equal(loud[0].severity, 'warn');
+  assert.match(loud[0].message, /intent\.md declares 13 requirements, more than 12/);
+});
+
+test('twenty tasks stay quiet and a twenty-first is SPEC_TOO_LARGE', () => {
+  const twenty = Array.from({ length: 20 }, (_, index) => block(index + 1));
+  assert.equal(
+    codes(checkTasks({ text: doc(...twenty) })).includes('SPEC_TOO_LARGE'),
+    false,
+    'twenty tasks are legal',
+  );
+
+  const loud = checkTasks({ text: doc(...twenty, block(21)) })
+    .filter((finding) => finding.code === 'SPEC_TOO_LARGE');
+  assert.equal(loud.length, 1);
+  assert.equal(loud[0].file, 'tasks.md');
+  assert.equal(loud[0].line, null);
+  assert.match(loud[0].message, /tasks\.md declares 21 tasks, more than 20/);
+});
