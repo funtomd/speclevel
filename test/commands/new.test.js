@@ -96,14 +96,24 @@ test('a fresh spec is clean apart from the placeholders the author must fill', (
       .map((line) => JSON.parse(line));
     const report = events[events.length - 1].report;
     const codes = [
-      ...new Set(report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code))),
+      ...new Set([
+        ...report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code)),
+        ...report.global.map((finding) => finding.code),
+      ]),
     ].sort();
 
-    assert.equal(codes.includes('CONSTITUTION_UNANSWERED'), false, 'the shipped plan answers the register');
     assert.deepEqual(
       codes,
-      ['GRILL_TOO_FEW', 'GRILL_UNANSWERED', 'INTENT_CHECK_UNNAMED', 'INTENT_PLACEHOLDER', 'TASK_STATUS'],
-      'only the placeholders the author must fill remain',
+      [
+        'CONSTITUTION_UNANSWERED',
+        'GRILL_TOO_FEW',
+        'GRILL_UNANSWERED',
+        'INTENT_CHECK_UNNAMED',
+        'INTENT_PLACEHOLDER',
+        'PRINCIPLE_PLACEHOLDER',
+        'TASK_STATUS',
+      ],
+      'only the template placeholders the author must fill remain',
     );
   });
 });

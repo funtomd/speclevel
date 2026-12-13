@@ -46,6 +46,10 @@ const CONSTITUTION_HEADING = /^##\s+Constitution Check\s*$/;
 const CONSTITUTION_ENTRY = /^\s*-\s*(\d+)\.\s+(.*)$/;
 const H2 = /^##(?:\s|$)/;
 const WAIVED = /^waived\s*:\s*(.*)$/;
+// An unfilled slot the shipped templates leave for the author: an angle-bracket placeholder such as
+// `<state this project's dependency rule>`. A statement or a waived reason that still holds one is
+// the template text, not an answer.
+const TEMPLATE_PLACEHOLDER = /<[^<>\n]+>/;
 
 const CYRILLIC = /[\u0400-\u04FF]/;
 // A localised artefact: the Russian README beside the English one, and the
@@ -590,11 +594,18 @@ export function checkPrinciples(options = {}) {
   }
 
   for (const rule of rules) {
+    const statementPlaceholder = /<[^<>\n]+>/.exec(rule.statement);
     if (rule.statement.includes('NEEDS CLARIFICATION')) {
       push(
         'PRINCIPLE_PLACEHOLDER',
         rule.line,
         `principle ${rule.number} (${rule.title}) still holds the placeholder "NEEDS CLARIFICATION"`,
+      );
+    } else if (statementPlaceholder !== null) {
+      push(
+        'PRINCIPLE_PLACEHOLDER',
+        rule.line,
+        `principle ${rule.number} (${rule.title}) still holds the template text "${statementPlaceholder[0]}"; replace it`,
       );
     }
 
@@ -746,7 +757,8 @@ export function checkConstitution(options = {}) {
       continue;
     }
     answered.add(entry.number);
-    if (entry.pass || (entry.waived && entry.reason !== '')) {
+    const templateWaiver = entry.waived && TEMPLATE_PLACEHOLDER.test(entry.reason);
+    if (entry.pass || (entry.waived && entry.reason !== '' && !templateWaiver)) {
       continue;
     }
     findings.push(
@@ -754,9 +766,11 @@ export function checkConstitution(options = {}) {
         'CONSTITUTION_UNANSWERED',
         file,
         entry.line,
-        entry.waived
-          ? `rule ${entry.number} is waived without a reason`
-          : `rule ${entry.number} is not answered with "pass" or "waived: <reason>"`,
+        templateWaiver
+          ? `rule ${entry.number} is waived with the template text still in place; replace it`
+          : entry.waived
+            ? `rule ${entry.number} is waived without a reason`
+            : `rule ${entry.number} is not answered with "pass" or "waived: <reason>"`,
       ),
     );
   }

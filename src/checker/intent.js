@@ -141,17 +141,24 @@ function deferredByOpenTask(file, tasks) {
 }
 
 /**
- * Split a `(check: ...)` value into the file it names and the test-name fragment that proves the
- * criterion: `<file>` or `<file> > <test name fragment>`. The fragment is null when the value
- * carries no separator or an empty one, which is what `INTENT_CHECK_UNNAMED` reports. Backticks
- * around either half are stripped, and the file is normalised to a repository-relative path.
- * Returns null when the value itself is null.
+ * Split a `(check: ...)` value into what it names. The file form is `<file>` or `<file> > <text>`:
+ * `file` is normalised to a repository-relative path, and `test` is the text the file must contain,
+ * null when the value carries no separator or an empty one (which `INTENT_CHECK_UNNAMED` reports).
+ * The command form is `cmd: <command>`, which names a command and no file, so `file` and `test` are
+ * null. Backticks around a value or a half are stripped. Returns null when the value itself is null.
  */
 export function parseCheckTarget(value) {
   if (value === null || value === undefined) {
     return null;
   }
   const text = typeof value === 'string' ? value : String(value);
+  // A third form, `cmd: <command>`, names a command to run and no file: the criterion is proven by
+  // running it, so neither a path nor a fragment applies. It is checked before the `>` split, because
+  // a command may contain its own arguments and even a `>`.
+  const trimmed = stripTicks(text);
+  if (/^cmd:/i.test(trimmed)) {
+    return { command: trimmed.slice(4).trim(), file: null, test: null };
+  }
   const at = text.search(CHECK_SEPARATOR);
   if (at === -1) {
     return { file: normalizeCheckFile(text), test: null };
@@ -329,11 +336,23 @@ export function checkIntent(options = {}) {
         continue;
       }
       const target = parseCheckTarget(criterion.checkRef);
+      // A command check names a command to run and no file, so it has nothing for the file or the
+      // fragment check to judge; a `cmd:` with no command is an unnamed check.
+      if (target.command !== undefined) {
+        if (target.command === '') {
+          push(
+            'INTENT_CHECK_UNNAMED',
+            criterion.line,
+            'acceptance criterion names a "cmd:" check with no command; write (check: cmd: command)',
+          );
+        }
+        continue;
+      }
       if (target.file === '' || target.test === null) {
         push(
           'INTENT_CHECK_UNNAMED',
           criterion.line,
-          'acceptance criterion names a check without a test; write (check: path > test name fragment)',
+          'acceptance criterion names a check without a test; write (check: path > text in the file) or (check: cmd: command)',
         );
         continue;
       }
@@ -361,12 +380,13 @@ export function checkIntent(options = {}) {
       } catch {
         text = null;
       }
-      // A plain, case-sensitive substring: the fragment is a test's own name, never a pattern.
+      // A plain, case-sensitive substring: the fragment is text the file must contain, never a
+      // pattern and never a parsed test declaration.
       if (typeof text !== 'string' || !text.includes(target.test)) {
         push(
           'INTENT_CHECK_TEST_MISSING',
           criterion.line,
-          `acceptance criterion names a test "${target.test}" that ${target.file} does not contain`,
+          `acceptance criterion names text "${target.test}" that ${target.file} does not contain`,
         );
       }
     }

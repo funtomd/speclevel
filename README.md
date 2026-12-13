@@ -161,8 +161,9 @@ carry it prints the verb list with one question instead of guessing.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
-requirements, each acceptance criterion naming the test that proves it as
-`(check: <file> > <test name fragment>)`. `architecture.md` holds the components, the data model, the
+requirements, each acceptance criterion naming the file and the text the file must contain, as
+`(check: <file> > <text>)` — a plain substring, not a parsed test declaration — or a command that
+proves it, as `(check: cmd: <command>)`. `architecture.md` holds the components, the data model, the
 error model, the CLI surface and the testing strategy. `contracts/*.md` fix the interfaces and every
 error code with the condition that raises it. `tasks.md` is the plan: one numbered block per task with
 its files, inputs, outputs and wave, plus a `## Constitution Check` that answers the project's rules,
@@ -397,6 +398,15 @@ declared lane, the facts behind it and the triggers that fired, and exits 0 what
 report keeps each finding's own level, so a CI log still shows which lines are warnings. Under `--gate`
 every finding already fails the run, so `--strict` adds nothing there. A project that wants the
 guarantees the checkers describe runs `speclevel check specs --strict` in CI.
+
+## Migrating to 0.3
+
+A project that carries `principles.md` must give every plan a `## Constitution Check` before its first
+gated task: `check --gate` fails on any finding, warnings included, so an unanswered register is a
+refusal. Add the section to `tasks.md` — one `- <n>. pass` or `- <n>. waived: <reason>` line per rule —
+and replace the template's angle-bracket placeholders with the project's own answers. Run
+`check --strict` only after the section is in place; before it, `--strict` fails on the very finding the
+section answers.
 
 ## Exit codes
 

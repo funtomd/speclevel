@@ -59,6 +59,29 @@ function tableRows(text, heading) {
     .filter((line) => line.trim() !== '');
 }
 
+// The shipped register's rules with the kind of check each names, parsed the way the checker reads
+// them: a rule line, then the first `Check:` line before the next rule.
+function templateRules() {
+  const text = read(path.join(ROOT, 'assets', 'templates', 'principles.md'));
+  const lines = text.split('\n');
+  const rules = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const head = /^(\d+)\. \*\*(.+?)\*\* — /.exec(lines[index]);
+    if (head === null) continue;
+    let kind = null;
+    for (let next = index + 1; next < lines.length; next += 1) {
+      const check = /^\s*Check:\s*(\w+)(.*)$/.exec(lines[next]);
+      if (check !== null) {
+        kind = check[1];
+        break;
+      }
+      if (/^\d+\. \*\*/.test(lines[next])) break;
+    }
+    rules.push({ number: head[1], title: head[2].trim(), kind });
+  }
+  return rules;
+}
+
 function forbiddenNames() {
   const contract = PRINCIPLES_LIVE.text;
   const block = contract
@@ -179,9 +202,26 @@ test('the three verdict words, the recording verb and the status rule are stated
 });
 test('a blocker that touches a rule cites violates principle <n>', () => {
   assert.ok(skill.includes('violates principle <n>'));
-  for (const number of ['2', '4', '5', '8']) {
-    assert.ok(skill.includes(`violates principle ${number}`), `the rubric carries principle ${number}`);
+  for (const rule of templateRules().filter((entry) => entry.kind === 'review')) {
+    assert.ok(
+      skill.includes(`violates principle ${rule.number}`),
+      `the rubric carries principle ${rule.number}`,
+    );
   }
+});
+
+test('the rubric answers every review rule the shipped register holds', () => {
+  const rubric = section(skill, '## The review rubric').join('\n');
+  const reviewNumbers = templateRules()
+    .filter((rule) => rule.kind === 'review')
+    .map((rule) => rule.number);
+  const rubricNumbers = [...rubric.matchAll(/^\|\s*(\d+)\s*—\s*[^|]+\|/gm)].map((match) => match[1]);
+
+  assert.deepEqual(
+    [...rubricNumbers].sort(),
+    [...reviewNumbers].sort(),
+    'the rubric names every review rule, and no rule it does not hold',
+  );
 });
 
 test('every rubric reference names the template rule whose statement matches its topic', () => {
@@ -192,7 +232,7 @@ test('every rubric reference names the template rule whose statement matches its
   );
   const refs = [...rubric.matchAll(/^\|\s*(\d+)\s*—\s*([^|]+?)\s*\|/gm)];
 
-  assert.ok(refs.length >= 4, 'the rubric names its review rules');
+  assert.equal(refs.length, templateRules().length, 'the rubric names every rule of the register');
   for (const [, number, topic] of refs) {
     assert.equal(rules.get(number), topic, `principle ${number} is "${topic}" in the shipped register`);
   }
@@ -211,11 +251,21 @@ test('the rubric asks the two seam questions in the merge pass and records both 
   assert.match(rubric, /neither question is a\s+principle/i);
   assert.match(rubric, /principle register is closed/i);
   const rows = tableRows(skill, '## The review rubric');
-  assert.equal(rows.length, 4, `the principle table keeps its ${rows.length} rows`);
+  assert.equal(rows.length, 9, `the principle table keeps its ${rows.length} rows`);
   assert.deepEqual(
     rows.map((row) => row.split('|')[1].trim()),
-    ['2 — Permissions and roles', '4 — State transitions', '5 — Budgets', '8 — Rollout and rollback'],
-    'the principle table names its four review rules and no seam row',
+    [
+      '1 — Dependencies',
+      '2 — Permissions and roles',
+      '3 — Error conditions',
+      '4 — State transitions',
+      '5 — Budgets',
+      '6 — Observability',
+      '7 — Data and migrations',
+      '8 — Rollout and rollback',
+      '9 — Language',
+    ],
+    'the principle table names all nine review rules and no seam row',
   );
 });
 // The retro-register rule: the merge pass reads the refused decisions before it judges, a repeat of

@@ -587,12 +587,16 @@ function runOne(name, context) {
       return checkIntent({
         text: files.intent,
         tree,
-        // A criterion's test may be written by a task, so the intent checker sees which paths an
-        // open task promises in `Outputs:` and defers a missing file it will fill in.
-        tasks: [...taskSet.items.values()].map((task) => ({
-          outputs: task.outputs,
-          done: task.marker === 'x',
-        })),
+        // A criterion's test may be written by an open task, so the intent checker sees which paths
+        // an open task promises in `Outputs:` and defers a file or a test it will fill in. The
+        // deferral is tied to the lifecycle: a manual task can declare the path and never finish, so
+        // once the specification is done, shipped or archived the criterion is judged, never deferred.
+        tasks: ['done', 'shipped', 'archived'].includes(context.status)
+          ? []
+          : [...taskSet.items.values()].map((task) => ({
+            outputs: task.outputs,
+            done: task.marker === 'x',
+          })),
       });
     case 'architecture':
       return checkArchitecture({ text: files.architecture, tree, dir, declared: context.declared });

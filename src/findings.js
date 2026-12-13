@@ -92,14 +92,15 @@ const ERROR_TABLE = [
   ['PRINCIPLES_MISSING', 'warn'],
   ['PRINCIPLE_COUNT', 'warn'],
   ['PRINCIPLE_NO_CHECK', 'critical'],
-  // An unfilled register is an adoption state, not a contradiction: the rule is a warning until a
-  // project runs `check --strict`, exactly like INTENT_CHECK_UNNAMED and CONSTITUTION_UNANSWERED.
+  // An unfilled register is an adoption state, not a contradiction: a plain check treats the rule as a
+  // warning, while `check --strict` and the merge gate (`--gate`, which fails on any finding) refuse it.
   ['PRINCIPLE_PLACEHOLDER', 'warn'],
   ['PRINCIPLE_UNKNOWN_CHECK', 'critical'],
   ['PRINCIPLE_VIOLATED', 'critical'],
   // The plan's answer to the project's own rule register: a tasks.md without its `## Constitution
-  // Check`, or one that leaves a rule unanswered or waives it without a reason, is a warning until a
-  // project adopts `check --strict`.
+  // Check`, one that leaves a rule unanswered, or one whose waiver still holds the template text is
+  // CONSTITUTION_UNANSWERED. It is a warning for a plain `check`, but `--gate` fails on any finding,
+  // so a project that carries principles.md must add the section before its first gated task.
   ['CONSTITUTION_UNANSWERED', 'warn'],
   ['DERIVED_MISMATCH', 'critical'],
   ['TASK_NO_IO', 'critical'],

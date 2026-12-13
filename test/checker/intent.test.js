@@ -322,13 +322,33 @@ test('an existing file no task declares whose test is absent is TEST_MISSING at 
   );
 });
 
-test('INTENT_CHECK_TEST_MISSING: the named test is absent from the file, at critical', () => {
+test('INTENT_CHECK_TEST_MISSING: the named text is absent from the file, at critical', () => {
   const text = replaced(CLEAN, '> a finding at the failing line', '> a test that is not there');
   assert.deepEqual(
     only(checkIntent({ text, tree: CHECK_TREE }), 'INTENT_CHECK_TEST_MISSING'),
     [['INTENT_CHECK_TEST_MISSING', 20]],
   );
   assert.equal(severityOf('INTENT_CHECK_TEST_MISSING'), 'critical');
+});
+
+test('a command check, (check: cmd: ...), names no file and no test', () => {
+  assert.deepEqual(parseCheckTarget('cmd: npm test'), { command: 'npm test', file: null, test: null });
+
+  const text = replaced(
+    CLEAN,
+    '(check: `test/a.test.js` > a finding at the failing line)',
+    '(check: cmd: npm test)',
+  );
+  assert.deepEqual(checkIntent({ text, tree: CHECK_TREE }), []);
+});
+
+test('a cmd: check that names no command is INTENT_CHECK_UNNAMED', () => {
+  const text = replaced(
+    CLEAN,
+    '(check: `test/a.test.js` > a finding at the failing line)',
+    '(check: cmd: )',
+  );
+  assert.deepEqual(only(checkIntent({ text }), 'INTENT_CHECK_UNNAMED'), [['INTENT_CHECK_UNNAMED', 20]]);
 });
 
 test('the real intent.md of this specification produces none of the eight findings', { skip: LIVE_INTENT.missing || false }, () => {

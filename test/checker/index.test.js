@@ -298,6 +298,79 @@ test('a leading byte-order mark is read exactly like a clean artifact', () => {
   assert.equal(bom.findings.some((finding) => finding.code === 'LIFECYCLE_NO_FRONTMATTER'), false);
 });
 
+test('a manual task declaring a check file does not defer it once the spec is done', () => {
+  const constitution = ['- 1. pass', '- 2. pass', '- 3. pass', '- 4. pass', '- 5. pass'].join('\n');
+  const tasks = [
+    '# Tasks: demo',
+    '',
+    '- [ ] 1. [M] Add the future test',
+    '  - Files: `test/future.test.js`',
+    '  - Outputs: `test/future.test.js`',
+    '  - Inputs: none',
+    '  - A human writes the test.',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1_',
+    '  - _Tests: yes_',
+    '',
+    '## Task Dependency Graph',
+    '',
+    '```json',
+    '{"waves":[{"id":1,"tasks":[1]}]}',
+    '```',
+    '',
+    '## Constitution Check',
+    '',
+    constitution,
+    '',
+  ].join('\n');
+  const intentFor = (status) => `---
+status: ${status}
+branch: work/demo
+agreed_by: alex
+agreed_at: 2026-12-07
+updated: 2026-12-07
+revision: 1
+---
+
+# Intent: demo
+
+## Scope
+
+One visible behaviour.
+
+## Non-Goals
+
+Nothing.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/future.test.js > the future test).
+`;
+  const filesFor = (status) => ({
+    'principles.md': PRINCIPLES,
+    'specs/demo/intent.md': intentFor(status),
+    'specs/demo/architecture.md': ARCHITECTURE,
+    'specs/demo/contracts/core.md': CONTRACT,
+    'specs/demo/tasks.md': tasks,
+    'specs/demo/grill.md': GRILL,
+  });
+
+  const open = entryOf(check(filesFor('in-progress')).report, 'specs/demo');
+  assert.equal(
+    open.findings.some((finding) => finding.code === 'INTENT_CHECK_FILE_MISSING'),
+    false,
+    'an open manual task defers the criterion',
+  );
+
+  const done = entryOf(check(filesFor('done')).report, 'specs/demo');
+  assert.ok(
+    done.findings.some((finding) => finding.code === 'INTENT_CHECK_FILE_MISSING'),
+    'a done specification judges the criterion, whichever task declares it',
+  );
+});
+
 // The declaration selects the section set: a specification that declares `kind: heavy` is asked for
 // `## Seams`, and every other declaration keeps the base five sections. The lane a run resolves is
 // never the input — the frozen base specification and the end-to-end demo declare no `kind`.
