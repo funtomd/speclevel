@@ -374,7 +374,7 @@ Nothing.
 // The declaration selects the section set: a specification that declares `kind: heavy` is asked for
 // `## Seams`, and every other declaration keeps the base five sections. The lane a run resolves is
 // never the input — the frozen base specification and the end-to-end demo declare no `kind`.
-const HEAVY_INTENT = INTENT.replace('status: grilled', 'kind: heavy\nstatus: grilled');
+const HEAVY_INTENT = INTENT.replace('status: grilled', 'kind: heavy\nevidence: required\nstatus: grilled');
 const HEAVY = { ...CLEAN, 'specs/demo/intent.md': HEAVY_INTENT };
 const SEAM_SECTION = `
 

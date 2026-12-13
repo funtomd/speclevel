@@ -169,10 +169,17 @@ carry it prints the verb list with one question instead of guessing.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
-requirements, each acceptance criterion naming the file and the text the file must contain, as
-`(check: <file> > <text>)` — a plain substring, not a parsed test declaration — or a command that
-proves it, as `(check: cmd: <command>)`. `architecture.md` holds the components, the data model, the
-error model, the CLI surface and the testing strategy. `contracts/*.md` fix the interfaces and every
+requirements, each acceptance criterion naming its proof in one of three forms: the file and the
+text the file must contain, as `(check: <file> > <text>)` — a plain substring, not a parsed test
+declaration; a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
+confirms by reading or running the app, as `(observable: <text>)`. The primary artifact declares how
+strictly a test is judged, as `evidence: required` or `evidence: optional` in its frontmatter, and
+an absent field reads as `optional`, so a specification written before the mode existed keeps
+passing. Under `optional` a test file or fragment a criterion names but does not yet hold is a
+warning, because a task may write it later; under `required` it is a critical. `_Tests:` and the
+`## Testing` and `## Seams` sections are required only under `required`. `architecture.md` holds the
+components, the data model, the error model and the CLI surface, and the testing strategy when the
+mode requires it. `contracts/*.md` fix the interfaces and every
 error code with the condition that raises it. `tasks.md` is the plan: one numbered block per task with
 its files, inputs, outputs and wave, plus a `## Constitution Check` that answers the project's rules,
 one line per rule. `grill.md` records the questions that changed the scope. `review.md` logs each
@@ -424,7 +431,10 @@ declared lane, the facts behind it and the triggers that fired, and exits 0 what
 
 `--strict` is the adoption switch: it makes any warning fail the run, whatever `--fail-on` says. The
 report keeps each finding's own level, so a CI log still shows which lines are warnings. Under `--gate`
-every finding already fails the run, so `--strict` adds nothing there. A project that wants the
+every finding already fails the run, so `--strict` adds nothing there. A specification that leaves
+`evidence` absent runs in the default `optional` mode, where a test file or fragment a criterion
+names but does not yet hold is a warning; `--strict` fails on it, so a project that wants the old
+strictness has that one switch for the whole run. A project that wants the
 guarantees the checkers describe runs `speclevel check specs --strict` in CI.
 
 ## Migrating to 0.3

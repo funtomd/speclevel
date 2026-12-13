@@ -138,6 +138,11 @@ one checker. It reads:
   named verbatim: the first four are non-empty in every brief, and a `## Diagnosis`, when the brief
   carries one, holds its own `Command:`, `Exit:` and `Observed:` lines.
 
+Every numbered acceptance item names a proof in one of three forms: `(check: <file> > <text>)`,
+`(check: cmd: <command>)` or `(observable: <text>)`; an item naming none is `BRIEF_AC_UNTESTABLE` at
+critical. The `evidence` field is absent by default, which reads as `optional`; a brief never
+resolves a path, so a `(check: <file>)` is judged by its grammar alone in either mode.
+
 A brief of `type: bug` also carries the diagnostic gate: `## Diagnosis` records the command that
 fails and its non-zero exit, and `speclevel check` reports a brief with no failing command
 (`BRIEF_DIAGNOSIS_MISSING`). The rule reads any `## Diagnosis` block, not only a bug brief's: an

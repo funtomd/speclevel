@@ -90,6 +90,17 @@ A task block carries `Files:`, `Outputs:`, `Inputs:` and optionally `_Type`, `_T
 `_Requirements`. A path belongs in those carriers and nowhere else; a path copied into behaviour prose
 is `PROSE_PATH` at critical.
 
+`_Tests:` is required only by a specification whose primary artifact declares `evidence: required`;
+in the default `optional` mode the line may be omitted, and when it is present it must read `yes`,
+`no` or `mvp`. The mode lives in the frontmatter of `intent.md` or `brief.md` and is absent by
+default, which reads as `optional`, so a specification written before the mode existed keeps passing.
+Every acceptance criterion still names its proof in one of three forms: `(check: <file> > <text>)`,
+`(check: cmd: <command>)` or `(observable: <text>)`. Under `optional` a named test file or fragment
+that is not there yet is a warning, because a later task may write it; under `required` it is a
+critical, and the `## Testing` and `## Seams` sections of `architecture.md` are required too.
+`--strict` fails on any warning of either mode, so a project that wants the strict reading has one
+switch for the whole run.
+
 ## 3.4 Review: the semantic half
 
 `review spec` opens the reviewing skill. Towards the artifacts it is a door: the skill appends one
