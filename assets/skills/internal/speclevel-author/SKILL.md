@@ -15,6 +15,33 @@ It is an internal reference, reached only through a verb - `spec`, `task` or `fi
 an entry: a person never loads it by name, it resolves no request and it asks no question. The round
 of questions is the grill's, which is this procedure's first step.
 
+## The loop, as commands
+
+The procedure in this file is one step of the library's one loop, and the loop is short. The heavy
+lane, in order:
+
+```text
+speclevel new <slug>
+speclevel spec <slug>                        # write every block of the artifact
+speclevel check specs/<slug> --all           # one whole-specification check
+speclevel review <slug>                      # the reviewing agent writes the round
+speclevel start <slug> --branch <branch>
+speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
+speclevel done <slug> <task>
+speclevel close <slug>                       # after the last task
+```
+
+The light lane runs the same loop at its own weight: `speclevel new <slug> --kind light`, then
+`speclevel task <slug>` or `speclevel fix <slug>` writes the brief and its plan, and the same
+`check --all`, `review`, `start`, per task `claim --next` then work then `done`, and `close <slug>`
+after the last task.
+
+Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
+moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
+block and never as a substitute for reading a finding, and the same check runs again only after a
+finding it reported was fixed in the block that owns it. `record` is for a round written by hand. An
+extra `check` with nothing fixed in between is a defect of the run, not a step.
+
 ## Before the first block
 
 Two reads come before the first block, and neither of them is a block of its own.
@@ -81,7 +108,9 @@ is a critical finding and a claim refusal rather than a note.
 Start from the template set the library holds and `speclevel new` reads, or from a project's own copy
 in `specs/_template/`, which `speclevel init --templates` writes for a project that customises it.
 `speclevel new <slug>` creates the directory from that set; `--kind light` creates the brief instead
-of the suite.
+of the suite. `new` writes the artifact set without `review.md`: the review ledger is produced by the
+review step, and `check` reports it as absent only from `approved` onward, so the fresh skeleton's
+report names the files `new` wrote and no finding points at one nobody was told to create.
 
 Every field a block leaves to the author carries a placeholder marker - `NEEDS CLARIFICATION`, `TBD`,
 `TODO`, `FIXME` or `???` - and the fresh skeleton is deliberately red. A block is green only when
