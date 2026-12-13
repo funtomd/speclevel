@@ -256,7 +256,7 @@ test('the rubric asks the two seam questions in the merge pass and records both 
   assert.match(rubric, /neither question is a\s+principle/i);
   assert.match(rubric, /principle register is closed/i);
   const rows = tableRows(skill, '## The review rubric');
-  assert.equal(rows.length, 9, `the principle table keeps its ${rows.length} rows`);
+  assert.equal(rows.length, 6, `the principle table keeps its ${rows.length} rows`);
   assert.deepEqual(
     rows.map((row) => row.split('|')[1].trim()),
     [
@@ -265,12 +265,9 @@ test('the rubric asks the two seam questions in the merge pass and records both 
       '3 — Error conditions',
       '4 — State transitions',
       '5 — Budgets',
-      '6 — Observability',
-      '7 — Data and migrations',
-      '8 — Rollout and rollback',
-      '9 — Language',
+      '6 — Rollout and rollback',
     ],
-    'the principle table names all nine review rules and no seam row',
+    'the principle table names all six review rules and no seam row',
   );
 });
 // The retro-register rule: the merge pass reads the refused decisions before it judges, a repeat of

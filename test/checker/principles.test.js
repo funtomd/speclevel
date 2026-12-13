@@ -595,3 +595,12 @@ test('CONSTITUTION_UNANSWERED judges the plan against the rules it answers', () 
   // A project without principles.md keeps its behaviour.
   assert.deepEqual(checkConstitution({ tasks: planWith('- 1. pass'), principles: null }), []);
 });
+
+// A register that predates the six-rule template keeps working: the grammar accepts five to nine
+// rules, so a nine-rule project needs no change and a plan that answers all nine is complete.
+test('a nine-rule register and a nine-line Constitution Check still pass untouched', () => {
+  const nine = rulesText(9);
+  assert.equal(parseRules(nine).length, 9, 'the grammar reads the nine-rule register');
+  const answers = Array.from({ length: 9 }, (_, index) => `- ${index + 1}. pass`).join('\n');
+  assert.deepEqual(checkConstitution({ tasks: planWith(answers), principles: nine }), []);
+});

@@ -314,7 +314,7 @@ values.
 
 Every rule of the project's `principles.md` whose `Check:` line is `review` is a question the merge
 pass must answer, and the answer is recorded in the round whether it passes or fails. The shipped
-template gives every one of its nine rules a `review` question, so the table names all nine, keeping
+template gives every one of its six rules a `review` question, so the table names all six, keeping
 each number only as a pointer so a renumbered register never sends a blocker at the wrong rule.
 
 | Rule | The question | A failing answer |
@@ -324,10 +324,7 @@ each number only as a pointer so a renumbered register never sends a blocker at 
 | 3 — Error conditions | Does every error state the condition that raises it, and its exit? | becomes a blocker citing `violates principle 3` |
 | 4 — State transitions | Does the change reach a state without naming the event that moves it there? | becomes a blocker citing `violates principle 4` |
 | 5 — Budgets | Does the change stay inside the project's measured performance, contrast and translation budgets? | becomes a blocker citing `violates principle 5` |
-| 6 — Observability | Can a failure in this change be seen in the run's own output? | becomes a blocker citing `violates principle 6` |
-| 7 — Data and migrations | Does the change rewrite or delete stored data without a forward migration? | becomes a blocker citing `violates principle 7` |
-| 8 — Rollout and rollback | Can this change be rolled back without losing data or time? | becomes a blocker citing `violates principle 8` |
-| 9 — Language | Is the artifact in the project's language, or a file the language rule names? | becomes a blocker citing `violates principle 9` |
+| 6 — Rollout and rollback | Can this change be rolled back without losing data or time? | becomes a blocker citing `violates principle 6` |
 
 A finding that touches a repository rule cites it as `violates principle <n>`, so the blocker is
 anchored to a rule instead of a taste.

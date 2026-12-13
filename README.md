@@ -171,6 +171,13 @@ one line per rule. `grill.md` records the questions that changed the scope. `rev
 semantic round. `amendments/` and `deviations.md` record a change to a specification that is already
 approved.
 
+The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
+rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
+rollout and rollback — and the grammar accepts five to nine. A project adds the rules its own work
+needs after the sixth, each with its own `review` question: observability, data and migrations, and
+language are the three the shipped register leaves out, because they did not earn their cost in the
+measurement rather than because they do not matter.
+
 A specification moves forward through eight states — `draft`, `grilled`, `approved`, `in-progress`,
 `done`, `shipped`, `archived` and `superseded` — and its frontmatter is written by `status`, `start`,
 `close` and `ship` for the forward transitions, and by `raise --kind scope-change` when a

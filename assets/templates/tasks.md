@@ -53,6 +53,3 @@ with no caveat; `- 4. waived: <reason>` is a rule this project does not need, wi
 - 4. waived: <reason why this project does not need rule 4>
 - 5. waived: <reason why this project does not need rule 5>
 - 6. waived: <reason why this project does not need rule 6>
-- 7. waived: <reason why this project does not need rule 7>
-- 8. waived: <reason why this project does not need rule 8>
-- 9. waived: <reason why this project does not need rule 9>
