@@ -222,12 +222,13 @@ is still the transition. One path leads a normal flow to `approved`: `record <na
 blockers, moves a `grilled` specification to `approved` under that attestor and the round's date, so the
 state it produces passes `check` and is accepted by `start`; a specification already past `approved`
 keeps the state the round found, so a review recorded while work is under way never rewinds the
-lifecycle. The scope must be every path the round read — the artifacts, `contracts/` and the task
-outputs that already exist — and `record` refuses a narrow one with `E_RECORD_SCOPE_NARROW`, naming
-every missing path, before it writes a field. `status <name> approved` is the manual path for a review
-that lives outside the ledger: it takes an optional `--agreed-by` (then `git config user.name`, then
-`git config user.email`) and applies the same locks, so a hand-approved specification carries the record
-`record` would have written.
+lifecycle. The scope must be every path the round read — the artifacts of the specification and every
+file under `contracts/`, plus any path an amendment fragments; a task's own outputs are guarded by `done`
+and its evidence record, never by the scope, because the code a round approves may not exist yet — and
+`record` refuses a narrow one with `E_RECORD_SCOPE_NARROW`, naming every missing path, before it writes
+a field. `status <name> approved` is the manual path for a review that lives outside the ledger: it takes
+an optional `--agreed-by` (then `git config user.name`, then `git config user.email`) and applies the
+same locks, so a hand-approved specification carries the record `record` would have written.
 
 Five commands carry a single task from free to done:
 

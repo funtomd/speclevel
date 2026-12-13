@@ -202,9 +202,10 @@ speclevel record <name> --scope <paths> --agreed-by <identity>
 ```
 
 `<paths>` is every path this round read: each artifact of the specification, every file under
-`contracts/`, every task output path that exists in the tree at the time of the round, and every
-path an amendment fragment supersedes — the one definition the checker compares against. A task
-output that does not exist yet cannot have been read, so the scope stays complete without it.
+`contracts/`, and every path an amendment fragment supersedes — the one definition the checker compares
+against. A task's own output is never part of it: the code a round approves may not exist yet, and a file
+the task creates afterwards is guarded by `done` and its evidence record, so a correct review can never be
+called narrow by the code it led to.
 The verb copies the verdict, the date and the blocker count out
 of the last round; it takes none of them from a flag and refuses a round it cannot copy. It checks
 the scope before it writes: one that leaves out a required path is `E_RECORD_SCOPE_NARROW`, naming

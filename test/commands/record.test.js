@@ -519,30 +519,22 @@ test('a scope that omits only task files nobody has written yet leaves check gre
   }
 });
 
-// The gate's missing branch: an output that does exist is the one a complete round must have read.
-// Omitting it has to be refused, and naming it has to pass — otherwise a correct round over an
-// existing codebase is blocked by the very check that exists to catch a narrow one.
-test('a scope that omits an existing task output is refused, and passes once it names it', async () => {
+// Item G of the lifecycle cleanup: the file the task created after the round exists now, and it is
+// still not a required read. The delta-only round below is the control: it is refused.
+test('a scope that covers the artifacts and contracts is accepted even after a task wrote its output', async () => {
   const dir = greenProject();
   const scope = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
   try {
     write(dir, 'src/demo.js', 'export const answer = 1;\n');
 
-    const before = intentText(dir);
-    await assert.rejects(
-      record(dir, ['demo', '--scope', scope, ...ATTESTATION]),
-      (error) => {
-        assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
-        assert.equal(error.exit, 2);
-        assert.match(error.description, /src\/demo\.js/);
-        return true;
-      },
-    );
-    assert.equal(intentText(dir), before, 'a narrow scope writes nothing');
-
-    const recorded = await record(dir, ['demo', '--scope', `${scope}, src/demo.js`, ...ATTESTATION]);
+    const recorded = await record(dir, ['demo', '--scope', scope, ...ATTESTATION]);
     assert.equal(recorded.code, 0);
-    assert.match(recorded.stdout, /scope 7 path\(s\)/);
+    assert.match(recorded.stdout, /scope 6 path\(s\)/);
+
+    const checked = await check(dir, ['specs/demo']);
+    const narrow = checked.report.checked[0].findings.filter((finding) => finding.code === 'RECORD_SCOPE_NARROW');
+    assert.deepEqual(narrow, []);
+    assert.equal(checked.report.summary.critical, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

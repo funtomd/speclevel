@@ -218,6 +218,25 @@ test('PRINCIPLE_COUNT: fewer than five or more than nine rules', () => {
   assert.deepEqual(checkPrinciples({ text: rulesText(9) }), []);
 });
 
+// Item F of the lifecycle cleanup: PowerShell and a plain keyboard write a hyphen, not the em dash.
+// The three write one grammar, and a register whose separator is the "wrong" one is not empty.
+test('a rule line accepts an em dash, a hyphen and a double hyphen as one separator', () => {
+  for (const separator of ['\u2014', '-', '--']) {
+    const text = rulesText(9).replace(/ \u2014 /g, ` ${separator} `);
+    assert.equal(parseRules(text).length, 9, `the ${JSON.stringify(separator)} separator reads nine rules`);
+    assert.deepEqual(pairs(checkPrinciples({ text })), [], `and produces no finding`);
+  }
+});
+
+test('PRINCIPLE_COUNT names the separator when it parsed no rule at all', () => {
+  const text = rulesText(9).replace(/ \u2014 /g, ' : ');
+  const finding = checkPrinciples({ text }).find((entry) => entry.code === 'PRINCIPLE_COUNT');
+
+  assert.ok(finding, 'a register the grammar cannot read is still a count finding');
+  assert.match(finding.message, /a rule line reads/);
+  assert.match(finding.message, /em dash, a hyphen or a double hyphen/);
+});
+
 test('PRINCIPLE_NO_CHECK: a rule block without a Check line, at the rule line', () => {
   const text = replaced(CLEAN, '   Check: mechanical no-dependencies\n', '');
   assert.deepEqual(pairs(checkPrinciples({ text })), [

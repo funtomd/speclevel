@@ -34,8 +34,11 @@ export const FORBIDDEN_NAMES = Object.freeze({
 const MIN_RULES = 5;
 const MAX_RULES = 9;
 
-// A rule line: `<n>. **<title>** — <statement>`.
-const RULE_LINE = /^(\d+)\. \*\*(.+?)\*\* — (.*)$/;
+// A rule line: `<n>. **<title>** — <statement>`. The shipped register writes an em dash between the
+// title and the statement, but a hyphen or a double hyphen is the same separator: PowerShell and a
+// plain keyboard write those, exactly as a review round heading reads them. Requiring the em dash made
+// a correct register read as empty.
+const RULE_LINE = /^(\d+)\. \*\*(.+?)\*\*\s+(?:\u2014|-{1,2})\s+(.*)$/;
 // A `Check:` line inside a rule block.
 const CHECK_LINE = /^\s*Check:(.*)$/;
 const MECHANICAL_CHECK = /^mechanical(?:\s+(\S.*))?$/;
@@ -586,10 +589,15 @@ export function checkPrinciples(options = {}) {
 
   const rules = readRules(text);
   if (rules.length < MIN_RULES || rules.length > MAX_RULES) {
+    // A register whose every rule is an em dash away from matching is not an empty register: name the
+    // grammar so the author fixes the separator instead of the count.
+    const grammar = rules.length === 0
+      ? '; a rule line reads `<n>. **<title>** \u2014 <statement>`, with an em dash, a hyphen or a double hyphen between the title and the statement'
+      : '';
     push(
       'PRINCIPLE_COUNT',
       null,
-      `${file} holds ${rules.length} rules, outside the ${MIN_RULES} to ${MAX_RULES} allowed`,
+      `${file} holds ${rules.length} rules, outside the ${MIN_RULES} to ${MAX_RULES} allowed${grammar}`,
     );
   }
 
