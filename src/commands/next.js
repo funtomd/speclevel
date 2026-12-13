@@ -10,7 +10,7 @@
 // `plan` payload for the same specification, so a rule that drifts fails there instead of in a
 // coordinator's hands.
 
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { parseBrief } from '../checker/brief.js';
@@ -61,8 +61,35 @@ function parseArgs(argv) {
   return { positionals, specsDir };
 }
 
-function pickName(positionals) {
+// The specification names the project holds, in name order: a directory that is a slug and holds an
+// artifact, which is the same rule `resolveSpec` judges a named one by.
+function specificationNames(specsRoot) {
+  let entries;
+  try {
+    entries = readdirSync(specsRoot, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter((entry) => entry.isDirectory() && NAME_PATTERN.test(entry.name)
+      && holdsArtifact(path.join(specsRoot, entry.name)))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+// The name a projection names. With one specification in the project, `next` uses it as the subject,
+// so a project that holds exactly one is never asked to repeat it; with none the prompt is the bare
+// `missing <spec>`, and with several the refusal stands and lists the candidates, because picking one
+// would be a guess.
+function pickName(positionals, specsRoot) {
   if (positionals.length === 0) {
+    const names = specificationNames(specsRoot);
+    if (names.length === 1) {
+      return names[0];
+    }
+    if (names.length > 1) {
+      throw usage(`missing <spec>; the project holds ${names.join(', ')}`);
+    }
     throw usage('missing <spec>');
   }
   if (positionals.length > 1) {
@@ -89,10 +116,9 @@ function readBrief(specDir) {
   return existsSync(file) ? readText(file) : null;
 }
 
-function readSpecDir(projectRoot, specsDirFlag, specName) {
+function readSpecDir(projectRoot, specsDirFlag) {
   const config = readConfig(projectRoot);
-  const specsRoot = path.resolve(projectRoot, resolveSpecsDir({ flag: specsDirFlag, config }));
-  return resolveSpec(specsRoot, specName);
+  return path.resolve(projectRoot, resolveSpecsDir({ flag: specsDirFlag, config }));
 }
 
 /**
@@ -154,10 +180,11 @@ export async function run(name, argv, globals = {}) {
   const json = options.json === true;
 
   const { positionals, specsDir } = parseArgs(argv);
-  const specName = pickName(positionals);
 
   const projectRoot = path.resolve(rootDir);
-  const specDir = readSpecDir(projectRoot, specsDir, specName);
+  const specsRoot = readSpecDir(projectRoot, specsDir);
+  const specName = pickName(positionals, specsRoot);
+  const specDir = resolveSpec(specsRoot, specName);
   const plan = readPlan(specDir, projectRoot);
 
   const number = plan.next;

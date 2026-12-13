@@ -19,6 +19,8 @@ const DATE_AT_START = /^(\d{4}-\d{2}-\d{2})/;
 const VERDICT_LINE = /^\*\*Verdict:\s*([A-Z ]+)\*\*/;
 const MODE_PART = /^mode\s+(\S+)$/;
 const MODES = Object.freeze(['light', 'heavy']);
+// A round's own field line, the same shape the closing command writes.
+const FIELD_LINE = /^\s*(?:-\s*)?([A-Za-z_-]+):\s*(.*)$/;
 // A round heading separates its parts with an em dash, but a hyphen or a double hyphen is the same
 // separator: a shell on Windows writes `-`, and a heading must read the same whichever it used. The
 // separator is whitespace-delimited, so a hyphen inside a date (`2026-12-09`) is never a split.
@@ -133,8 +135,29 @@ export function parseRounds(text) {
       verdict: verdictLine === null ? null : VERDICT_LINE.exec(verdictLine)[1].trim(),
       line,
       mode: verdictLine === null ? null : readMode(verdictLine),
+      ...readFields(body),
     };
   });
+}
+
+// The two fields a round's body may carry beyond the verdict: its `kind` (`close` when the command
+// opened a closing round) and the author's `self-review` stamp with its reason. Absent reads null.
+function readFields(body) {
+  const fields = { kind: null, selfReview: null };
+  for (const raw of body) {
+    const match = FIELD_LINE.exec(raw);
+    if (match === null) {
+      continue;
+    }
+    const key = match[1].toLowerCase().replace(/[-_]/g, '');
+    const value = match[2].trim();
+    if (key === 'kind' && fields.kind === null) {
+      fields.kind = value === '' ? null : value;
+    } else if (key === 'selfreview' && fields.selfReview === null) {
+      fields.selfReview = value === '' ? null : value;
+    }
+  }
+  return fields;
 }
 
 function compareFindings(a, b) {
@@ -173,12 +196,17 @@ export function checkReview(options = {}) {
     return findings;
   }
 
-  const push = (code, line, message) => {
-    findings.push(makeFinding(code, file, line, message));
+  const push = (code, line, message, severity = null) => {
+    const finding = makeFinding(code, file, line, message);
+    if (severity !== null) {
+      finding.severity = severity;
+    }
+    findings.push(finding);
   };
 
+  const rounds = parseRounds(text);
   let previous = null;
-  for (const round of parseRounds(text)) {
+  for (const round of rounds) {
     if (previous !== null && round.number <= previous.number) {
       push(
         'REVIEW_ROUND_OUT_OF_ORDER',
@@ -204,6 +232,19 @@ export function checkReview(options = {}) {
     if (round.agent === null) {
       push('REVIEW_ROUND_INCOMPLETE', round.line, `round ${round.number} heading names no agent`);
     }
+  }
+
+  // A closing round the author wrote under `--self-review` is an honest record with an exception in
+  // it: `info` on a plain run, and a warning under `--strict` so a project that forbids self-closing
+  // fails on the switch it already has.
+  const selfClosed = rounds.filter((round) => round.kind === 'close' && round.selfReview !== null).pop();
+  if (selfClosed !== undefined) {
+    push(
+      'REVIEW_SELF_CLOSED',
+      selfClosed.line,
+      `closed by the author under self-review: ${selfClosed.selfReview}`,
+      input.strict === true ? 'warn' : null,
+    );
   }
 
   findings.sort(compareFindings);

@@ -225,6 +225,10 @@ const ERROR_TABLE = [
   // catalogue unions.
   ['TASK_TOO_WIDE', 'warn'],
   ['TASK_IS_A_WAVE', 'critical'],
+  // The self-review row is appended last because it is the newest code: a closing round carrying the
+  // author's own `self-review` stamp is an `info` observation, and `check --strict` escalates it so a
+  // project that forbids self-closing turns it into a failure.
+  ['REVIEW_SELF_CLOSED', 'info'],
 ];
 
 export const CATALOGUE = Object.freeze(

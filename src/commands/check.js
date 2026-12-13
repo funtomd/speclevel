@@ -398,7 +398,7 @@ export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, cod
 // The incremental mode: one checker over one file or one artifact. It validates no data file, but
 // the project's lane files still name the artifact vocabulary, so a custom id its lane declares runs
 // the one section checker that owns it.
-async function runSubset({ rootDir, specsDir, tree, only, file, positional, resolved, json, out, failOn, lanes }) {
+async function runSubset({ rootDir, specsDir, tree, only, file, positional, resolved, json, out, failOn, lanes, strict }) {
   let artifact = only;
   let target = null;
   let search = specsDir;
@@ -458,6 +458,7 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
     file: fileInSpec === null ? undefined : fileInSpec,
     specPathOf: (dir) => path.resolve(rootDir, dir),
     lanes,
+    strict,
   };
   const { report } = checkTree({ rootDir, specsDir, options });
   printReport(report, json, out);
@@ -510,7 +511,7 @@ async function runWatch({ rootDir, positional, json, out }) {
 }
 
 // A whole-specification run: the lock, the stage pair and the report.
-async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs, json, out, failOn, argv, data, bundle, defaultWorkflow }) {
+async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs, json, out, failOn, argv, data, bundle, defaultWorkflow, strict }) {
   const specAbsolute = path.resolve(rootDir, target);
   let code = EXIT_ERROR;
 
@@ -532,6 +533,7 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
           profiles: data.profiles,
           bundledLanes: bundle,
           defaultWorkflow,
+          strict,
         },
       });
       const findings = [
@@ -657,6 +659,7 @@ export async function run(name, argv, globals = {}) {
       out,
       failOn,
       lanes: data.lanes,
+      strict,
     });
   }
 
@@ -681,6 +684,7 @@ export async function run(name, argv, globals = {}) {
       data,
       bundle,
       defaultWorkflow,
+      strict,
     });
   }
 
@@ -697,6 +701,7 @@ export async function run(name, argv, globals = {}) {
       profiles: data.profiles,
       bundledLanes: bundle,
       defaultWorkflow,
+      strict,
     },
   });
   printReport(report, json, out);

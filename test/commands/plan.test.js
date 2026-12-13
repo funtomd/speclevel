@@ -7,10 +7,11 @@
 //
 // The heavy fixture is one specification of six tasks across three waves: a manual task in wave 0,
 // one `after` edge inside a wave (6 after 5), one across waves (5 after 1, the manual), and a writer
-// (3) whose `Outputs:` can be materialised as real files. Each case chooses its markers and which
-// output files exist, so the two rules this command owns — a manual task blocks every later task,
-// and drift is only an open non-manual task — are proven one at a time. The light fixture is one
-// brief: its title is the task's title, its state line the task's state.
+// (3) whose `Outputs:` can be materialised as real files. Each case chooses its markers, which
+// output files exist and which evidence records exist, so the rules this command owns — a manual
+// task blocks every later task, and drift is a done task with no evidence record — are proven one at
+// a time. The light fixture is one brief: its title is the task's title, its state line the task's
+// state.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -84,11 +85,11 @@ function briefText(state = 'open', blockedBy = null) {
 const OWNER_OUTPUT = 'docs/owner.md';
 const DRIFTED_OUTPUTS = ['src/drifted/a.js', 'src/drifted/b.js'];
 
-// The six-task fixture. Task 2 is done throughout; every other marker comes from `markers`, open
-// when the case does not name it. `blockedBy` writes the declared set of the task it names, beside
-// the derived one the waves state.
+// The six-task fixture. Task 2 is done unless a case moves it; every other marker comes from
+// `markers`, open when the case does not name it. `blockedBy` writes the declared set of the task it
+// names, beside the derived one the waves state.
 function tasksText(markers = {}, blockedBy = {}) {
-  const marker = (number) => markers[number] ?? ' ';
+  const marker = (number) => markers[number] ?? (number === 2 ? 'x' : ' ');
   const declared = (number) => (blockedBy[number] === undefined ? [] : [`  - _BlockedBy: ${blockedBy[number]}`]);
   return [
     'Mode: stabilize',
@@ -104,7 +105,7 @@ function tasksText(markers = {}, blockedBy = {}) {
     '  - _Requirements: 1.1_',
     '  - _Tests: no_',
     '',
-    '- [x] 2. Base loader',
+    `- [${marker(2)}] 2. Base loader`,
     '  - Files: `src/base.js`',
     '  - Outputs: `src/base.js`',
     '  - Inputs: none',
@@ -170,8 +171,10 @@ function tasksText(markers = {}, blockedBy = {}) {
   ].join('\n');
 }
 
-// A project with the fixture and exactly the output files the case names.
-function project({ markers = {}, blockedBy = {}, outputs = [] } = {}) {
+// A project with the fixture, exactly the output files the case names and the evidence records the
+// case names. Task 2 is done throughout, so it carries a record unless a case withholds it: the
+// plan's `drifted` list names a done task whose record is absent.
+function project({ markers = {}, blockedBy = {}, outputs = [], evidence = ['2'] } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-'));
   mkdirSync(path.join(dir, SPEC), { recursive: true });
   writeFileSync(path.join(dir, SPEC, 'tasks.md'), tasksText(markers, blockedBy));
@@ -179,6 +182,11 @@ function project({ markers = {}, blockedBy = {}, outputs = [] } = {}) {
     const full = path.join(dir, ...relative.split('/'));
     mkdirSync(path.dirname(full), { recursive: true });
     writeFileSync(full, 'export const value = 1;\n');
+  }
+  for (const number of evidence) {
+    const full = path.join(dir, SPEC, 'evidence', `${number}.json`);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, `${JSON.stringify({ task: String(number), owner: 'tester', files: [] })}\n`);
   }
   return dir;
 }
@@ -298,7 +306,7 @@ test('an open manual task in wave 0 blocks every later task and keeps next off t
   });
 });
 
-test('a manual task joins blockedBy, and only an open non-manual task is drifted', () => {
+test('a manual task joins blockedBy, and drift is a done task whose evidence is missing', () => {
   inProject({ outputs: [OWNER_OUTPUT, ...DRIFTED_OUTPUTS] }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
 
@@ -319,19 +327,46 @@ test('a manual task joins blockedBy, and only an open non-manual task is drifted
     assert.deepEqual(byNumber.get(5).blockedBy, [1, 2, 3, 4]);
     assert.deepEqual(byNumber.get(6).blockedBy, [1, 2, 3, 4, 5]);
 
-    // The manual task's output exists, and it is not drift; the open writer's outputs exist, and
-    // that is drift — a warning the plan never turns into finished work, so the writer keeps the
-    // state its own open blockers give it.
+    // The manual task's output exists and the writer's outputs exist, and neither is drift: no
+    // evidence record stands behind an open task, so there is nothing to disagree with.
     assert.equal(byNumber.get(1).state, 'ready');
     assert.equal(byNumber.get(3).state, 'blocked');
     assert.equal(byNumber.get(4).state, 'blocked');
 
     assert.equal(payload.next, null);
-    assert.deepEqual(payload.drifted, ['3']);
-    // Nothing may be handed out, so the frontier is empty: the writer's open blocker holds it out,
-    // never the outputs that already exist.
+    assert.deepEqual(payload.drifted, []);
+    // Nothing may be handed out, so the frontier is empty: the writer's open blocker holds it out.
     assert.deepEqual(payload.frontier, []);
     assert.deepEqual(byNumber.get(3).blockedByOpen, [1]);
+  });
+});
+
+// The defect this case exists for: a brand-new specification whose outputs already existed in the
+// repository was reported as `drifted: 1,2` before anyone claimed anything. With no evidence there
+// is nothing for a marker to disagree with, so the plan prints no `drifted:` line at all.
+test('a fresh plan with no claim and no evidence prints no drifted line', () => {
+  inProject({ markers: { 2: ' ' }, evidence: [], outputs: [OWNER_OUTPUT, ...DRIFTED_OUTPUTS] }, (dir) => {
+    const result = cli(dir, ['plan', 'demo']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /^drifted:/m);
+    assert.deepEqual(payloadOf(cli(dir, ['plan', 'demo', '--json'])).drifted, []);
+  });
+});
+
+// The other direction: the marker says finished and no record stands behind it, which is the one
+// disagreement drift names. Task 1 is manual and never carries a record, so it is never drift.
+test('a done task with no evidence file is named as drifted', () => {
+  inProject({ evidence: [] }, (dir) => {
+    const result = cli(dir, ['plan', 'demo']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^drifted: 2$/m);
+    assert.deepEqual(payloadOf(cli(dir, ['plan', 'demo', '--json'])).drifted, ['2']);
+  });
+
+  // The record removes the disagreement, and with it the line.
+  inProject({ evidence: ['2'] }, (dir) => {
+    const result = cli(dir, ['plan', 'demo']);
+    assert.doesNotMatch(result.stdout, /^drifted:/m);
   });
 });
 
@@ -340,13 +375,13 @@ test('a manual task joins blockedBy, and only an open non-manual task is drifted
 // `claim` accepted the same task. A task with an open marker stays `ready` — the drift is a `check`
 // warning, `TASK_ALREADY_IMPLEMENTED`, and never finished work.
 test('an open task whose outputs already exist stays ready and is the next task', () => {
-  inProject({ markers: { 1: 'x' }, outputs: [...DRIFTED_OUTPUTS] }, (dir) => {
+  inProject({ markers: { 1: 'x' }, evidence: ['1', '2'], outputs: [...DRIFTED_OUTPUTS] }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
     const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
 
     assert.equal(byNumber.get(3).state, 'ready');
     assert.deepEqual(byNumber.get(3).blockedByOpen, []);
-    assert.deepEqual(payload.drifted, ['3'], 'the existing outputs are still reported as drift');
+    assert.deepEqual(payload.drifted, [], 'an existing output is not a marker-and-evidence disagreement');
     assert.ok(payload.frontier.includes('3'));
     assert.equal(payload.next, '3');
   });
@@ -432,7 +467,7 @@ test('a declared list is sorted numerically, so 2 precedes 10', () => {
 });
 
 test('next is null when every ready task is done or claimed', () => {
-  inProject({ markers: { 1: 'x', 3: 'x', 4: 'x', 5: '~' } }, (dir) => {
+  inProject({ markers: { 1: 'x', 3: 'x', 4: 'x', 5: '~' }, evidence: ['1', '2', '3', '4'] }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
 
     assert.equal(payload.next, null);
@@ -443,7 +478,7 @@ test('next is null when every ready task is done or claimed', () => {
   });
 
   // A fully done specification has nothing to hand out either.
-  inProject({ markers: { 1: 'x', 2: 'x', 3: 'x', 4: 'x', 5: 'x', 6: 'x' } }, (dir) => {
+  inProject({ markers: { 1: 'x', 2: 'x', 3: 'x', 4: 'x', 5: 'x', 6: 'x' }, evidence: ['1', '2', '3', '4', '5', '6'] }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
     assert.deepEqual(payload.frontier, []);
     assert.equal(payload.next, null);
@@ -454,7 +489,7 @@ test('next is null when every ready task is done or claimed', () => {
 // Item 6 of the lifecycle cleanup: a finished task is never offered as ready, and a fully closed
 // plan hands out nothing.
 test('a done task is reported as done, never ready and never blocked', () => {
-  inProject({ markers: { 1: 'x', 2: 'x', 3: 'x', 4: 'x', 5: 'x', 6: 'x' } }, (dir) => {
+  inProject({ markers: { 1: 'x', 2: 'x', 3: 'x', 4: 'x', 5: 'x', 6: 'x' }, evidence: ['1', '2', '3', '4', '5', '6'] }, (dir) => {
     const result = cli(dir, ['plan', 'demo']);
 
     assert.equal(result.status, 0, result.stderr);
@@ -470,7 +505,7 @@ test('a done task is reported as done, never ready and never blocked', () => {
 
 test('a claimed task whose outputs exist waits on its dependencies and is never drifted', () => {
   // Both wave-0 tasks are done, so the writer's dependencies are met: the marker alone decides.
-  inProject({ markers: { 1: 'x', 3: '~' }, outputs: DRIFTED_OUTPUTS }, (dir) => {
+  inProject({ markers: { 1: 'x', 3: '~' }, evidence: ['1', '2'], outputs: DRIFTED_OUTPUTS }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
     const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
 

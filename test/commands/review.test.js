@@ -259,7 +259,9 @@ test('an unknown name answers E_SPEC_NOT_FOUND at exit 2', async () => {
 test('review refuses --text and --json as unknown flags and advertises neither', async () => {
   const dir = project();
   try {
-    assert.deepEqual(findVerb('review').flags, ['--close', '--scope', '--agreed-by', '--specs-dir', '--owner']);
+    assert.deepEqual(findVerb('review').flags, [
+      '--close', '--self-review', '--reason', '--scope', '--agreed-by', '--specs-dir', '--owner',
+    ]);
 
     for (const [argv, globals] of [
       [['demo', '--text'], {}],

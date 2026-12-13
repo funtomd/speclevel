@@ -2,8 +2,8 @@
 //
 // The plan comes from `tasks.md` and the wave graph alone: the markers, each task's `Outputs:`, the
 // waves and the `after` edges. The only question asked of the working tree is the one `drifted`
-// answers — whether every output a task declares already exists — so the command reads and writes
-// nothing else.
+// answers — whether a task marked `[x]` has no `evidence/<task>.json` behind it — so the command
+// reads and writes nothing else.
 //
 // A light specification is planned from its own task list: `tasks.md` carries the blocks, the graph
 // carries the waves and `next` is the first open task in wave order, exactly as the heavy lane is
@@ -15,9 +15,10 @@
 // Both lanes take `blockedBy` from the same computation and gate `next` by it: a task is handed out
 // only when every task it waits for is finished. `lightEligible` is that rule for the marker lane
 // and `stateOf` derives `ready` from the same set for the heavy lane, so a payload can never carry
-// `blockedBy: [1]` beside `next: 2`. An existing output is `drifted`, never finished work: the
-// marker alone says a task is done, so an open task stays `ready` and `claim` accepts what `next`
-// offers. `claim`/`done`/`release` import the same three readers and the
+// `blockedBy: [1]` beside `next: 2`. An existing output is never drift: the marker alone says a
+// task is done, so an open task stays `ready` and `claim` accepts what `next` offers, while
+// `drifted` names only a done task whose evidence record is missing. `claim`/`done`/`release` import
+// the same three readers and the
 // same rule (see `src/commands/claim.js`), so the default subject obeys exactly what `next` obeys.
 //
 // `blockedBy` is the union of the derived set (the wave order and the `after` edges) and the
@@ -388,25 +389,6 @@ export function lightEligible(items, blockedBy) {
   });
 }
 
-// An empty `Outputs:` list proves nothing: `Outputs: none` says the task writes nothing, so it is
-// never drifted.
-function allOutputsExist(tree, outputs) {
-  if (outputs.length === 0) {
-    return false;
-  }
-  return outputs.every((output) => {
-    const target = String(output ?? '').trim();
-    if (target === '') {
-      return false;
-    }
-    try {
-      return tree.exists(target) === true;
-    } catch {
-      return false;
-    }
-  });
-}
-
 // The two states of the contract, in their own precedence. A task is ready when everything it
 // waits for is done, and blocked when it is not. An open task whose outputs already exist is not a
 // third state: `check` reports it as `TASK_ALREADY_IMPLEMENTED`, an informational observation, while
@@ -422,13 +404,18 @@ export function stateOf(blockedBy, items, marker = null) {
   return ready ? 'ready' : 'blocked';
 }
 
-// The tasks whose own work may already be in the tree: open, not manual, and every `Outputs:` path
-// present. It rides beside the state as `drifted`, the plan's share of the informational
-// `TASK_ALREADY_IMPLEMENTED` observation, and gates nothing.
-function driftedTasks(tasks, tree) {
+// The done tasks whose evidence record the claim family did not write, read from the specification's
+// own `evidence/<task>.json`. A task marked `[x]` with no record is the one disagreement the plan
+// reports: the marker says finished and no measurement stands behind it. An open task whose
+// `Outputs:` already exist is not drift — with no evidence there is nothing to disagree with, and
+// that observation belongs to `check` as the informational `TASK_ALREADY_IMPLEMENTED`.
+function driftedTasks(tasks, tree, specDir) {
   return tasks.order.filter((number) => {
     const task = tasks.items.get(number);
-    return task.manual !== true && task.marker === OPEN && allOutputsExist(tree, task.outputs);
+    if (task.manual === true || task.marker !== DONE) {
+      return false;
+    }
+    return tree.exists(`${specDir === '' ? '' : `${specDir}/`}evidence/${number}.json`) !== true;
   });
 }
 
@@ -535,7 +522,7 @@ export async function run(name, argv, globals = {}) {
       };
     });
 
-    drifted = light ? [] : driftedTasks(tasks, tree);
+    drifted = light ? [] : driftedTasks(tasks, tree, relativePath(projectRoot, specDir));
     frontier = frontierOf(waves, rows, tasks.items, light);
     next = frontier.length === 0 ? null : frontier[0];
   }

@@ -27,7 +27,10 @@
 // with the claim family's identifier and no model can supply that: the command appends exactly one
 // round, opened with its kind `close` and the reviewer the caller names, and the reviewing skill
 // appends the verdict under that heading (contracts/review.md, "Append-only, and written by the
-// reviewer"). A second closing round is refused — the finished work is judged once.
+// reviewer"). A second closing round is refused — the finished work is judged once. A closing round
+// written by the author himself is the one exception the tool records rather than refuses: with
+// `--self-review --reason <why>` the round carries a `self-review` stamp beside its reviewer, and
+// `close` accepts it only when it is asked for and repeats the same reason.
 //
 // The text round is the bare call and `--close` is its one kind flag, so a second `--close` is
 // `E_REVIEW_KIND`; a text-kind flag is not a flag this row carries and answers the boundary's
@@ -84,10 +87,29 @@ function parseArgs(argv) {
   let specsDir;
   let owner;
   let agreedBy;
+  let reason;
+  let selfReview = false;
   let kind = null;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
+    if (token === '--reason') {
+      const value = tokens[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--reason'");
+      }
+      reason = value;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith('--reason=')) {
+      reason = token.slice('--reason='.length);
+      continue;
+    }
+    if (token === '--self-review') {
+      selfReview = true;
+      continue;
+    }
     if (token === '--specs-dir') {
       const value = tokens[index + 1];
       if (value === undefined) {
@@ -145,7 +167,7 @@ function parseArgs(argv) {
     }
     positionals.push(token);
   }
-  return { positionals, specsDir, owner, scope: scopeEntries.length > 0 ? scopeEntries : undefined, agreedBy, kind: kind ?? KIND_TEXT };
+  return { positionals, specsDir, owner, scope: scopeEntries.length > 0 ? scopeEntries : undefined, agreedBy, kind: kind ?? KIND_TEXT, selfReview, reason };
 }
 
 function pickName(positionals) {
@@ -210,17 +232,35 @@ function resolveReviewer(flag) {
   return reviewer;
 }
 
-// The closing round this command appends: the heading and the date the checker reads, then the two
+// The closing round this command appends: the heading and the date the checker reads, then the
 // fields the review contract owns for this kind. The verdict is not here — it is the reviewing
-// skill's judgement, appended under this heading.
-function closingRoundText(number, date, reviewer) {
-  return [
+// skill's judgement, appended under this heading. A round written by the author himself carries the
+// `self-review` stamp beside its reviewer, so `close` can accept it only when it is asked to.
+function closingRoundText(number, date, reviewer, selfReview) {
+  const lines = [
     `## Round ${number} \u2014 ${date} \u2014 ${SKILL}`,
     '',
     '- kind: close',
     `- reviewer: ${reviewer}`,
-    '',
-  ].join('\n');
+  ];
+  if (selfReview !== null) {
+    lines.push(`- self-review: ${selfReview}`);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+// The reason `--self-review` carries: mandatory, non-empty, and on one line, because it lands on one
+// field line of `review.md` and `close` compares it with its own `--reason`.
+function selfReviewReason(reason) {
+  const value = typeof reason === 'string' ? reason.trim() : '';
+  if (value === '') {
+    throw usage("'--self-review' needs --reason <why>: an empty reason cannot stand for the rule");
+  }
+  if (/[\r\n]/.test(value)) {
+    throw usage("'--reason' names the self-review on one line");
+  }
+  return value;
 }
 
 // Append one block to a review log, leaving every existing byte where it was.
@@ -245,7 +285,7 @@ export async function run(name, argv, globals = {}) {
     throw usage("unknown flag '--json'");
   }
 
-  const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, agreedBy, kind } = parseArgs(argv);
+  const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, agreedBy, kind, selfReview, reason } = parseArgs(argv);
   const specName = pickName(positionals);
 
   // `--scope` records a text round and `--close` opens the closing round; the two are different
@@ -254,6 +294,12 @@ export async function run(name, argv, globals = {}) {
   if (kind === KIND_CLOSE && scopeFlag !== undefined) {
     throw usage("review takes one kind: '--close' and '--scope' cannot be combined");
   }
+  // The self-review exception belongs to the closing round alone: a text round is never written by
+  // this command, so the stamp has nothing to stand for there.
+  if (kind !== KIND_CLOSE && (selfReview || reason !== undefined)) {
+    throw usage("review takes '--self-review' and '--reason' with '--close'");
+  }
+  const selfReviewText = selfReview ? selfReviewReason(reason) : null;
 
   const config = readConfig(rootDir);
   const projectRoot = path.resolve(rootDir);
@@ -285,7 +331,7 @@ export async function run(name, argv, globals = {}) {
     const number = rounds.reduce((highest, round) => Math.max(highest, round.number), 0) + 1;
     const date = new Date().toISOString().slice(0, 10);
     const reviewFile = path.resolve(projectRoot, spec.dir, REVIEW_FILE);
-    writeAtomic(reviewFile, appendRound(spec.files.review, closingRoundText(number, date, reviewer)));
+    writeAtomic(reviewFile, appendRound(spec.files.review, closingRoundText(number, date, reviewer, selfReviewText)));
   } else {
     // `review` records its own round: when the ledger already carries an `APPROVED` round with zero
     // blockers and the caller passes the scope, the same verb copies the round into the fields the

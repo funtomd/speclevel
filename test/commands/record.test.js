@@ -741,3 +741,29 @@ test('a spelling that still omits a path is E_RECORD_SCOPE_NARROW naming it', as
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The defect this case exists for: `scopePaths` split one token on whitespace, so a quoted entry
+// was torn apart and a specification directory whose name holds a space could never be recorded.
+test('a quoted scope entry keeps the spaces of a specification directory name', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-record-space-'));
+  try {
+    write(
+      dir,
+      'specs/my spec/intent.md',
+      ['---', 'kind: heavy', 'status: grilled', 'updated: 2026-12-01', 'revision: 1', '---', '', '# Intent: demo', ''].join('\n'),
+    );
+    write(dir, 'specs/my spec/review.md', ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
+
+    const result = await record(dir, [
+      'my spec',
+      '--scope', '"specs/my spec/intent.md, specs/my spec/review.md"',
+      ...ATTESTATION,
+    ]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.match(result.stdout, /scope 2 path\(s\)/);
+    const text = readFileSync(path.join(dir, 'specs', 'my spec', 'intent.md'), 'utf8');
+    assert.match(text, /^scope: intent\.md, review\.md$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

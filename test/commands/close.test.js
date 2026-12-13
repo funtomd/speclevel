@@ -167,20 +167,23 @@ function evidence(owner = 'alex') {
   }, null, 2)}\n`;
 }
 
-function review(reviewer = 'spec-review', kind = 'close') {
-  return `# Review: demo
-
-## Round 2 — 2026-12-09 — spec-review
-
-- agent: spec-review
-- model: test
-- date: 2026-12-09
-- kind: ${kind}
-- reviewer: ${reviewer}
-- verdict: APPROVED
-
-**Verdict: APPROVED** · 0 blockers
-`;
+function review(reviewer = 'spec-review', kind = 'close', selfReason = null) {
+  const lines = [
+    '# Review: demo',
+    '',
+    '## Round 2 — 2026-12-09 — spec-review',
+    '',
+    '- agent: spec-review',
+    '- model: test',
+    '- date: 2026-12-09',
+    `- kind: ${kind}`,
+    `- reviewer: ${reviewer}`,
+  ];
+  if (selfReason !== null) {
+    lines.push(`- self-review: ${selfReason}`);
+  }
+  lines.push('', '- verdict: APPROVED', '', '**Verdict: APPROVED** · 0 blockers', '');
+  return lines.join('\n');
 }
 
 function write(dir, file, text) {
@@ -459,4 +462,89 @@ test('a round with no kind reads text, and a closing round needs its reviewer', 
   assert.equal(rounds[0].kind, 'text');
   assert.equal(rounds[1].kind, 'close');
   assert.equal(rounds[1].reviewer, 'agent-2');
+});
+
+// The owner's exception for one session: the closing round the author wrote carries its own reason,
+// and `close` accepts it only when it is asked for and repeats the same words.
+test('--self-review closes on a stamped round when the reason agrees', async () => {
+  const dir = cleanProject({ review: review('alex', 'close', 'one session, no second agent was reachable') });
+  try {
+    const { code, stdout } = await command(dir, [
+      'demo', '--self-review', '--reason', 'one session, no second agent was reachable',
+    ]);
+    assert.equal(code, 0);
+    assert.match(stdout, /^demo: in-progress -> done$/m);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a stamped round written by the author still refuses without --self-review', async () => {
+  const dir = cleanProject({ review: review('alex', 'close', 'one session') });
+  try {
+    await refusal(dir, ['demo'], 'E_CLOSE_SELF_REVIEW');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--self-review refuses a round that carries no stamp, as the rule always did', async () => {
+  const dir = cleanProject({ review: review('alex') });
+  try {
+    const sink = capture();
+    await assert.rejects(
+      closeRun('close', ['demo', '--self-review', '--reason', 'one session'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'E_CLOSE_SELF_REVIEW');
+        assert.match(error.description, /written by alex, who closed task 1/);
+        return true;
+      },
+    );
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--self-review refuses a reason that disagrees with the round, never picking one', async () => {
+  const dir = cleanProject({ review: review('alex', 'close', 'one session') });
+  try {
+    const sink = capture();
+    await assert.rejects(
+      closeRun('close', ['demo', '--self-review', '--reason', 'another session'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'E_CLOSE_SELF_REASON');
+        assert.match(error.description, /another session/);
+        assert.match(error.description, /one session/);
+        return true;
+      },
+    );
+    assert.deepEqual(sink.lines, []);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--self-review needs a reason, and --reason needs --self-review', async () => {
+  for (const argv of [
+    ['demo', '--self-review'],
+    ['demo', '--self-review', '--reason', '  '],
+    ['demo', '--reason', 'because'],
+  ]) {
+    const dir = cleanProject({ review: review('alex', 'close', 'one session') });
+    try {
+      const sink = capture();
+      await assert.rejects(closeRun('close', argv, { dir, out: sink.out }), (error) => {
+        assert.equal(error.code, 'E_USAGE', JSON.stringify(argv));
+        assert.equal(error.exit, 2);
+        return true;
+      });
+      assert.deepEqual(sink.lines, []);
+      assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
 });

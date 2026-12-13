@@ -645,7 +645,7 @@ function runOne(name, context) {
       // the one checker entry carries them: a specification with no recorded scope reports nothing
       // here, and the merge gate's `GATE_NOT_APPROVED` owns the absence of a record.
       return [
-        ...checkReview({ text: files.review }),
+        ...checkReview({ text: files.review, strict: context.strict === true }),
         ...checkRecord({ dir, files, tree }),
       ];
     case 'principles':
@@ -1012,6 +1012,8 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     contractFile: artifact === 'contracts' ? file : null,
     amendmentFile: artifact === 'amendments' ? file : null,
     specNames: Array.isArray(opts.specNames) ? opts.specNames : null,
+    // The `--strict` switch, read by the one checker with a finding to escalate (`REVIEW_SELF_CLOSED`).
+    strict: opts.strict === true,
   };
 
   let findings;
@@ -1195,6 +1197,7 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           lanes: opts.lanes,
           bundledLanes: opts.bundledLanes,
           defaultWorkflow: opts.defaultWorkflow,
+          strict: opts.strict === true,
         },
       });
       addSpecResult(report, spec.dir, result.findings, {

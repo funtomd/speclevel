@@ -38,7 +38,7 @@ const VALUE_FLAGS = new Set([
   '--dir', '--specs-dir', '--agent', '--fail-on', '--file', '--only',
   '--base', '--branch', '--commit', '--out', '--owner', '--kind', '--title',
   '--task', '--evidence', '--affects', '--as', '--wave', '--domain', '--code',
-  '--amendment', '--slug', '--agreed-by', '--scope',
+  '--amendment', '--slug', '--agreed-by', '--scope', '--reason',
 ]);
 
 const REQUIRED_NODE_MAJOR = 20;

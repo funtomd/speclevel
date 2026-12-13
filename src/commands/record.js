@@ -137,17 +137,19 @@ function findSpec(tree, specsDir, specName) {
   return found;
 }
 
-// The raw `--scope` entries, flattened: every entry may be a comma list, a space list or one path,
-// and several entries are the same as one. The quotes an agent wraps around a path or a whole list
-// are shell decoration, so they are stripped before the split. The absent or empty value is its own
-// refusal — `E_RECORD_NO_SCOPE`, the code the recording contract states for it — naming the flag
-// rather than a missing path. A scope that is present but incomplete is `E_RECORD_SCOPE_NARROW` in
-// the checker's comparison. The paths are normalised against the specification directory later, once
-// it is known. Exported so the `review` verb reads its scope the same way.
+// The raw `--scope` entries, flattened: every entry may be a comma list or one path, and several
+// entries are the same as one. A quoted entry is one path — the whitespace inside it belongs to the
+// name, never the separator — so `"my spec/tasks.md"` survives a directory name that carries a
+// space, while an unquoted entry is still split on commas and spaces and has its quotes stripped.
+// The absent or empty value is its own refusal — `E_RECORD_NO_SCOPE`, the code the recording
+// contract states for it — naming the flag rather than a missing path. A scope that is present but
+// incomplete is `E_RECORD_SCOPE_NARROW` in the checker's comparison. The paths are normalised
+// against the specification directory later, once it is known. Exported so the `review` verb reads
+// its scope the same way.
 export function scopePaths(value) {
   const raw = Array.isArray(value) ? value : [value];
   const paths = raw
-    .flatMap((entry) => String(entry ?? '').replace(/[`"']/g, '').split(/[,\s]+/))
+    .flatMap((entry) => splitScopeEntry(entry))
     .map((entry) => entry.trim())
     .filter((entry) => entry !== '');
   if (paths.length === 0) {
@@ -156,6 +158,45 @@ export function scopePaths(value) {
       'record: no --scope was given; pass --scope with the paths this round read, comma-separated',
     );
   }
+  return paths;
+}
+
+// One `--scope` entry, split into its paths: a comma separates at the top level and inside a quoted
+// list, and a space separates unquoted words only — a quoted span keeps its spaces as part of the
+// name, so a directory called `my spec` survives as one path.
+function splitScopeEntry(entry) {
+  const paths = [];
+  let current = '';
+  let quote = null;
+  const flush = () => {
+    const text = current.trim();
+    current = '';
+    if (text !== '') {
+      paths.push(text);
+    }
+  };
+  for (const character of String(entry ?? '')) {
+    if (quote !== null) {
+      if (character === quote) {
+        quote = null;
+      } else if (character === ',') {
+        flush();
+      } else {
+        current += character;
+      }
+    } else if (character === '"' || character === "'" || character === '`') {
+      quote = character;
+    } else if (character === ',') {
+      flush();
+    } else if (/\s/.test(character)) {
+      if (current !== '') {
+        flush();
+      }
+    } else {
+      current += character;
+    }
+  }
+  flush();
   return paths;
 }
 

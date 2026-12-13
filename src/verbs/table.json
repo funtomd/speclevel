@@ -150,7 +150,7 @@
       "exit": [0, 1, 2],
       "usage": "review <spec> [--close] [--scope <paths>]",
       "summary": "Print the line that starts the reviewing agent, or copy its APPROVED round with --scope; --close opens the closing round",
-      "flags": ["--close", "--scope", "--agreed-by", "--specs-dir", "--owner"],
+      "flags": ["--close", "--self-review", "--reason", "--scope", "--agreed-by", "--specs-dir", "--owner"],
       "module": "./commands/review.js",
       "door": null
     },
@@ -270,7 +270,7 @@
       "exit": [0, 1, 2],
       "usage": "close <spec>",
       "summary": "Run the five closing checks and mark a finished specification done",
-      "flags": ["--specs-dir"],
+      "flags": ["--self-review", "--reason", "--specs-dir"],
       "module": "./commands/close.js",
       "door": null
     },

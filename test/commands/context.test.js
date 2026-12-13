@@ -190,14 +190,19 @@ test('the five sections appear in order and each heading names its source file',
   });
 });
 
-test('only the requirements the task names are cut, and 1.2 selects requirement 1', () => {
+test('only the requirement the task names is cut, and 1.2 selects its criterion inside it', () => {
   inProject((dir) => {
     const out = cli(dir, ['context', 'demo', '35']).stdout;
     assert.match(out, /### Requirement 1: First behaviour/);
     assert.match(out, /### Requirement 3: Third behaviour/);
     assert.doesNotMatch(out, /### Requirement 2: Second behaviour/);
     assert.doesNotMatch(out, /### Requirement 4: Fourth behaviour/);
-    assert.match(out, /1\. WHEN the first command runs THE CLI SHALL print the first bundle/);
+    assert.match(out, /2\. WHEN the first command finishes THE CLI SHALL exit zero/);
+    assert.doesNotMatch(
+      out,
+      /1\. WHEN the first command runs THE CLI SHALL print the first bundle/,
+      'criterion 1.1 belongs to no task that names only 1.2',
+    );
   });
 });
 
@@ -219,7 +224,7 @@ test('only the named contract is included and the unrelated one is not', () => {
   });
 });
 
-test('verification lists the fenced commands and the selected criteria check refs', () => {
+test('verification lists the fenced commands and only the criteria the task names', () => {
   inProject((dir) => {
     const out = cli(dir, ['context', 'demo', '35']).stdout;
     assert.match(out, /node --test test\/a\.test\.js/);
@@ -228,6 +233,20 @@ test('verification lists the fenced commands and the selected criteria check ref
     assert.match(out, /test\/b\.test\.js/);
     assert.match(out, /test\/c\.test\.js/);
     assert.doesNotMatch(out, /test\/second\.test\.js/);
+    assert.doesNotMatch(out, /`test\/a\.test\.js`/, 'criterion 1.1 is not one of the task\'s checks');
+  });
+});
+
+// The defect this case exists for: a task that names one criterion of a requirement printed the
+// checks of its sibling criteria too, so `claim` handed the worker another task's verification.
+test('one task\'s bundle never carries another task\'s check or file', () => {
+  inProject((dir) => {
+    const mine = cli(dir, ['context', 'demo', '35']).stdout;
+    const other = cli(dir, ['context', 'demo', '4']).stdout;
+    assert.match(mine, /`test\/b\.test\.js`/);
+    assert.match(other, /`test\/fourth\.test\.js`/);
+    assert.doesNotMatch(mine, /test\/fourth\.test\.js/, 'task 35 must not name task 4\'s check');
+    assert.doesNotMatch(other, /test\/b\.test\.js/, 'task 4 must not name task 35\'s check');
   });
 });
 
@@ -261,7 +280,6 @@ test('--json prints one payload that validates against the bundle schema', () =>
     assert.deepEqual(payload.files, ['contracts/cli.md', 'src/one.js', 'src/two.js']);
     assert.deepEqual(payload.verification.commands, ['node --test test/a.test.js', 'echo done']);
     assert.deepEqual(payload.verification.checks, [
-      '`test/a.test.js`',
       '`test/b.test.js`',
       '`test/c.test.js`',
     ]);

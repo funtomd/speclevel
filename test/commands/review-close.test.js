@@ -191,3 +191,59 @@ test('a second closing round is refused and the file is untouched', async () => 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('--self-review writes the closing round with its reason and keeps the reviewer', async () => {
+  const dir = project();
+  try {
+    const { code, stdout } = await review(dir, [
+      'demo', '--close', '--owner', 'agent-3',
+      '--self-review', '--reason', 'one session, no second agent was reachable',
+    ]);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'review demo --close \u00b7 specs/demo/intent.md \u00b7 run /speclevel-review demo\n');
+    const log = read(dir, 'specs/demo/review.md');
+    assert.match(log, /^- kind: close$/m);
+    assert.match(log, /^- reviewer: agent-3$/m);
+    assert.match(log, /^- self-review: one session, no second agent was reachable$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--self-review without a reason is a usage error and writes nothing', async () => {
+  const dir = project();
+  try {
+    for (const argv of [
+      ['demo', '--close', '--owner', 'agent-3', '--self-review'],
+      ['demo', '--close', '--owner', 'agent-3', '--self-review', '--reason', '   '],
+    ]) {
+      const sink = capture();
+      await assert.rejects(reviewRun('review', argv, { dir, out: sink.out }), (error) => {
+        assert.equal(error.code, 'E_USAGE');
+        assert.match(error.description, /--reason/);
+        return true;
+      });
+      assert.equal(sink.lines.join(''), '');
+      assert.throws(() => read(dir, 'specs/demo/review.md'), /ENOENT/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--reason belongs to the closing round alone', async () => {
+  const dir = project();
+  try {
+    const sink = capture();
+    await assert.rejects(
+      reviewRun('review', ['demo', '--reason', 'because'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'E_USAGE');
+        assert.match(error.description, /--close/);
+        return true;
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

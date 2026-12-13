@@ -644,6 +644,25 @@ test('--gate passes a specification whose recorded scope is complete', async () 
   }
 });
 
+// The self-review note is the one finding `--strict` escalates without a warning being present: a
+// project that forbids self-closing turns the observation into the failure of the same switch.
+test('a self-closed review is an info finding a plain run passes and --strict fails', async () => {
+  const dir = fileURLToPath(new URL('../fixtures/review-self-closed', import.meta.url));
+
+  const plain = await check(dir, ['--file', 'specs/demo/review.md']);
+  assert.equal(plain.code, 0);
+  const [info] = plain.report.checked.flatMap((entry) => entry.findings);
+  assert.equal(info.code, 'REVIEW_SELF_CLOSED');
+  assert.equal(info.severity, 'info');
+  assert.equal(info.line, 3);
+  assert.match(info.message, /^closed by the author under self-review: /);
+
+  const strict = await check(dir, ['--file', 'specs/demo/review.md', '--strict']);
+  assert.equal(strict.code, 1);
+  const [escalated] = strict.report.checked.flatMap((entry) => entry.findings);
+  assert.equal(escalated.severity, 'warn');
+});
+
 test('--strict fails the run on a warning while --fail-on=critical passes it', async () => {
   const dir = project();
   try {
