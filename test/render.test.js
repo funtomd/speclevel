@@ -15,7 +15,7 @@ import { renderJson } from '../src/render/json.js';
 function sampleReport() {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/store-admin', [
-    makeFinding('TASK_NO_TESTS', 'tasks.md', 12, 'task 3 has no _Tests_ line'),
+    makeFinding('TASK_NO_TYPE', 'tasks.md', 12, 'task 3 has no _Type_ line'),
     makeFinding('TASK_DUP_NUMBER', 'tasks.md', 23, 'task number 3 repeats'),
     makeFinding('INTENT_VAGUE_TERM', 'intent.md', 7, 'vague term "several" without a number'),
   ], { status: 'grilled', tasks: 12 });
@@ -34,7 +34,7 @@ const EXPECTED_TEXT = [
   '',
   'specs/store-admin',
   'tasks.md:23 TASK_DUP_NUMBER task number 3 repeats',
-  'tasks.md:12 TASK_NO_TESTS task 3 has no _Tests_ line',
+  'tasks.md:12 TASK_NO_TYPE task 3 has no _Type_ line',
   'intent.md:7 INTENT_VAGUE_TERM vague term "several" without a number',
   '',
   '<project>',
@@ -70,7 +70,7 @@ test('renderText closes with exactly one summary line from the report counters',
 test('renderText groups a specification block critical, then warn, then info', () => {
   const lines = renderText(sampleReport()).split('\n');
   const critical = lines.indexOf('tasks.md:23 TASK_DUP_NUMBER task number 3 repeats');
-  const warn = lines.indexOf('tasks.md:12 TASK_NO_TESTS task 3 has no _Tests_ line');
+  const warn = lines.indexOf('tasks.md:12 TASK_NO_TYPE task 3 has no _Type_ line');
   const info = lines.indexOf('intent.md:7 INTENT_VAGUE_TERM vague term "several" without a number');
 
   assert.ok(critical !== -1 && warn !== -1 && info !== -1);

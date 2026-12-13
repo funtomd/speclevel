@@ -23,9 +23,11 @@ function splitLines(text) {
   return String(text ?? '').split(/\r?\n/);
 }
 
-// The part of a reference before its first dot is the requirement number.
+// The part of a reference before its first dot is the requirement number; a light plan's bare
+// acceptance unit `1` is its own requirement number.
 function requirementOf(ref) {
-  return ref.slice(0, ref.indexOf('.'));
+  const cut = ref.indexOf('.');
+  return cut === -1 ? ref : ref.slice(0, cut);
 }
 
 // 1-based line numbers inside a fenced code block. The task-shaped lines in a
@@ -58,6 +60,28 @@ function fencedLines(lines) {
 
 function fieldPresent(blockLines, pattern) {
   return blockLines.some((line) => pattern.test(line.replace(/\r$/, '')));
+}
+
+// A task marked `- [ ]*` or carrying `(optional)` in its title may be left unbuilt, so it is not
+// required to declare its tests.
+function isOptionalTask(task, headerLine) {
+  if (/^- \[[ ~x]\]\*/.test(String(headerLine ?? '').replace(/\r$/, ''))) {
+    return true;
+  }
+  return /\(optional\)/i.test(String(task.title ?? ''));
+}
+
+// A documentation task: `_Type: docs`, or an untyped task whose every named path is a document
+// (`docs/` or a `.md` file). Such a task writes prose, so it is not required to declare tests.
+function isDocsTask(task) {
+  if (task.type === 'docs') {
+    return true;
+  }
+  if (task.type !== null) {
+    return false;
+  }
+  const paths = [...task.files, ...task.outputs];
+  return paths.length > 0 && paths.every((path) => path.startsWith('docs/') || path.endsWith('.md'));
 }
 
 function compareFindings(a, b) {
@@ -155,7 +179,6 @@ export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null,
     if (task.files.length === 0) {
       findings.push(makeFinding('TASK_NO_FILES', file, task.line, `task ${task.number} declares no file`));
     }
-
     // A block's width is the distinct paths on its Files and Outputs lines; Inputs contributes
     // nothing, a path named on both lines counts once, and a block with no file line is already
     // TASK_NO_FILES rather than also a width finding.
@@ -226,7 +249,9 @@ export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null,
     if (!fieldPresent(blockLines, TYPE)) {
       findings.push(makeFinding('TASK_NO_TYPE', file, task.line, `task ${task.number} declares no _Type:`));
     }
-    if (!fieldPresent(blockLines, TESTS)) {
+    // An optional task and a documentation task may be left unbuilt or write no code, so neither is
+    // required to declare a test line.
+    if (!fieldPresent(blockLines, TESTS) && !isOptionalTask(task, blockLines[0]) && !isDocsTask(task)) {
       findings.push(
         makeFinding('TASK_NO_TESTS', file, task.line, `task ${task.number} declares no _Tests:`),
       );
@@ -265,6 +290,8 @@ export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null,
   }
 
   if (knownRequirements !== null) {
+    // Any task that references a requirement covers it, optional or not: marking the deferring task
+    // optional is how a requirement nobody will build stops being reported uncovered.
     for (const number of knownRequirements) {
       if (!referencedRequirements.has(number)) {
         findings.push(

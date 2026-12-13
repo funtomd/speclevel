@@ -299,7 +299,7 @@ test('SEVERITIES is the frozen severity ladder', () => {
 
 test('severityOf resolves a code and throws on an unknown one', () => {
   assert.equal(severityOf('TASK_DUP_NUMBER'), 'critical');
-  assert.equal(severityOf('TASK_NO_TESTS'), 'warn');
+  assert.equal(severityOf('TASK_NO_TESTS'), 'critical');
   assert.equal(severityOf('TASK_STATUS'), 'info');
   assert.throws(() => severityOf('NO_SUCH_CODE'), /unknown finding code/);
 });
@@ -342,7 +342,7 @@ test('summary counts checked findings and global findings together', () => {
   const report = createReport('0.1.0');
 
   addSpecResult(report, 'specs/billing', [
-    makeFinding('TASK_NO_TESTS', 'tasks.md', 9, 'no test line'),
+    makeFinding('TASK_NO_TYPE', 'tasks.md', 9, 'no type line'),
   ], { status: 'grilled', tasks: 2 });
 
   addSpecResult(report, 'specs/store-admin', [
@@ -428,7 +428,7 @@ test('a null line sorts before any numbered line in the same file', () => {
 
 test('sortReport and summarize preserve the accumulated task count and subset', () => {
   const report = createReport('0.1.0');
-  addSpecResult(report, 'specs/a', [makeFinding('TASK_NO_TESTS', 'tasks.md', 1, 'x')], { tasks: 7 });
+  addSpecResult(report, 'specs/a', [makeFinding('TASK_NO_TYPE', 'tasks.md', 1, 'x')], { tasks: 7 });
   report.subset = { files: ['tasks.md'] };
 
   sortReport(report);

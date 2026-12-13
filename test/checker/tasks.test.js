@@ -303,7 +303,7 @@ test('COVERAGE_UNCOVERED_REQUIREMENT names a requirement no task references', ()
   assert.equal(uncovered.length, 1);
   assert.equal(uncovered[0].line, null);
   assert.match(uncovered[0].message, /requirement 2/);
-  assert.equal(uncovered[0].severity, 'warn');
+  assert.equal(uncovered[0].severity, 'critical');
 });
 
 test('both requirement codes are skipped when no intent text is supplied', () => {
@@ -379,6 +379,30 @@ test('TASK_NO_TYPE and TASK_NO_TESTS are reported at the task line', () => {
     ['TASK_NO_TESTS', 7],
     ['TASK_NO_TYPE', 7],
   ]);
+});
+
+test('TASK_NO_TESTS is exempt for an optional task and a documentation task', () => {
+  const optionalStar = doc(block(1, { omit: ['tests'] }).replace('- [ ] 1.', '- [ ]* 1.'));
+  assert.equal(codes(checkTasks({ text: optionalStar })).includes('TASK_NO_TESTS'), false);
+
+  const optionalWord = doc(block(1, { omit: ['tests'], title: 'Note the rule (optional)' }));
+  assert.equal(codes(checkTasks({ text: optionalWord })).includes('TASK_NO_TESTS'), false);
+
+  const docs = doc(block(1, { omit: ['tests'], type: 'docs' }));
+  assert.equal(codes(checkTasks({ text: docs })).includes('TASK_NO_TESTS'), false);
+
+  const untypedDoc = doc(
+    block(1, { omit: ['tests', 'type'], files: ['docs/guide.md'], outputs: ['README.md'] }),
+  );
+  assert.equal(codes(checkTasks({ text: untypedDoc })).includes('TASK_NO_TESTS'), false);
+});
+
+test('an optional task still covers its requirement, so COVERAGE is not reported', () => {
+  const text = doc(
+    block(1, { refs: ['1.1'], title: 'Deferred (optional)' }).replace('- [ ] 1.', '- [ ]* 1.'),
+  );
+  const findings = checkTasks({ text, requirementNumbers: ['1'] });
+  assert.equal(codes(findings).includes('COVERAGE_UNCOVERED_REQUIREMENT'), false);
 });
 
 test('requirement identifiers compare as strings, not as numbers', () => {
