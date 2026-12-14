@@ -83,3 +83,14 @@ test('a project-relative scope path covers its specification-relative artifact',
 test('a specification with no recorded scope reports nothing', () => {
   assert.deepEqual(codes(null), []);
 });
+
+test('the review ledger is never required in the scope it records', () => {
+  const spec = createMemoryTree({
+    'specs/demo/intent.md': intent('intent.md, contracts/cli.md, tasks.md, src/a.js'),
+    'specs/demo/tasks.md': ['# Plan', '', '- [x] 1. A task', '  - Files: `src/a.js`', ''].join('\n'),
+    'specs/demo/contracts/cli.md': '# Contract: cli\n',
+    'specs/demo/review.md': '# Review\n\n### Round 1\n',
+    'src/a.js': 'export const a = 1;\n',
+  });
+  assert.deepEqual(checkRecord({ dir: 'specs/demo', tree: spec }), []);
+});

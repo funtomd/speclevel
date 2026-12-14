@@ -38,7 +38,7 @@ import { checkExplore, scanMisplacedExplore } from './explore.js';
 import { discoverSpecs, isSpecDir, normalizeSpecsDir, primaryArtifact, readSpecFiles, specStatus } from './discover.js';
 import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
-import { checkPrinciples, parseRules } from './principles.js';
+import { checkPrinciples, checkConstitution, parseRules } from './principles.js';
 import { checkIntent, parseRequirements } from './intent.js';
 import { countTotals, checkDerived } from './derived.js';
 import { checkLifecycle, checkAttestation } from './lifecycle.js';
@@ -584,7 +584,20 @@ function runOne(name, context) {
         }),
       ];
     case 'intent':
-      return checkIntent({ text: files.intent });
+      return checkIntent({
+        text: files.intent,
+        tree,
+        // A criterion's test may be written by an open task, so the intent checker sees which paths
+        // an open task promises in `Outputs:` and defers a file or a test it will fill in. The
+        // deferral is tied to the lifecycle: a manual task can declare the path and never finish, so
+        // once the specification is done, shipped or archived the criterion is judged, never deferred.
+        tasks: ['done', 'shipped', 'archived'].includes(context.status)
+          ? []
+          : [...taskSet.items.values()].map((task) => ({
+            outputs: task.outputs,
+            done: task.marker === 'x',
+          })),
+      });
     case 'architecture':
       return checkArchitecture({ text: files.architecture, tree, dir, declared: context.declared });
     case 'seams':
@@ -995,6 +1008,14 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       : sectionFindings(context, custom);
   } else {
     findings = [...runAll(context), ...laneFindings(context)];
+    // The plan answers the project's own rule register: the Constitution Check is judged on the full
+    // run, beside the tasks it belongs to, and only when both the register and the plan exist. An
+    // incremental run stays one checker and one `subset`, so `--only=tasks` never grows this finding.
+    findings.push(...checkConstitution({
+      tasks: discovered.tasks ?? '',
+      file: 'tasks.md',
+      principles: principlesText,
+    }));
     // The exploration link is a property of the specification, judged on the full run only; an
     // incremental run stays one checker and one `subset`.
     findings.push(...checkExplore({

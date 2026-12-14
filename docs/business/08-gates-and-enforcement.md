@@ -50,7 +50,7 @@ changed lines, and its approval and start are judged exactly as the heavy lane's
 | Move | Command | Refused by the command itself |
 | --- | --- | --- |
 | create | `new spec --kind heavy\|light` | a directory already holding an artifact (`E_SPEC_EXISTS`) without `--force`; a bad slug (`E_BAD_NAME`) |
-| `draft` → `grilled` | `status spec grilled` | a heavy grill log with a critical finding (`R_GRILL`); a backward move (`E_TRANSITION`) |
+| `draft` → `grilled` | `review spec`, or `status spec grilled` | a heavy grill log with a critical finding (`R_GRILL`); a backward move (`E_TRANSITION`) |
 | → `approved` | `status spec approved --agreed-by X` | wrong state, no round, wrong verdict, open blockers, no attestor (`R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS`, `R_NO_ATTESTATION`) |
 | → `in-progress` | `start spec --branch B` | no plan (`E_NO_PLAN`); status neither `approved` nor `in-progress` (`R_APPROVED`); a critical check finding (`R_CHECK`); no branch (`E_NO_BRANCH`); a different branch on a repeat (`E_TRANSITION`) |
 | → `done` | `close spec` | open task, missing evidence, critical check, no closing round, a closing verdict that is not `APPROVED`, a reviewer who is the last author (`E_CLOSE_OPEN_TASKS`, `E_CLOSE_NO_EVIDENCE`, `E_CLOSE_CHECK`, `E_CLOSE_NO_REVIEW`, `E_CLOSE_VERDICT`, `E_CLOSE_SELF_REVIEW`) |

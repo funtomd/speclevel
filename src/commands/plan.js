@@ -14,8 +14,10 @@
 //
 // Both lanes take `blockedBy` from the same computation and gate `next` by it: a task is handed out
 // only when every task it waits for is finished. `lightEligible` is that rule for the marker lane
-// and `stateOf` derives `ready` from the same set for the drift lane, so a payload can never carry
-// `blockedBy: [1]` beside `next: 2`. `claim`/`done`/`release` import the same three readers and the
+// and `stateOf` derives `ready` from the same set for the heavy lane, so a payload can never carry
+// `blockedBy: [1]` beside `next: 2`. An existing output is `drifted`, never finished work: the
+// marker alone says a task is done, so an open task stays `ready` and `claim` accepts what `next`
+// offers. `claim`/`done`/`release` import the same three readers and the
 // same rule (see `src/commands/claim.js`), so the default subject obeys exactly what `next` obeys.
 //
 // `blockedBy` is the union of the derived set (the wave order and the `after` edges) and the
@@ -386,8 +388,8 @@ export function lightEligible(items, blockedBy) {
   });
 }
 
-// An empty `Outputs:` list proves nothing: `Outputs: none` says the task writes nothing, so it can
-// never be already implemented.
+// An empty `Outputs:` list proves nothing: `Outputs: none` says the task writes nothing, so it is
+// never drifted.
 function allOutputsExist(tree, outputs) {
   if (outputs.length === 0) {
     return false;
@@ -405,17 +407,24 @@ function allOutputsExist(tree, outputs) {
   });
 }
 
-// The three states of the contract, in their own precedence. A task is drifted only when its marker
-// is ` ` and it is not manual: `~` is claimed — work in flight, which the drift code must not
-// contradict — and a manual task's work is not in the tree at all, so both are exempt exactly as the
-// evidence checker exempts them (`src/checker/evidence.js`). Otherwise the task is ready when
-// everything it waits for is done, and blocked when it is not.
-function stateOf(task, blockedBy, items, tree) {
-  if (task.manual !== true && task.marker === OPEN && allOutputsExist(tree, task.outputs)) {
-    return 'already-implemented';
-  }
+// The two states of the contract, in their own precedence. A task is ready when everything it
+// waits for is done, and blocked when it is not. An open task whose outputs already exist is not a
+// third state: `check` reports it as `TASK_ALREADY_IMPLEMENTED`, an informational observation, while
+// `claim` accepts the task — so the plan keeps it ready and `next` offers it, never `none`. Exported
+// because `next` and the `start` batch read the plan through this one rule instead of restating it.
+export function stateOf(blockedBy, items) {
   const ready = blockedBy.every((number) => items.get(number)?.marker === DONE);
   return ready ? 'ready' : 'blocked';
+}
+
+// The tasks whose own work may already be in the tree: open, not manual, and every `Outputs:` path
+// present. It rides beside the state as `drifted`, the plan's share of the informational
+// `TASK_ALREADY_IMPLEMENTED` observation, and gates nothing.
+function driftedTasks(tasks, tree) {
+  return tasks.order.filter((number) => {
+    const task = tasks.items.get(number);
+    return task.manual !== true && task.marker === OPEN && allOutputsExist(tree, task.outputs);
+  });
 }
 
 // The payload shape `src/schema.js` declares: integers inside `tasks`, decimal strings beside them.
@@ -515,15 +524,13 @@ export async function run(name, argv, globals = {}) {
         number,
         title: task.title,
         wave: waveOf.has(number) ? waveOf.get(number) : null,
-        state: light ? markerState(task) : stateOf(task, blockedBy, tasks.items, tree),
+        state: light ? markerState(task) : stateOf(blockedBy, tasks.items),
         blockedBy,
         blockedByOpen: openBlockers(blockedBy, tasks.items, light),
       };
     });
 
-    drifted = light
-      ? []
-      : rows.filter((row) => row.state === 'already-implemented').map((row) => row.number);
+    drifted = light ? [] : driftedTasks(tasks, tree);
     frontier = frontierOf(waves, rows, tasks.items, light);
     next = frontier.length === 0 ? null : frontier[0];
   }

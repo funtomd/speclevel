@@ -1,9 +1,14 @@
 {
   "only": "intent",
   "codes": [
+    "INTENT_CHECK_UNNAMED",
     "INTENT_NO_SCOPE"
   ],
   "lines": {
+    "INTENT_CHECK_UNNAMED": [
+      21,
+      22
+    ],
     "INTENT_NO_SCOPE": [
       null
     ]

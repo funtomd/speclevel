@@ -1,10 +1,19 @@
 {
   "codes": [
+    "CONSTITUTION_UNANSWERED",
+    "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "LIFECYCLE_BAD_BLOCKERS",
     "TASK_STATUS"
   ],
   "lines": {
+    "CONSTITUTION_UNANSWERED": [
+      null
+    ],
+    "INTENT_CHECK_UNNAMED": [
+      22,
+      23
+    ],
     "KIND_ABSENT": [
       null
     ],

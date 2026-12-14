@@ -9,12 +9,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { run } from '../../src/commands/check.js';
 import { CliError } from '../../src/exit.js';
+
+const CLEAN_FIXTURE = fileURLToPath(new URL('../fixtures/clean', import.meta.url));
 
 const INTENT = `---
 kind: heavy
@@ -636,6 +639,28 @@ test('--gate passes a specification whose recorded scope is complete', async () 
 
     assert.equal(code, 0);
     assert.deepEqual(report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code)), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--strict fails the run on a warning while --fail-on=critical passes it', async () => {
+  const dir = project();
+  try {
+    cpSync(CLEAN_FIXTURE, dir, { recursive: true });
+
+    const relaxed = await check(dir, []);
+    assert.equal(relaxed.code, 0, JSON.stringify(relaxed.report.summary));
+    assert.equal(relaxed.report.summary.critical, 0);
+    assert.ok(relaxed.report.summary.warn > 0, 'the fixture carries at least one warning');
+
+    const strict = await check(dir, ['--strict']);
+    assert.equal(strict.code, 1);
+    assert.deepEqual(strict.report.summary, relaxed.report.summary, 'the report is unchanged');
+    const levels = strict.report.checked
+      .flatMap((entry) => entry.findings)
+      .map((finding) => finding.severity);
+    assert.ok(levels.includes('warn'), 'the report keeps the per-finding level');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

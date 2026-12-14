@@ -581,7 +581,9 @@ function recordedBranch(text) {
 // lane's `grill.md` must hold no critical finding before the state is entered. The light lane keeps
 // its round in the brief's changed lines and has no `grill.md` to judge, so it is never refused here.
 // Only the forward entrance is judged: a same-state no-op and a backward move stay the guard's.
-function assertGrillIsGreen({ spec, primary, slug }) {
+// Exported because `review` is the other verb that opens the text gate at `grilled`, and both must
+// apply the same lock.
+export function assertGrillIsGreen({ spec, primary, slug, label = `status ${slug} grilled` }) {
   if (primary.light || statusOf(primary.text) !== 'draft') {
     return;
   }
@@ -594,7 +596,7 @@ function assertGrillIsGreen({ spec, primary, slug }) {
   }
   throw refusal(
     'R_GRILL',
-    `status ${slug} grilled: the grill reports a critical finding: ${first.code}: ${first.message}`,
+    `${label}: the grill reports a critical finding: ${first.code}: ${first.message}`,
     `speclevel add ${slug} question`,
   );
 }

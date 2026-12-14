@@ -11,7 +11,7 @@ guard's and `done` sits between `in-progress` and `shipped`.
 ```mermaid
 stateDiagram-v2
   [*] --> draft: new writes the template
-  draft --> grilled: status spec grilled
+  draft --> grilled: review spec (or status spec grilled)
   grilled --> approved: status spec approved with the attestation
   approved --> inProgress: start spec --branch
   inProgress --> done: close spec
@@ -41,7 +41,7 @@ scope-change lane of `raise` supplies.
 | State | The verb | What it checks first | What it writes |
 | --- | --- | --- | --- |
 | `draft` | `new` (the template) | the target is free, or `--force` | the skeleton with `status: draft` |
-| `grilled` | `status spec grilled` | a forward move, and on the heavy lane a grill log with no critical finding | `status`, `updated` |
+| `grilled` | `review spec`, or `status spec grilled` | a forward move, and on the heavy lane a grill log with no critical finding | `status`, `updated` |
 | `approved` | `status spec approved` | status `grilled`, a round in `review.md`, `verdict: APPROVED`, `blockers` zero, and an attestor (`--agreed-by`, or the git identity) | `status`, `agreed_by`, `agreed_at`, `updated` |
 | `in-progress` | `start spec --branch` | status exactly `approved` (or the no-op of a repeat), a branch, a non-empty plan | `status`, `branch`, `started`, `updated`, then the work batch |
 | `done` | `close spec` | the six closing gates | `status`, `updated` |
@@ -49,16 +49,18 @@ scope-change lane of `raise` supplies.
 | `archived` | `archive spec` | every task done or manual, `check` critical 0, `blockers` zero, no unsettled amendment | `status`, `archived`, `updated` |
 | `superseded` | `raise spec --kind scope-change --as NEW` | the target name is free and holds no artifact | new suite from the templates, then `status: superseded`, `superseded_by` |
 
-## 4.3 One guard, four entry points
+## 4.3 One guard, five entry points
 
 The guard below owns the ladder. Three locks sit in front of it, in the command layer, and are not
-part of the pure guard: `grilled` reads the heavy lane's `grill.md`, `approved` reads the review round,
-the `verdict` and `blockers`, and `start` runs the in-process `check`. They are drawn in
-[08-gates-and-enforcement.md](08-gates-and-enforcement.md); the diagram here is the guard alone.
+part of the pure guard: `grilled` reads the heavy lane's `grill.md` — the lock `review` and
+`status spec grilled` both apply, because `review` moves a draft to `grilled` itself — `approved`
+reads the review round, the `verdict` and `blockers`, and `start` runs the in-process `check`. They
+are drawn in [08-gates-and-enforcement.md](08-gates-and-enforcement.md); the diagram here is the
+guard alone.
 
 ```mermaid
 flowchart TD
-  CMD["status, start, ship or archive"] --> R{"Frontmatter block parses?"}
+  CMD["status, start, ship, archive or review"] --> R{"Frontmatter block parses?"}
   R -->|"no"| E1["E_IO: the primary artifact has no closed block"]
   R -->|"yes"| S{"Current state is one of the ladder?"}
   S -->|"no"| E2["E_BAD_STATE"]
@@ -104,7 +106,7 @@ flowchart LR
   AP --> CK2["check: LIFECYCLE_NO_ATTESTATION when agreed_by or agreed_at is missing"]
   SV --> CK3["check: LIFECYCLE_NO_COMMIT"]
   SU --> CK4["check: LIFECYCLE_NO_SUPERSEDED_BY"]
-  DO --> CK5["check: LIFECYCLE_STATUS_DRIFT while every task is done and the status is still earlier than shipped"]
+  DO --> CK5["check: LIFECYCLE_STATUS_DRIFT while every task is done and the status is still in-progress"]
 ```
 
 An unknown `status`, a bad date, an unknown `verdict`, a malformed `blockers` value and a status that
@@ -125,9 +127,9 @@ per check it ran, and `start` prints the batch it opened.
 ## 4.6 Measured notes
 
 - The guard and the checker both carry eight states, with `done` between `in-progress` and `shipped`;
-  `close` writes it and `ship` leaves it. `check` reports `LIFECYCLE_STATUS_DRIFT` at warn on a closed
-  `done` specification because every task is done and `done` is still earlier than `shipped`; the
-  state is valid, and `ship` clears the warn.
+  `close` writes it and `ship` leaves it. `check` reports `LIFECYCLE_STATUS_DRIFT` at warn while every
+  task is done and the status is still `in-progress` — the work is finished but `close` has not run;
+  a `done` specification is the closed state and reports nothing.
 - `archive` and `status spec archived` run the same facts: the command loads the task list, the
   amendments and the mechanical check for any target of `archived`, so both doors refuse with
   `E_ARCHIVE_BLOCKED` and `E_AMEND_OPEN` alike. A probe on a fresh template confirmed it: `status

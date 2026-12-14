@@ -47,8 +47,8 @@ starts from a known layout.
 
 #### Acceptance Criteria
 
-1. WHEN the first command runs on an empty directory THEN THE SYSTEM SHALL write the documented layout (check: `test/example.test.js`).
-2. WHEN the first command runs a second time THEN THE SYSTEM SHALL report each planned file as unchanged (check: `npm test`).
+1. WHEN the first command runs on an empty directory THEN THE SYSTEM SHALL write the documented layout (check: `test/example.test.js` > the first command writes the layout).
+2. WHEN the first command runs a second time THEN THE SYSTEM SHALL report each planned file as unchanged (check: `test/example.test.js` > a second run reports each file unchanged).
 
 ### Requirement 2: NEEDS CLARIFICATION
 

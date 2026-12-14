@@ -92,7 +92,7 @@ test('an open task whose every output exists is TASK_ALREADY_IMPLEMENTED; a clai
 
   assert.deepEqual(
     findings.map((finding) => [finding.code, finding.file, finding.line, finding.severity]),
-    [['TASK_ALREADY_IMPLEMENTED', 'tasks.md', lineOf(text, '- [ ] 1.'), 'warn']],
+    [['TASK_ALREADY_IMPLEMENTED', 'tasks.md', lineOf(text, '- [ ] 1.'), 'info']],
   );
 });
 

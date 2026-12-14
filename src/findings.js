@@ -34,6 +34,12 @@ const ERROR_TABLE = [
   ['INTENT_NONE_FOUND', 'warn'],
   ['INTENT_NO_AC', 'critical'],
   ['INTENT_AC_UNTESTABLE', 'critical'],
+  // The adoption split for a criterion that names a test: the old "file only" form is a warning
+  // until a project adopts the analysed form, while a written form that points at a missing file or
+  // a missing test is a hard defect. `check --strict` turns the warning into a failure.
+  ['INTENT_CHECK_UNNAMED', 'warn'],
+  ['INTENT_CHECK_FILE_MISSING', 'critical'],
+  ['INTENT_CHECK_TEST_MISSING', 'critical'],
   ['ARCH_MISSING', 'critical'],
   ['ARCH_MISSING_SECTION', 'warn'],
   ['ARCH_UNREFERENCED_CONTRACT', 'critical'],
@@ -49,16 +55,16 @@ const ERROR_TABLE = [
   ['TASK_NO_FILES', 'critical'],
   ['TASK_NO_REQUIREMENTS_REF', 'warn'],
   ['TASK_UNKNOWN_REQUIREMENT', 'critical'],
-  ['COVERAGE_UNCOVERED_REQUIREMENT', 'warn'],
+  ['COVERAGE_UNCOVERED_REQUIREMENT', 'critical'],
   ['TASK_MALFORMED_CHECKBOX', 'warn'],
   ['TASK_STATUS', 'info'],
   ['TASK_IN_PROGRESS', 'info'],
   ['TASK_NO_OWNER', 'critical'],
   ['TASK_STALE_OWNER', 'warn'],
   ['TASK_NO_TYPE', 'warn'],
-  ['TASK_NO_TESTS', 'warn'],
+  ['TASK_NO_TESTS', 'critical'],
   ['TASK_EVIDENCE_MISSING', 'warn'],
-  ['TASK_ALREADY_IMPLEMENTED', 'warn'],
+  ['TASK_ALREADY_IMPLEMENTED', 'info'],
   ['GRAPH_NO_HEADING', 'warn'],
   ['GRAPH_NO_JSON', 'critical'],
   ['GRAPH_UNCLOSED_JSON', 'critical'],
@@ -86,8 +92,16 @@ const ERROR_TABLE = [
   ['PRINCIPLES_MISSING', 'warn'],
   ['PRINCIPLE_COUNT', 'warn'],
   ['PRINCIPLE_NO_CHECK', 'critical'],
+  // An unfilled register is an adoption state, not a contradiction: a plain check treats the rule as a
+  // warning, while `check --strict` and the merge gate (`--gate`, which fails on any finding) refuse it.
+  ['PRINCIPLE_PLACEHOLDER', 'warn'],
   ['PRINCIPLE_UNKNOWN_CHECK', 'critical'],
   ['PRINCIPLE_VIOLATED', 'critical'],
+  // The plan's answer to the project's own rule register: a tasks.md without its `## Constitution
+  // Check`, one that leaves a rule unanswered, or one whose waiver still holds the template text is
+  // CONSTITUTION_UNANSWERED. It is a warning for a plain `check`, but `--gate` fails on any finding,
+  // so a project that carries principles.md must add the section before its first gated task.
+  ['CONSTITUTION_UNANSWERED', 'warn'],
   ['DERIVED_MISMATCH', 'critical'],
   ['TASK_NO_IO', 'critical'],
   ['TASK_DUPLICATE_OUTPUT', 'critical'],

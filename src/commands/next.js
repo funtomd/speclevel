@@ -5,8 +5,8 @@
 // The reading of the plan is shared with the work batch `start` prints, so the deterministic
 // fallback and the batch can never disagree about what is ready. `plan` stays the plan payload's
 // owner and these are its rules (`src/commands/plan.js`): the waves, the `after` edges, the union of
-// derived and declared blockers, the frontier and the open subset are its exported readers, and
-// `stateOf` is the same rule stated here because `plan` keeps it private. A test pins `next` to the
+// derived and declared blockers, the frontier, the open subset and `stateOf` are its exported
+// readers, and this module imports them rather than restating one. A test pins `next` to the
 // `plan` payload for the same specification, so a rule that drifts fails there instead of in a
 // coordinator's hands.
 
@@ -19,14 +19,11 @@ import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
 import { readText } from '../fs-utils.js';
 import { parseTasks } from '../markers.js';
-import { createTree } from '../tree.js';
 import { NAME_PATTERN, holdsArtifact } from './new.js';
 import {
-  briefBlockedBy, frontierOf, makeBlockedBy, openBlockers, readAfter, readWaves,
+  briefBlockedBy, frontierOf, makeBlockedBy, openBlockers, readAfter, readWaves, stateOf,
 } from './plan.js';
 
-const DONE = 'x';
-const OPEN = ' ';
 const BRIEF = 'brief.md';
 const MARKER_STATE = Object.freeze({ ' ': 'open', '~': 'claimed', x: 'done' });
 
@@ -98,34 +95,6 @@ function readSpecDir(projectRoot, specsDirFlag, specName) {
   return resolveSpec(specsRoot, specName);
 }
 
-// An empty `Outputs:` list proves nothing: `Outputs: none` says the task writes nothing, so it can
-// never be already implemented (the rule `plan` states).
-function allOutputsExist(tree, outputs) {
-  if (outputs.length === 0) {
-    return false;
-  }
-  return outputs.every((output) => {
-    const target = String(output ?? '').trim();
-    if (target === '') {
-      return false;
-    }
-    try {
-      return tree.exists(target) === true;
-    } catch {
-      return false;
-    }
-  });
-}
-
-// The three states `plan` derives for a heavy task, in the same precedence.
-function stateOf(task, blockedBy, items, tree) {
-  if (task.manual !== true && task.marker === OPEN && allOutputsExist(tree, task.outputs)) {
-    return 'already-implemented';
-  }
-  const ready = blockedBy.every((number) => items.get(number)?.marker === DONE);
-  return ready ? 'ready' : 'blocked';
-}
-
 /**
  * Read the plan of one specification from its `tasks.md` and its wave graph.
  *
@@ -140,7 +109,6 @@ export function readPlan(specDir, projectRoot) {
   const tasks = parseTasks(text);
   const graph = parseGraph(text);
   const waves = readWaves(graph);
-  const tree = createTree(projectRoot);
 
   const briefText = readBrief(specDir);
   const brief = briefText === null ? null : parseBrief(briefText);
@@ -158,8 +126,8 @@ export function readPlan(specDir, projectRoot) {
       blockedBy,
       blockedByOpen: openBlockers(blockedBy, tasks.items, light),
       // The light lane reads its state from the marker (`open`, `claimed`, `done`), the heavy lane
-      // from the dependency and drift rules — the two vocabularies `plan` prints.
-      state: light ? (MARKER_STATE[task.marker] ?? 'open') : stateOf(task, blockedBy, tasks.items, tree),
+      // from the dependency rule — the two vocabularies `plan` prints.
+      state: light ? (MARKER_STATE[task.marker] ?? 'open') : stateOf(blockedBy, tasks.items),
     };
   });
 

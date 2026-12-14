@@ -1,8 +1,12 @@
 {
   "codes": [
+    "CONSTITUTION_UNANSWERED",
     "TASK_STATUS"
   ],
   "lines": {
+    "CONSTITUTION_UNANSWERED": [
+      null
+    ],
     "TASK_STATUS": [
       null
     ]

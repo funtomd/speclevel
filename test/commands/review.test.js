@@ -1,9 +1,9 @@
 // `review` (Requirements 12.7, 12.8 and 14.4, contracts/review.md): the door to the reviewing skill.
-// It checks the two preconditions the contract states and prints the line that starts the gate
-// command; the round itself — its verdict, its blockers and the frontmatter fields of a text round —
-// is the skill's, so the command writes no file at all. The text round is the bare call and `--close`
-// selects the closing round, which requires the status `in-progress`; the row carries no other kind
-// flag, so `--text` and the global `--json` are refused as usage errors.
+// It checks its precondition and prints the line that starts the gate command; the round itself — its
+// verdict, its blockers and the frontmatter fields of a text round — is the skill's. The text round
+// opens the gate, so it also moves a `draft` to `grilled`, under the grill lock. The text round is the
+// bare call and `--close` selects the closing round, which requires the status `in-progress`; the row
+// carries no other kind flag, so `--text` and the global `--json` are refused as usage errors.
 //
 // Every case builds a throwaway project in an OS temp directory and calls the command module.
 
@@ -128,14 +128,65 @@ test('a closing round of a specification that is not in-progress is E_REVIEW_STA
   }
 });
 
-test('a text round before grilled is E_REVIEW_STATE and names the verb that moves it', async () => {
+// `review` is the verb that opens the text gate, so a `draft` is moved to `grilled` here — the one
+// write a text round makes — under the same grill lock `status <spec> grilled` applies. The refusal
+// stays for a status that is no lifecycle state at all.
+test('a text round moves a draft to grilled, and a critical grill still refuses the move', async () => {
   const dir = project();
   try {
+    write(dir, 'specs/draft/grill.md', `# Grill: demo
+
+### Q1. What is printed?
+
+**Answer.** The answer line.
+**Change.** One line.
+
+### Q2. What happens on empty input?
+
+**Answer.** The empty-input code.
+**Change.** The error table gained the code.
+
+### Q3. Where does the contract live?
+
+**Answer.** Under the contracts directory.
+**Change.** The architecture names the path.
+`);
+
+    const { code, stdout } = await review(dir, ['draft']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'review draft \u00b7 specs/draft/intent.md \u00b7 run /speclevel-review draft\n');
+    assert.match(
+      readFileSync(path.join(dir, 'specs', 'draft', 'intent.md'), 'utf8'),
+      /^status: grilled$/m,
+      'the text round opened the gate by moving the draft forward',
+    );
+
+    // The same move under a red grill is refused, exactly as `status <spec> grilled` refuses it.
+    write(dir, 'specs/draft/intent.md', intent('draft'));
+    write(dir, 'specs/draft/grill.md', '# Grill: demo\n\n### Q1. What is printed?\n\n**Answer.** ???\n');
     const sink = capture();
     await assert.rejects(reviewRun('review', ['draft'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'R_GRILL');
+      assert.equal(error.exit, 1);
+      assert.match(error.description, /review draft: .*speclevel add draft question/s);
+      return true;
+    });
+    assert.equal(sink.lines.join(''), '');
+    assert.match(readFileSync(path.join(dir, 'specs', 'draft', 'intent.md'), 'utf8'), /^status: draft$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a text round refuses a status the lifecycle does not know', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/odd/intent.md', intent('shipping'));
+    const sink = capture();
+    await assert.rejects(reviewRun('review', ['odd'], { dir, out: sink.out }), (error) => {
       assert.equal(error.code, 'E_REVIEW_STATE');
       assert.equal(error.exit, 1);
-      assert.match(error.description, /speclevel status draft grilled/);
+      assert.match(error.description, /not a lifecycle state/);
       return true;
     });
     assert.equal(sink.lines.join(''), '');

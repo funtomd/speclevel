@@ -2,14 +2,17 @@
 // implies (`specs/schema-profiles-explore/contracts/record.md`, "What the scope must cover").
 //
 // The recording verb writes what the round read; this checker is the judge of whether that was
-// everything. A scope smaller than the specification's own artifact files, the paths its tasks
-// write and the paths its amendments fragment is `RECORD_SCOPE_NARROW` at critical, so a
-// delta-only round becomes detectable instead of discouraged.
+// everything. A round reads the artifacts of the specification, every file under `contracts/`, the
+// task output paths that exist in the tree at the time of the round, and the paths its amendments
+// fragment — the one definition, stated identically in the review skill's `SKILL.md`. The review
+// ledger itself is excluded: it is written by the round, so requiring it would make every recorded
+// scope narrow. A scope smaller than that set is `RECORD_SCOPE_NARROW` at critical, so a delta-only
+// round becomes detectable instead of discouraged.
 //
 // A path a task writes is required only once it exists in the tree: a pre-implementation round
 // cannot have read a file nobody has written yet, so requiring it would make the criterion
-// impossible by construction. A file that is there and was not read is still narrow
-// (`specs/schema-profiles-explore/measurements/spec-defect-scope-rule.md`).
+// impossible by construction. A file that is there and was not read is still narrow. `record` runs
+// the same comparison before it writes (`src/commands/record.js`), through `missingScopePaths`.
 //
 // Pure with respect to the filesystem: every read goes through the Tree port, so the comparison is
 // proved against an in-memory specification and touches no disk. A specification that carries no
@@ -144,9 +147,8 @@ function requiredPaths(files, tree, dir) {
   if (asText(files.grill) !== null) {
     add('grill.md');
   }
-  if (asText(files.review) !== null) {
-    add('review.md');
-  }
+  // The review ledger is written by the round that records this scope, so requiring it would make
+  // every recorded round narrow by construction. It is read as context, never as a required read.
   for (const path of taskPaths(files.tasks)) {
     if (existsIn(tree, clean(path))) {
       add(path);
@@ -172,6 +174,25 @@ function recordedScope(text) {
 }
 
 /**
+ * The paths a round of this specification must have read that `scope` leaves out.
+ *
+ * The one comparison both callers make: `checkRecord` reports it as `RECORD_SCOPE_NARROW` and
+ * `record` refuses the write with `E_RECORD_SCOPE_NARROW` before the field lands, so the two can
+ * never drift about what a complete scope is. `dir` is specification-relative, `files` the
+ * `readSpecFiles` result (read through `tree` when absent), `tree` the Tree port and `scope` the
+ * raw `--scope` entries.
+ */
+export function missingScopePaths({ dir = '', files = null, tree = null, scope = [] } = {}) {
+  const specDir = String(dir ?? '');
+  const discovered = files !== null && files !== undefined && typeof files === 'object'
+    ? files
+    : readSpecFiles(tree, specDir);
+  const recorded = (Array.isArray(scope) ? scope : []).map((entry) => normalize(entry, specDir));
+  return requiredPaths(discovered, tree, specDir)
+    .filter((path) => !recorded.some((entry) => entry === path || entry.endsWith(`/${path}`)));
+}
+
+/**
  * The scope finding of one specification directory, or an empty list.
  *
  * `dir` is specification-relative, `files` the `readSpecFiles` result (read through `tree` when
@@ -183,13 +204,12 @@ export function checkRecord({ dir = '', files = null, tree = null } = {}) {
     ? files
     : readSpecFiles(tree, specDir);
   const primary = primaryArtifact(discovered);
-  const scope = recordedScope(primary.text).map((entry) => normalize(entry, specDir));
+  const scope = recordedScope(primary.text);
   if (scope.length === 0) {
     return [];
   }
 
-  const missing = requiredPaths(discovered, tree, specDir)
-    .filter((path) => !scope.some((entry) => entry === path || entry.endsWith(`/${path}`)));
+  const missing = missingScopePaths({ dir: specDir, files: discovered, tree, scope });
   if (missing.length === 0) {
     return [];
   }

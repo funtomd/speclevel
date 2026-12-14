@@ -524,9 +524,9 @@ test('a project initialised this way reports no PRINCIPLES_MISSING', () => {
     assert.equal(checked.status, 0, checked.stderr);
     const report = JSON.parse(checked.stdout).report;
     assert.deepEqual(
-      report.global.map((finding) => finding.code),
-      [],
-      'the skeleton satisfies the rule grammar it is checked against',
+      [...new Set(report.global.map((finding) => finding.code))],
+      ['PRINCIPLE_PLACEHOLDER'],
+      'the skeleton is a valid register with its placeholders still in place',
     );
 
     // The same run reports the finding when the file is gone, so the assertion above has a subject.

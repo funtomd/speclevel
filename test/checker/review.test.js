@@ -222,3 +222,14 @@ test('severity comes from the catalogue and the file argument is reported', () =
   assert.equal(severityOf('REVIEW_ROUND_INCOMPLETE'), 'warn');
   assert.deepEqual([...REVIEW_VERDICTS], ['APPROVED', 'CHANGES REQUESTED', 'BLOCKED']);
 });
+
+test('a round heading reads the same date and agent with an em dash, a double hyphen or a hyphen', () => {
+  const separators = ['\u2014', '--', '-'];
+  for (const separator of separators) {
+    const text = `# Review: demo\n\n## Round 1 ${separator} 2026-12-09 ${separator} spec-check on model\n\n**Verdict: APPROVED** \u00b7 0 blockers\n`;
+    const [round] = parseRounds(text);
+    assert.equal(round.date, '2026-12-09', `date with ${JSON.stringify(separator)}`);
+    assert.equal(round.agent, 'spec-check on model', `agent with ${JSON.stringify(separator)}`);
+    assert.deepEqual(checkReview({ text }), [], `no finding with ${JSON.stringify(separator)}`);
+  }
+});

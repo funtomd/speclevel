@@ -19,7 +19,10 @@ const DATE_AT_START = /^(\d{4}-\d{2}-\d{2})/;
 const VERDICT_LINE = /^\*\*Verdict:\s*([A-Z ]+)\*\*/;
 const MODE_PART = /^mode\s+(\S+)$/;
 const MODES = Object.freeze(['light', 'heavy']);
-const EM_DASH = '\u2014';
+// A round heading separates its parts with an em dash, but a hyphen or a double hyphen is the same
+// separator: a shell on Windows writes `-`, and a heading must read the same whichever it used. The
+// separator is whitespace-delimited, so a hyphen inside a date (`2026-12-09`) is never a split.
+const HEADING_SEPARATOR = /\s+(?:\u2014|-{1,2})\s+/;
 
 function asText(value) {
   if (value === null || value === undefined) {
@@ -56,16 +59,16 @@ function readMode(verdictLine) {
 }
 
 /**
- * Split a round heading's tail into its em-dash-separated parts.
+ * Split a round heading's tail into its separator-delimited parts.
  *
- * The tail after `## Round <N>` is ` — <date> — <agent>`. The first part that
- * starts with a `YYYY-MM-DD` date is the round's date (a trailing ` ~HH:MM` is
- * ignored); the next non-empty part is the agent sentence. When no part carries
- * a date, the first non-empty part is taken as the agent, so the date gap and
- * the agent gap stay independent defects.
+ * The tail after `## Round <N>` is ` — <date> — <agent>`, where the separator is an em dash, a
+ * hyphen or a double hyphen. The first part that starts with a `YYYY-MM-DD` date is the round's date
+ * (a trailing ` ~HH:MM` is ignored); the next non-empty part is the agent sentence. When no part
+ * carries a date, the first non-empty part is taken as the agent, so the date gap and the agent gap
+ * stay independent defects.
  */
 function readHeadingTail(tail) {
-  const parts = tail.split(EM_DASH).map((part) => part.trim());
+  const parts = tail.split(HEADING_SEPARATOR).map((part) => part.trim());
   const dateIndex = parts.findIndex((part) => DATE_AT_START.test(part));
   const date = dateIndex === -1 ? null : DATE_AT_START.exec(parts[dateIndex])[1];
 

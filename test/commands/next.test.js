@@ -213,6 +213,13 @@ test('next prints the plan\'s task with its wave and its open blockers', async (
     const { code, stdout } = await command(nextRun, dir, 'next', ['demo']);
     assert.equal(code, 0);
     assert.equal(stdout, '1 Write the store \u00b7 wave 0 \u00b7 blocked by none\n');
+
+    // The same task, once its output exists: an open marker keeps it ready, so `next` still offers
+    // what `claim` accepts (the fix for a task that changes code already in the tree).
+    write(dir, 'src/store.js', 'export const value = 1;\n');
+    const again = await command(nextRun, dir, 'next', ['demo']);
+    assert.equal(again.code, 0);
+    assert.equal(again.stdout, '1 Write the store \u00b7 wave 0 \u00b7 blocked by none\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -32,7 +32,10 @@ export function renderText(report) {
   if (lines.length > 0) {
     lines.push('');
   }
-  lines.push(`${specs} specs, ${critical} critical, ${warn} warn, ${info} info`);
+  // The rule register is project-level: `--only=principles` judges `principles.md` and counts no
+  // specification, so the summary names the register instead of reading "0 specs".
+  const subject = report.subset === 'principles' ? 'principle register' : `${specs} specs`;
+  lines.push(`${subject}, ${critical} critical, ${warn} warn, ${info} info`);
 
   return lines.join('\n');
 }

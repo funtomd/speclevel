@@ -1,29 +1,34 @@
 # Principles
 
-Seven rules: six slots, one for each principle of the specification contract, and one worked
-example. A rule is one numbered line and exactly one `Check:` line — `mechanical <id>` names a
-validator check, `review <question>` is asked of the reviewer. Replace a slot's statement with this
-project's own and keep its check, or point the check at another id; the checker reports a rule with
-no check, and a file with fewer than five or more than nine rules.
+Nine rules: one for each slot of the specification contract. A rule is one numbered line and exactly
+one `Check:` line — `mechanical <id>` names a validator check, `review <question>` is asked of the
+reviewer. Replace a slot's statement with this project's own and keep its check, or point the check
+at another id; the checker reports a rule with no check, a rule whose statement is still an unfilled
+slot, and a file with fewer than five or more than nine rules.
 
-1. **Dependencies** — NEEDS CLARIFICATION: what this project may install, and what it never will.
-   Check: review Does the change add a dependency this project has not agreed to?
+1. **Dependencies** — <state this project's dependency rule>
+   Check: review Does the change add a dependency this project has not agreed to keep?
 
-2. **Provenance** — NEEDS CLARIFICATION: the outside tools this project refuses to name in its own files.
-   Check: review Does the change name a tool this project does not use?
+2. **Permissions and roles** — <state who may act, and in which role>
+   Check: review Does the change let a caller do what its role does not allow?
 
-3. **The grilled log** — NEEDS CLARIFICATION: what a specification records before it is approved.
-   Check: review Does the specification carry its question round before it is approved?
+3. **Error conditions** — <state the error rule this project keeps>
+   Check: review Does every error state the condition that raises it, and its exit?
 
-4. **Error conditions** — NEEDS CLARIFICATION: how a contract states the case that raises a code.
-   Check: review Does every error row state the condition that raises it?
+4. **State transitions** — <state the states and the events that move them>
+   Check: review Does the change reach a state without naming the event that moves it there?
 
-5. **The specification root** — NEEDS CLARIFICATION: where a specification lives, and where it may not.
-   Check: review Does an artifact live outside the specification root?
+5. **Budgets** — <state this project's performance, contrast and translation budgets>
+   Check: review Does the change stay inside the project's measured performance, contrast and translation budgets?
 
-6. **One language** — NEEDS CLARIFICATION: the language this repository is written in.
-   Check: review Is the artifact written in the project's language?
+6. **Observability** — <state what the run announces and records>
+   Check: review Can a failure in this change be seen in the run's own output?
 
-7. **Visible behaviour** — a criterion states what a caller observes, so a green check means the
-   behaviour exists rather than that a file does.
-   Check: review Does the criterion name an observable effect?
+7. **Data and migrations** — <state this project's data and migration rule>
+   Check: review Does the change rewrite or delete stored data without a forward migration?
+
+8. **Rollout and rollback** — <state how a change is rolled out and rolled back>
+   Check: review Can this change be rolled back without losing data or time?
+
+9. **Language** — <state the project's language rule>
+   Check: review Is the artifact in the project's language, or a file the language rule names?

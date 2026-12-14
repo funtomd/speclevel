@@ -50,8 +50,8 @@ Nothing beyond that behaviour.
 
 #### Acceptance Criteria
 
-1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
-2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js > the answer).
+2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js > E_EMPTY).
 `;
 
 const ARCHITECTURE = `# Architecture: demo
@@ -118,6 +118,14 @@ const TASKS = `# Tasks: demo
 \`\`\`json
 {"waves":[{"id":1,"tasks":[1]}]}
 \`\`\`
+
+## Constitution Check
+
+- 1. pass
+- 2. pass
+- 3. pass
+- 4. pass
+- 5. pass
 `;
 
 const DUPLICATE_TASKS = `${TASKS}
@@ -156,6 +164,7 @@ const CLEAN = {
   'specs/demo/contracts/core.md': CONTRACT,
   'specs/demo/tasks.md': TASKS,
   'specs/demo/grill.md': GRILL,
+  'test/demo.test.js': "test('the answer', () => {});\ntest('E_EMPTY', () => {});\n",
 };
 
 const CRITICAL = {
@@ -279,6 +288,87 @@ test('a clean specification produces no warn and no critical finding', () => {
   assert.equal(report.summary.critical, 0);
   assert.equal(report.ok, true);
   assert.equal(checked[0].validated, true);
+});
+
+test('a leading byte-order mark is read exactly like a clean artifact', () => {
+  const plain = entryOf(check(CLEAN).report, 'specs/demo');
+  const bom = entryOf(check({ ...CLEAN, 'specs/demo/intent.md': `\uFEFF${INTENT}` }).report, 'specs/demo');
+
+  assert.deepEqual(bom.findings, plain.findings);
+  assert.equal(bom.findings.some((finding) => finding.code === 'LIFECYCLE_NO_FRONTMATTER'), false);
+});
+
+test('a manual task declaring a check file does not defer it once the spec is done', () => {
+  const constitution = ['- 1. pass', '- 2. pass', '- 3. pass', '- 4. pass', '- 5. pass'].join('\n');
+  const tasks = [
+    '# Tasks: demo',
+    '',
+    '- [ ] 1. [M] Add the future test',
+    '  - Files: `test/future.test.js`',
+    '  - Outputs: `test/future.test.js`',
+    '  - Inputs: none',
+    '  - A human writes the test.',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1_',
+    '  - _Tests: yes_',
+    '',
+    '## Task Dependency Graph',
+    '',
+    '```json',
+    '{"waves":[{"id":1,"tasks":[1]}]}',
+    '```',
+    '',
+    '## Constitution Check',
+    '',
+    constitution,
+    '',
+  ].join('\n');
+  const intentFor = (status) => `---
+status: ${status}
+branch: work/demo
+agreed_by: alex
+agreed_at: 2026-12-07
+updated: 2026-12-07
+revision: 1
+---
+
+# Intent: demo
+
+## Scope
+
+One visible behaviour.
+
+## Non-Goals
+
+Nothing.
+
+### Requirement 1: A visible answer
+
+#### Acceptance Criteria
+
+1. WHEN the command runs THE TOOL SHALL print the answer (check: test/future.test.js > the future test).
+`;
+  const filesFor = (status) => ({
+    'principles.md': PRINCIPLES,
+    'specs/demo/intent.md': intentFor(status),
+    'specs/demo/architecture.md': ARCHITECTURE,
+    'specs/demo/contracts/core.md': CONTRACT,
+    'specs/demo/tasks.md': tasks,
+    'specs/demo/grill.md': GRILL,
+  });
+
+  const open = entryOf(check(filesFor('in-progress')).report, 'specs/demo');
+  assert.equal(
+    open.findings.some((finding) => finding.code === 'INTENT_CHECK_FILE_MISSING'),
+    false,
+    'an open manual task defers the criterion',
+  );
+
+  const done = entryOf(check(filesFor('done')).report, 'specs/demo');
+  assert.ok(
+    done.findings.some((finding) => finding.code === 'INTENT_CHECK_FILE_MISSING'),
+    'a done specification judges the criterion, whichever task declares it',
+  );
 });
 
 // The declaration selects the section set: a specification that declares `kind: heavy` is asked for
@@ -405,6 +495,24 @@ test('the incremental mode runs one checker and reports nothing else', () => {
   assert.equal(codes.some((code) => code.startsWith('GRAPH_')), false);
 });
 
+test('the Constitution Check is judged on the full run, never in a --only=tasks subset', () => {
+  const withoutSection = TASKS.replace(/\n## Constitution Check[\s\S]*$/, '\n');
+  const files = { ...CLEAN, 'specs/demo/tasks.md': withoutSection };
+
+  const full = entryOf(check(files).report, 'specs/demo');
+  assert.ok(
+    full.findings.some((finding) => finding.code === 'CONSTITUTION_UNANSWERED'),
+    'the full run reports the missing section',
+  );
+
+  const subset = entryOf(check(files, { artifact: 'tasks' }).report, 'specs/demo');
+  assert.equal(
+    subset.findings.some((finding) => finding.code === 'CONSTITUTION_UNANSWERED'),
+    false,
+    'the incremental tasks run leaves the Constitution Check to the full run',
+  );
+});
+
 test('a specification named as the target is the only one checked', () => {
   const files = {
     'principles.md': PRINCIPLES,
@@ -527,6 +635,14 @@ const LIGHT_TASKS = `# Tasks: demo
 \`\`\`json
 {"waves":[{"id":0,"tasks":["1"]}]}
 \`\`\`
+
+## Constitution Check
+
+- 1. pass
+- 2. pass
+- 3. pass
+- 4. pass
+- 5. pass
 `;
 
 const LIGHT_GRILL = `# Grill: demo

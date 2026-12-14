@@ -201,10 +201,14 @@ Before the line, run the one verb that writes the verdict where the merge gate r
 speclevel record <name> --scope <paths> --agreed-by <identity>
 ```
 
-`<paths>` is every path this round read — each artifact of the specification and every file under
-`contracts/`, separated by commas. The verb copies the verdict, the date and the blocker count out
-of the last round; it takes none of them from a flag and refuses a round it cannot copy. A refused
-round is a round to fix, never a record to force.
+`<paths>` is every path this round read: each artifact of the specification, every file under
+`contracts/`, every task output path that exists in the tree at the time of the round, and every
+path an amendment fragment supersedes — the one definition the checker compares against. A task
+output that does not exist yet cannot have been read, so the scope stays complete without it.
+The verb copies the verdict, the date and the blocker count out
+of the last round; it takes none of them from a flag and refuses a round it cannot copy. It checks
+the scope before it writes: one that leaves out a required path is `E_RECORD_SCOPE_NARROW`, naming
+every missing path. A refused round is a round to fix, never a record to force.
 
 `--agreed-by` is the one value the round cannot supply, and it is the identity `status <name>
 approved --agreed-by` takes. On an `APPROVED` round with zero blockers the verb moves the status to
@@ -304,15 +308,22 @@ binding suite, which compares the contract's enumeration with the array the code
 two when they disagree, and by `check`, which reports `SET_UNVALUED` when a count is named without its
 values.
 
-Every `review` principle is a question the merge pass must answer, and the answer is recorded in the
-round whether it passes or fails. Principles 1, 2, 3, 6, 7 and 9 are mechanical: the validator runs
-them and the review does not repeat the work.
+Every rule of the project's `principles.md` whose `Check:` line is `review` is a question the merge
+pass must answer, and the answer is recorded in the round whether it passes or fails. The shipped
+template gives every one of its nine rules a `review` question, so the table names all nine, keeping
+each number only as a pointer so a renumbered register never sends a blocker at the wrong rule.
 
-| Principle | The question | A failing answer |
+| Rule | The question | A failing answer |
 | --- | --- | --- |
-| 4 | Does any acceptance criterion name an implementation detail instead of an observable effect? | becomes a blocker citing `violates principle 4` |
-| 5 | Does every step that can take more than a second announce itself before it blocks? | becomes a blocker citing `violates principle 5` |
-| 8 | Does the grill log record every decision that fixed a scope boundary, an interface, a data shape or a non-goal — or does it only list questions that changed nothing? | becomes a blocker citing `violates principle 8` |
+| 1 — Dependencies | Does the change add a dependency this project has not agreed to keep? | becomes a blocker citing `violates principle 1` |
+| 2 — Permissions and roles | Does the change let a caller do what its role does not allow? | becomes a blocker citing `violates principle 2` |
+| 3 — Error conditions | Does every error state the condition that raises it, and its exit? | becomes a blocker citing `violates principle 3` |
+| 4 — State transitions | Does the change reach a state without naming the event that moves it there? | becomes a blocker citing `violates principle 4` |
+| 5 — Budgets | Does the change stay inside the project's measured performance, contrast and translation budgets? | becomes a blocker citing `violates principle 5` |
+| 6 — Observability | Can a failure in this change be seen in the run's own output? | becomes a blocker citing `violates principle 6` |
+| 7 — Data and migrations | Does the change rewrite or delete stored data without a forward migration? | becomes a blocker citing `violates principle 7` |
+| 8 — Rollout and rollback | Can this change be rolled back without losing data or time? | becomes a blocker citing `violates principle 8` |
+| 9 — Language | Is the artifact in the project's language, or a file the language rule names? | becomes a blocker citing `violates principle 9` |
 
 A finding that touches a repository rule cites it as `violates principle <n>`, so the blocker is
 anchored to a rule instead of a taste.

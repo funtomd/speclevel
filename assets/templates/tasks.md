@@ -40,3 +40,19 @@ depends on it waits.
 A task in a wave starts after every wave it depends on, and after every earlier wave when
 `dependsOn` is absent. The `after` map states the order inside a wave, and the block order in this
 file follows the waves.
+
+## Constitution Check
+
+Every rule of the project's `principles.md` is answered here, one line per rule id in order. The
+author replaces each waiver with the project's own reason, or with `pass`. `- 4. pass` answers rule 4
+with no caveat; `- 4. waived: <reason>` is a rule this project does not need, with the reason stated.
+
+- 1. waived: <reason why this project does not need rule 1>
+- 2. waived: <reason why this project does not need rule 2>
+- 3. waived: <reason why this project does not need rule 3>
+- 4. waived: <reason why this project does not need rule 4>
+- 5. waived: <reason why this project does not need rule 5>
+- 6. waived: <reason why this project does not need rule 6>
+- 7. waived: <reason why this project does not need rule 7>
+- 8. waived: <reason why this project does not need rule 8>
+- 9. waived: <reason why this project does not need rule 9>

@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "INTENT_CHECK_FILE_MISSING"
+  ],
+  "lines": {
+    "INTENT_CHECK_FILE_MISSING": [
+      21
+    ]
+  }
+}

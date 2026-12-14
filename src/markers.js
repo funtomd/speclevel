@@ -47,7 +47,9 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const STATE_LINE = /^State:(?:\s+(\S+))?[ \t]*$/;
 
 const MANUAL_PREFIX = /^\[M\](?:[ \t]|$)/;
-const REFERENCE = /^[0-9]+\.[0-9]+[a-z]?$/;
+// A criterion reference: the heavy lane writes `N.M`, the light lane cites a bare acceptance unit
+// `N`, so both are accepted here and `requirementOf` reads the leading number either way.
+const REFERENCE = /^[0-9]+(?:\.[0-9]+[a-z]?)?$/;
 const TICKED = /`([^`]+)`/g;
 
 function asText(value) {

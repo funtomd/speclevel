@@ -333,8 +333,8 @@ function tasksText(...markers) {
   ].join('\n');
 }
 
-test('every task done while the status is grilled is LIFECYCLE_STATUS_DRIFT at warn, line null', () => {
-  const text = doc('status: grilled', 'updated: 2026-12-06');
+test('every task done while the status is still in-progress is LIFECYCLE_STATUS_DRIFT at warn, line null', () => {
+  const text = doc('status: in-progress', 'branch: work/x', 'updated: 2026-12-06');
   const tasks = parseTasks(tasksText('x', 'x', 'x'));
   const findings = checkLifecycle({ text, file: 'specs/x/intent.md', tasks });
 
@@ -342,24 +342,23 @@ test('every task done while the status is grilled is LIFECYCLE_STATUS_DRIFT at w
   assert.equal(findings[0].severity, 'warn');
   assert.equal(findings[0].file, 'specs/x/intent.md');
   assert.equal(findings[0].line, null);
-  assert.equal(findings[0].message, 'every one of the 3 tasks is done while the status is grilled');
+  assert.equal(findings[0].message, 'every one of the 3 tasks is done while the status is in-progress');
 });
 
-test('each of the five states earlier than shipped drifts when every task is done', () => {
-  const earlier = [
+test('a closed or not-yet-started status never drifts, even when every task is done', () => {
+  const states = [
     ['draft', []],
     ['grilled', []],
     ['approved', []],
-    ['in-progress', ['branch: work/x']],
     ['done', ['agreed_by: alex', 'agreed_at: 2026-12-06']],
+    ['shipped', ['branch: main', 'shipped: 0a1b2c3']],
   ];
-  for (const [status, extra] of earlier) {
+  for (const [status, extra] of states) {
     const findings = checkLifecycle({
       text: doc(`status: ${status}`, ...extra, 'updated: 2026-12-06'),
       tasks: parseTasks(tasksText('x')),
     });
-    assert.deepEqual(codes(findings), ['LIFECYCLE_STATUS_DRIFT'], status);
-    assert.match(findings[0].message, new RegExp(`status is ${status}$`));
+    assert.deepEqual(codes(findings), [], `${status} must not drift when every task is done`);
   }
 });
 
@@ -407,15 +406,21 @@ test('an unknown status never drifts: the state itself is already a critical fin
 });
 
 test('the drift sits beside the existing findings, it does not replace them', () => {
-  const text = doc('status: grilled', 'updated: 06.12.2026', 'verdict: MAYBE', 'blockers: -1');
+  const text = doc(
+    'status: in-progress',
+    'branch: work/x',
+    'updated: 06.12.2026',
+    'verdict: MAYBE',
+    'blockers: -1',
+  );
   const findings = checkLifecycle({ text, tasks: parseTasks(tasksText('x', 'x')) });
   assert.deepEqual(
     findings.map((finding) => [finding.code, finding.line]),
     [
       ['LIFECYCLE_STATUS_DRIFT', null],
-      ['LIFECYCLE_BAD_DATE', 3],
-      ['LIFECYCLE_UNKNOWN_VERDICT', 4],
-      ['LIFECYCLE_BAD_BLOCKERS', 5],
+      ['LIFECYCLE_BAD_DATE', 4],
+      ['LIFECYCLE_UNKNOWN_VERDICT', 5],
+      ['LIFECYCLE_BAD_BLOCKERS', 6],
     ],
   );
 });

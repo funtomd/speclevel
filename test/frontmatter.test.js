@@ -147,3 +147,16 @@ test('showFileAt reads the stored text at a revision and answers null when the p
   assert.equal(showFileAt('no/such/file-at-head.txt', 'HEAD', root), null);
   assert.equal(showFileAt('package.json', 'no-such-ref-xyz', root), null);
 });
+
+test('a leading byte-order mark is ignored by the frontmatter parse', () => {
+  const parsed = parseFrontmatter('\uFEFF---\nstatus: grilled\nbranch: feature/x\n---\nbody\n');
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.fields, { status: 'grilled', branch: 'feature/x' });
+  assert.equal(parsed.bodyStart, '---\nstatus: grilled\nbranch: feature/x\n---\n'.length);
+});
+
+test('setFields drops a leading byte-order mark rather than carrying it into the rewrite', () => {
+  const next = setFields('\uFEFF---\nstatus: grilled\n---\nbody\n', { status: 'approved' });
+  assert.equal(next.startsWith('\uFEFF'), false);
+  assert.match(next, /^---\nstatus: approved\n---\n/);
+});

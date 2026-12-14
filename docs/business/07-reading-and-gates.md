@@ -66,8 +66,10 @@ flowchart TD
 
 `--only` accepts `intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`, `principles`,
 `amendments`, `deviations`, plus the light lane's `brief`, `kind` and `prose`. `--file` infers the
-same checker from the path. A subset run is milliseconds, with no model call and no network: it is
-the loop the author runs after every block.
+same checker from the path. `principles` is project-level: `--only=principles` judges the whole
+register and counts no specification, so its summary names the register rather than reading
+`0 specs`. A subset run is milliseconds, with no model call and no network: it is the loop the author
+runs after every block.
 
 A whole-specification run (one target) takes that specification's `.run.json` lock and announces each
 stage before it blocks; a subset run, a gate and a project-wide run take no lock and write nothing.
@@ -99,12 +101,16 @@ light declaration cannot survive. The gate cannot be combined with `--all`.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | the command did what was asked; for `check`, no finding at or above `--fail-on` |
-| 1 | a finding at or above `--fail-on`, or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY` and the surface's own refusals) |
+| 0 | the command did what was asked; for `check`, no finding that fails the run (`--fail-on`, or any warning under `--strict`) |
+| 1 | a finding that fails the run, or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY` and the surface's own refusals) |
 | 2 | an execution fault: a usage error, a missing path, an unwritable file, a configuration that does not parse |
 
-`--fail-on` is `critical` by default, and also takes `warn` and `none`. The code is part of the
-command contract: a script can tell a refusal from a fault without reading the message.
+`--fail-on` is `critical` by default, and also takes `warn` and `none`. `--strict` is the adoption
+switch: it fails the run on any warning, whatever `--fail-on` says, while the report keeps each
+finding's own level, so a project that wants the guarantees the checkers describe runs
+`speclevel check specs --strict` in CI. Under `--gate` every finding already fails the run, so
+`--strict` adds nothing there. The code is part of the command contract: a script can tell a refusal
+from a fault without reading the message.
 
 ## 7.5 Run state: a lock, an event log, a watcher
 
@@ -140,5 +146,5 @@ live. Run state is kept out of every commit by the `.gitignore` block `init` own
 | `deviations.md` | `raise --kind deviation` |
 | `amendments/*.md` | `raise --kind amendment`, then `amend apply` |
 | `evidence/TASK.json` | `claim` (opens) and `done` (completes) |
-| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `raise --kind scope-change`, and the review skill's three fields |
+| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `review` (the `draft` → `grilled` move), `raise --kind scope-change`, and the review skill's three fields |
 | `.run.json`, `.run.jsonl` | a whole `check` run only |

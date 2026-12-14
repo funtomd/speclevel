@@ -13,6 +13,7 @@ import { createMemoryTree } from '../../src/tree.js';
 import {
   FORBIDDEN_NAMES,
   MECHANICAL_CHECKS,
+  checkConstitution,
   checkPrinciples,
   parseRules,
   readForbiddenNames,
@@ -501,4 +502,77 @@ test('severity comes from the catalogue and the file argument is reported', () =
   assert.equal(severityOf('PRINCIPLE_NO_CHECK'), 'critical');
   assert.equal(severityOf('PRINCIPLE_UNKNOWN_CHECK'), 'critical');
   assert.equal(severityOf('PRINCIPLE_VIOLATED'), 'critical');
+});
+
+const TWO_RULES = `# Principles
+
+1. **One** — the first rule.
+   Check: review Is the first rule kept?
+
+2. **Two** — the second rule.
+   Check: review Is the second rule kept?
+`;
+
+function planWith(body) {
+  return `# Tasks
+
+- [ ] 1. One
+  - Files: \`a.js\`
+  - Outputs: \`a.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Constitution Check
+
+${body}
+`;
+}
+
+test('PRINCIPLE_PLACEHOLDER names a rule whose statement is still an unfilled slot', () => {
+  const text = TWO_RULES.replace('the second rule.', 'NEEDS CLARIFICATION: the second rule.');
+  const [finding] = checkPrinciples({ text }).filter((item) => item.code === 'PRINCIPLE_PLACEHOLDER');
+
+  assert.equal(finding.line, 6);
+  assert.equal(severityOf('PRINCIPLE_PLACEHOLDER'), 'warn');
+  assert.match(finding.message, /NEEDS CLARIFICATION/);
+});
+
+test('CONSTITUTION_UNANSWERED judges the plan against the rules it answers', () => {
+  assert.equal(severityOf('CONSTITUTION_UNANSWERED'), 'warn');
+
+  const missing = checkConstitution({ tasks: '# Tasks\n', principles: TWO_RULES });
+  assert.deepEqual(missing.map((finding) => [finding.code, finding.line]), [['CONSTITUTION_UNANSWERED', null]]);
+
+  // A plan that answers every rule passes, whether by `pass` or by a reasoned `waived`.
+  assert.deepEqual(
+    checkConstitution({ tasks: planWith('- 1. pass\n- 2. pass'), principles: TWO_RULES }),
+    [],
+  );
+  assert.deepEqual(
+    checkConstitution({ tasks: planWith('- 1. pass\n- 2. waived: not applicable here'), principles: TWO_RULES }),
+    [],
+  );
+
+  // A rule left out is unanswered at no line.
+  assert.deepEqual(
+    checkConstitution({ tasks: planWith('- 1. pass'), principles: TWO_RULES })
+      .map((finding) => [finding.code, finding.line]),
+    [['CONSTITUTION_UNANSWERED', null]],
+  );
+
+  // An id the register does not define is reported on its own line.
+  const unknown = checkConstitution({ tasks: planWith('- 1. pass\n- 2. pass\n- 9. pass'), principles: TWO_RULES });
+  assert.equal(unknown.length, 1);
+  assert.match(unknown[0].message, /rule 9/);
+  assert.equal(unknown[0].line, 15);
+
+  // A `waived` with no reason is not an answer.
+  const noReason = checkConstitution({ tasks: planWith('- 1. pass\n- 2. waived:'), principles: TWO_RULES });
+  assert.equal(noReason.length, 1);
+  assert.match(noReason[0].message, /waived without a reason/);
+
+  // A project without principles.md keeps its behaviour.
+  assert.deepEqual(checkConstitution({ tasks: planWith('- 1. pass'), principles: null }), []);
 });

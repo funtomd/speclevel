@@ -26,7 +26,7 @@ import { parseLane, FRAME } from '../schema.js';
 import { createTree } from '../tree.js';
 import { version } from '../version.js';
 
-const BOOLEAN_FLAGS = new Set(['--all', '--refs', '--gate', '--watch', '--no-color']);
+const BOOLEAN_FLAGS = new Set(['--all', '--refs', '--gate', '--watch', '--no-color', '--strict']);
 const VALUE_FLAGS = new Set(['--specs-dir', '--fail-on', '--file', '--only', '--base']);
 const FAIL_ON = Object.freeze(['critical', 'warn', 'none']);
 
@@ -490,6 +490,8 @@ async function runGate({ rootDir, specsDir, base, json, out }) {
     out(`${specs} specs, ${critical} critical, ${warn} warn, ${info} info\n`);
   }
 
+  // The gate fails on any finding it reports, its own critical ones included; `--strict` adds nothing
+  // here, because the gate never runs the full check whose warnings `--strict` would escalate.
   return findings.length > 0 ? EXIT_FINDINGS : EXIT_OK;
 }
 
@@ -570,10 +572,14 @@ export async function run(name, argv, globals = {}) {
     throw usage('check takes at most one path');
   }
 
-  const failOn = flags['--fail-on'] === undefined ? 'critical' : flags['--fail-on'];
-  if (!FAIL_ON.includes(failOn)) {
-    throw usage(`unknown --fail-on value "${failOn}"`);
+  const failOnFlag = flags['--fail-on'];
+  if (failOnFlag !== undefined && !FAIL_ON.includes(failOnFlag)) {
+    throw usage(`unknown --fail-on value "${failOnFlag}"`);
   }
+  // `--strict` is the adoption switch: any warning fails the run, whatever `--fail-on` says. The
+  // report itself keeps every finding's own level, so a CI log still shows which are warnings.
+  const strict = flags['--strict'] === true;
+  const failOn = strict ? 'warn' : (failOnFlag === undefined ? 'critical' : failOnFlag);
 
   const only = flags['--only'];
   // `--only` is the frozen set plus any artifact id a declared lane defines; the lane files live in

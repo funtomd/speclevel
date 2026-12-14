@@ -113,9 +113,10 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 
 The verb surface is one closed table. `speclevel --help` prints it, an unknown verb is a usage error
 that lists it, and every row states its argument, its preconditions, the artifact it writes, the
-skill it dispatches to and its exit codes. The table names only verbs whose module ships, so the list
-grows with the tool and never advertises a command that would answer an internal error; an authoring
-verb measures its own door before it prints the skill line.
+skill it dispatches to and its exit codes. `speclevel <verb> --help` prints that one verb's usage
+line and flags. The table names only verbs whose module ships, so the list grows with the tool and
+never advertises a command that would answer an internal error; an authoring verb measures its own
+door before it prints the skill line.
 
 ```sh
 speclevel init
@@ -160,11 +161,15 @@ carry it prints the verb list with one question instead of guessing.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
-requirements. `architecture.md` holds the components, the data model, the error model, the CLI surface
-and the testing strategy. `contracts/*.md` fix the interfaces and every error code with the condition
-that raises it. `tasks.md` is the plan: one numbered block per task with its files, inputs, outputs and
-wave. `grill.md` records the questions that changed the scope. `review.md` logs each semantic round.
-`amendments/` and `deviations.md` record a change to a specification that is already approved.
+requirements, each acceptance criterion naming the file and the text the file must contain, as
+`(check: <file> > <text>)` — a plain substring, not a parsed test declaration — or a command that
+proves it, as `(check: cmd: <command>)`. `architecture.md` holds the components, the data model, the
+error model, the CLI surface and the testing strategy. `contracts/*.md` fix the interfaces and every
+error code with the condition that raises it. `tasks.md` is the plan: one numbered block per task with
+its files, inputs, outputs and wave, plus a `## Constitution Check` that answers the project's rules,
+one line per rule. `grill.md` records the questions that changed the scope. `review.md` logs each
+semantic round. `amendments/` and `deviations.md` record a change to a specification that is already
+approved.
 
 A specification moves forward through eight states — `draft`, `grilled`, `approved`, `in-progress`,
 `done`, `shipped`, `archived` and `superseded` — and its frontmatter is written by `status`, `start`,
@@ -206,7 +211,9 @@ one specification's line. Both read verbs take `--json`. When an agent's account
 stands is in doubt, `speclevel list` and `speclevel status <name>` are the state report and
 `speclevel next <name>` is the step command: both read the files and call no model. `review <name>`
 prints `review <name> · <artifact> · run /speclevel-review <name>`, the command that starts the
-reviewing agent, and with `--close` the closing round's. It also adds `update`, which reinstalls the
+reviewing agent, and with `--close` the closing round's. A `draft` is moved to `grilled` by that same
+call, under the grill lock, so `review` opens the text gate the flow hands it; a status the lifecycle
+does not know is refused. It also adds `update`, which reinstalls the
 integration files for the version the binary ships, prints both versions and leaves a file the user
 changed alone until `--force` names it, and `close <name>`, which marks a finished specification
 `done`. `status <name> <state>`
@@ -215,7 +222,9 @@ and otherwise falls back to `git config user.name`, then `git config user.email`
 takes is `record <name> --scope <paths> --agreed-by <id>`: it copies the last round into the frontmatter
 and, on `APPROVED` with zero blockers, moves a `grilled` or `in-progress` specification to `approved` with
 that attestor and the round's date — the same record `status <name> approved` writes, so the state it
-produces passes `check` and is accepted by `start`.
+produces passes `check` and is accepted by `start`. The scope must be every path the round read —
+the artifacts, `contracts/` and the task outputs that already exist — and `record` refuses a narrow one
+with `E_RECORD_SCOPE_NARROW`, naming every missing path, before it writes a field.
 
 Five commands carry a single task from free to done:
 
@@ -232,7 +241,10 @@ closed, an evidence record per task, `check` with no critical, and a closing rev
 by an agent other than the last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>`
 then records the merged commit and is the only command that writes `shipped`.
 
-`plan` returns the waves, every task's `blockedBy` set and the single next task. `context` prints the
+`plan` returns the waves, every task's `blockedBy` set and the single next task. A task with an open
+marker is ready as soon as everything it waits for is done, even when its declared outputs already
+exist: `check` reports that as an informational `TASK_ALREADY_IMPLEMENTED` note, and the plan never
+treats it as finished work. `context` prints the
 bundle a worker needs: the governing requirements, the architecture sections that touch its files, the
 contracts it names, its task block and its verification commands. `claim` writes `evidence/<task>.json`
 and moves the marker to `~`; `done` fills the evidence from the git diff and moves the marker to `x`;
@@ -368,7 +380,9 @@ speclevel check --file specs/demo/tasks.md
 ```
 
 `--only` names an artifact — `intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`,
-`principles`, `amendments` or `deviations` — and `--file` infers the same checker from the path. For a
+`principles`, `amendments` or `deviations` — and `--file` infers the same checker from the path.
+`principles` is the project-level rule register: `--only=principles` judges the whole register and
+counts no specification, so its summary names the register rather than reading `0 specs`. For a
 pull request, the merge gate judges the specifications the diff touched:
 
 ```sh
@@ -380,14 +394,28 @@ speclevel lane <spec>
 or that still carries blockers, and whose `light` lane the diff itself raises. `lane` prints the
 declared lane, the facts behind it and the triggers that fired, and exits 0 whatever the verdict.
 
+`--strict` is the adoption switch: it makes any warning fail the run, whatever `--fail-on` says. The
+report keeps each finding's own level, so a CI log still shows which lines are warnings. Under `--gate`
+every finding already fails the run, so `--strict` adds nothing there. A project that wants the
+guarantees the checkers describe runs `speclevel check specs --strict` in CI.
+
+## Migrating to 0.3
+
+A project that carries `principles.md` must give every plan a `## Constitution Check` before its first
+gated task: `check --gate` fails on any finding, warnings included, so an unanswered register is a
+refusal. Add the section to `tasks.md` — one `- <n>. pass` or `- <n>. waived: <reason>` line per rule —
+and replace the template's angle-bracket placeholders with the project's own answers. Run
+`check --strict` only after the section is in place; before it, `--strict` fails on the very finding the
+section answers.
+
 ## Exit codes
 
 The exit code is part of the command contract:
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | The command did what was asked; for `check`, no finding at or above `--fail-on` |
-| 1 | `check` found a finding at or above `--fail-on`, or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`) |
+| 0 | The command did what was asked; for `check`, no finding that fails the run (`--fail-on`, or any warning under `--strict`) |
+| 1 | `check` found a finding that fails the run (`--fail-on`, or any warning under `--strict`), or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`) |
 | 2 | An execution error, such as a usage error, a missing path or an unwritable file |
 
 ## The worked example

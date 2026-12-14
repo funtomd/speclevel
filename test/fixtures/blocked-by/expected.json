@@ -1,5 +1,7 @@
 {
   "codes": [
+    "CONSTITUTION_UNANSWERED",
+    "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "TASK_BLOCKED_BY_CYCLE",
     "TASK_BLOCKED_BY_FORWARD",
@@ -8,6 +10,13 @@
     "TASK_STATUS"
   ],
   "lines": {
+    "CONSTITUTION_UNANSWERED": [
+      null
+    ],
+    "INTENT_CHECK_UNNAMED": [
+      21,
+      22
+    ],
     "KIND_ABSENT": [
       null
     ],
