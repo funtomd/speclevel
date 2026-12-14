@@ -36,13 +36,13 @@ specification.
 
 **Execution.** `plan` gives waves, dependencies and the next ready task; `context` assembles the
 bundle one task needs; `claim`, `done` and `release` move task markers and record which files the
-task touched; `baseline` scaffolds a specification from an existing codebase; the `execute-spec`
+task touched; `baseline` scaffolds a specification from an existing codebase; the `speclevel-execute`
 skill drives the whole round.
 
 **Lifecycle.** Each specification carries its status, its branch and its release commit in the
 frontmatter, and source code points at it by a stable id, so a reference survives the archive.
 
-**Change.** Three lanes chosen by what changed: a deviation (implementation choice, no behaviour
+**Change.** Three change routes chosen by what changed: a deviation (implementation choice, no behaviour
 change), an amendment (behaviour, contract or boundary change, reviewed as a delta and applied with
 the affected tasks reopened), or a scope change (a new specification, the old one superseded).
 
@@ -72,6 +72,5 @@ copy; the validator is covered by fixtures for every finding and every block kin
 three agents on a clean directory; and the README answers "why not the others" with numbers from a
 reproducible comparison.
 
-The specification that answers this wish lives in
-[`../specs/speclevel-mvp/`](../specs/speclevel-mvp/). The decisions taken while turning the wish into
-that specification are recorded in its `grill.md`.
+The specification that answers this wish is a planning artefact kept outside the repository. The
+decisions taken while turning the wish into that specification are recorded in its `grill.md`.

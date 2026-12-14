@@ -1,8 +1,8 @@
 # Idea: task lanes and the command surface (English edition)
 
-This is the second wish for speclevel, after the first specification (`specs/speclevel-mvp/`) laid the
-frame. The Russian edition is [`idea-task-lanes.ru.md`](idea-task-lanes.ru.md); both describe the same
-wish, and [`../specs/task-lanes/`](../specs/task-lanes/) is the specification written from it.
+This is the second wish for speclevel, after the first specification laid the frame. The Russian
+edition is [`idea-task-lanes.ru.md`](idea-task-lanes.ru.md); both describe the same wish. The
+specification written from this wish is a planning artefact kept outside the repository.
 
 ## What it asks for
 
@@ -14,7 +14,9 @@ project.
 ## Decisions that shaped it
 
 1. **Two lanes, not three.** The heavyweight lane keeps intent, architecture, contracts and tasks. The
-   lightweight lane is a single `brief.md`. A bug is a lightweight task with its own gate.
+   lightweight lane is a `brief.md` with its own `tasks.md` plan; its question log is the brief's
+   `Questions:` line or a `grill.md`. A bug is a lightweight task whose brief carries the diagnosis
+   and its own gate.
 2. **The lane is chosen by a rule the tool applies**, from facts: a contract, money, authentication, a
    migration, a deletion, or more than five touched files means heavyweight. Escalating upward is
    always allowed; going downward requires changing the facts.
@@ -25,10 +27,12 @@ project.
 5. **Retro is an artifact.** After a wave it proposes; a mechanical finding becomes a checker rule, a
    judgement finding becomes a reviewer standard. Proposals only.
 6. **One command surface.** `speclevel <verb> <argument>` is the only entry for a human and an agent
-   alike: `new`, `spec`, `task`, `fix`, `check`, `review`, `plan`, `next`, `go`, `status`, `ship`,
-   `archive`, `retro`, `baseline`, `raise`, `amend apply`. A bare call prints usage and state and
-   never routes; an unknown verb exits 2. Free text reaches the same verbs through a closed, tested
-   mapping table, and a resolved command is printed before it acts.
+   alike: `init`, `new`, `spec`, `task`, `fix`, `author`, `check`, `schema`, `list`, `show`, `review`,
+   `stage`, `record`, `plan`, `next`, `go`, `status`, `start`, `ship`, `close`, `archive`, `baseline`,
+   `lane`, `raise`, `add`, `amend apply`, `claim`, `done`, `release`, `context`, `resolve`, `update`,
+   `retro`. A bare call prints the usage and one summary line per specification and decides nothing;
+   an unknown verb exits 2. Free text reaches the same verbs through a closed, tested mapping table,
+   and a resolved command is printed before it acts.
 7. **Per-task `blockedBy` and the frontier.** Work is offered only when its blockers are closed, not
    by wave as a whole.
 8. **`## Seams` in the heavyweight lane.** Each seam names what it catches and what it misses; tests

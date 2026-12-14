@@ -358,7 +358,8 @@ A lane is a data file: `.speclevel/schema/<lane>.yaml` lists the artifacts a spe
 carries, their paths, which are required and which require which. Two lanes ship with the package,
 `light` and `heavy`, and `init` writes a project copy of both; a project file of the same name wins
 over the bundled one, so a lane can be replaced or added without touching the package. `light` asks
-for `intent.md`, `tasks.md` and `grill.md`; `heavy` asks for the frame set. The file is a map under a
+for `brief.md` and `tasks.md` (its question log is the brief's `Questions:` line or a `grill.md`);
+`heavy` asks for the frame set. The file is a map under a
 restricted YAML subset — two spaces per level, `key: value` lines, list items opened by `- `, comment
 lines whose first character is `#` — and a line outside it is `SCHEMA_INVALID` at critical with the
 file and the line.
