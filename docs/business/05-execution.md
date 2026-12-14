@@ -65,9 +65,9 @@ batch is never printed for a red specification.
 `go <spec>` (alias `implement`) is the dispatch door: it refuses with `R_APPROVED` unless the status
 is `approved`, and with `R_NO_READY_TASK` unless the plan hands out a task, then prints
 `go <spec> · load speclevel-execute`. It moves nothing itself; the skill it loads runs the `plan`,
-`claim`, `context`, verification and `done` steps below. `start` is the state door, and after it the
-status is `in-progress`, so `go` is not re-entered for a started specification — the batch is claimed
-directly.
+`claim`, verification and `done` steps below, and `claim` prints the bundle the work reads. `start`
+is the state door, and after it the status is `in-progress`, so `go` is not re-entered for a started
+specification — the batch is claimed directly.
 
 ## 5.3 The task loop
 
@@ -85,7 +85,7 @@ flowchart TD
   C1 -->|"x"| D4["E_TASK_STATE: already done"]
   C1 -->|"claimed by another"| D5["E_TASK_CLAIMED"]
   C1 -->|"open"| WR["Marker [ ], write [~] with the owner and evidence/TASK.json"]
-  WR --> CTX["context spec TASK: the bundle"]
+  WR --> CTX["The bundle the claim printed"]
   CTX --> WORK["Work, or delegate through the optional binding"]
   WORK --> VER["Run the bundle's verification commands in order"]
   VER -->|"every command exits 0"| RVD["Review the diff against Files and Outputs"]
@@ -117,17 +117,20 @@ sequenceDiagram
   A->>T: [ ] to [~] with the owner comment
   A->>E: open task, owner, claimedAt, claimCommit, doneAt null, files []
   A->>A: work, then run the verification commands
-  A->>G: done reads claimCommit..HEAD
+  A->>G: done diffs the claim commit against the working tree
   G-->>A: the paths the task changed
   A->>T: [~] to [x], owner comment dropped
   A->>E: complete doneAt and files
   A->>G: commit tasks.md and evidence/TASK.json only
 ```
 
-Two properties make the record trustworthy: the commit range stops at `HEAD`, so uncommitted work is
-never reported as delivered; and the marker commit is scoped to `tasks.md` and the one evidence file,
-after proving that `tasks.md` differs from `HEAD` only on the subject task's own line (`E_DIRTY`
-otherwise).
+Two properties make the record trustworthy: the diff runs from the claim commit to the working tree, so the
+work a task delivered is recorded whether it was committed or not, and the specification's own directory is
+left out of it — the marker, the state line and the evidence file are bookkeeping, not changed paths, so a
+unit whose tasks touched one file each never trips the lane's breadth trigger. The marker commit is scoped
+to `tasks.md` (and, on the light lane, the brief) and the one evidence file; every other path in the tree is
+left exactly as it was, committed by nobody, and the only uncommitted thing a committing claim refuses is
+another claim's pending marker, which that commit would carry along (`E_DIRTY`).
 
 ## 5.5 The light lane's differences
 

@@ -2,17 +2,16 @@
 // implies (`specs/schema-profiles-explore/contracts/record.md`, "What the scope must cover").
 //
 // The recording verb writes what the round read; this checker is the judge of whether that was
-// everything. A round reads the artifacts of the specification, every file under `contracts/`, the
-// task output paths that exist in the tree at the time of the round, and the paths its amendments
-// fragment — the one definition, stated identically in the review skill's `SKILL.md`. The review
+// everything. A round reads the artifacts of the specification, every file under `contracts/` and the
+// paths its amendments fragment — the one definition the review skill's `SKILL.md` repeats. The review
 // ledger itself is excluded: it is written by the round, so requiring it would make every recorded
 // scope narrow. A scope smaller than that set is `RECORD_SCOPE_NARROW` at critical, so a delta-only
 // round becomes detectable instead of discouraged.
 //
-// A path a task writes is required only once it exists in the tree: a pre-implementation round
-// cannot have read a file nobody has written yet, so requiring it would make the criterion
-// impossible by construction. A file that is there and was not read is still narrow. `record` runs
-// the same comparison before it writes (`src/commands/record.js`), through `missingScopePaths`.
+// A task's own files are never required: a round is recorded before the code it approves exists, and a
+// file a task creates afterwards must not make that correct review read narrow. The work a task
+// produced is guarded by `done` and by its evidence record, not by the scope. `record` runs the same
+// comparison before it writes (`src/commands/record.js`), through `missingScopePaths`.
 //
 // Pure with respect to the filesystem: every read goes through the Tree port, so the comparison is
 // proved against an in-memory specification and touches no disk. A specification that carries no
@@ -25,7 +24,6 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { primaryArtifact, readSpecFiles } from './discover.js';
 
 const AMENDMENTS_DIR = 'amendments';
-const FILES_LINE = /^\s*-\s*Files:\s*(.*)$/;
 const FRAGMENT_HEADING = /^###\s+`([^`]+)`/;
 
 function join(dir, name) {
@@ -50,7 +48,8 @@ function readText(tree, file) {
 
 // A scope entry as the checker compares it: no backticks or quotes, '/' separators, no leading
 // './', no `:line` suffix and no specification-directory prefix, so `specs/x/intent.md`,
-// `x/intent.md` and `intent.md` are one path.
+// `x/intent.md` and `intent.md` are one path. Exported so the recording command normalises a
+// `--scope` entry by the same rule before it stores the field and compares it.
 function clean(raw) {
   return String(raw ?? '')
     .replace(/[`"']/g, '')
@@ -60,32 +59,13 @@ function clean(raw) {
     .trim();
 }
 
-function normalize(raw, dir) {
+export function normalizeScopeEntry(raw, dir) {
   let value = clean(raw);
   const prefix = dir === '' ? '' : `${dir}/`;
   if (prefix !== '' && value.startsWith(prefix)) {
     value = value.slice(prefix.length);
   }
   return value;
-}
-
-// The `Files:` paths of the task plan: every path a task writes, because a round that judged a unit
-// without opening the files that unit writes did not read it.
-function taskPaths(text) {
-  const paths = [];
-  for (const line of String(text ?? '').split(/\r?\n/)) {
-    const match = FILES_LINE.exec(line);
-    if (match === null) {
-      continue;
-    }
-    for (const raw of match[1].split(',')) {
-      const value = raw.trim();
-      if (value !== '') {
-        paths.push(value);
-      }
-    }
-  }
-  return paths;
 }
 
 // The paths the specification's own amendments fragment: each fragment is headed by the file it
@@ -111,20 +91,10 @@ function amendmentPaths(tree, dir) {
   return paths;
 }
 
-// True when the tree holds the path. A caller with no Tree port knows nothing about existence,
-// and requiring the path is the conservative answer: nothing is dropped silently.
-function existsIn(tree, path) {
-  if (tree === null || tree === undefined || typeof tree.exists !== 'function') {
-    return true;
-  }
-  try {
-    return tree.exists(path);
-  } catch {
-    return false;
-  }
-}
-
-// The paths a round of this specification must have read, without duplicates.
+// The paths a round of this specification must have read, without duplicates: the artifacts of the
+// unit, every file under `contracts/`, and the paths its amendments fragment. A task's own files are
+// not here — the code it approves may not exist yet when the round is recorded, and a file that
+// appears afterwards is the task's business, guarded by `done` and its evidence record.
 function requiredPaths(files, tree, dir) {
   const required = [];
   const add = (raw) => {
@@ -149,11 +119,6 @@ function requiredPaths(files, tree, dir) {
   }
   // The review ledger is written by the round that records this scope, so requiring it would make
   // every recorded round narrow by construction. It is read as context, never as a required read.
-  for (const path of taskPaths(files.tasks)) {
-    if (existsIn(tree, clean(path))) {
-      add(path);
-    }
-  }
   for (const path of amendmentPaths(tree, dir)) {
     add(path);
   }
@@ -187,7 +152,7 @@ export function missingScopePaths({ dir = '', files = null, tree = null, scope =
   const discovered = files !== null && files !== undefined && typeof files === 'object'
     ? files
     : readSpecFiles(tree, specDir);
-  const recorded = (Array.isArray(scope) ? scope : []).map((entry) => normalize(entry, specDir));
+  const recorded = (Array.isArray(scope) ? scope : []).map((entry) => normalizeScopeEntry(entry, specDir));
   return requiredPaths(discovered, tree, specDir)
     .filter((path) => !recorded.some((entry) => entry === path || entry.endsWith(`/${path}`)));
 }

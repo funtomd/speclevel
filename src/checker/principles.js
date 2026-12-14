@@ -34,8 +34,12 @@ export const FORBIDDEN_NAMES = Object.freeze({
 const MIN_RULES = 5;
 const MAX_RULES = 9;
 
-// A rule line: `<n>. **<title>** — <statement>`.
-const RULE_LINE = /^(\d+)\. \*\*(.+?)\*\* — (.*)$/;
+// A rule line: `<n>. **<title>** (light) — <statement>`. The shipped register writes an em dash
+// between the title and the statement, but a hyphen or a double hyphen is the same separator:
+// PowerShell and a plain keyboard write those, exactly as a review round heading reads them.
+// Requiring the em dash made a correct register read as empty. `(light)` is optional and marks a rule
+// the light lane must answer; a rule without it is heavy-only.
+const RULE_LINE = /^(\d+)\. \*\*(.+?)\*\*( \(light\))?\s*(?:\u2014|-{1,2})\s+(.*)$/;
 // A `Check:` line inside a rule block.
 const CHECK_LINE = /^\s*Check:(.*)$/;
 const MECHANICAL_CHECK = /^mechanical(?:\s+(\S.*))?$/;
@@ -252,6 +256,7 @@ function toInternalRule(block) {
   return {
     number: Number.parseInt(block.number, 10),
     title: block.title,
+    light: block.light,
     statement,
     check,
     line: block.line,
@@ -271,8 +276,9 @@ function readRules(text) {
       current = {
         number: match[1],
         title: match[2].trim(),
+        light: match[3] !== undefined,
         line: index + 1,
-        head: match[3],
+        head: match[4],
         body: [],
       };
       blocks.push(current);
@@ -293,11 +299,14 @@ function readRules(text) {
  * joined with a space; it stops at a blank line or at the Check line. `check` is
  * `{ kind: 'mechanical'|'review', value }`, or null when the block carries no
  * Check line (or a line that names neither kind; the caller reports that).
+ * `light` is true when the line marked the rule `(light)`, which the light lane
+ * must answer.
  */
 export function parseRules(text) {
   return readRules(text).map((rule) => ({
     number: rule.number,
     title: rule.title,
+    light: rule.light,
     statement: rule.statement,
     check:
       rule.check === null || rule.check.kind === 'unknown'
@@ -586,10 +595,15 @@ export function checkPrinciples(options = {}) {
 
   const rules = readRules(text);
   if (rules.length < MIN_RULES || rules.length > MAX_RULES) {
+    // A register whose every rule is an em dash away from matching is not an empty register: name the
+    // grammar so the author fixes the separator instead of the count.
+    const grammar = rules.length === 0
+      ? '; a rule line reads `<n>. **<title>** \u2014 <statement>`, with an em dash, a hyphen or a double hyphen between the title and the statement'
+      : '';
     push(
       'PRINCIPLE_COUNT',
       null,
-      `${file} holds ${rules.length} rules, outside the ${MIN_RULES} to ${MAX_RULES} allowed`,
+      `${file} holds ${rules.length} rules, outside the ${MIN_RULES} to ${MAX_RULES} allowed${grammar}`,
     );
   }
 
@@ -710,16 +724,22 @@ function readConstitutionSection(text) {
 
 /**
  * Check a plan's answer to the project's own rule register: `tasks.md` carries one
- * `- <n>. pass` or `- <n>. waived: <reason>` line per numbered rule of `principles.md`.
+ * `- <n>. pass` or `- <n>. waived: <reason>` line per numbered rule of `principles.md`
+ * the specification's lane requires.
+ *
+ * `lane` is the specification's own lane, `light` or `heavy` (the default). A light lane requires
+ * the rules marked `(light)` in the register; a heavy lane requires all of them. An answer to a rule
+ * the lane does not require is accepted and produces nothing.
  *
  * The section is demanded only when `principles.md` exists — a project without the file keeps its
- * current behaviour — and only when the plan itself exists. A missing section, a rule the section
- * leaves out, an id `principles.md` does not define and a `waived` with no reason are
+ * current behaviour — and only when the plan itself exists. A missing section, a required rule the
+ * section leaves out, an id `principles.md` does not define and a `waived` with no reason are
  * CONSTITUTION_UNANSWERED on `tasks.md`.
  */
 export function checkConstitution(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
   const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'tasks.md';
+  const lane = input.lane === 'light' ? 'light' : 'heavy';
   const tasks = asText(input.tasks);
   const principles = input.principles;
   if (tasks.trim() === '' || principles === null || principles === undefined || asText(principles).trim() === '') {
@@ -729,6 +749,7 @@ export function checkConstitution(options = {}) {
   if (rules.length === 0) {
     return [];
   }
+  const required = lane === 'light' ? rules.filter((rule) => rule.light) : rules;
 
   const findings = [];
   const section = readConstitutionSection(tasks);
@@ -775,14 +796,14 @@ export function checkConstitution(options = {}) {
     );
   }
 
-  for (const rule of rules) {
+  for (const rule of required) {
     if (!answered.has(String(rule.number))) {
       findings.push(
         makeFinding(
           'CONSTITUTION_UNANSWERED',
           file,
           null,
-          `rule ${rule.number} is not answered in the Constitution Check`,
+          `rule ${rule.number} is not answered in the Constitution Check, which a ${lane} specification requires`,
         ),
       );
     }

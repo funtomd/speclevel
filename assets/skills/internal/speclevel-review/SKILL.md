@@ -19,7 +19,8 @@ for a person who has one.
 **A review that edits what it reviews is not a review.** The skill may not edit any artifact:
 `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, every file under `contracts/`, and every
 earlier round of `review.md`. The only write is one appended round in `specs/<name>/review.md`; the
-fields the merge gate reads are written by `speclevel record`, never by hand. A request to change
+fields the merge gate reads are written by `speclevel review --scope` (or `speclevel record` for a
+round written by hand or by another agent), never by hand. A request to change
 a specification file is refused with `EDIT_REFUSED`, and the refusal never replaces the verdict line.
 
 **Nothing runs silently.** Every step prints a line with its start time before it blocks, and a line
@@ -198,22 +199,31 @@ it.
 Before the line, run the one verb that writes the verdict where the merge gate reads it:
 
 ```
-speclevel record <name> --scope <paths> --agreed-by <identity>
+speclevel review <name> --scope <paths> --agreed-by <identity>
 ```
 
+The round is already in the ledger, so the same `review` verb you opened the gate with now copies it:
+on an `APPROVED` round with zero blockers it writes the fields and moves a `grilled` specification to
+`approved`, and on any other round it behaves exactly as the door. `speclevel record <name> --scope <paths>`
+remains the explicit verb for a round written by hand or by another agent; the normal flow needs
+`review` alone.
+
 `<paths>` is every path this round read: each artifact of the specification, every file under
-`contracts/`, every task output path that exists in the tree at the time of the round, and every
-path an amendment fragment supersedes — the one definition the checker compares against. A task
-output that does not exist yet cannot have been read, so the scope stays complete without it.
+`contracts/`, and every path an amendment fragment supersedes — the one definition the checker compares
+against. A task's own output is never part of it: the code a round approves may not exist yet, and a file
+the task creates afterwards is guarded by `done` and its evidence record, so a correct review can never be
+called narrow by the code it led to.
 The verb copies the verdict, the date and the blocker count out
 of the last round; it takes none of them from a flag and refuses a round it cannot copy. It checks
 the scope before it writes: one that leaves out a required path is `E_RECORD_SCOPE_NARROW`, naming
 every missing path. A refused round is a round to fix, never a record to force.
 
 `--agreed-by` is the one value the round cannot supply, and it is the identity `status <name>
-approved --agreed-by` takes. On an `APPROVED` round with zero blockers the verb moves the status to
-`approved` and records that attestor with the round's date, so the state it writes is the one the
-lifecycle accepts; a missing value on that path is refused rather than guessed.
+approved --agreed-by` takes. On an `APPROVED` round with zero blockers a `grilled` specification moves
+to `approved` with that attestor and the round's date, so the state it writes is the one the lifecycle
+accepts; a missing value on that path is refused rather than guessed. `status <name> approved
+--agreed-by <who>` remains the manual path for a review that lives outside this ledger; `review` is the
+path a normal flow uses.
 
 Return exactly one line and nothing else. The calling agent needs no file hunt:
 
@@ -242,11 +252,13 @@ single verdict line.
 ## The frontmatter of intent.md
 
 The merge gate never reads this ledger; it reads the frontmatter of `intent.md`. `speclevel record`
-writes it: the verb copies `verdict`, `reviewed` and `blockers` out of the last round and records the
+writes it, and the normal flow writes the same fields by `speclevel review --scope`: the verb copies
+`verdict`, `reviewed` and `blockers` out of the last round and records the
 `scope` it was given, so no field is typed by hand and no verdict is asserted over a round that says
-otherwise. On `APPROVED` with zero blockers the verb moves `status` to `approved`, records the
-`--agreed-by` attestor and the round's date as `agreed_at`; it refuses an approval with no attestor, a
-specification still in `draft`, and a status later than `in-progress`, so a recorded approval is one
+otherwise. On `APPROVED` with zero blockers the verb moves a `grilled` specification's `status` to
+`approved`, records the `--agreed-by` attestor and the round's date as `agreed_at`, and leaves the state
+of one already past `approved` exactly where the work left it; it refuses an approval with no attestor
+and a specification still in `draft`, so a recorded approval is one
 `check` finds no critical in and `start` accepts.
 On `CHANGES REQUESTED` and `BLOCKED` it leaves the status exactly as the review found it, and
 `blockers` stays above zero. The fields sit beside the lifecycle ones, as in this specification:
@@ -264,8 +276,8 @@ A specification that contradicts a principle cannot reach `approved`.
 ## The four read-only clauses
 
 1. The skill edits no specification file; it may only append to `review.md`. The fields the merge gate
-   reads — `verdict`, `reviewed`, `blockers` and `scope` — are written by `speclevel record`, never by the
-   skill and never by hand.
+   reads — `verdict`, `reviewed`, `blockers` and `scope` — are written by `speclevel review` (the
+   normal flow) or `speclevel record` (a hand round), never by the skill and never by hand.
 2. Every blocker is cited as `<file>:<line> — <what is wrong> — <what to do instead>`; a blocker
    without a line number is dropped.
 3. Blockers come first, then non-blockers, then an optional note about missing context.
@@ -310,7 +322,7 @@ values.
 
 Every rule of the project's `principles.md` whose `Check:` line is `review` is a question the merge
 pass must answer, and the answer is recorded in the round whether it passes or fails. The shipped
-template gives every one of its nine rules a `review` question, so the table names all nine, keeping
+template gives every one of its six rules a `review` question, so the table names all six, keeping
 each number only as a pointer so a renumbered register never sends a blocker at the wrong rule.
 
 | Rule | The question | A failing answer |
@@ -320,10 +332,7 @@ each number only as a pointer so a renumbered register never sends a blocker at 
 | 3 — Error conditions | Does every error state the condition that raises it, and its exit? | becomes a blocker citing `violates principle 3` |
 | 4 — State transitions | Does the change reach a state without naming the event that moves it there? | becomes a blocker citing `violates principle 4` |
 | 5 — Budgets | Does the change stay inside the project's measured performance, contrast and translation budgets? | becomes a blocker citing `violates principle 5` |
-| 6 — Observability | Can a failure in this change be seen in the run's own output? | becomes a blocker citing `violates principle 6` |
-| 7 — Data and migrations | Does the change rewrite or delete stored data without a forward migration? | becomes a blocker citing `violates principle 7` |
-| 8 — Rollout and rollback | Can this change be rolled back without losing data or time? | becomes a blocker citing `violates principle 8` |
-| 9 — Language | Is the artifact in the project's language, or a file the language rule names? | becomes a blocker citing `violates principle 9` |
+| 6 — Rollout and rollback | Can this change be rolled back without losing data or time? | becomes a blocker citing `violates principle 6` |
 
 A finding that touches a repository rule cites it as `violates principle <n>`, so the blocker is
 anchored to a rule instead of a taste.

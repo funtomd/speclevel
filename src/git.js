@@ -106,6 +106,13 @@ export function changedSince(ref, cwd) {
   return toLines(run(['diff', '--name-only', ref], cwd));
 }
 
+// Repository-relative files git does not track and the ignore rules do not hide. `ls-files --others`
+// names the files, never the directory that holds them, so a record of what a task changed names a
+// path a reader can open.
+export function untrackedPaths(cwd) {
+  return toLines(run(['ls-files', '--others', '--exclude-standard'], cwd));
+}
+
 // Repository-relative paths touched by a single commit.
 export function changedInCommit(sha, cwd) {
   return toLines(run(['show', '--name-only', '--format=', sha], cwd));

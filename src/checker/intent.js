@@ -7,7 +7,7 @@
 // exported so another checker imports them rather than copying or extending
 // them.
 
-import { makeFinding } from '../findings.js';
+import { evidenceFinding, makeFinding } from '../findings.js';
 import { resolvePath } from './forward.js';
 
 export const PLACEHOLDER_MARKERS = Object.freeze([
@@ -58,6 +58,10 @@ const REQUIREMENT_HEADING = /^###\s+Requirement\s+(\d+):\s*(.*)$/;
 const ACCEPTANCE_HEADING = /^####\s+Acceptance Criteria\s*$/;
 const CRITERION = /^\s*\d+\.\s+\S/;
 const CHECK_REFERENCE = /\(check:\s*([^)]*)\)/;
+// The second proof form a criterion may name: a behaviour a reviewer confirms by reading or running
+// the app, written `(observable: <short text>)`. It has no file to resolve and no fragment to match,
+// so it satisfies the proof rule and nothing else.
+const OBSERVABLE_REFERENCE = /\(observable:\s*([^)]*)\)/;
 // The separator between the file a check names and the test-name fragment that proves the
 // criterion: a `>` with whitespace before it, as `path > test name`. The whitespace guards the split
 // from a `>` that lives inside a check's own text (a quoted `<argument>` in an older command
@@ -98,6 +102,15 @@ function splitLines(text) {
 
 function checkReference(line) {
   const match = CHECK_REFERENCE.exec(line);
+  if (match === null) {
+    return null;
+  }
+  const value = match[1].trim();
+  return value === '' ? null : value;
+}
+
+function observableReference(line) {
+  const match = OBSERVABLE_REFERENCE.exec(line);
   if (match === null) {
     return null;
   }
@@ -281,6 +294,10 @@ export function checkIntent(options = {}) {
   const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'intent.md';
   const tree = input.tree ?? null;
   const tasks = input.tasks ?? null;
+  // The evidence mode the specification declares (src/frontmatter.js). Absent here means the strict
+  // reading, so a caller that names no mode keeps today's severities; `checkSpec` passes the mode it
+  // read from the primary artifact.
+  const evidence = input.evidence === 'optional' ? 'optional' : 'required';
   const canRead = tree !== null && tree !== undefined
     && typeof tree.exists === 'function' && typeof tree.read === 'function';
   const findings = [];
@@ -293,6 +310,17 @@ export function checkIntent(options = {}) {
     }
     seen.add(key);
     findings.push(makeFinding(code, file, line, message));
+  };
+
+  // The two check-reference findings carry the mode, so a written check whose file or fragment is not
+  // there yet is a warning under `evidence: optional` and stays a critical under `evidence: required`.
+  const pushChecked = (code, line, message) => {
+    const key = `${code}\u0000${line}`;
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    findings.push(evidenceFinding(code, file, line, message, evidence));
   };
 
   if (input.text === null || input.text === undefined) {
@@ -328,10 +356,15 @@ export function checkIntent(options = {}) {
     }
     for (const criterion of requirement.criteria) {
       if (criterion.checkRef === null) {
+        // An observable is the second proof form: it names a behaviour the reviewer confirms, so it
+        // needs no file and no fragment.
+        if (observableReference(criterion.text) !== null) {
+          continue;
+        }
         push(
           'INTENT_AC_UNTESTABLE',
           criterion.line,
-          'acceptance criterion names no "(check: ...)" reference',
+          'acceptance criterion names no proof; write (check: path > text), (check: cmd: command) or (observable: text)',
         );
         continue;
       }
@@ -367,7 +400,7 @@ export function checkIntent(options = {}) {
       const isFile = tree.exists(target.file)
         && !(typeof tree.isDir === 'function' && tree.isDir(target.file));
       if (!isFile) {
-        push(
+        pushChecked(
           'INTENT_CHECK_FILE_MISSING',
           criterion.line,
           `acceptance criterion names a check file that does not exist: ${target.file}`,
@@ -383,7 +416,7 @@ export function checkIntent(options = {}) {
       // A plain, case-sensitive substring: the fragment is text the file must contain, never a
       // pattern and never a parsed test declaration.
       if (typeof text !== 'string' || !text.includes(target.test)) {
-        push(
+        pushChecked(
           'INTENT_CHECK_TEST_MISSING',
           criterion.line,
           `acceptance criterion names text "${target.test}" that ${target.file} does not contain`,

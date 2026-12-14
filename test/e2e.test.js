@@ -547,8 +547,9 @@ test('done demo 1 closes the marker and fills the evidence files', () => {
 
   const evidence = JSON.parse(read(dir, 'specs/demo/evidence/1.json'));
   assert.ok(Array.isArray(evidence.files), 'files must be a list');
-  assert.ok(evidence.files.includes('src/demo.js'), JSON.stringify(evidence.files));
-  assert.ok(evidence.files.includes('specs/demo/tasks.md'), JSON.stringify(evidence.files));
+  // The work the task produced, never the specification's own bookkeeping: the marker and the
+  // evidence file are not changed paths.
+  assert.deepEqual(evidence.files, ['src/demo.js']);
   assert.match(evidence.doneAt, /^\d{4}-\d{2}-\d{2}T/);
 });
 
@@ -1339,7 +1340,8 @@ test('a light specification is created, claimed, checked and shipped through its
 
     const claimed = cli(project, ['claim', 'demo', '1', '--owner', 'e2e']);
     assert.equal(claimed.status, 0, claimed.stderr);
-    assert.equal(claimed.stdout.trim(), 'demo#1:   -> ~');
+    assert.equal(claimed.stdout.split('\n')[0], 'demo#1:   -> ~', 'the result line opens the output');
+    assert.match(claimed.stdout, /^## Task - specs\/demo\/tasks\.md$/m, 'the claim prints the bundle too');
     assert.match(
       read(project, 'specs/demo/tasks.md'),
       /^- \[~\] 1\. Carry the query string through the redirect <!-- owner: e2e -->$/m,

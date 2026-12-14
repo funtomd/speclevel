@@ -22,6 +22,11 @@ export const REQUIRED_SECTIONS = Object.freeze([
 // "When the section is required").
 export const HEAVY_SECTIONS = Object.freeze([...REQUIRED_SECTIONS, 'Seams']);
 
+// The two sections `evidence: optional` does not require. When either is present it is still checked
+// as before; only its absence stops being a finding, because a project may prove a criterion with a
+// command or an observable rather than a test.
+export const EVIDENCE_OPTIONAL_SECTIONS = Object.freeze(['Testing', 'Seams']);
+
 const CONTRACTS_DIR = 'contracts';
 // A contract reference is a flat `contracts/<name>.md`: one `<name>` segment
 // with no slash or backslash and no dot-only segment. A nested path such as
@@ -111,7 +116,10 @@ function collectRefs(text) {
 // specification directory relative to the project root (`specs/<name>`) and
 // `declared` is the `kind` the primary artifact declares (null when it declares
 // none); the only filesystem access is the listing of `<dir>/contracts`.
-export function checkArchitecture({ text, file = 'architecture.md', tree, dir, declared = null } = {}) {
+// `evidence` is the mode the primary artifact declares: under `optional` the
+// `Testing` and `Seams` sections are not required, and a caller that names no
+// mode keeps the strict reading.
+export function checkArchitecture({ text, file = 'architecture.md', tree, dir, declared = null, evidence = 'required' } = {}) {
   const absent = typeof text !== 'string' || text.trim() === '';
   if (absent) {
     return [makeFinding('ARCH_MISSING', file, null, 'architecture.md is missing')];
@@ -119,7 +127,10 @@ export function checkArchitecture({ text, file = 'architecture.md', tree, dir, d
 
   const findings = [];
   const titles = parseSections(text).map((section) => section.title);
-  const required = declared === 'heavy' ? HEAVY_SECTIONS : REQUIRED_SECTIONS;
+  const declaredSections = declared === 'heavy' ? HEAVY_SECTIONS : REQUIRED_SECTIONS;
+  const required = evidence === 'optional'
+    ? declaredSections.filter((section) => !EVIDENCE_OPTIONAL_SECTIONS.includes(section))
+    : declaredSections;
   for (const requiredSection of required) {
     if (!titles.some((title) => title.startsWith(requiredSection))) {
       findings.push(

@@ -68,8 +68,9 @@ flowchart TD
 `amendments`, `deviations`, plus the light lane's `brief`, `kind` and `prose`. `--file` infers the
 same checker from the path. `principles` is project-level: `--only=principles` judges the whole
 register and counts no specification, so its summary names the register rather than reading
-`0 specs`. A subset run is milliseconds, with no model call and no network: it is the loop the author
-runs after every block.
+`0 specs`. A subset run is milliseconds, with no model call and no network: it narrows a single
+finding, never a step of the loop. The author writes every block and then runs one whole-specification
+`check --all`, the loop `03-authoring.md` states.
 
 A whole-specification run (one target) takes that specification's `.run.json` lock and announces each
 stage before it blocks; a subset run, a gate and a project-wide run take no lock and write nothing.
@@ -108,7 +109,10 @@ light declaration cannot survive. The gate cannot be combined with `--all`.
 `--fail-on` is `critical` by default, and also takes `warn` and `none`. `--strict` is the adoption
 switch: it fails the run on any warning, whatever `--fail-on` says, while the report keeps each
 finding's own level, so a project that wants the guarantees the checkers describe runs
-`speclevel check specs --strict` in CI. Under `--gate` every finding already fails the run, so
+`speclevel check specs --strict` in CI. The default `evidence: optional` mode reports a named test
+file or fragment that is not there yet as a warning, and `--strict` turns that warning into a
+failure; a specification that declares `evidence: required` keeps those findings at critical.
+Under `--gate` every finding already fails the run, so
 `--strict` adds nothing there. The code is part of the command contract: a script can tell a refusal
 from a fault without reading the message.
 

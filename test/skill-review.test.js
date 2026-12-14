@@ -66,7 +66,7 @@ function templateRules() {
   const lines = text.split('\n');
   const rules = [];
   for (let index = 0; index < lines.length; index += 1) {
-    const head = /^(\d+)\. \*\*(.+?)\*\* — /.exec(lines[index]);
+    const head = /^(\d+)\. \*\*(.+?)\*\*(?: \(light\))? — /.exec(lines[index]);
     if (head === null) continue;
     let kind = null;
     for (let next = index + 1; next < lines.length; next += 1) {
@@ -141,20 +141,21 @@ test('step 4 documents the round heading shape the checker reads', () => {
 });
 test('step 5 records the round through the verb and returns one line', () => {
   assert.ok(skill.includes(RETURN_SHAPE));
-  assert.ok(skill.includes('speclevel record <name> --scope <paths>'), 'step 5 runs the recording verb');
+  assert.ok(skill.includes('speclevel review <name> --scope <paths>'), 'step 5 records through the review verb');
+  assert.ok(skill.includes('speclevel record <name> --scope <paths>'), 'record stays the explicit verb for a hand round');
   const step = section(skill, '## Step 5 — Record the round and return one line').join('\n');
   assert.match(step, /copies the verdict, the date and the blocker count out\s+of the last round/i);
   assert.match(step, /exactly one line and nothing else/i);
 });
 
 // The definition the checker compares against, written identically in the skill: the artifacts, the
-// contracts, the task outputs that exist at the time of the round and the amendment fragments.
-// Without the task outputs a correct round over an existing codebase is refused as narrow.
+// contracts and the amendment fragments. A task's own output is never part of it, because the code a
+// round approves may not exist yet.
 test('step 5 defines the scope as the checker does', () => {
   const step = section(skill, '## Step 5 — Record the round and return one line').join('\n');
   assert.match(step, /every file under\s+`contracts\/`/i);
-  assert.match(step, /every task output path that exists in the tree at the time of the round/i);
-  assert.match(step, /every\s+path an amendment fragment supersedes/i);
+  assert.match(step, /every path an amendment fragment supersedes/i);
+  assert.match(step, /A task's own output is never part of it/i);
   assert.match(step, /`E_RECORD_SCOPE_NARROW`/);
 });
 // The amendment paragraph of the review contract: a delta is judged on three reads, two rounds per
@@ -187,6 +188,11 @@ test('the documented round heading parses against the two real rounds', { skip: 
   }
   assert.match(headings[0], / on `/, 'the first round names its model after "on"');
 });
+test('the skill states the manual approval path beside the recorded one', () => {
+  assert.match(skill, /`status <name> approved\s*--agreed-by <who>` remains the manual path for a review that lives outside this ledger/);
+  assert.match(skill, /`review` is the\s*path a normal flow uses/);
+});
+
 test('the three verdict words, the recording verb and the status rule are stated', () => {
   for (const verdict of ['APPROVED', 'CHANGES REQUESTED', 'BLOCKED']) {
     assert.ok(skill.includes(verdict), `the skill names ${verdict}`);
@@ -228,7 +234,7 @@ test('every rubric reference names the template rule whose statement matches its
   const rubric = section(skill, '## The review rubric').join('\n');
   const template = read(path.join(ROOT, 'assets', 'templates', 'principles.md'));
   const rules = new Map(
-    [...template.matchAll(/^(\d+)\. \*\*(.+?)\*\* — /gm)].map((match) => [match[1], match[2].trim()]),
+    [...template.matchAll(/^(\d+)\. \*\*(.+?)\*\*(?: \(light\))? — /gm)].map((match) => [match[1], match[2].trim()]),
   );
   const refs = [...rubric.matchAll(/^\|\s*(\d+)\s*—\s*([^|]+?)\s*\|/gm)];
 
@@ -251,7 +257,7 @@ test('the rubric asks the two seam questions in the merge pass and records both 
   assert.match(rubric, /neither question is a\s+principle/i);
   assert.match(rubric, /principle register is closed/i);
   const rows = tableRows(skill, '## The review rubric');
-  assert.equal(rows.length, 9, `the principle table keeps its ${rows.length} rows`);
+  assert.equal(rows.length, 6, `the principle table keeps its ${rows.length} rows`);
   assert.deepEqual(
     rows.map((row) => row.split('|')[1].trim()),
     [
@@ -260,12 +266,9 @@ test('the rubric asks the two seam questions in the merge pass and records both 
       '3 — Error conditions',
       '4 — State transitions',
       '5 — Budgets',
-      '6 — Observability',
-      '7 — Data and migrations',
-      '8 — Rollout and rollback',
-      '9 — Language',
+      '6 — Rollout and rollback',
     ],
-    'the principle table names all nine review rules and no seam row',
+    'the principle table names all six review rules and no seam row',
   );
 });
 // The retro-register rule: the merge pass reads the refused decisions before it judges, a repeat of

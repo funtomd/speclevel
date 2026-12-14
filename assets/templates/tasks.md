@@ -6,7 +6,8 @@ A task is a unit a single worker can finish and prove. Each block names the file
 it outputs, what it consumes and the tests that prove it. A title that starts with `[M]` marks
 manual work — an external account, a signature, a production switch — and no agent claims,
 completes or releases it. A manual task may stay open for as long as it must, and any task that
-depends on it waits.
+depends on it waits. `_Tests:` is expected only by a specification that declares
+`evidence: required` in its primary artifact; the line stays legal in either mode.
 
 - [ ] 1. Write the example module
   - Files: `src/example.js`, `test/example.test.js`
@@ -46,6 +47,7 @@ file follows the waves.
 Every rule of the project's `principles.md` is answered here, one line per rule id in order. The
 author replaces each waiver with the project's own reason, or with `pass`. `- 4. pass` answers rule 4
 with no caveat; `- 4. waived: <reason>` is a rule this project does not need, with the reason stated.
+A light specification answers only the rules marked `(light)` in `principles.md`; a heavy one answers every rule.
 
 - 1. waived: <reason why this project does not need rule 1>
 - 2. waived: <reason why this project does not need rule 2>
@@ -53,6 +55,3 @@ with no caveat; `- 4. waived: <reason>` is a rule this project does not need, wi
 - 4. waived: <reason why this project does not need rule 4>
 - 5. waived: <reason why this project does not need rule 5>
 - 6. waived: <reason why this project does not need rule 6>
-- 7. waived: <reason why this project does not need rule 7>
-- 8. waived: <reason why this project does not need rule 8>
-- 9. waived: <reason why this project does not need rule 9>

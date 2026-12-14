@@ -218,6 +218,25 @@ test('PRINCIPLE_COUNT: fewer than five or more than nine rules', () => {
   assert.deepEqual(checkPrinciples({ text: rulesText(9) }), []);
 });
 
+// Item F of the lifecycle cleanup: PowerShell and a plain keyboard write a hyphen, not the em dash.
+// The three write one grammar, and a register whose separator is the "wrong" one is not empty.
+test('a rule line accepts an em dash, a hyphen and a double hyphen as one separator', () => {
+  for (const separator of ['\u2014', '-', '--']) {
+    const text = rulesText(9).replace(/ \u2014 /g, ` ${separator} `);
+    assert.equal(parseRules(text).length, 9, `the ${JSON.stringify(separator)} separator reads nine rules`);
+    assert.deepEqual(pairs(checkPrinciples({ text })), [], `and produces no finding`);
+  }
+});
+
+test('PRINCIPLE_COUNT names the separator when it parsed no rule at all', () => {
+  const text = rulesText(9).replace(/ \u2014 /g, ' : ');
+  const finding = checkPrinciples({ text }).find((entry) => entry.code === 'PRINCIPLE_COUNT');
+
+  assert.ok(finding, 'a register the grammar cannot read is still a count finding');
+  assert.match(finding.message, /a rule line reads/);
+  assert.match(finding.message, /em dash, a hyphen or a double hyphen/);
+});
+
 test('PRINCIPLE_NO_CHECK: a rule block without a Check line, at the rule line', () => {
   const text = replaced(CLEAN, '   Check: mechanical no-dependencies\n', '');
   assert.deepEqual(pairs(checkPrinciples({ text })), [
@@ -575,4 +594,88 @@ test('CONSTITUTION_UNANSWERED judges the plan against the rules it answers', () 
 
   // A project without principles.md keeps its behaviour.
   assert.deepEqual(checkConstitution({ tasks: planWith('- 1. pass'), principles: null }), []);
+});
+
+// A register that predates the six-rule template keeps working: the grammar accepts five to nine
+// rules, so a nine-rule project needs no change and a plan that answers all nine is complete.
+test('a nine-rule register and a nine-line Constitution Check still pass untouched', () => {
+  const nine = rulesText(9);
+  assert.equal(parseRules(nine).length, 9, 'the grammar reads the nine-rule register');
+  const answers = Array.from({ length: 9 }, (_, index) => `- ${index + 1}. pass`).join('\n');
+  assert.deepEqual(checkConstitution({ tasks: planWith(answers), principles: nine }), []);
+});
+
+// The shipped floor: rules 1, 3 and 4 carry `(light)`, the other three stay heavy-only.
+const MARKED = `# Principles
+
+1. **Dependencies** (light) — the project keeps one dependency.
+   Check: review Does the change add a dependency this project has not agreed to keep?
+
+2. **Permissions and roles** — each caller acts in one role.
+   Check: review Does the change let a caller do what its role does not allow?
+
+3. **Error conditions** (light) — every error names its condition.
+   Check: review Does every error state the condition that raises it?
+
+4. **State transitions** (light) — every state move names its event.
+   Check: review Does the change reach a state without naming the event that moves it there?
+
+5. **Budgets** — the project has measured budgets.
+   Check: review Does the change stay inside them?
+
+6. **Rollout and rollback** — every change rolls back.
+   Check: review Can this change be rolled back?
+`;
+
+test('the (light) marker is read into the rule record, never into the title', () => {
+  const rules = parseRules(MARKED);
+  assert.equal(rules.length, 6);
+  assert.deepEqual(rules.map((rule) => rule.light), [true, false, true, true, false, false]);
+  assert.equal(rules[0].title, 'Dependencies');
+  assert.equal(rules[0].statement, 'the project keeps one dependency.');
+  assert.equal(rules[1].title, 'Permissions and roles');
+});
+
+test('the shipped register marks exactly three rules light', () => {
+  const rules = parseRules(readFileSync(path.join(ROOT, 'assets', 'templates', 'principles.md'), 'utf8'));
+  assert.deepEqual(rules.map((rule) => rule.light), [true, false, true, true, false, false]);
+});
+
+test('a light lane answers only the marked rules, and a heavy lane answers all of them', () => {
+  const floor = '- 1. pass\n- 3. pass\n- 4. pass';
+
+  // The light plan answering the three marked rules passes.
+  assert.deepEqual(checkConstitution({ tasks: planWith(floor), principles: MARKED, lane: 'light' }), []);
+
+  // An answer to a rule the light lane does not require is accepted and produces nothing.
+  assert.deepEqual(
+    checkConstitution({
+      tasks: planWith(`${floor}\n- 2. pass\n- 5. waived: measured by the harness`),
+      principles: MARKED,
+      lane: 'light',
+    }),
+    [],
+  );
+
+  // The same plan on the heavy lane leaves the three unmarked rules unanswered.
+  const heavy = checkConstitution({ tasks: planWith(floor), principles: MARKED, lane: 'heavy' });
+  assert.deepEqual(heavy.map((finding) => finding.message), [
+    'rule 2 is not answered in the Constitution Check, which a heavy specification requires',
+    'rule 5 is not answered in the Constitution Check, which a heavy specification requires',
+    'rule 6 is not answered in the Constitution Check, which a heavy specification requires',
+  ]);
+});
+
+test('a light lane reports the marked rule it leaves out, naming the lane', () => {
+  const [finding] = checkConstitution({
+    tasks: planWith('- 1. pass\n- 3. pass'),
+    principles: MARKED,
+    lane: 'light',
+  });
+  assert.equal(finding.code, 'CONSTITUTION_UNANSWERED');
+  assert.equal(finding.line, null);
+  assert.equal(
+    finding.message,
+    'rule 4 is not answered in the Constitution Check, which a light specification requires',
+  );
 });

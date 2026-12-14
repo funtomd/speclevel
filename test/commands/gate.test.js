@@ -137,6 +137,49 @@ test('a diff that touches no specification passes', async () => {
   }
 });
 
+// A gate that cannot name its diff used to compare the working tree with HEAD: a clean checkout
+// produced an empty report and exit 0, so the merge gate passed by judging nothing.
+test('--gate without a base refuses instead of judging nothing', async () => {
+  const dir = repository();
+  try {
+    await assert.rejects(
+      run('check', ['--gate'], { dir, out: () => {} }),
+      (error) => {
+        assert.equal(error.code, 'E_USAGE');
+        assert.match(error.message, /--gate needs --base <ref>/);
+        assert.match(error.message, /--gate --base origin\/main/);
+        return true;
+      },
+    );
+    await assert.rejects(
+      run('check', ['--gate', '--base='], { dir, out: () => {} }),
+      (error) => {
+        assert.equal(error.code, 'E_USAGE');
+        return true;
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a base with an empty diff passes and says nothing changed', async () => {
+  const dir = repository();
+  try {
+    const lines = [];
+    const code = await run('check', ['--gate', '--base=HEAD'], {
+      dir,
+      json: false,
+      out: (text) => lines.push(text),
+    });
+
+    assert.equal(code, 0);
+    assert.deepEqual(lines, ['no changes against HEAD\n', '0 specs, 0 critical, 0 warn, 0 info\n']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the text output names each gated specification with its status and blockers', async () => {
   const dir = repository();
   try {

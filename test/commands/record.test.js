@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { run as recordRun } from '../../src/commands/record.js';
+import { run as reviewRun } from '../../src/commands/review.js';
 import { run as checkRun } from '../../src/commands/check.js';
 import { run as startRun } from '../../src/commands/transition.js';
 
@@ -55,6 +56,12 @@ function ledgerOf(...rounds) {
 async function record(dir, argv) {
   const printed = [];
   const code = await recordRun('record', argv, { dir, out: (text) => printed.push(text) });
+  return { code, stdout: printed.join('') };
+}
+
+async function review(dir, argv) {
+  const printed = [];
+  const code = await reviewRun('review', argv, { dir, out: (text) => printed.push(text) });
   return { code, stdout: printed.join('') };
 }
 
@@ -270,8 +277,10 @@ test('an approval from draft is R_NOT_GRILLED even with an attestor, and writes 
   }
 });
 
-test('an approval from a state later than in-progress is E_RECORD_STATE and writes nothing', async () => {
-  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'done');
+// The guard that stops `record` writing fields into a unit whose status is not a lifecycle state at
+// all: an approval moves nothing it cannot name, and it writes nothing.
+test('an approval from a status outside the lifecycle is E_RECORD_STATE and writes nothing', async () => {
+  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'mystery');
   try {
     await refused(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION], 'E_RECORD_STATE');
   } finally {
@@ -279,17 +288,38 @@ test('an approval from a state later than in-progress is E_RECORD_STATE and writ
   }
 });
 
-test('a re-review under way moves in-progress to approved and records the round date', async () => {
+// Item 4 of the lifecycle cleanup: a round recorded while the work is under way writes its fields
+// and leaves the state alone, so `review --close` still finds the `in-progress` it requires.
+test('an approved round recorded under way keeps in-progress and review --close then works', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'in-progress');
   try {
     const result = await record(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION]);
     assert.equal(result.code, 0);
-    assert.match(result.stdout, /status approved$/m);
+    assert.match(result.stdout, /status unchanged$/m);
 
     const fields = frontmatter(intentText(dir));
-    assert.equal(fields.status, 'approved');
-    assert.equal(fields.agreed_by, 'alex');
-    assert.equal(fields.agreed_at, '2026-12-09', 'the round date, never the wall clock');
+    assert.equal(fields.status, 'in-progress');
+    assert.equal(fields.verdict, 'APPROVED');
+    assert.equal(fields.reviewed, '2026-12-09');
+    assert.equal(fields.agreed_by, undefined, 'a record of work under way is no new approval');
+
+    const closing = await review(dir, ['demo', '--close', '--owner', 'agent-2']);
+    assert.equal(closing.code, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A state later than the work is left alone too: the round is recorded, the lifecycle does not move.
+test('an approved round from done records its fields and keeps done', async () => {
+  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'done');
+  try {
+    const result = await record(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION]);
+    assert.equal(result.code, 0);
+
+    const fields = frontmatter(intentText(dir));
+    assert.equal(fields.status, 'done');
+    assert.equal(fields.verdict, 'APPROVED');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -489,30 +519,22 @@ test('a scope that omits only task files nobody has written yet leaves check gre
   }
 });
 
-// The gate's missing branch: an output that does exist is the one a complete round must have read.
-// Omitting it has to be refused, and naming it has to pass — otherwise a correct round over an
-// existing codebase is blocked by the very check that exists to catch a narrow one.
-test('a scope that omits an existing task output is refused, and passes once it names it', async () => {
+// Item G of the lifecycle cleanup: the file the task created after the round exists now, and it is
+// still not a required read. The delta-only round below is the control: it is refused.
+test('a scope that covers the artifacts and contracts is accepted even after a task wrote its output', async () => {
   const dir = greenProject();
   const scope = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
   try {
     write(dir, 'src/demo.js', 'export const answer = 1;\n');
 
-    const before = intentText(dir);
-    await assert.rejects(
-      record(dir, ['demo', '--scope', scope, ...ATTESTATION]),
-      (error) => {
-        assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
-        assert.equal(error.exit, 2);
-        assert.match(error.description, /src\/demo\.js/);
-        return true;
-      },
-    );
-    assert.equal(intentText(dir), before, 'a narrow scope writes nothing');
-
-    const recorded = await record(dir, ['demo', '--scope', `${scope}, src/demo.js`, ...ATTESTATION]);
+    const recorded = await record(dir, ['demo', '--scope', scope, ...ATTESTATION]);
     assert.equal(recorded.code, 0);
-    assert.match(recorded.stdout, /scope 7 path\(s\)/);
+    assert.match(recorded.stdout, /scope 6 path\(s\)/);
+
+    const checked = await check(dir, ['specs/demo']);
+    const narrow = checked.report.checked[0].findings.filter((finding) => finding.code === 'RECORD_SCOPE_NARROW');
+    assert.deepEqual(narrow, []);
+    assert.equal(checked.report.summary.critical, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -555,6 +577,77 @@ test('a round heading written with a hyphen is recorded, not refused for a missi
     const result = await record(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION]);
     assert.equal(result.code, 0, result.stdout);
     assert.match(result.stdout, /reviewed 2026-12-09/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The scope flag accepts every honest spelling of one set (the defect the speed-loop cell hit):
+// project-root-relative paths, a comma list PowerShell split into separate argv entries, and a
+// repeated flag all normalise to the same specification-relative set before the comparison.
+
+const SCOPE = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
+
+test('a project-root-relative --scope records the same set as the spec-relative one', async () => {
+  const dir = greenProject();
+  try {
+    const rootRelative = 'specs/demo/intent.md, specs/demo/architecture.md, specs/demo/contracts/core.md, specs/demo/tasks.md, specs/demo/grill.md, specs/demo/review.md';
+    const result = await record(dir, ['demo', '--scope', rootRelative, ...ATTESTATION]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.match(result.stdout, /scope 6 path\(s\)/);
+    assert.equal(frontmatter(intentText(dir)).scope, SCOPE, 'the stored scope is the normalised spec-relative set');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unquoted --scope split into separate arguments records every entry', async () => {
+  const dir = greenProject();
+  try {
+    const split = ['intent.md', 'architecture.md', 'contracts/core.md', 'tasks.md', 'grill.md', 'review.md'];
+    const result = await record(dir, ['demo', '--scope', ...split, ...ATTESTATION]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.match(result.stdout, /scope 6 path\(s\)/);
+    assert.equal(frontmatter(intentText(dir)).scope, SCOPE);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a repeated --scope accumulates into one set', async () => {
+  const dir = greenProject();
+  try {
+    const result = await record(dir, [
+      'demo',
+      '--scope', 'intent.md',
+      '--scope', 'architecture.md, contracts/core.md',
+      '--scope', 'tasks.md', 'grill.md', 'review.md',
+      ...ATTESTATION,
+    ]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.match(result.stdout, /scope 6 path\(s\)/);
+    assert.equal(frontmatter(intentText(dir)).scope, SCOPE);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a split --scope that genuinely omits a path still refuses E_RECORD_SCOPE_NARROW', async () => {
+  const dir = greenProject();
+  try {
+    const before = intentText(dir);
+    await assert.rejects(
+      record(dir, ['demo', '--scope', 'intent.md', 'architecture.md', ...ATTESTATION]),
+      (error) => {
+        assert.equal(error.code, 'E_RECORD_SCOPE_NARROW');
+        assert.equal(error.exit, 2);
+        for (const path of ['contracts/core.md', 'tasks.md', 'grill.md']) {
+          assert.ok(error.description.includes(path), `the refusal omits ${path}`);
+        }
+        return true;
+      },
+    );
+    assert.equal(intentText(dir), before, 'a narrow scope writes nothing');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

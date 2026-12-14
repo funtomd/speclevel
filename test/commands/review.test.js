@@ -259,7 +259,7 @@ test('an unknown name answers E_SPEC_NOT_FOUND at exit 2', async () => {
 test('review refuses --text and --json as unknown flags and advertises neither', async () => {
   const dir = project();
   try {
-    assert.deepEqual(findVerb('review').flags, ['--close', '--specs-dir', '--owner']);
+    assert.deepEqual(findVerb('review').flags, ['--close', '--scope', '--agreed-by', '--specs-dir', '--owner']);
 
     for (const [argv, globals] of [
       [['demo', '--text'], {}],
@@ -273,6 +273,150 @@ test('review refuses --text and --json as unknown flags and advertises neither',
       });
       assert.equal(sink.lines.join(''), '', 'a refused call prints nothing');
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Item 2 of the speed loop: `review` records its own round. The agent writes the round; when it is
+// APPROVED with zero blockers and the caller passes the scope, the same verb copies the fields and
+// moves the status, so the loop needs no separate `record`.
+test('review copies an APPROVED round into the fields and moves a grilled specification to approved', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', [
+      '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+      '',
+      '**Verdict: APPROVED** \u00b7 0 blockers',
+      '',
+    ].join('\n'));
+    const { code, stdout } = await review(dir, ['demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex']);
+    assert.equal(code, 0);
+    assert.equal(
+      stdout,
+      'review demo \u00b7 round 1 \u00b7 verdict APPROVED \u00b7 reviewed 2026-12-09 \u00b7 blockers 0 \u00b7 scope 2 path(s) \u00b7 status approved\n',
+    );
+
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    assert.match(text, /^status: approved$/m);
+    assert.match(text, /^verdict: APPROVED$/m);
+    assert.match(text, /^reviewed: 2026-12-09$/m);
+    assert.match(text, /^blockers: 0$/m);
+    assert.match(text, /^agreed_by: alex$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A round that is absent or not APPROVED behaves exactly as today: the door line prints and nothing
+// is written, so a re-review after a rejection still opens the gate instead of copying a rejection.
+test('review stays the door when the ledger carries no round or no approval', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', [
+      '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+      '',
+      '**Verdict: CHANGES REQUESTED** \u00b7 1 blockers',
+      '',
+    ].join('\n'));
+    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    const { code, stdout } = await review(dir, ['demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'review demo \u00b7 specs/demo/intent.md \u00b7 run /speclevel-review demo\n');
+    assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The scope flag takes every honest spelling through `review` too: the door command parses its own
+// argv, so the root-relative, split and repeated forms are proved here as well as through `record`.
+const APPROVED_ROUND = [
+  '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+  '',
+  '**Verdict: APPROVED** \u00b7 0 blockers',
+  '',
+].join('\n');
+
+async function recordsWith(scopeArgs) {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', APPROVED_ROUND);
+    const result = await review(dir, ['demo', '--scope', ...scopeArgs, '--agreed-by', 'alex']);
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    return { ...result, text };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('review records a project-root-relative --scope', async () => {
+  const { code, stdout, text } = await recordsWith(['specs/demo/intent.md, specs/demo/review.md']);
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /status approved$/m);
+  assert.match(text, /^scope: intent\.md, review\.md$/m, 'the stored scope is normalised');
+});
+
+test('review records an unquoted --scope split into separate arguments', async () => {
+  const { code, stdout } = await recordsWith(['intent.md', 'review.md']);
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /status approved$/m);
+});
+
+test('review accumulates a repeated --scope', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', APPROVED_ROUND);
+    const { code, stdout } = await review(dir, ['demo', '--scope', 'intent.md', '--scope', 'review.md', '--agreed-by', 'alex']);
+    assert.equal(code, 0, stdout);
+    assert.match(stdout, /status approved$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The recording path judges the state: an APPROVED round copied onto a `draft` would approve a
+// specification that was never grilled, so the same refusal `record` raises stops it before a byte
+// is written. The code path was right but unpinned; this pins it.
+test('review --scope on a draft refuses R_NOT_GRILLED and writes nothing', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/draft/review.md', APPROVED_ROUND);
+    const before = readFileSync(path.join(dir, 'specs', 'draft', 'intent.md'), 'utf8');
+    const sink = capture();
+    await assert.rejects(
+      reviewRun('review', ['draft', '--scope', 'intent.md', '--agreed-by', 'alex'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'R_NOT_GRILLED');
+        assert.equal(error.exit, 2);
+        return true;
+      },
+    );
+    assert.equal(sink.lines.join(''), '', 'a refused recording prints nothing');
+    assert.equal(readFileSync(path.join(dir, 'specs', 'draft', 'intent.md'), 'utf8'), before, 'a refused recording writes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// `--close` opens the closing round and `--scope` records a text round; a scope beside `--close`
+// would be dropped silently, so the combination is a usage error naming both flags.
+test('review --close --scope is E_USAGE naming both flags', async () => {
+  const dir = project();
+  try {
+    const sink = capture();
+    await assert.rejects(
+      reviewRun('review', ['started', '--close', '--scope', 'intent.md', '--owner', 'agent-3'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'E_USAGE');
+        assert.equal(error.exit, 2);
+        assert.match(error.description, /--close/);
+        assert.match(error.description, /--scope/);
+        return true;
+      },
+    );
+    assert.equal(sink.lines.join(''), '');
+    assert.equal(existsSync(path.join(dir, 'specs', 'started', 'review.md')), false, 'a refused call writes nothing');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

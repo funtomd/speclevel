@@ -1,5 +1,6 @@
 ---
 kind: heavy
+evidence: optional
 status: draft
 branch:
 started:
@@ -16,6 +17,10 @@ updated: {{date}}
 shipped, archived. A field is left empty until the state that writes it; `updated` changes on every
 transition, and the review fields (`verdict`, `reviewed`, `blockers`) are written by a review round.
 `kind` names the lane and this template is the heavy one; a light specification has no intent.
+`evidence: optional` (the default when the field is absent) still requires a proof on every
+acceptance criterion, but lets a test it names be written by a later task; `evidence: required`
+makes a missing test, a task without `_Tests:` and the `## Testing` and `## Seams` sections hard
+requirements.
 -->
 
 # Intent: {{name}}

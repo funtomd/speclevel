@@ -410,9 +410,14 @@ function allOutputsExist(tree, outputs) {
 // The two states of the contract, in their own precedence. A task is ready when everything it
 // waits for is done, and blocked when it is not. An open task whose outputs already exist is not a
 // third state: `check` reports it as `TASK_ALREADY_IMPLEMENTED`, an informational observation, while
-// `claim` accepts the task — so the plan keeps it ready and `next` offers it, never `none`. Exported
-// because `next` and the `start` batch read the plan through this one rule instead of restating it.
-export function stateOf(blockedBy, items) {
+// `claim` accepts the task — so the plan keeps it ready and `next` offers it, never `none`. A done
+// task is finished work, never ready and never blocked: it is `done`, the state its own marker names.
+// Exported because `next` and the `start` batch read the plan through this one rule instead of
+// restating it.
+export function stateOf(blockedBy, items, marker = null) {
+  if (marker === DONE) {
+    return 'done';
+  }
   const ready = blockedBy.every((number) => items.get(number)?.marker === DONE);
   return ready ? 'ready' : 'blocked';
 }
@@ -524,7 +529,7 @@ export async function run(name, argv, globals = {}) {
         number,
         title: task.title,
         wave: waveOf.has(number) ? waveOf.get(number) : null,
-        state: light ? markerState(task) : stateOf(blockedBy, tasks.items),
+        state: light ? markerState(task) : stateOf(blockedBy, tasks.items, task.marker),
         blockedBy,
         blockedByOpen: openBlockers(blockedBy, tasks.items, light),
       };

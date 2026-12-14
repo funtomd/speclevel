@@ -1,6 +1,6 @@
 ---
 name: speclevel-author
-description: The one authoring procedure of the library - `spec` opens it for the heavy suite and `task` or `fix` opens it for the light brief - writing one block at a time and running that block's own subset before the next block opens.
+description: The one authoring procedure of the library - `spec` opens it for the heavy suite and `task` or `fix` opens it for the light brief - writing every block and then one whole-specification check, with the subsets kept only for isolating a single finding.
 invocation: internal
 ---
 
@@ -8,8 +8,8 @@ invocation: internal
 
 The author: one procedure behind three verbs. `spec` opens it for the heavy lane and its suite;
 `task` and `fix` open it for the light lane and its brief, and `fix` adds the diagnosis a defect must
-carry. The mode decides where a block lands and which subset judges it; the loop below is the same in
-both modes.
+carry. The mode decides where a block lands; the one whole-specification check judges both, and the
+loop below is the same in both modes.
 
 It is an internal reference, reached only through a verb - `spec`, `task` or `fix` - and it is never
 an entry: a person never loads it by name, it resolves no request and it asks no question. The round
@@ -39,26 +39,31 @@ values.
 
 ## The rule that outranks the rest
 
-**Write a block, run that block's subset, fix what the subset reports, then open the next block.**
-The procedure never drafts a whole artifact and validates it afterwards. A block is a unit the
-checker judges on its own, and it is finished when its own subset is green, not when the author has
-nothing left to say.
+**Write every block of the artifact, then run one whole-specification check, and fix what its
+grouped output reports.** The procedure never stops after each block to run that block's own subset:
+the checker reads the whole specification in one pass and groups its findings, so a single run
+finishes the loop instead of a turn per block.
 
-A block may not open while the previous subset is red. A finding belongs to the block that owns it:
-fix it there and run that subset again. Writing ahead builds the next block on a broken base, and the
-repair then rewrites finished work instead of one line.
+A finding a single block owns is fixed in that block, and the one check runs again. The whole check
+is the loop, not a second chance after it: a mechanical finding means a block was left unfinished, so
+the answer is to fix the block that owns it and run the same check again, never to patch the text
+where the run met it.
 
-The whole-specification run is not a second chance at the mechanical pass. A mechanical finding at
-that run means the loop was skipped, so the answer is to return to the block that owns the finding
-rather than to patch the text where the run met it.
+When one finding needs isolating, a subset re-runs just that check and nothing else:
+`speclevel check specs/<slug> --only=<artifact>` narrows the run to one artifact. It is a tool for
+reading a single finding, never a step of the loop.
 
 ## One procedure, two modes
 
-| The door that opened it | The artifact a block lands in | The subset that judges the block |
+| The door that opened it | The artifact a block lands in | The check that judges it |
 | --- | --- | --- |
-| `spec <slug>` | the heavy suite: the requirements, the architecture, one file per contract domain, the task plan and its graph, the grill log | `speclevel check specs/<slug> --only=intent --all`, then `--only=architecture`, `--only=contracts`, `--only=tasks`, `--only=graph` and `--only=grill` |
-| `task <slug>` | the light brief: the behaviour, the acceptance items, the boundaries, the verification commands | `speclevel check specs/<slug> --only=brief --all`, then `--only=tasks` and `--only=graph` for the plan |
-| `fix <slug>` | the same brief as `task`, with `type: bug` and a `## Diagnosis` block whose command already fails | the same subsets; the diagnosis is read by `--only=brief` |
+| `spec <slug>` | the heavy suite: the requirements, the architecture, one file per contract domain, the task plan and its graph, the grill log | `speclevel check specs/<slug> --all`, once, after the last block |
+| `task <slug>` | the light brief: the behaviour, the acceptance items, the boundaries, the verification commands | `speclevel check specs/<slug> --all`, once, after the brief and its plan |
+| `fix <slug>` | the same brief as `task`, with `type: bug` and a `## Diagnosis` block whose command already fails | the same one check; the diagnosis is read by it |
+
+The subsets are a narrowing tool, not the loop: `--only=intent`, `--only=architecture`,
+`--only=contracts`, `--only=tasks`, `--only=graph`, `--only=grill`, `--only=brief` and
+`--only=principles` each re-run just that one check, for when a single finding needs isolating.
 
 The heavy suite is written in the order the table lists it, because each block leans on the one before
 it: the requirements first, because a contract and a task resolve against them; the architecture next;
@@ -82,9 +87,9 @@ Every field a block leaves to the author carries a placeholder marker - `NEEDS C
 `TODO`, `FIXME` or `???` - and the fresh skeleton is deliberately red. A block is green only when
 every marker inside it holds a real answer; a marker kept as a reminder is a critical finding.
 
-A fresh specification is `draft`, and `check` skips a draft unless `--all` is given. Every subset in
-the loop therefore carries `--all` while the status is `draft`, and the flag is dropped once the
-specification leaves it. The flag only widens what is validated; it never weakens a checker.
+A fresh specification is `draft`, and `check` skips a draft unless `--all` is given, so the loop's one
+check carries `--all` while the status is `draft` and the flag is dropped once the specification
+leaves it. The flag only widens what is validated; it never weakens a checker.
 
 ## A block and its line
 
@@ -120,16 +125,17 @@ counted.
 
 ## A worked loop
 
-The heavy lane, one command per block, each line only after the one above it is green:
+The library's one loop is `new`, author every block, `check --all`, `review` (the agent writes the
+round), `start`, then per task `claim` (prints the bundle), work and `done`. This skill writes every
+block and runs the one check; the review and execution skills take it from there.
+
+The heavy lane: one command to open the skeleton, one to open the author, then one whole-specification
+check, run once, when all blocks are written:
 
 ```text
 speclevel new store-admin
 speclevel spec store-admin
-speclevel check specs/store-admin --only=intent --all
-speclevel check specs/store-admin --only=architecture --all
-speclevel check specs/store-admin --only=contracts --all
-speclevel check specs/store-admin --only=tasks --all
-speclevel check specs/store-admin --only=graph --all
+# write the requirements, the architecture, the contracts, the tasks and their graph, the grill log
 speclevel check specs/store-admin --all
 ```
 
@@ -138,18 +144,19 @@ The light lane, the same loop at the weight of one brief and one plan:
 ```text
 speclevel new fix-redirect --kind light
 speclevel fix fix-redirect
-speclevel check specs/fix-redirect --only=brief --all
-speclevel check specs/fix-redirect --only=tasks --all
+# write the brief and its plan
 speclevel check specs/fix-redirect --all
 ```
 
-Each line runs only after its block is written and the line above it is green. The last run finds no
-mechanical finding, because no block was left red behind the author.
+The one check finds no mechanical finding, because every block was written before it ran. A finding it
+does report belongs to a block: fix it there and run the same check again. When the project wants the
+guarantees every checker describes, the same one call carries `--strict` at the end:
+`speclevel check specs/<slug> --all --strict`.
 
 ## What it never does
 
-- It never drafts a whole artifact and validates it afterwards.
-- It never opens a block while the previous subset is red.
+- It never runs a subset as a step of the loop; a subset only isolates one finding.
+- It never writes a block on top of a finding it has not fixed in the block that owns it.
 - It never states a count of a list it could reference.
 - It never leaves a placeholder marker inside a block it calls finished.
 - It never leaves a block wider than the critical ceiling: at that width the block is a wave, not a task.

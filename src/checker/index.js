@@ -20,7 +20,7 @@
 // and so does the ownership relation between plans.
 
 import { CATALOGUE, addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport } from '../findings.js';
-import { parseFrontmatter } from '../frontmatter.js';
+import { EVIDENCE_MODES, evidenceMode, parseFrontmatter } from '../frontmatter.js';
 import { parseTaskBlock, parseTasks, planStateOf } from '../markers.js';
 import { createTree } from '../tree.js';
 import { version } from '../version.js';
@@ -587,6 +587,7 @@ function runOne(name, context) {
       return checkIntent({
         text: files.intent,
         tree,
+        evidence: context.evidence,
         // A criterion's test may be written by an open task, so the intent checker sees which paths
         // an open task promises in `Outputs:` and defers a file or a test it will fill in. The
         // deferral is tied to the lifecycle: a manual task can declare the path and never finish, so
@@ -599,7 +600,13 @@ function runOne(name, context) {
           })),
       });
     case 'architecture':
-      return checkArchitecture({ text: files.architecture, tree, dir, declared: context.declared });
+      return checkArchitecture({
+        text: files.architecture,
+        tree,
+        dir,
+        declared: context.declared,
+        evidence: context.evidence,
+      });
     case 'seams':
       return checkSeams({ text: files.architecture, file: 'architecture.md' });
     case 'contracts':
@@ -614,6 +621,7 @@ function runOne(name, context) {
         requirementNumbers: requirements,
         tasks: taskSet,
         requirementsFile: context.lane === 'light' ? 'brief.md' : 'intent.md',
+        evidence: context.evidence,
       });
     case 'graph':
       return checkGraph({ text: files.tasks ?? '', tasks: taskSet });
@@ -839,6 +847,9 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   // an absent or unknown `kind` reads as the heavy lane, and the kind checker is
   // what reports either; this module never throws on a malformed declaration.
   const { primary, declared, lane } = laneOfArtifacts(discovered);
+  // The evidence mode the primary artifact declares: absent means `optional`, an unknown value is
+  // read as `optional` and reported below, and `--strict` turns either mode's warnings into failures.
+  const evidence = evidenceMode(primary.text);
 
   const status = typeof lifecycle === 'string'
     ? lifecycle
@@ -974,6 +985,8 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     // The `kind` the primary artifact declares, beside the lane it resolves to: the seam section
     // is demanded by the declaration, never by the lane a run falls back to.
     declared,
+    // The evidence mode the primary artifact declares, read once for the checkers that follow it.
+    evidence: evidence.mode,
     lane,
     status,
     unit,
@@ -1011,10 +1024,12 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     // The plan answers the project's own rule register: the Constitution Check is judged on the full
     // run, beside the tasks it belongs to, and only when both the register and the plan exist. An
     // incremental run stays one checker and one `subset`, so `--only=tasks` never grows this finding.
+    // The lane decides how many rules the plan must answer: a light unit answers the marked rules.
     findings.push(...checkConstitution({
       tasks: discovered.tasks ?? '',
       file: 'tasks.md',
       principles: principlesText,
+      lane,
     }));
     // The exploration link is a property of the specification, judged on the full run only; an
     // incremental run stays one checker and one `subset`.
@@ -1022,6 +1037,17 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       tree: port,
       link: declaredField(discovered.intent, 'explore') ?? declaredField(primary.text, 'explore'),
     }));
+  }
+
+  // The mode is a closed pair: a value that names neither is read as the default (optional) and
+  // reported here, on the line that carries it, under the schema's own refusal code.
+  if (evidence.value !== null && !EVIDENCE_MODES.includes(evidence.value)) {
+    findings.push(makeFinding(
+      'SCHEMA_INVALID',
+      primary.file,
+      evidence.line,
+      `${primary.file} declares evidence: "${evidence.value}", which is not required or optional`,
+    ));
   }
 
   return {

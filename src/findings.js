@@ -254,6 +254,26 @@ export function makeFinding(code, file, line, message) {
   return { code, severity: severityOf(code), file, line, message };
 }
 
+// The one relaxation `evidence: optional` makes: a criterion that names a test file or fragment which
+// is not there yet keeps the same code and message but is a warning, because a later task may write
+// it. Only these two codes are softened, and only downwards (`--strict` turns the warning back into a
+// failure), so no checker gains the power to escalate its own advice.
+const EVIDENCE_SOFTENED = Object.freeze({
+  INTENT_CHECK_FILE_MISSING: 'warn',
+  INTENT_CHECK_TEST_MISSING: 'warn',
+});
+
+export function evidenceFinding(code, file, line, message, mode) {
+  const softened = mode === 'optional' && Object.hasOwn(EVIDENCE_SOFTENED, code);
+  return {
+    code,
+    severity: softened ? EVIDENCE_SOFTENED[code] : severityOf(code),
+    file,
+    line,
+    message,
+  };
+}
+
 /** An empty report. Key order is part of the JSON contract. */
 export function createReport(version = null) {
   return {

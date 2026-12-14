@@ -259,13 +259,26 @@ test('status moves one state forward and prints the arrow line', async () => {
   }
 });
 
+test('status on the state a specification already holds says "already" and writes nothing', async () => {
+  const dir = project('grilled');
+  try {
+    const before = read(dir, 'specs/demo/intent.md');
+    const { code, stdout } = await command(dir, 'status', ['demo', 'grilled']);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: already grilled\n');
+    assert.equal(read(dir, 'specs/demo/intent.md'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('status draft on a draft specification is an unchanged no-op', async () => {
   const dir = project('draft');
   try {
     const before = read(dir, 'specs/demo/intent.md');
     const { code, stdout } = await command(dir, 'status', ['demo', 'draft']);
     assert.equal(code, 0);
-    assert.equal(stdout, 'demo: draft -> draft\n');
+    assert.equal(stdout, 'demo: already draft\n');
     assert.equal(read(dir, 'specs/demo/intent.md'), before);
   } finally {
     rmSync(dir, { recursive: true, force: true });

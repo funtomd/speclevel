@@ -100,6 +100,46 @@ export function parseFrontmatter(text) {
   };
 }
 
+// The 1-based line of a frontmatter field, or null. This locates a line; the value itself still
+// comes from `parseFrontmatter`.
+export function fieldLine(text, key) {
+  const block = scan(stripBom(typeof text === 'string' ? text : ''));
+  if (!block) return null;
+  const lines = text.split(/\r\n|\r|\n/);
+  for (let index = 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line === OPENING) return null;
+    const colon = line.indexOf(':');
+    if (colon !== -1 && line.slice(0, colon).trim() === key) return index + 1;
+  }
+  return null;
+}
+
+// The two evidence modes a primary artifact may declare. `optional` is the default: a criterion
+// still names a proof, but a test it names may be written by a task later, so a missing file or
+// fragment is a warning rather than a critical. `required` keeps the strict reading. `--strict`
+// turns every warning of either mode into a failure, so a project has one switch.
+export const EVIDENCE_MODES = Object.freeze(['required', 'optional']);
+
+// The mode a specification declares in the frontmatter of its primary artifact (`intent.md` for a
+// heavy one, `brief.md` for a light one). An absent field is `optional`; a value that names neither
+// mode is also read as `optional` and reported by the caller, which owns the finding. `value` is the
+// raw trimmed text or null when the field is absent, and `line` is where it sits.
+export function evidenceMode(text) {
+  const parsed = parseFrontmatter(text);
+  const raw = parsed.ok && typeof parsed.fields.evidence === 'string'
+    ? parsed.fields.evidence.trim()
+    : '';
+  if (raw === '') {
+    return { mode: 'optional', value: null, line: null };
+  }
+  return {
+    mode: EVIDENCE_MODES.includes(raw) ? raw : 'optional',
+    value: raw,
+    line: fieldLine(text, 'evidence'),
+  };
+}
+
 // The block text including both `---` lines, without a trailing line break.
 export function stringifyBlock(fields, eol = '\n') {
   const lines = [OPENING];

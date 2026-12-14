@@ -103,11 +103,19 @@ In practice you ask the agent in plain words, and the skill runs the commands:
 ```text
 You:    Execute the specification demo.
 Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
-        speclevel claim demo 3 --owner agent-1
-        speclevel context demo 3               # requirements, contracts and files of task 3
-        ... edits the files, runs the task's verification commands ...
+        speclevel claim demo 3 --owner agent-1       # claims it and prints task 3's bundle
+        ... reads the bundle, edits the files, runs the task's verification commands ...
         speclevel done demo 3
 ```
+
+The whole loop, start to finish, is `new` → author every block → `check --all` → `review` (the
+reviewing agent writes the round) → `start` → per task `claim` (prints the bundle) → work → `done`.
+`new` creates the specification, the authoring skill writes every artifact block, one `check --all`
+reads the whole specification, `review` opens the gate and records the round, `start` opens the
+work, and `claim`, the work and `done` close one task at a time. When the project wants the
+guarantees every checker describes, that same final `check --all` carries `--strict` — the last call
+of the loop, never an extra pass. `record` and `context` stay as the explicit verbs for a round
+written by hand and for re-reading a task's bundle later.
 
 ## Commands
 
@@ -161,15 +169,34 @@ carry it prints the verb list with one question instead of guessing.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
-requirements, each acceptance criterion naming the file and the text the file must contain, as
-`(check: <file> > <text>)` — a plain substring, not a parsed test declaration — or a command that
-proves it, as `(check: cmd: <command>)`. `architecture.md` holds the components, the data model, the
-error model, the CLI surface and the testing strategy. `contracts/*.md` fix the interfaces and every
+requirements, each acceptance criterion naming its proof in one of three forms: the file and the
+text the file must contain, as `(check: <file> > <text>)` — a plain substring, not a parsed test
+declaration; a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
+confirms by reading or running the app, as `(observable: <text>)`. The primary artifact declares how
+strictly a test is judged, as `evidence: required` or `evidence: optional` in its frontmatter, and
+an absent field reads as `optional`, so a specification written before the mode existed keeps
+passing. Under `optional` a test file or fragment a criterion names but does not yet hold is a
+warning, because a task may write it later; under `required` it is a critical. `_Tests:` and the
+`## Testing` and `## Seams` sections are required only under `required`. `architecture.md` holds the
+components, the data model, the error model and the CLI surface, and the testing strategy when the
+mode requires it. `contracts/*.md` fix the interfaces and every
 error code with the condition that raises it. `tasks.md` is the plan: one numbered block per task with
 its files, inputs, outputs and wave, plus a `## Constitution Check` that answers the project's rules,
 one line per rule. `grill.md` records the questions that changed the scope. `review.md` logs each
 semantic round. `amendments/` and `deviations.md` record a change to a specification that is already
 approved.
+
+The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
+rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
+rollout and rollback — and the grammar accepts five to nine. A project adds the rules its own work
+needs after the sixth, each with its own `review` question: observability, data and migrations, and
+language are the three the shipped register leaves out, because they did not earn their cost in the
+measurement rather than because they do not matter.
+
+A rule marked `(light)` after its title sets the floor a light specification answers, while a heavy
+one answers the whole register; the shipped floor is dependencies, error conditions and state
+transitions. The marker is optional and positional in the rule itself, so a project moves it to the
+rules its own light work must answer.
 
 A specification moves forward through eight states — `draft`, `grilled`, `approved`, `in-progress`,
 `done`, `shipped`, `archived` and `superseded` — and its frontmatter is written by `status`, `start`,
@@ -181,8 +208,9 @@ A state that claims judgement is earned by the artifact behind it: `grilled` ref
 a critical finding; `approved` refuses without a review round, an `APPROVED` verdict and `blockers: 0`,
 and records the attestor and the date; `start` refuses while `check` reports a critical finding; and
 `close` refuses a closing verdict that is not `APPROVED`. A specification declares one of two `kind`
-values, `light` or `heavy`, and `speclevel check --gate` refuses a `light` declaration that the trigger
-table in `src/lane/triggers.json` measures as understated — the rule and its diagram are in
+values, `light` or `heavy`, and `speclevel check --gate --base <ref>` refuses a `light` declaration
+that the trigger table in `src/lane/triggers.json` measures as understated — the rule and its diagram
+are in
 [`docs/business/02-lanes.md`](docs/business/02-lanes.md). The end-to-end business flow is drawn in
 [`docs/business/`](docs/business/README.md): eight chapters from the person's request to the archived
 specification, including the lanes, the grill, the task loop, the change routes and the merge gate.
@@ -217,14 +245,20 @@ does not know is refused. It also adds `update`, which reinstalls the
 integration files for the version the binary ships, prints both versions and leaves a file the user
 changed alone until `--force` names it, and `close <name>`, which marks a finished specification
 `done`. `status <name> <state>`
-is still the transition, and `status <name> approved` records who approved: it takes an optional `--agreed-by`
-and otherwise falls back to `git config user.name`, then `git config user.email`. The path a review
-takes is `record <name> --scope <paths> --agreed-by <id>`: it copies the last round into the frontmatter
-and, on `APPROVED` with zero blockers, moves a `grilled` or `in-progress` specification to `approved` with
-that attestor and the round's date — the same record `status <name> approved` writes, so the state it
-produces passes `check` and is accepted by `start`. The scope must be every path the round read —
-the artifacts, `contracts/` and the task outputs that already exist — and `record` refuses a narrow one
-with `E_RECORD_SCOPE_NARROW`, naming every missing path, before it writes a field.
+is still the transition. The normal flow reaches `approved` through `review <name> --scope <paths>
+--agreed-by <id>`, which copies the round the reviewing agent wrote and, on `APPROVED` with zero
+blockers, moves a `grilled` specification to `approved` under that attestor and the round's date.
+`record <name> --scope <paths> --agreed-by <id>` copies the last review round into the frontmatter and
+does the same for a round written by hand or by another agent, so the state it produces passes `check`
+and is accepted by `start`; a specification already past `approved`
+keeps the state the round found, so a review recorded while work is under way never rewinds the
+lifecycle. The scope must be every path the round read — the artifacts of the specification and every
+file under `contracts/`, plus any path an amendment fragments; a task's own outputs are guarded by `done`
+and its evidence record, never by the scope, because the code a round approves may not exist yet — and
+the verb refuses a narrow one with `E_RECORD_SCOPE_NARROW`, naming every missing path, before it writes
+a field. `status <name> approved` is the manual path for a review that lives outside the ledger: it takes
+an optional `--agreed-by` (then `git config user.name`, then `git config user.email`) and applies the
+same locks, so a hand-approved specification carries the record `record` would have written.
 
 Five commands carry a single task from free to done:
 
@@ -244,11 +278,12 @@ then records the merged commit and is the only command that writes `shipped`.
 `plan` returns the waves, every task's `blockedBy` set and the single next task. A task with an open
 marker is ready as soon as everything it waits for is done, even when its declared outputs already
 exist: `check` reports that as an informational `TASK_ALREADY_IMPLEMENTED` note, and the plan never
-treats it as finished work. `context` prints the
-bundle a worker needs: the governing requirements, the architecture sections that touch its files, the
-contracts it names, its task block and its verification commands. `claim` writes `evidence/<task>.json`
-and moves the marker to `~`; `done` fills the evidence from the git diff and moves the marker to `x`;
-`release` returns the marker to `[ ]`.
+treats it as finished work. `claim` writes `evidence/<task>.json`, moves the marker to `~` and prints
+the task's bundle in the same call: the governing requirements, the architecture sections that touch
+its files, the contracts it names, its task block and its verification commands, so the worker needs
+`claim` alone. `context` prints that same bundle again, byte for byte, for a task a later session
+re-reads; `done` fills the evidence from the git diff and moves the marker to `x`; `release` returns
+the marker to `[ ]`.
 
 A change to a specification that is already approved is not a new `kind` and not a new specification: it
 takes one of three routes:
@@ -396,14 +431,17 @@ declared lane, the facts behind it and the triggers that fired, and exits 0 what
 
 `--strict` is the adoption switch: it makes any warning fail the run, whatever `--fail-on` says. The
 report keeps each finding's own level, so a CI log still shows which lines are warnings. Under `--gate`
-every finding already fails the run, so `--strict` adds nothing there. A project that wants the
+every finding already fails the run, so `--strict` adds nothing there. A specification that leaves
+`evidence` absent runs in the default `optional` mode, where a test file or fragment a criterion
+names but does not yet hold is a warning; `--strict` fails on it, so a project that wants the old
+strictness has that one switch for the whole run. A project that wants the
 guarantees the checkers describe runs `speclevel check specs --strict` in CI.
 
 ## Migrating to 0.3
 
 A project that carries `principles.md` must give every plan a `## Constitution Check` before its first
-gated task: `check --gate` fails on any finding, warnings included, so an unanswered register is a
-refusal. Add the section to `tasks.md` — one `- <n>. pass` or `- <n>. waived: <reason>` line per rule —
+gated task: `check --gate --base <ref>` fails on any finding, warnings included, so an unanswered
+register is a refusal. Add the section to `tasks.md` — one `- <n>. pass` or `- <n>. waived: <reason>` line per rule —
 and replace the template's angle-bracket placeholders with the project's own answers. Run
 `check --strict` only after the section is in place; before it, `--strict` fails on the very finding the
 section answers.

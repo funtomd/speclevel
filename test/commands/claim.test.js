@@ -141,8 +141,14 @@ function assertRefused(dir, result, code, exit, before, task = '1') {
 
 function assertUnchanged(dir, result, stdout, before) {
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, stdout);
+  assert.equal(resultLine(result.stdout), stdout);
   assert.deepEqual(state(dir), before, 'an unchanged answer wrote nothing');
+}
+
+// `claim` prints its result line and then the bundle `context` prints; the result line is the first.
+function resultLine(stdout) {
+  const end = stdout.indexOf('\n');
+  return end === -1 ? stdout : stdout.slice(0, end + 1);
 }
 
 test('claim marks the task, appends the owner comment and opens the evidence record', () => {
@@ -151,7 +157,7 @@ test('claim marks the task, appends the owner comment and opens the evidence rec
     const result = claim(dir);
 
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'demo#1:   -> ~\n');
+    assert.equal(resultLine(result.stdout), 'demo#1:   -> ~\n');
     assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
 
     const record = evidence(dir, '1');
@@ -213,6 +219,36 @@ test('claiming without an owner is E_NO_OWNER, exit 2', () => {
   });
 });
 
+// Item 2 of the lifecycle cleanup: `done` acts as the owner its own claim recorded, so one claim is
+// one flag. An explicit flag still wins, and a task no claim ever wrote keeps the refusal.
+test('done without --owner uses the owner the claim recorded', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const result = cli(dir, ['done', 'demo', '1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1: ~ -> x\n');
+    assert.equal(evidence(dir, '1').owner, 'agent-1');
+    assert.match(tasksText(dir), /^- \[x\] 1\. First task$/m);
+  });
+});
+
+test('done on a task no claim recorded still refuses E_NO_OWNER', () => {
+  withRepo((dir) => {
+    // A `[~]` line written by hand carries an owner comment but no evidence record to inherit.
+    writeFileSync(
+      path.join(dir, 'specs', 'demo', 'tasks.md'),
+      tasksText(dir).replace('- [ ] 1. First task', '- [~] 1. First task <!-- owner: agent-1 -->'),
+    );
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'claimed by hand']);
+    const before = state(dir);
+
+    assertRefused(dir, cli(dir, ['done', 'demo', '1']), 'E_NO_OWNER', 2, before);
+  });
+});
+
 test('an unknown task is E_TASK_NOT_FOUND, exit 2', () => {
   withRepo((dir) => {
     const before = state(dir, '99');
@@ -248,35 +284,79 @@ test('an unknown specification is E_SPEC_NOT_FOUND, exit 2', () => {
   });
 });
 
-test('an unrelated edit to tasks.md is E_DIRTY and leaves the file as it was', () => {
+// The cleanup gate's item C: a claim is a bookkeeping act that commits its own marker and evidence —
+// it never refuses because something else in the tree is uncommitted, and it never commits that work.
+test('an edit to tasks.md does not refuse the claim', () => {
   withRepo((dir) => {
-    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An unrelated note.\n`);
-    const before = state(dir);
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An authoring note.\n`);
 
-    assertRefused(dir, claim(dir), 'E_DIRTY', 1, before);
-    assert.equal(evidenceExists(dir, '1'), false);
+    const result = claim(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+    assert.deepEqual(touchedFiles(dir), ['specs/demo/evidence/1.json', 'specs/demo/tasks.md']);
+    assert.equal(evidence(dir, '1').owner, 'agent-1');
   });
 });
 
-test('an unrelated edit to tasks.md refuses claim, done and release alike', () => {
+// A path inside the specification that is not the marker belongs to nobody's claim: it is left
+// exactly as it was, uncommitted, and it is never a reason to refuse.
+test('a dirty path inside the specification that is not the marker is left uncommitted', () => {
+  withRepo((dir) => {
+    writeFileSync(path.join(dir, 'specs', 'demo', 'design.md'), '# Design\n');
+    writeFileSync(path.join(dir, 'specs', 'demo', 'contracts.md'), 'a contract\n');
+
+    const result = claim(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(touchedFiles(dir), ['specs/demo/evidence/1.json', 'specs/demo/tasks.md']);
+    assert.match(
+      git(dir, ['status', '--porcelain', '--', 'specs/demo/design.md', 'specs/demo/contracts.md']),
+      /design\.md/,
+      'the specification file the claim did not write stays where it was',
+    );
+    assert.match(git(dir, ['status', '--porcelain', '--', 'specs/demo/contracts.md']), /contracts\.md/);
+  });
+});
+
+// The same rule for a path that is not even inside the specification: the benchmark hit `E_DIRTY`
+// three times in one cell on `.claude/` and two application sources, and none of them is the claim's
+// business.
+test('a dirty path outside the specification does not refuse the claim', () => {
+  withRepo((dir) => {
+    writeFileSync(path.join(dir, 'outside.txt'), 'unrelated work\n');
+    const beforeCommits = head(dir);
+
+    const result = claim(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+    assert.equal(evidence(dir, '1').owner, 'agent-1');
+    assert.notEqual(head(dir), beforeCommits, 'the marker commit landed');
+    assert.deepEqual(touchedFiles(dir), ['specs/demo/evidence/1.json', 'specs/demo/tasks.md']);
+    assert.match(git(dir, ['status', '--porcelain', '--', 'outside.txt']), /outside\.txt/,
+      'the unrelated path is left exactly as it was, committed by nobody');
+  });
+});
+
+test('an unrelated edit to tasks.md refuses done and release alike', () => {
   withRepo((dir) => {
     assert.equal(claim(dir).status, 0);
     writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An unrelated note.\n`);
     const before = state(dir);
 
-    assertRefused(dir, claim(dir, '4', 'agent-2'), 'E_DIRTY', 1, before);
     assertRefused(dir, cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']), 'E_DIRTY', 1, before);
     assertRefused(dir, cli(dir, ['release', 'demo', '1', '--owner', 'agent-1']), 'E_DIRTY', 1, before);
   });
 });
 
-test('claim --no-commit then done succeeds and files hold only committed paths', () => {
+test('claim --no-commit then done succeeds and records the work that is still uncommitted', () => {
   withRepo((dir) => {
     const initial = head(dir);
     const claimed = cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1', '--no-commit']);
     assert.equal(claimed.status, 0, claimed.stderr);
-    // Uncommitted work must not be reported as delivered: the contract reads
-    // `git diff --name-only <claimCommit>..HEAD`.
+    // The record names what the task changed, whether it was committed or not — and only that: the
+    // marker, the state line and the evidence file are bookkeeping, not changed paths.
     mkdirSync(path.join(dir, 'src'), { recursive: true });
     writeFileSync(path.join(dir, 'src', 'wip.js'), 'export const wip = 1;\n');
 
@@ -288,27 +368,23 @@ test('claim --no-commit then done succeeds and files hold only committed paths',
     assert.doesNotMatch(tasksText(dir), /owner:/);
     const record = evidence(dir, '1');
     assert.equal(record.claimCommit, initial);
-    assert.deepEqual(record.files, [], 'no commit happened between claim and done');
+    assert.deepEqual(record.files, ['src/wip.js']);
   });
 });
 
-test('a second claim --no-commit on a different task is refused by the first one\'s pending line', () => {
+test('a second claim --no-commit on a different task writes its own marker and refuses nothing', () => {
   withRepo((dir) => {
     assert.equal(cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1', '--no-commit']).status, 0);
-    const before = state(dir, '4');
 
-    // A pending marker line on task 1 is "any other uncommitted change" for a
-    // command acting on task 4 (contracts/cli.md): sweeping it into task 4's
-    // commit is forbidden, so the second claim is E_DIRTY and writes nothing.
-    assertRefused(dir, cli(dir, ['claim', 'demo', '4', '--owner', 'agent-2', '--no-commit']), 'E_DIRTY', 1, before, '4');
-    assert.equal(evidenceExists(dir, '4'), false);
+    // `--no-commit` commits nothing, so nothing can carry another claim's pending marker: it writes
+    // its own files and leaves task 1's line exactly where it was.
+    const second = cli(dir, ['claim', 'demo', '4', '--owner', 'agent-2', '--no-commit']);
 
-    // The exception exists for the same task: `done` on task 1 finds its own
-    // pending claimed line and completes it, leaving task 4 untouched.
-    const result = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(tasksText(dir), /^- \[x\] 1\. First task$/m);
-    assert.match(tasksText(dir), /^- \[ \] 4\. Second open task$/m);
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+    assert.match(tasksText(dir), /^- \[~\] 4\. Second open task <!-- owner: agent-2 -->$/m);
+    assert.equal(evidence(dir, '4').owner, 'agent-2');
+    assert.equal(head(dir), evidence(dir, '1').claimCommit, 'no commit was created');
   });
 });
 
@@ -383,11 +459,26 @@ test('done moves a claimed task to done, drops the owner and fills the files fro
     assert.equal(record.owner, 'agent-1');
     assert.equal(record.claimCommit, initial);
     assert.match(record.doneAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
-    assert.ok(record.files.includes('src/a.js'), `files: ${JSON.stringify(record.files)}`);
+    // The work the task produced, and nothing else: the specification's own bookkeeping is not a
+    // changed path, which is what keeps a light unit's breadth measurement honest.
+    assert.deepEqual(record.files, ['src/a.js']);
     assert.ok(record.files.every((file) => !path.isAbsolute(file)));
 
     assert.notEqual(head(dir), beforeDone, 'done created a commit');
     assert.deepEqual(touchedFiles(dir), ['specs/demo/evidence/1.json', 'specs/demo/tasks.md']);
+  });
+});
+
+// Item A of the cleanup gate, from the other side: a task that changed nothing outside the
+// specification records no path at all.
+test('a done that changed nothing outside the specification records no paths', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+
+    const result = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(evidence(dir, '1').files, []);
   });
 });
 
@@ -616,7 +707,7 @@ test('claim 2 marks that task in the plan and rewrites the state line in the sam
     const result = claim(dir, '2');
 
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'demo#2:   -> ~\n');
+    assert.equal(resultLine(result.stdout), 'demo#2:   -> ~\n');
     assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
     assert.match(tasksText(dir), /^- \[ \] 1\. Carry the query string$/m, 'task 1 is untouched');
     assert.deepEqual(changedLines(beforeTasks, tasksText(dir)), [{
@@ -649,7 +740,7 @@ test('claim without a number takes the first open task whose dependency is finis
     const run = () => cli(dir, ['claim', 'demo', '--owner', 'agent-1']);
     const first = run();
     assert.equal(first.status, 0, first.stderr);
-    assert.equal(first.stdout, 'demo#1:   -> ~\n');
+    assert.equal(resultLine(first.stdout), 'demo#1:   -> ~\n');
     assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
     assert.match(briefText(dir), /^State: claimed$/m);
 
@@ -663,7 +754,7 @@ test('claim without a number takes the first open task whose dependency is finis
     assert.equal(cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']).status, 0);
     const second = run();
     assert.equal(second.status, 0, second.stderr);
-    assert.equal(second.stdout, 'demo#2:   -> ~\n');
+    assert.equal(resultLine(second.stdout), 'demo#2:   -> ~\n');
     assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
     assert.match(briefText(dir), /^State: claimed$/m);
   });
@@ -713,7 +804,7 @@ test('claim without a number skips the first block whose declared blocker is sti
     const result = cli(dir, ['claim', 'demo', '--owner', 'agent-1']);
 
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'demo#2:   -> ~\n');
+    assert.equal(resultLine(result.stdout), 'demo#2:   -> ~\n');
     assert.match(tasksText(dir), /^- \[ \] 1\. Carry the query string$/m, 'the blocked block is untouched');
     assert.match(tasksText(dir), /^- \[~\] 2\. Keep the target parameter <!-- owner: agent-1 -->$/m);
   }, plan);
@@ -738,7 +829,7 @@ test('claiming the same task twice is unchanged; another owner is E_TASK_CLAIMED
 
     const second = claim(dir, '1');
     assert.equal(second.status, 0, second.stderr);
-    assert.equal(second.stdout, 'demo#1: ~ -> ~\n');
+    assert.equal(resultLine(second.stdout), 'demo#1: ~ -> ~\n');
     assert.deepEqual(lightSnapshot(dir, '1'), before, 'an unchanged answer wrote nothing');
 
     const foreign = claim(dir, '1', 'agent-2');
@@ -778,6 +869,18 @@ test('done on the last open task writes the state line done', () => {
 
     assert.equal(result.status, 0, result.stderr);
     assert.match(briefText(dir), /^State: done$/m);
+  });
+});
+
+test('a light done without --owner uses the owner its claim recorded', () => {
+  withLightRepo(BRIEF, (dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const result = cli(dir, ['done', 'demo', '1']);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'demo#1: ~ -> x\n');
+    assert.equal(evidence(dir, '1').owner, 'agent-1');
   });
 });
 
@@ -878,25 +981,51 @@ test('a stale state line over a different plan is recomputed on the first move',
   });
 });
 
-test('an unrelated edit to the plan or the brief is E_DIRTY', () => {
+// The two files a light claim writes are committed whole, so an authoring edit inside them travels
+// with the marker; what matters is that neither is a reason to refuse.
+test('an edit to the plan or the brief does not refuse the claim', () => {
   withLightRepo(BRIEF, (dir) => {
-    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An unrelated note.\n`);
-    const before = lightSnapshot(dir, '1');
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${tasksText(dir)}An authoring note.\n`);
+
     const result = claim(dir, '1');
 
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /^E_DIRTY: /m);
-    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
+    assert.match(git(dir, ['show', 'HEAD:specs/demo/tasks.md']), /^An authoring note\.$/m);
   });
 
   withLightRepo(BRIEF, (dir) => {
-    writeFileSync(path.join(dir, 'specs', 'demo', 'brief.md'), `${briefText(dir)}An unrelated note.\n`);
-    const before = lightSnapshot(dir, '1');
+    writeFileSync(path.join(dir, 'specs', 'demo', 'brief.md'), `${briefText(dir)}An authoring note.\n`);
+
     const result = claim(dir, '1');
 
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /^E_DIRTY: /m);
-    assert.deepEqual(lightSnapshot(dir, '1'), before, 'a refusal wrote nothing');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(briefText(dir), /^State: claimed$/m);
+    assert.match(git(dir, ['show', 'HEAD:specs/demo/brief.md']), /^An authoring note\.$/m);
+  });
+});
+
+// The cleanup gate's blocker 1: the record holds the work the task changed, never the specification's
+// own bookkeeping, so two tasks that touched one file each do not read as six changed paths and the
+// light unit stays light.
+test('a light unit whose two tasks changed real files is not understated', () => {
+  withLightRepo(BRIEF, (dir) => {
+    for (const [task, file] of [['1', 'src/link.js'], ['2', 'src/query.js']]) {
+      assert.equal(claim(dir, task).status, 0);
+      mkdirSync(path.join(dir, 'src'), { recursive: true });
+      writeFileSync(path.join(dir, file), 'export const value = 1;\n');
+      git(dir, ['add', '-A']);
+      git(dir, ['commit', '-q', '-m', `work ${task}`]);
+      const done = cli(dir, ['done', 'demo', task]);
+      assert.equal(done.status, 0, done.stderr);
+    }
+
+    assert.deepEqual(evidence(dir, '1').files, ['src/link.js']);
+    assert.deepEqual(evidence(dir, '2').files, ['src/query.js']);
+
+    const checked = cli(dir, ['check', 'specs']);
+    assert.doesNotMatch(checked.stdout + checked.stderr, /KIND_UNDERSTATED/,
+      'two real paths are not the six paths the bookkeeping used to add');
   });
 });
 
@@ -951,5 +1080,22 @@ test('a bug brief whose diagnosis records a failing command is claimable', () =>
     assert.equal(result.status, 0, result.stderr);
     assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
     assert.match(briefText(dir), /^State: claimed$/m);
+  });
+});
+
+// Item 3 of the speed loop: `claim` prints the bundle `context` prints for the same task, so the
+// executor needs `claim` alone and `context` stays only for re-reading a task later.
+test('claim prints the bundle context prints for the same task', () => {
+  withRepo((dir) => {
+    const claimed = claim(dir, '1');
+    assert.equal(claimed.status, 0, claimed.stderr);
+    const line = resultLine(claimed.stdout);
+    assert.equal(line, 'demo#1:   -> ~\n');
+    const bundle = claimed.stdout.slice(line.length);
+
+    const context = cli(dir, ['context', 'demo', '1']);
+    assert.equal(context.status, 0, context.stderr);
+    assert.equal(bundle, context.stdout, 'the bundle claim prints is byte-identical to context');
+    assert.match(bundle, /^## Requirements - specs\/demo\/intent\.md$/m, 'the bundle carries the sections');
   });
 });

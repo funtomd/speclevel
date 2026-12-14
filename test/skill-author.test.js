@@ -95,7 +95,7 @@ test('one procedure, two modes: spec writes the heavy suite and task or fix writ
   assert.match(skill, /brief names no\s+task of its own/, 'the brief owns no task of its own');
 });
 
-test('each block runs its own subset, and the two modes name the subsets the checker accepts', () => {
+test('the subsets are documented as a narrowing tool, and each mode shows one whole-specification check', () => {
   for (const subset of [...HEAVY_SUBSETS, ...LIGHT_SUBSETS]) {
     assert.ok(skill.includes(`--only=${subset}`), `the skill names --only=${subset}`);
   }
@@ -103,17 +103,24 @@ test('each block runs its own subset, and the two modes name the subsets the che
   assert.ok(loop, 'the skill carries a worked loop for the heavy mode');
   const light = fencedBlocks(skill).find((fence) => fence.includes('fix-redirect'));
   assert.ok(light, 'the skill carries a worked loop for the light mode');
-  const commands = loop.split('\n').map((line) => line.replace(/#.*$/, '').trim()).filter(Boolean);
-  assert.equal(commands[0], 'speclevel new store-admin', 'the loop opens on the skeleton');
-  assert.ok(commands.some((command) => command.includes('--only=intent')), 'the loop runs the subsets');
-  assert.ok(commands.at(-1).endsWith('--all'), 'the loop ends on one whole-specification run');
+  for (const [name, block] of [['heavy', loop], ['light', light]]) {
+    const commands = block.split('\n').map((line) => line.replace(/#.*$/, '').trim()).filter(Boolean);
+    const checks = commands.filter((command) => command.startsWith('speclevel check'));
+    assert.equal(checks.length, 1, `the ${name} loop runs one check, not a turn per block`);
+    assert.ok(checks[0].endsWith('--all'), `the ${name} loop runs the whole specification with --all`);
+    assert.equal(checks[0], commands.at(-1), `the one check closes the ${name} loop`);
+    assert.equal(commands.some((command) => command.includes('--only')), false, `the ${name} loop runs no subset`);
+  }
+  const heavyCommands = loop.split('\n').map((line) => line.replace(/#.*$/, '').trim()).filter(Boolean);
+  assert.equal(heavyCommands[0], 'speclevel new store-admin', 'the loop opens on the skeleton');
 });
 
-test('the loop is a rule: a block, its subset, a fix, the next block', () => {
-  assert.match(skill, /Write a block, run that block's subset, fix what the subset reports, then open the next block/);
-  assert.match(skill, /never drafts a whole artifact and validates it afterwards/);
-  assert.match(skill, /A block may not open while the previous subset is red/);
-  assert.match(skill, /mechanical finding at\s+that run means the loop was skipped/);
+test('the loop is a rule: every block, then one whole-specification check, then a fix in the block', () => {
+  assert.match(skill, /Write every block of the artifact, then run one whole-specification check/);
+  assert.match(skill, /the one check runs again/);
+  assert.match(skill, /A finding a single block owns is fixed in that block/);
+  assert.match(skill, /a subset re-runs just that check and nothing else/);
+  assert.match(skill, /a tool for\s+reading a single finding, never a step of the loop/);
 });
 
 test('the prose rule keeps every path to the file and output lines', () => {
