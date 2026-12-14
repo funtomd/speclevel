@@ -266,6 +266,20 @@ const ERROR_TABLE = [
   // question in `grill.md` or a placeholder marker in one of the four specification artifacts is
   // ambiguity the clarify loop exists to close before decomposition.
   ['CLARIFY_OPEN', 'critical'],
+  // From the flow/specpin branch, appended last for the same reason: a requirement that refuses a
+  // value without a boundaries table, a contract symbol no closed task uses, a criterion naming a
+  // code no contract declares, and a specification artifact read as mojibake.
+  ['BOUNDARY_UNSTATED', 'warn'],
+  ['CONTRACT_SYMBOL_UNUSED', 'warn'],
+  ['CRITERION_CODE_UNKNOWN', 'critical'],
+  ['ENCODING_MOJIBAKE', 'critical'],
+  // From the flow/specfix branch, appended last for the same reason: a grill answer whose Change
+  // names no requirement, criterion or contract is never selected into any task bundle.
+  ['GRILL_CHANGE_UNLINKED', 'warn'],
+  // From the flow/codeside branch, appended last for the same reason: a closed literal set or an
+  // E_ error code repeated across two touched source files, a proxy for duplicated declarations.
+  ['DUPLICATE_LITERAL_SET', 'warn'],
+  ['DUPLICATE_ERROR_CODE', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(

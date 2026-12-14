@@ -2,12 +2,18 @@
   "only": "grill",
   "codes": [
     "CLARIFY_OPEN",
+    "GRILL_CHANGE_UNLINKED",
     "GRILL_TOO_FEW",
     "GRILL_UNANSWERED"
   ],
   "lines": {
     "CLARIFY_OPEN": [
       8
+    ],
+    "GRILL_CHANGE_UNLINKED": [
+      3,
+      8,
+      12
     ],
     "GRILL_TOO_FEW": [
       null

@@ -1,0 +1,5 @@
+{
+  "only": "intent",
+  "codes": ["BOUNDARY_UNSTATED"],
+  "lines": {"BOUNDARY_UNSTATED": [17]}
+}

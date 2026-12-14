@@ -1,9 +1,13 @@
 {
   "only": "grill",
   "codes": [
+    "GRILL_CHANGE_UNLINKED",
     "GRILL_TOO_FEW"
   ],
   "lines": {
+    "GRILL_CHANGE_UNLINKED": [
+      3
+    ],
     "GRILL_TOO_FEW": [
       null
     ]

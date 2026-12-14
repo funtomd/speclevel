@@ -170,6 +170,15 @@ function compareFindings(a, b) {
   return 0;
 }
 
+// True when a Change paragraph names a requirement, a criterion number or a contract path or file
+// name: the three links a task bundle uses to select the decision it carries.
+function changeLinked(change) {
+  const text = asText(change);
+  return /\bRequirement\s+\d+\b/i.test(text)
+    || /(?<![\d.])\d+\.\d+\b/.test(text)
+    || /\b[\w.-]+\.md\b/i.test(text);
+}
+
 /**
  * Check one `grill.md` text and return its findings, sorted by file, then line
  * (null first), then code. A missing or empty text is a single GRILL_MISSING
@@ -221,6 +230,12 @@ export function checkGrill(options = {}) {
     }
     if (!question.hasChange) {
       push('GRILL_NO_CHANGE', question.line, `question Q${question.id} has no Change paragraph`);
+    } else if (!changeLinked(question.change)) {
+      push(
+        'GRILL_CHANGE_UNLINKED',
+        question.line,
+        `question Q${question.id} has a Change paragraph naming no requirement, criterion or contract, so no task bundle selects it`,
+      );
     }
   }
 

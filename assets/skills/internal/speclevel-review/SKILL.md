@@ -366,3 +366,25 @@ never cites `violates principle <n>`.
 A failing answer is a blocker ranked with the others and cited as
 `<file>:<line> — <what is wrong> — <what to do instead>`, like every other blocker, and the round
 still ends with exactly one verdict line.
+
+## The six-class checklist
+
+Every round answers these six questions in the round block, one line each as `N. yes — <one line>` or
+`N. no — <what is wrong>`; a `no` is a finding, cited and ranked like every other blocker.
+
+1. Do all acceptance criteria agree with one another, with no criterion that contradicts another?
+2. Is every value, order and boundary fixed, not left to the implementer?
+3. Is every user-visible string fixed exactly?
+4. Does every decision live in the specification, not only in `grill.md`?
+5. Does the contract add no method, a return value or a parameter the task does not need — asked in
+   the defect's words: "does the contract add a method, a return value or a parameter the task does
+   not need?"
+6. Does every contract symbol appear in call syntax (`name(`) in a file some closed task touched?
+   This is a call-syntax scan only, and the contract's own declaration lines do not count. Known
+   false negatives: a name mentioned only in a test string masks an unused symbol, a name that
+   collides with a DOM or array word (`add`, `filter`, `count`) is masked by any other file that
+   calls that word, and a dead method inside its own declaring file is not caught.
+
+Tied to the verbatim `source:` line of the primary artifact, a further checklist question asks:
+does any `## Non-Goals` section or grill answer exclude an observable that the source sentence asks
+for? Quote the source clause and the non-goal together and report it as a spec gap.

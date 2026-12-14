@@ -1,7 +1,9 @@
 {
   "codes": [
     "BLOCK_MALFORMED",
+    "BOUNDARY_UNSTATED",
     "CONSTITUTION_UNANSWERED",
+    "GRILL_CHANGE_UNLINKED",
     "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "TASK_STATUS"
@@ -10,8 +12,16 @@
     "BLOCK_MALFORMED": [
       1
     ],
+    "BOUNDARY_UNSTATED": [
+      18
+    ],
     "CONSTITUTION_UNANSWERED": [
       null
+    ],
+    "GRILL_CHANGE_UNLINKED": [
+      3,
+      8,
+      13
     ],
     "INTENT_CHECK_UNNAMED": [
       22,

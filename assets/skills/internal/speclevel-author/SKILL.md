@@ -197,6 +197,13 @@ its own. A task that only lists files, or says "make it work", is unfinished: wr
 task produces, or leave the task out, and never invent the missing step to fill the block. A task that
 changes an existing file names it on `Modifies:` beside `Outputs:`.
 
+## No API beyond the task
+
+A symbol, a return value or a parameter the task does not ask for is either justified in the
+architecture by the task sentence that needs it, or listed under `Out of scope`; it is never added
+"for later". Every grill answer that changes behaviour is copied into the contract's error table or
+the acceptance criterion as well: `grill.md` records the decision and is never its only carrier.
+
 A task states one observable behaviour, is proved by one verification run with one expected result, and
 names at most five paths across its `Files:` and `Outputs:` lines; six to eight is `TASK_TOO_WIDE` and nine
 or more is `TASK_IS_A_WAVE`, and a block that wide is a wave of tasks rather than a task. A block stands

@@ -479,6 +479,7 @@ function bundleFor({ specAbsolute, specDirRelative, slug, task, taskText }) {
     intentText: readIfExists(path.join(specAbsolute, INTENT_FILE)),
     briefText: readIfExists(path.join(specAbsolute, BRIEF_FILE)),
     architectureText: readIfExists(path.join(specAbsolute, 'architecture.md')),
+    grillText: readIfExists(path.join(specAbsolute, 'grill.md')),
     taskText,
     task,
     contractTexts,

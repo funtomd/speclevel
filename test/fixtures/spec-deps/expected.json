@@ -1,6 +1,8 @@
 {
   "codes": [
+    "BOUNDARY_UNSTATED",
     "CONSTITUTION_UNANSWERED",
+    "GRILL_CHANGE_UNLINKED",
     "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "SPEC_DEP_CYCLE",
@@ -8,9 +10,20 @@
     "TASK_STATUS"
   ],
   "lines": {
+    "BOUNDARY_UNSTATED": [
+      17
+    ],
     "CONSTITUTION_UNANSWERED": [
       null,
       null
+    ],
+    "GRILL_CHANGE_UNLINKED": [
+      3,
+      3,
+      8,
+      8,
+      13,
+      13
     ],
     "INTENT_CHECK_UNNAMED": [
       21,

@@ -136,19 +136,19 @@ function answerGrill(projectDir, spec) {
     '',
     '**Answer.** The answer line.',
     '',
-    '**Change.** The command prints one line.',
+    '**Change.** Requirement 1 names the one line.',
     '',
     '### Q2. What happens on empty input?',
     '',
     '**Answer.** The empty-input code is printed.',
     '',
-    '**Change.** The error table gained the code.',
+    '**Change.** Requirement 1 gained the error code.',
     '',
     '### Q3. Where does the contract live?',
     '',
     '**Answer.** Under the contracts directory.',
     '',
-    '**Change.** The architecture names the path.',
+    '**Change.** The architecture names `contracts/core.md`.',
   ]));
 }
 
@@ -430,6 +430,12 @@ cases("new second writes a skeleton and a repeat is refused (+2)", {
     '1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).',
     '2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).',
     '',
+    '#### Boundaries',
+    '',
+    '| input | normalize | refusals (in order) | after |',
+    '| --- | --- | --- | --- |',
+    '| input | trim | E_EMPTY | unchanged |',
+    '',
     '### Requirement 2: The external account is recorded',
     '',
     'As a maintainer, I want the account identifier recorded, so that the next task can read it.',
@@ -445,19 +451,19 @@ cases("new second writes a skeleton and a repeat is refused (+2)", {
     '',
     '**Answer.** The answer line.',
     '',
-    '**Change.** The command prints one line.',
+    '**Change.** Requirement 1 names the one line.',
     '',
     '### Q2. What happens on empty input?',
     '',
     '**Answer.** The empty-input code is printed.',
     '',
-    '**Change.** The error table gained the code.',
+    '**Change.** Requirement 1 gained the error code.',
     '',
     '### Q3. Where does the contract live?',
     '',
     '**Answer.** Under the contracts directory.',
     '',
-    '**Change.** The architecture names the path.',
+    '**Change.** The architecture names `contracts/core.md`.',
   ]));
 
   // The scaffold's remaining placeholder markers are answered before the specification is started.
@@ -616,6 +622,12 @@ cases("done demo 1 closes the marker and fills the evidence files (+2)", {
     '',
     '1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js > the answer).',
     '2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js > E_EMPTY).',
+    '',
+    '#### Boundaries',
+    '',
+    '| input | normalize | refusals (in order) | after |',
+    '| --- | --- | --- | --- |',
+    '| input | trim | E_EMPTY | unchanged |',
   ]));
   write(dir, 'test/demo.test.js', "test('the answer', () => {});\ntest('E_EMPTY', () => {});\n");
 
@@ -679,19 +691,19 @@ cases("done demo 1 closes the marker and fills the evidence files (+2)", {
     '',
     '**Answer.** The answer line.',
     '',
-    '**Change.** The command prints one line.',
+    '**Change.** Requirement 1 names the one line.',
     '',
     '### Q2. What happens on empty input?',
     '',
     '**Answer.** The empty-input code is printed.',
     '',
-    '**Change.** The error table gained the code.',
+    '**Change.** Requirement 1 gained the error code.',
     '',
     '### Q3. Where does the contract live?',
     '',
     '**Answer.** Under the contracts directory.',
     '',
-    '**Change.** The architecture names the path.',
+    '**Change.** The architecture names `contracts/core.md`.',
   ]));
 
   write(dir, 'specs/demo/contracts/core.md', block([
@@ -1035,6 +1047,12 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     '#### Acceptance Criteria',
     '',
     '1. IF the input is empty THEN THE TOOL SHALL print E_EMPTY_INPUT (check: test/authored.test.js > E_EMPTY_INPUT).',
+    '',
+    '#### Boundaries',
+    '',
+    '| input | normalize | refusals (in order) | after |',
+    '| --- | --- | --- | --- |',
+    '| input | trim | E_EMPTY_INPUT | unchanged |',
   ]));
   write(dir, 'test/authored.test.js', [
     "test('write the layout file', () => {});",
@@ -1206,7 +1224,7 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     '',
     '**Answer.** Under the contracts directory.',
     '',
-    '**Change.** The architecture names the contract path.',
+    '**Change.** The architecture names the contract path `contracts/core.md`.',
   ]));
   const grillGate = cli(dir, ['check', '--only=grill', 'specs/authored']);
   assert.equal(grillGate.status, 0, grillGate.stdout);

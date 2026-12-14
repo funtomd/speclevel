@@ -1,0 +1,46 @@
+{
+  "codes": [
+    "ARCH_MISSING",
+    "CONTRACT_SYMBOL_UNUSED",
+    "GRAPH_NO_HEADING",
+    "GRILL_MISSING",
+    "INTENT_MISSING",
+    "KIND_ABSENT",
+    "LIFECYCLE_NO_FRONTMATTER",
+    "PRINCIPLES_MISSING",
+    "TASK_STATUS",
+    "TASK_UNKNOWN_REQUIREMENT"
+  ],
+  "lines": {
+    "ARCH_MISSING": [
+      null
+    ],
+    "CONTRACT_SYMBOL_UNUSED": [
+      6
+    ],
+    "GRAPH_NO_HEADING": [
+      null
+    ],
+    "GRILL_MISSING": [
+      null
+    ],
+    "INTENT_MISSING": [
+      null
+    ],
+    "KIND_ABSENT": [
+      null
+    ],
+    "LIFECYCLE_NO_FRONTMATTER": [
+      1
+    ],
+    "PRINCIPLES_MISSING": [
+      null
+    ],
+    "TASK_STATUS": [
+      null
+    ],
+    "TASK_UNKNOWN_REQUIREMENT": [
+      3
+    ]
+  }
+}

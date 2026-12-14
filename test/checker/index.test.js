@@ -53,6 +53,12 @@ Nothing beyond that behaviour.
 
 1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js > the answer).
 2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js > E_EMPTY).
+
+#### Boundaries
+
+| input | normalize | refusals (in order) | after |
+| --- | --- | --- | --- |
+| input | trim | E_EMPTY | unchanged |
 `;
 
 const ARCHITECTURE = `# Architecture: demo
@@ -149,17 +155,17 @@ const GRILL = `# Grill: demo
 ### Q1. What is printed?
 
 **Answer.** The answer line.
-**Change.** The command prints one line.
+**Change.** Requirement 1 names the one line.
 
 ### Q2. What happens on empty input?
 
 **Answer.** The empty-input code is printed.
-**Change.** The error table gained the code.
+**Change.** Requirement 1 gained the error code.
 
 ### Q3. Where does the contract live?
 
 **Answer.** Under the contracts directory.
-**Change.** The architecture names the path.
+**Change.** The architecture names \`contracts/core.md\`.
 `;
 
 const CLEAN = {

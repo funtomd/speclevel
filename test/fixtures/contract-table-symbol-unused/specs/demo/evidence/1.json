@@ -1,0 +1,8 @@
+{
+  "task": "1",
+  "owner": "tester",
+  "claimedAt": "2026-01-01T00:00:00.000Z",
+  "claimCommit": "abc1234",
+  "doneAt": "2026-01-02T00:00:00.000Z",
+  "files": ["src/demo.js"]
+}

@@ -63,6 +63,7 @@ import { briefWords, checkBrief, parseBrief } from './brief.js';
 import { checkBriefBody, checkSetParagraphs, checkTaskBlock, RECORD_KINDS } from './prose.js';
 import { checkNormalForm } from './normform.js';
 import { checkOwnership } from './ownership.js';
+import { checkMojibake } from './encoding.js';
 
 // The order in which the checkers run. `refs` closes the list because its
 // findings are project-level and land in `global[]` after every per-spec run.
@@ -589,6 +590,7 @@ function runOne(name, context) {
         text: files.intent,
         tree,
         evidence: context.evidence,
+        contracts: contractEntries,
         // A criterion's test may be written by an open task, so the intent checker sees which paths
         // an open task promises in `Outputs:` and defers a file or a test it will fill in. The
         // deferral is tied to the lifecycle: a manual task can declare the path and never finish, so
@@ -678,6 +680,7 @@ function runOne(name, context) {
         status: context.status,
         grill: context.briefGrill,
         planState: context.planState,
+        contracts: contractEntries,
       });
     case 'prose':
       return runProse(context);
@@ -701,7 +704,7 @@ function runOne(name, context) {
     case 'forward':
       return checkForward({ text: files.tasks ?? '', tasks: taskSet, graph, tree });
     case 'evidence':
-      return checkEvidence({ tasks: taskSet, tree, readEvidence, specDir: dir });
+      return checkEvidence({ tasks: taskSet, tree, readEvidence, specDir: dir, contracts: contractEntries });
     case 'structure':
       return structureText === null ? [] : checkStructure({ files: artifactEntries, structure: structureText });
     case 'amendment': {
@@ -1079,6 +1082,17 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       stagesMode: typeof opts.stages === 'string' ? opts.stages : 'light',
     }));
   }
+
+  // Every specification artifact this run read is judged for mojibake, whichever subset it named: a
+  // reader cannot trust the bytes of a file a wrong code page has already corrupted.
+  const scanEntries = [...artifactEntries];
+  if (typeof retroText === 'string') {
+    scanEntries.push({ file: 'retro.md', text: retroText });
+  }
+  for (const entry of rejectedEntries) {
+    scanEntries.push(entry);
+  }
+  findings.push(...checkMojibake({ artifacts: scanEntries }));
 
   // The mode is a closed pair: a value that names neither is read as the default (optional) and
   // reported here, on the line that carries it, under the schema's own refusal code.

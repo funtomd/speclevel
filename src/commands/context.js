@@ -116,6 +116,7 @@ export function buildTaskBundle({ projectRoot, tree, specDir, spec, taskNumber }
   const intentText = readSpecFile(tree, `${specDir}/intent.md`);
   const briefText = readSpecFile(tree, `${specDir}/brief.md`);
   const architectureText = readSpecFile(tree, `${specDir}/architecture.md`);
+  const grillText = readSpecFile(tree, `${specDir}/grill.md`);
   const taskText = readSpecFile(tree, `${specDir}/tasks.md`);
 
   const task = parseTasks(taskText).items.get(taskNumber);
@@ -149,6 +150,7 @@ export function buildTaskBundle({ projectRoot, tree, specDir, spec, taskNumber }
     intentText,
     briefText,
     architectureText,
+    grillText,
     taskText,
     task,
     contractTexts,

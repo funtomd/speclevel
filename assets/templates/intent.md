@@ -43,6 +43,16 @@ Say where that work is tracked instead.
 - The neighbouring work this specification does not attempt, and where it lives.
 -->
 
+<!-- Every requirement that consumes an input carries a boundaries table, one row per input:
+
+| input | normalize | refusals (in order) | after |
+| --- | --- | --- | --- |
+| priority | exact: low / normal / high | E_INVALID_PRIORITY | resets to normal |
+
+`normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is one of
+`resets`, `keeps`, `navigates`, `unchanged`, optionally followed by its target; every refusal names a
+code in the owning contract's `## Errors` table, in the order that table's `Order` column states. -->
+
 ## Scope
 
 - The commands, files and behaviours this specification owns.

@@ -13,6 +13,7 @@
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { BRIEF_STATES, parseStateLine } from '../markers.js';
+import { checkBoundaries, checkCriterionCodes, contractInfo } from './boundaries.js';
 
 const TITLE = /^#[ \t]+Brief:[ \t]*(.*)$/;
 const SECTION = /^##[ \t]+(.+?)[ \t]*$/;
@@ -523,6 +524,33 @@ export function parseBrief(text, options = {}) {
       diagnosis.headingLine,
       'the diagnosis records no "Observed:" line',
     ));
+  }
+
+  // The boundaries table and the error codes the acceptance items name: the acceptance section is the
+  // lane's one requirement block, and the contract facts come from the specification's contracts when
+  // the caller measured them.
+  if (acceptanceSection !== null) {
+    const hasContracts = Array.isArray(opts.contracts) && opts.contracts.length > 0;
+    const contractFacts = hasContracts ? contractInfo(opts.contracts) : null;
+    const criteria = acceptance.map((item) => ({
+      line: item.line,
+      text: `${item.text}${item.check === null ? '' : ` (check: ${item.check})`}`,
+    }));
+    findings.push(...checkBoundaries({
+      blocks: [{
+        id: null,
+        line: acceptanceSection.line,
+        lines: acceptanceSection.lines,
+        criteria,
+      }],
+      file,
+      contracts: contractFacts,
+    }));
+    findings.push(...checkCriterionCodes({
+      criteria,
+      file,
+      contracts: hasContracts ? contractFacts : null,
+    }));
   }
 
   return { model, findings };
