@@ -84,6 +84,21 @@ test('the sha and date patterns are those of the contract', () => {
   assert.equal(DATE_PATTERN.test('06.12.2026'), false);
 });
 
+// The source field is context, not a gate: present but empty is a placeholder at its own line, and
+// absent - every specification written before the field existed - reports nothing.
+test('SOURCE_MISSING: an empty source field warns at its line, an absent one produces nothing', () => {
+  const empty = doc('status: approved', 'source:', 'updated: 2026-12-06');
+  assert.deepEqual(codes(checkLifecycle({ text: empty })), ['SOURCE_MISSING']);
+  assert.equal(checkLifecycle({ text: empty })[0].line, 3);
+  assert.equal(severityOf('SOURCE_MISSING'), 'warn');
+
+  const filled = doc('status: approved', 'source: the list shows an empty state naming the filter', 'updated: 2026-12-06');
+  assert.deepEqual(checkLifecycle({ text: filled }), []);
+
+  const absent = doc('status: approved', 'updated: 2026-12-06');
+  assert.deepEqual(checkLifecycle({ text: absent }), []);
+});
+
 test('a legal block has no findings', () => {
   const text = doc(
     'status: approved',

@@ -114,6 +114,86 @@ test('GRILL_NO_CHANGE: an empty Change paragraph or none at all', () => {
   assert.deepEqual(pairs(checkGrill({ text: absent })), [['GRILL_NO_CHANGE', 17]]);
 });
 
+// The real case: a grill whose recommendation listed the three empty-state sentences, and whose
+// answer recorded that list as if the owner had said it. The property the request fixed - a message
+// naming the filter - became three literals no test could hold.
+const REPEATED_RECOMMENDATION = [
+  '# Grill: demo',
+  '### Q1. What does the empty state say?',
+  '**Recommended.** No tasks yet. No active filter. No archived tasks.',
+  '**Answer.** No tasks yet. No active filter. No archived tasks.',
+  '**Change.** The acceptance criteria froze the three sentences.',
+  '### Q2. What is printed?',
+  '**Recommended.** The command prints the answer it computed, because that is its only output.',
+  '**Answer.** The answer line.',
+  '**Change.** The command prints one line.',
+  '### Q3. Where does the contract live?',
+  '**Recommended.** Beside the artifact that names it, under the contracts directory.',
+  '**Answer.** Under the contracts directory.',
+  '**Change.** The architecture names the path.',
+  '',
+].join('\n');
+
+test('GRILL_ANSWER_IS_RECOMMENDATION: an answer that repeats the recommendation, once', () => {
+  const findings = checkGrill({ text: REPEATED_RECOMMENDATION });
+  assert.deepEqual(pairs(findings), [['GRILL_ANSWER_IS_RECOMMENDATION', 2]]);
+  assert.equal(severityOf('GRILL_ANSWER_IS_RECOMMENDATION'), 'warn');
+});
+
+test('an answer is judged by its words, not by its punctuation, and a prefix repeats', () => {
+  const shouted = REPEATED_RECOMMENDATION.replace(
+    '**Answer.** No tasks yet. No active filter. No archived tasks.',
+    '**Answer.** no tasks yet, no active filter, no archived tasks!',
+  );
+  assert.deepEqual(pairs(checkGrill({ text: shouted })), [['GRILL_ANSWER_IS_RECOMMENDATION', 2]]);
+
+  // An answer that is the recommendation's opening words, differently punctuated, is the same
+  // decision as the whole of it: the owner accepted the proposal.
+  const opening = REPEATED_RECOMMENDATION.replace(
+    '**Answer.** Under the contracts directory.',
+    '**Answer.** Beside the artifact that names it',
+  );
+  assert.deepEqual(
+    pairs(checkGrill({ text: opening })),
+    [['GRILL_ANSWER_IS_RECOMMENDATION', 2], ['GRILL_ANSWER_IS_RECOMMENDATION', 10]],
+  );
+});
+
+// A grill of the blocks a case names, each written the way the round writes one, so a case states
+// only the paragraphs it is about. A block without `recommended` is a question asked with none.
+function grillOf(blocks) {
+  const lines = ['# Grill: demo'];
+  for (const [index, block] of blocks.entries()) {
+    lines.push(`### Q${index + 1}. Question ${index + 1}?`);
+    if (block.recommended !== undefined) {
+      lines.push(`**Recommended.** ${block.recommended}`);
+    }
+    lines.push(`**Answer.** ${block.answer}`);
+    lines.push(`**Change.** Change ${index + 1} moved.`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+test('a paraphrased or differently worded answer produces nothing, however short', () => {
+  const clean = grillOf([
+    { recommended: 'No tasks yet, and no filter is active.', answer: 'The empty state names whichever filter is active.' },
+    { recommended: 'The answer line, because the command prints nothing else.', answer: 'One line.' },
+    { recommended: 'Under the contracts directory, beside the artifact that names it.', answer: 'The contracts directory.' },
+  ]);
+  assert.deepEqual(checkGrill({ text: clean }), []);
+});
+
+test('a question with no recommendation is unaffected, and an unanswered one is not judged', () => {
+  assert.deepEqual(checkGrill({ text: CLEAN }), []);
+  const unanswered = grillOf([
+    { recommended: 'No tasks yet.', answer: 'No tasks yet, and the filter is named.' },
+    { recommended: 'The answer line.', answer: 'TBD' },
+    { answer: 'A question the round asked with no proposal.' },
+    { recommended: 'Under the contracts directory.', answer: 'Under contracts, one file per domain.' },
+  ]);
+  assert.deepEqual(pairs(checkGrill({ text: unanswered })), [['GRILL_UNANSWERED', 6]]);
+});
+
 test('a heading without the "Q<n>." shape is not a question', () => {
   const text = [
     '### Q1. First?',
@@ -143,6 +223,7 @@ test('parseQuestions reads ids, 1-based lines, heading text and the two paragrap
     line: 5,
     text: 'How is the tool split?',
     answer: 'Into a checker and a report, so each can be judged on its own.',
+    recommended: '',
     change: 'The report became a first-class object.',
     answered: true,
     hasChange: true,

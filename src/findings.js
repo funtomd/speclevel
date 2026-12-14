@@ -24,6 +24,10 @@ const ERROR_TABLE = [
   ['LIFECYCLE_UNKNOWN_VERDICT', 'critical'],
   ['LIFECYCLE_BAD_BLOCKERS', 'critical'],
   ['LIFECYCLE_STATUS_DRIFT', 'warn'],
+  // The context the specification was written from, not a gate: `source:` present but empty is a
+  // placeholder an author left behind, while a specification written before the field existed has
+  // none at all and reports nothing. `--strict` escalates the warning.
+  ['SOURCE_MISSING', 'warn'],
   ['GATE_NOT_APPROVED', 'critical'],
   ['GATE_OPEN_BLOCKERS', 'critical'],
   ['INTENT_MISSING', 'critical'],
@@ -86,6 +90,10 @@ const ERROR_TABLE = [
   ['GRILL_TOO_FEW', 'critical'],
   ['GRILL_UNANSWERED', 'critical'],
   ['GRILL_NO_CHANGE', 'warn'],
+  // The answer equals the recommendation beside it: the agent recorded its own guess as the owner's
+  // decision, so the round decided nothing. A warning, because a differently worded answer - however
+  // short - is a real decision and only the repetition is the defect; `--strict` escalates it.
+  ['GRILL_ANSWER_IS_RECOMMENDATION', 'warn'],
   ['REVIEW_ROUND_OUT_OF_ORDER', 'critical'],
   ['REVIEW_ROUND_NO_VERDICT', 'critical'],
   ['REVIEW_ROUND_INCOMPLETE', 'warn'],

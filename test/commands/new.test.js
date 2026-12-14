@@ -111,10 +111,67 @@ test('a fresh spec is clean apart from the placeholders the author must fill', (
         'INTENT_CHECK_UNNAMED',
         'INTENT_PLACEHOLDER',
         'PRINCIPLE_TEMPLATE_UNFILLED',
+        'SOURCE_MISSING',
         'TASK_STATUS',
       ],
       'only the template placeholders the author must fill remain',
     );
+  });
+});
+
+test('new writes an empty source field, and --source fills it in the same call', () => {
+  inProject((dir) => {
+    const request = 'When the filter matches nothing, the list shows "No tasks for <filter>".';
+    assert.equal(cli(dir, ['heavy-admin']).status, 0);
+    assert.match(read(dir, 'specs/heavy-admin/intent.md'), /^source:$/m, 'the heavy artifact carries the field');
+
+    const light = cli(dir, ['light-admin', '--kind', 'light']);
+    assert.equal(light.status, 0, light.stderr);
+    assert.match(read(dir, 'specs/light-admin/brief.md'), /^source:$/m, 'the light primary carries the field');
+    assert.equal(
+      existsSync(path.join(dir, 'specs', 'light-admin', 'intent.md')),
+      false,
+      'the light lane writes no intent',
+    );
+
+    const filledBrief = cli(dir, ['brief-filled', '--kind', 'light', '--source', request]);
+    assert.equal(filledBrief.status, 0, filledBrief.stderr);
+    // The value is written after every token is substituted, so the request reaches the artifact as typed.
+    assert.ok(
+      read(dir, 'specs/brief-filled/brief.md').includes(`\nsource: ${request}\n`),
+      'the light brief carries the request on its own frontmatter line',
+    );
+
+    const filledSuite = cli(dir, ['suite-filled', '--source', request]);
+    assert.equal(filledSuite.status, 0, filledSuite.stderr);
+    assert.ok(
+      read(dir, 'specs/suite-filled/intent.md').includes(`\nsource: ${request}\n`),
+      'the heavy intent carries the request on its own frontmatter line',
+    );
+
+    // A project copy written before the field existed gains the line under its opening fence.
+    mkdirSync(path.join(dir, 'specs', '_template'), { recursive: true });
+    writeFileSync(
+      path.join(dir, 'specs', '_template', 'intent.md'),
+      '---\nkind: heavy\n---\n\n# Intent: {{name}}\n',
+    );
+    const legacy = cli(dir, ['legacy-copy', '--source', request]);
+    assert.equal(legacy.status, 0, legacy.stderr);
+    assert.match(
+      read(dir, 'specs/legacy-copy/intent.md'),
+      new RegExp(`^---\\nsource: ${request.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nkind: heavy\\n`, 'm'),
+    );
+  });
+});
+
+test('--source is refused when it is empty or would break the frontmatter line', () => {
+  inProject((dir) => {
+    for (const value of ['', '   ', 'one line\nanother']) {
+      const result = cli(dir, ['broken', '--source', value]);
+      assert.equal(result.status, 2, `${JSON.stringify(value)} exited ${result.status}`);
+      assert.match(result.stderr, /^E_USAGE: --source must carry the request/);
+    }
+    assert.equal(existsSync(path.join(dir, 'specs')), false, 'a refused value wrote the specs root');
   });
 });
 

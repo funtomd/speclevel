@@ -112,6 +112,12 @@ of the suite. `new` writes the artifact set without `review.md`: the review ledg
 review step, and `check` reports it as absent only from `approved` onward, so the fresh skeleton's
 report names the files `new` wrote and no finding points at one nobody was told to create.
 
+The first thing written is the request itself: paste it verbatim into `source:` in the primary
+artifact's frontmatter, before a single requirement, because that line is the ground truth a later
+reader - and the reviewer - compares a criterion against.
+`speclevel new <slug> --source "<the request>"` fills it in the same call, and `check` reports an
+empty `source:` as `SOURCE_MISSING`.
+
 Every field a block leaves to the author carries a placeholder marker - `NEEDS CLARIFICATION`, `TBD`,
 `TODO`, `FIXME` or `???` - and the fresh skeleton is deliberately red. A block is green only when
 every marker inside it holds a real answer; a marker kept as a reminder is a critical finding.
@@ -128,6 +134,10 @@ blocks of a brief, and the `(check: <file> > <test name fragment>)` of an accept
 prose is `PROSE_PATH` at critical, and a fenced block outside those two brief blocks is `PROSE_CODE`.
 The rule is singular: the scope of the work is the diff the claim family records, and a second, copied
 path in the prose goes stale the day the work moves.
+
+The criterion names the value, never its spellings: a user-visible string that depends on a value is
+written once, as that value's name; it is never written out once per value. `names the active filter`
+is a relation a test can assert with `toContain`, while three literals are three chances to be wrong.
 
 A block in the heavy suite carries the same rule, so the behaviour a task describes names no file of
 its own. A task that only lists files, or says "make it work", is unfinished: write the behaviour the

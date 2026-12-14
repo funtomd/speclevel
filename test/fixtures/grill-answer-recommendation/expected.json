@@ -1,0 +1,11 @@
+{
+  "only": "grill",
+  "codes": [
+    "GRILL_ANSWER_IS_RECOMMENDATION"
+  ],
+  "lines": {
+    "GRILL_ANSWER_IS_RECOMMENDATION": [
+      3
+    ]
+  }
+}

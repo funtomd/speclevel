@@ -46,6 +46,7 @@ const SLOTS = Object.freeze({
   '<b>': '2',
   '<file>': 'contracts/example.md',
   '<exit>': '2',
+  '<view>': 'tasks',
 });
 
 // The block kind of the structure table each skeleton file belongs to. The file name is the `add`

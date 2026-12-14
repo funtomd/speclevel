@@ -27,7 +27,7 @@
       "exit": [0, 1, 2],
       "usage": "new <spec>",
       "summary": "Create specs/<spec>/ from the templates",
-      "flags": ["--specs-dir", "--force", "--kind"],
+      "flags": ["--specs-dir", "--force", "--kind", "--source"],
       "module": "./commands/new.js",
       "door": null
     },

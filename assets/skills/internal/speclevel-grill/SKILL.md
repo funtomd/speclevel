@@ -57,6 +57,11 @@ A round asks at most four questions, and every question carries a recommended an
 - The recommended answer comes first, marked `**Recommended.**`, with the one-line reason it is
   proposed; the owner accepts it or names another, and the recommended answer is never recorded as
   his.
+- A recommended answer introduces no user-visible string, error code, number or threshold the request
+  does not contain. When the request fixes a property, the question is not asked and the property is
+  restated as it stands; copy the request does not fix is a question for the owner, never a
+  recommendation. An answer that repeats the recommendation, word for word or in its opening words,
+  decided nothing, and `check` reports it as `GRILL_ANSWER_IS_RECOMMENDATION`.
 - The heavy lane asks at least three questions in its first round, because the log's own check needs
   three answered questions in the file, and no round asks a fifth.
 - The light lane asks only what the change leaves open, and a round of none is legal: the brief's
