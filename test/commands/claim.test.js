@@ -225,15 +225,37 @@ test('claiming without an owner is E_NO_OWNER, exit 2', () => {
 // Item 2 of the flow/papercuts unit: a harness that starts a fresh shell per command cannot export
 // `SPECLEVEL_OWNER` to the next call, so the third answer is the owner the project's own history
 // recorded, announced once. The first two answers still win over it.
-test('with neither --owner nor the variable, the run inherits the owner the history recorded and says so', () => {
+//
+// Item 1 of the flow/trim unit: the note travels on stdout. A shell turns a native command's stderr
+// write into a failure even when the exit code is 0, so a claim that committed read as a failed one.
+test('with neither --owner nor the variable, the run inherits the owner the history recorded and says so on stdout', () => {
   withRepo((dir) => {
     assert.equal(claim(dir, '1', 'agent-1').status, 0);
 
     const inherited = cli(dir, ['claim', 'demo', '4']);
 
     assert.equal(inherited.status, 0, inherited.stderr);
-    assert.match(inherited.stderr, /^owner agent-1 \(from the project's history\)$/m);
+    assert.equal(inherited.stderr, '', 'an informational note never reaches stderr');
+    assert.match(inherited.stdout, /^owner agent-1 \(from the project's history\)$/m);
     assert.match(tasksText(dir), /^- \[~\] 4\. Second open task <!-- owner: agent-1 -->$/m);
+    assert.equal(evidence(dir, '4').owner, 'agent-1');
+  });
+});
+
+test('--json carries the inherited owner in the payload and prints nothing else', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const inherited = cli(dir, ['claim', 'demo', '4', '--json']);
+
+    assert.equal(inherited.status, 0, inherited.stderr);
+    assert.equal(inherited.stderr, '');
+    assert.equal(inherited.stdout.trim().split('\n').length, 1, 'the payload is the only line');
+    const payload = JSON.parse(inherited.stdout.trim());
+    assert.equal(payload.command, 'claim');
+    assert.equal(payload.task, '4');
+    assert.equal(payload.owner, 'agent-1', 'the payload names the owner the note would have announced');
+    assert.match(payload.commit, /^[0-9a-f]{7,40}$/);
     assert.equal(evidence(dir, '4').owner, 'agent-1');
   });
 });
@@ -244,13 +266,13 @@ test('--owner and SPECLEVEL_OWNER win over the owner the history recorded', () =
 
     const fromFlag = cli(dir, ['claim', 'demo', '4', '--owner', 'agent-2']);
     assert.equal(fromFlag.status, 0, fromFlag.stderr);
-    assert.doesNotMatch(fromFlag.stderr, /from the project's history/);
+    assert.doesNotMatch(fromFlag.stdout + fromFlag.stderr, /from the project's history/);
     assert.equal(evidence(dir, '4').owner, 'agent-2');
 
     assert.equal(cli(dir, ['release', 'demo', '4', '--owner', 'agent-2']).status, 0);
     const fromEnv = cli(dir, ['claim', 'demo', '4'], { SPECLEVEL_OWNER: 'agent-3' });
     assert.equal(fromEnv.status, 0, fromEnv.stderr);
-    assert.doesNotMatch(fromEnv.stderr, /from the project's history/);
+    assert.doesNotMatch(fromEnv.stdout + fromEnv.stderr, /from the project's history/);
     assert.equal(evidence(dir, '4').owner, 'agent-3');
   });
 });

@@ -28,13 +28,15 @@ speclevel review <slug>                      # the reviewing agent writes the ro
 speclevel start <slug> --branch <branch>
 speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
 speclevel done <slug> <task>
+speclevel review <slug> --close --owner <name>  # the closing round, once every task is done
 speclevel close <slug>                       # after the last task
 ```
 
 The light lane runs the same loop at its own weight: `speclevel new <slug> --kind light`, then
 `speclevel task <slug>` or `speclevel fix <slug>` writes the brief and its plan, and the same
-`check --all`, `review`, `start`, per task `claim --next` then work then `done`, and `close <slug>`
-after the last task.
+`check --all`, `review`, `start`, per task `claim --next` then work then `done`, and `review --close`
+then `close <slug>` after the last task. When no second reviewer exists, `close <slug> --self-review
+--reason "<why>"` closes the specification in one call and records the reason.
 
 Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
 moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per

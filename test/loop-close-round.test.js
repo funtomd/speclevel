@@ -1,9 +1,9 @@
 // The shipped loop ends with the closing round, not with `close`: `close` reads a closing review
 // whose author is not the last task's owner, so an agent that followed the loop to `close` without
-// writing that round got `E_CLOSE_NO_REVIEW` for a step nobody had told it about. The three texts a
+// writing that round got `E_CLOSE_NO_REVIEW` for a step nobody had told it about. The texts a
 // session reads are checked together, the way `test/skill-*.test.js` reads shipped text: the review
-// that opens the round is named before the `close` that reads it, in the skill, the README and the
-// business overview.
+// that opens the round is named before the `close` that reads it, in all three skills, the README and
+// the business overview.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 const TEXTS = [
+  ['the authoring skill', ['assets', 'skills', 'internal', 'speclevel-author', 'SKILL.md']],
+  ['the grill skill', ['assets', 'skills', 'internal', 'speclevel-grill', 'SKILL.md']],
   ['the execution skill', ['assets', 'skills', 'internal', 'speclevel-execute', 'SKILL.md']],
   ['the README', ['README.md']],
   ['the business overview', ['docs', 'business', '05-execution.md']],
@@ -42,6 +44,6 @@ test('the closing round is named before close in the skill, the README and the b
 });
 
 test('the solo close keeps its one-call form beside the closing round', () => {
-  const skill = read(TEXTS[0][1]);
+  const skill = read(['assets', 'skills', 'internal', 'speclevel-execute', 'SKILL.md']);
   assert.match(skill, /`close <spec> --self-review --reason "<why>"` closes the specification and records the reason/);
 });

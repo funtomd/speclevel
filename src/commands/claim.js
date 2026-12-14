@@ -26,6 +26,7 @@ import { parseBrief } from '../checker/brief.js';
 import { parseGraph } from '../checker/graph.js';
 import { stateOrdinal } from '../checker/lifecycle.js';
 import { buildTaskBundle } from './context.js';
+import { readInstallRecord } from './init.js';
 import { renderBundle } from '../context.js';
 import {
   complete,
@@ -152,14 +153,18 @@ function noOwner() {
   return new CliError('E_NO_OWNER', 'pass --owner or set SPECLEVEL_OWNER');
 }
 
-// The owner the project's last owner-taking run acted as, announced once on stderr so the run says
-// where the name came from. It is the third answer, after the flag and the environment variable, and
-// it exists because a harness that starts a fresh shell per command cannot export a variable to the
-// next call. A project whose history carries no owner answers '' and the refusal stands unchanged.
-function ownerFromHistory(projectRoot) {
+// The owner the project's last owner-taking run acted as, announced once so the run says where the
+// name came from. It is the third answer, after the flag and the environment variable, and it exists
+// because a harness that starts a fresh shell per command cannot export a variable to the next call.
+// A project whose history carries no owner answers '' and the refusal stands unchanged.
+//
+// The note travels on stdout: a shell turns any stderr write of a native command into a failure even
+// when the exit code is 0 (PowerShell 5.1), and a claim that committed must not read as a failed one.
+// Under `--json` stdout carries the payload and nothing else, and the payload already names the owner.
+function ownerFromHistory(projectRoot, json) {
   const owner = lastOwner(readHistory(projectRoot));
-  if (owner !== '') {
-    process.stderr.write(`owner ${owner} (from the project's history)\n`);
+  if (owner !== '' && json !== true) {
+    process.stdout.write(`owner ${owner} (from the project's history)\n`);
   }
   return owner;
 }
@@ -345,18 +350,39 @@ function assertNoForeignMarker({ projectRoot, taskFile, subjectLine, noCommit })
   }
 }
 
+// The paths `init` wrote are the project's scaffolding, not the work a task delivered. The install
+// record names them, and a path a task happened to modify that the record also names stays the
+// specification's: the whole list is excluded, with no exception. A project with no record, or one
+// written before the list existed, excludes nothing — today's behaviour, and never a guess at what an
+// install wrote. A record this run cannot read is treated the same way: `done` is the task's
+// bookkeeping, and it must not refuse over another file's bytes.
+function installScaffolding(projectRoot) {
+  let record;
+  try {
+    record = readInstallRecord(projectRoot);
+  } catch {
+    return new Set();
+  }
+  if (record === null || record.paths === null) {
+    return new Set();
+  }
+  return new Set(record.paths);
+}
+
 // The paths a `done` records as delivered: everything between the claim commit and the working tree —
 // committed or still uncommitted — plus the untracked files `git diff` cannot see, with the
-// specification's own directory removed. The record is about the implementation the task changed; the
-// marker, the state line and the evidence file are bookkeeping, and counting them as changed paths
-// would fire the lane's breadth trigger on a unit whose tasks touched one file each.
+// specification's own directory and the scaffolding `init` wrote removed. The record is about the
+// implementation the task changed; the marker, the state line and the evidence file are bookkeeping,
+// and counting them as changed paths would fire the lane's breadth trigger on a unit whose tasks
+// touched one file each.
 function deliveredFiles(claimCommit, projectRoot, specDir) {
   const specRelative = repositoryPath(projectRoot, specDir);
   const bookkeeping = (file) => file === specRelative || file.startsWith(`${specRelative}/`);
+  const scaffolding = installScaffolding(projectRoot);
   return [
     ...changedSince(claimCommit, projectRoot),
     ...untrackedPaths(projectRoot),
-  ].filter((file) => !bookkeeping(file));
+  ].filter((file) => !bookkeeping(file) && !scaffolding.has(file));
 }
 
 // The light lane's artifact whose frontmatter declares the lane: a `brief.md` whose `kind` is
@@ -664,7 +690,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
   let taskNumber = requested;
   if (taskNumber === null) {
     // The default subject is the block this caller's own marker names, so that form needs the owner.
-    owner = owner === '' ? ownerFromHistory(projectRoot) : owner;
+    owner = owner === '' ? ownerFromHistory(projectRoot, json) : owner;
     if (owner === '') {
       throw noOwner();
     }
@@ -691,7 +717,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       owner = claimedOwner(specDir, taskNumber);
     }
     if (owner === '') {
-      owner = ownerFromHistory(projectRoot);
+      owner = ownerFromHistory(projectRoot, json);
     }
     if (owner === '') {
       throw noOwner();
@@ -931,7 +957,7 @@ export async function run(name, argv, globals = {}) {
       owner = claimedOwner(specDir, taskNumber);
     }
     if (owner === '') {
-      owner = ownerFromHistory(projectRoot);
+      owner = ownerFromHistory(projectRoot, globals.json === true);
     }
     if (owner === '') {
       throw noOwner();

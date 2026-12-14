@@ -1,7 +1,9 @@
 ---
-status: grilled
+status: approved
 updated: 2026-12-07
 revision: 1
+agreed_by: owner
+agreed_at: 2026-12-07
 ---
 
 # Intent: demo

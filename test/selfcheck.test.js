@@ -51,7 +51,8 @@ function filledRegister() {
 }
 
 test('an untouched register is one warning about the register, and no critical', () => {
-  const findings = checkPrinciples({ text: TEMPLATE, file: 'principles.md' });
+  // The warning waits for approval, so the caller names the state of the specification it judged.
+  const findings = checkPrinciples({ text: TEMPLATE, file: 'principles.md', statuses: ['approved'] });
 
   assert.deepEqual(codes(findings), ['PRINCIPLE_TEMPLATE_UNFILLED']);
   assert.equal(findings[0].severity, 'warn');
@@ -62,12 +63,44 @@ test('an untouched register is one warning about the register, and no critical',
   assert.equal(findings.filter((finding) => finding.severity === 'critical').length, 0);
 });
 
-test('one edited rule and five template rules report the five rules, not the register', () => {
-  const edited = TEMPLATE.replace("<state this project's dependency rule>", 'no dependency outside this tool');
-  const findings = checkPrinciples({ text: edited, file: 'principles.md' });
+// Item 3 of the flow/trim unit: a fresh project reported the register on every run, so nobody could
+// see a clean check until the rules were rewritten — a step with nothing to say before the project's
+// own rules are known. The finding is a property of a project whose rules are relied on, so it waits
+// for the first specification to reach `approved`.
+test('an untouched register says nothing while the specification is a draft or grilled', () => {
+  for (const status of ['draft', 'grilled']) {
+    assert.deepEqual(
+      codes(checkPrinciples({ text: TEMPLATE, file: 'principles.md', statuses: [status] })),
+      [],
+      `a ${status} specification reads clean on an untouched register`,
+    );
+  }
+  assert.deepEqual(
+    codes(checkPrinciples({ text: TEMPLATE, file: 'principles.md', statuses: [] })),
+    [],
+    'a run over no specification at all reports nothing either',
+  );
+});
 
-  assert.deepEqual(codes(findings), new Array(5).fill('PRINCIPLE_PLACEHOLDER'));
-  assert.deepEqual(findings.map((finding) => finding.line), [23, 26, 29, 32, 36]);
+test('the same untouched register warns once a specification reaches approved', () => {
+  for (const status of ['approved', 'in-progress', 'shipped']) {
+    assert.deepEqual(
+      codes(checkPrinciples({ text: TEMPLATE, file: 'principles.md', statuses: ['draft', status] })),
+      ['PRINCIPLE_TEMPLATE_UNFILLED'],
+      `a ${status} specification relies on the project's rules`,
+    );
+  }
+});
+
+test('an edited rule with a leftover placeholder still fires at any state', () => {
+  const edited = TEMPLATE.replace("<state this project's dependency rule>", 'no dependency outside this tool');
+  // The wait applies to the register's own warning, never to a rule's finding.
+  for (const status of ['draft', 'grilled', 'approved']) {
+    const findings = checkPrinciples({ text: edited, file: 'principles.md', statuses: [status] });
+
+    assert.deepEqual(codes(findings), new Array(5).fill('PRINCIPLE_PLACEHOLDER'), status);
+    assert.deepEqual(findings.map((finding) => finding.line), [23, 26, 29, 32, 36]);
+  }
 });
 
 test('a register with every rule filled reports nothing', () => {

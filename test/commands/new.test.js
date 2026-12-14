@@ -110,11 +110,10 @@ test('a fresh spec is clean apart from the placeholders the author must fill', (
         'GRILL_UNANSWERED',
         'INTENT_CHECK_UNNAMED',
         'INTENT_PLACEHOLDER',
-        'PRINCIPLE_TEMPLATE_UNFILLED',
         'SOURCE_MISSING',
         'TASK_STATUS',
       ],
-      'only the template placeholders the author must fill remain',
+      'only the template placeholders the author must fill remain, and the register warning waits for approval',
     );
   });
 });

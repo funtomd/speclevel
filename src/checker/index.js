@@ -649,7 +649,14 @@ function runOne(name, context) {
         ...checkRecord({ dir, files, tree }),
       ];
     case 'principles':
-      return checkPrinciples({ text: principlesText, file: 'principles.md', tree });
+      // The register's one warning waits for approval; a spec-scoped run judges one specification, so
+      // its own state is what the register waits for.
+      return checkPrinciples({
+        text: principlesText,
+        file: 'principles.md',
+        tree,
+        statuses: context.status === null || context.status === undefined ? [] : [context.status],
+      });
     case 'derived':
       return checkDerived({
         texts: artifactEntries,
@@ -1156,12 +1163,15 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
   // The project-level bucket. A plain run reports the outside-root scan, the
   // repository principles and, when asked, the source references; an incremental
   // run reports only its own artifact, so `principles` is the one project-level
-  // checker it can name.
+  // checker it can name. The register's one warning is a project-level finding that
+  // waits for approval, so the checker receives the states of the specifications
+  // this run judged and says nothing before one of them is `approved`.
+  const statuses = specs.map((spec) => spec.status);
   if (artifact === 'principles') {
-    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree }));
+    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses }));
   } else if (artifact === null) {
     addGlobalFindings(report, scanLocations(tree, { specsDir }));
-    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree }));
+    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses }));
     // The installed surface is the project's, not one specification's: the files an install leaves in
     // the project root are judged once and land in the project-wide bucket (`contracts/cli.md`).
     addGlobalFindings(report, checkAssets({ tree }));

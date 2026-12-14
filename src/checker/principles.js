@@ -13,6 +13,7 @@ import { makeFinding } from '../findings.js';
 import { ARTIFACTS, isSpecDir } from './discover.js';
 import { parseErrorRows } from './contracts.js';
 import { parseQuestions } from './grill.js';
+import { stateOrdinal } from './lifecycle.js';
 
 // The closed registry of mechanical check ids, in contract order. Every entry
 // has a runner in MECHANICAL_RUNNERS; a `Check: mechanical <id>` line naming
@@ -617,6 +618,20 @@ function isShippedTemplate(rules) {
     && rules.every((rule, index) => rule.statement === statements[index]);
 }
 
+// Whether an untouched register is worth a word: one of the specifications the run judged is at
+// `approved` or later, so the project's rules are being relied on. No status, or every status earlier
+// than `approved`, means the register has nothing to say yet.
+function registerMatters(statuses) {
+  if (!Array.isArray(statuses)) {
+    return false;
+  }
+  const approved = stateOrdinal('approved');
+  return statuses.some((status) => {
+    const ordinal = stateOrdinal(status);
+    return ordinal !== null && ordinal >= approved;
+  });
+}
+
 /**
  * Check one `principles.md` text and return its findings, sorted by file, then
  * line (null first), then code.
@@ -625,6 +640,12 @@ function isShippedTemplate(rules) {
  * mechanical checks need the repository and are skipped. `text` null or empty is
  * a single PRINCIPLES_MISSING finding: the other checks describe a file that
  * exists.
+ *
+ * `statuses` are the lifecycle states of the specifications this run judged. The register is a
+ * project-level file, and its one register-level warning waits for approval: before a specification
+ * reaches `approved` the project's own rules are not known yet, so an untouched register says nothing
+ * a reader can act on. No status at all — a caller with no specification in hand — reports nothing
+ * for the same reason. The per-rule placeholder findings are untouched by the state.
  */
 export function checkPrinciples(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
@@ -663,8 +684,9 @@ export function checkPrinciples(options = {}) {
   // The register `init` just wrote is reported once, as a register: six per-rule placeholders on a file
   // the tool itself created are noise an author cannot see their own findings through. One rule edited
   // and the per-rule findings below apply exactly as before, so no boilerplate is waived silently.
+  // The warning waits for approval: before that the project's own rules are not known yet.
   const shippedTemplate = isShippedTemplate(rules);
-  if (shippedTemplate) {
+  if (shippedTemplate && registerMatters(input.statuses)) {
     push(
       'PRINCIPLE_TEMPLATE_UNFILLED',
       null,
