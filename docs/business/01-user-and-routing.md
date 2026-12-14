@@ -11,7 +11,7 @@ flowchart TD
   INIT --> CFG["Workspace: .speclevel/config.json, defaults specs/ and agents"]
   INIT --> SK["Agent integration: seven skills per agent"]
   INIT --> SB["speclevel-review subagent"]
-  INIT --> CMD["Slash command, where the agent has one"]
+  INIT --> CMD["Slash commands: /speclevel, /speclevel-review and /speclevel-verb per verb, where the agent has one"]
   INIT --> BLK["Managed block in AGENTS.md or CLAUDE.md"]
   INIT --> GI["Managed .gitignore block for run state"]
   SK --> ASK["Person asks in plain words"]
@@ -23,6 +23,11 @@ flowchart TD
 `init` takes `--agent auto|opencode|claude|codex|all|none`, `--templates`, `--force` and
 `--dry-run`. It prints one `<status> <path>` line per planned file; the first line of a fresh run is
 `created .speclevel/config.json`. A file the person changed is left alone until `--force` names it.
+Where the convention lists a command directory, `init` generates one slash command per verb row of
+`src/verbs/table.json`, named `speclevel-<verb>.md` (`amend apply` becomes `speclevel-amend-apply.md`)
+and described by the row's summary, so the palette lists every verb; `/speclevel` stays the free-text
+entry and `/speclevel-review` the review gate, and codex, with no command directory, uses the skills
+and the CLI.
 
 ## 1.2 One request, one verb
 

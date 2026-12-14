@@ -29,6 +29,8 @@ import { fileURLToPath } from 'node:url';
 
 import { readAssetText, run, withLf } from '../../src/commands/init.js';
 import { AGENTS } from '../../src/agents/conventions.js';
+import { parseFrontmatter } from '../../src/frontmatter.js';
+import { chatCommandFile, chatCommandRows, verbRows } from '../../src/verbs.js';
 
 const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
 const ASSET = (relativePath) => readFileSync(new URL(`../../assets/${relativePath}`, import.meta.url));
@@ -66,6 +68,7 @@ const OPENCODE_INTEGRATION = [
   '.opencode/agents/speclevel-review.md',
   '.opencode/commands/speclevel.md',
   '.opencode/commands/speclevel-review.md',
+  ...chatCommandRows().map((row) => `.opencode/commands/${chatCommandFile(row)}`),
 ];
 
 // The four project data files, in the order the plan prints them: the two lanes and the two profiles,
@@ -823,6 +826,7 @@ cases("--dry-run leaves an existing ignore file byte-identical (+2)", {
       '.claude/agents/speclevel-review.md',
       '.claude/commands/speclevel.md',
       '.claude/commands/speclevel-review.md',
+      ...chatCommandRows().map((row) => `.claude/commands/${chatCommandFile(row)}`),
     ]);
     // The rule is one per project, so the block names the installed convention's skill in both files.
     for (const file of INSTRUCTIONS) {
@@ -1424,6 +1428,119 @@ cases("an existing CRLF instruction file keeps its own bytes outside the managed
 // The release that shipped carriage returns left projects whose installed skill holds the planned
 // text with CRLF and nothing else: a plain run repairs that, while every other difference is a
 // collision the plain run refuses.
+
+// One generated command per verb row: the summary is the palette description, Claude carries the
+// argument hint with the verb stripped, the body runs the spelling the person typed and loads only
+// the skill the row names. The two fixed assets keep their roles.
+cases("each verb row gets one generated command whose frontmatter and body come from its row (+2)", {
+  "each verb row gets one generated command whose frontmatter and body come from its row": () => {
+  const scalar = (value) => (value.startsWith('"') ? JSON.parse(value) : value);
+  for (const [id, root] of [['opencode', '.opencode'], ['claude', '.claude']]) {
+    const dir = project();
+    try {
+      const result = runInit(dir, [`--agent=${id}`]);
+      assert.equal(result.status, 0, result.stderr);
+      for (const row of verbRows()) {
+        const file = chatCommandFile(row);
+        if (row.verb === 'review') {
+          assert.equal(
+            lines(result).includes(`created ${root}/commands/speclevel-review.md`),
+            true,
+            `${id}: the review row keeps the dedicated gate asset`,
+          );
+          continue;
+        }
+        const relative = `${root}/commands/${file}`;
+        assert.notEqual(file, 'speclevel.md', 'no generated file takes the entry command name');
+        assert.notEqual(file, 'speclevel-review.md', 'no generated file takes the gate command name');
+        assert.ok(lines(result).includes(`created ${relative}`), `${id}: ${relative} is planned`);
+
+        const text = readFileSync(path.join(dir, ...relative.split('/')), 'utf8');
+        assert.equal(text.includes('\r'), false, `${id}: ${relative} is LF`);
+        const front = parseFrontmatter(text);
+        assert.equal(front.ok, true, `${id}: ${relative} opens with a frontmatter block`);
+        assert.equal(scalar(front.fields.description), row.summary, `${id}: ${file} describes the verb by its summary`);
+        if (id === 'opencode') {
+          assert.deepEqual(Object.keys(front.fields).sort(), ['description'], 'opencode carries description only');
+        } else {
+          assert.deepEqual(
+            Object.keys(front.fields).sort(),
+            ['argument-hint', 'description'],
+            'claude carries the description and the argument hint',
+          );
+          assert.equal(
+            scalar(front.fields['argument-hint']),
+            row.usage.slice(row.verb.length + 1),
+            `${id}: ${file} strips the verb from the usage`,
+          );
+        }
+        const body = text.slice(front.bodyStart);
+        const slug = file.replace(/^speclevel-/, '').replace(/\.md$/, '');
+        assert.ok(body.includes(`# /speclevel-${slug}`), `${id}: ${file} has its own heading`);
+        assert.ok(body.includes(`\`speclevel ${row.verb} $ARGUMENTS\``), `${id}: ${file} runs the real verb spelling`);
+        assert.equal(body.includes('If the `speclevel` table carries it'), false, `${id}: ${file} has no resolve branch`);
+        if (row.skill === null) {
+          assert.equal(body.includes('Load the skill'), false, `${id}: ${file} names no skill`);
+          assert.ok(body.includes('The command does the work itself'), `${id}: ${file} says the command does the work`);
+        } else {
+          assert.ok(
+            body.includes(`(\`${row.skill}\`)`),
+            `${id}: ${file} loads the skill the row names and no other`,
+          );
+        }
+      }
+
+      if (id === 'opencode') {
+        const gate = readFileSync(path.join(dir, '.opencode', 'commands', 'speclevel-review.md'), 'utf8');
+        assert.match(gate, /^agent: speclevel-review$/m, 'the gate command keeps its reviewing agent');
+        assert.match(gate, /^subagent: true$/m, 'the gate command keeps its child-session request');
+        assert.deepEqual(
+          readFileSync(path.join(dir, '.opencode', 'commands', 'speclevel-review.md')),
+          ASSET('commands/opencode/speclevel-review.md'),
+          'the gate command is not overwritten',
+        );
+      } else {
+        const gate = readFileSync(path.join(dir, '.claude', 'commands', 'speclevel-review.md'), 'utf8');
+        assert.ok(gate.includes('Dispatch this review to the speclevel-review agent'), 'the claude gate body survives');
+        assert.deepEqual(
+          readFileSync(path.join(dir, '.claude', 'commands', 'speclevel-review.md')),
+          ASSET('commands/claude/speclevel-review.md'),
+          'the gate command is not overwritten',
+        );
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+},
+  "the named examples are written for both conventions and listed by --dry-run": () => {
+  for (const [id, root] of [['opencode', '.opencode'], ['claude', '.claude']]) {
+    const dir = project();
+    try {
+      const dry = runInit(dir, [`--agent=${id}`, '--dry-run']);
+      assert.equal(dry.status, 0, dry.stderr);
+      for (const name of ['speclevel-status.md', 'speclevel-amend-apply.md']) {
+        assert.ok(
+          lines(dry).includes(`plan: created ${root}/commands/${name}`),
+          `${id}: --dry-run lists ${name}`,
+        );
+      }
+      assert.deepEqual(readdirSync(dir), [], 'a dry run writes nothing');
+
+      assert.equal(runInit(dir, [`--agent=${id}`]).status, 0);
+      const record = JSON.parse(readFileSync(path.join(dir, '.speclevel', 'install.json'), 'utf8'));
+      for (const name of ['speclevel-status.md', 'speclevel-amend-apply.md']) {
+        assert.ok(
+          Object.hasOwn(record.files, `${root}/commands/${name}`),
+          `${id}: ${name} enters the install record with its hash`,
+        );
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+},
+});
 
 // The TUI lists only `.opencode/commands/*.md` in its slash palette, so `init` writes the command
 // asset there: the entry's typed form in the convention's own shape, never a second verb table.
