@@ -261,6 +261,11 @@ export function checkForward(options = {}) {
         continue;
       }
 
+      // A path the repository already holds exists from wave 0 even when a later task modifies it.
+      if (providesPath(options.tree, resolved.path)) {
+        continue;
+      }
+
       for (const producer of producers) {
         const producerWave = ranks.get(producer);
         if (producerWave === undefined) {

@@ -12,6 +12,7 @@
 
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
+import { laneTable, matchesWord } from '../lanes.js';
 import { BRIEF_STATES, parseStateLine } from '../markers.js';
 import { checkBoundaries, checkCriterionCodes, contractInfo } from './boundaries.js';
 import { checkEdgeMatrix } from './edge-matrix.js';
@@ -591,15 +592,69 @@ export function checkBrief(options = {}) {
  * `## Out of Scope` is never read, because a boundary stated there is the
  * opposite of a trigger (contracts/lanes.md, "The trigger table, as data").
  */
+// The deletion row's words and objects come from the shipped trigger table, so the tokenizer and
+// the verdict never hold two copies of either list.
+function deletionRule() {
+  const table = laneTable();
+  const row = table.triggers.find((entry) => entry.id === 'deletion') ?? {};
+  return {
+    patterns: (Array.isArray(row.patterns) ? row.patterns : []).map((pattern) => String(pattern).toLowerCase()),
+    objects: (Array.isArray(row.objects) ? row.objects : []).map((object) => String(object).toLowerCase()),
+  };
+}
+
+// Word forms the data-object rule accepts: the noun itself, its -s plural and the -ies plural.
+function isObjectForm(token, objects) {
+  return objects.some((object) => {
+    if (token === object || token === `${object}s`) return true;
+    return object.endsWith('y') && token === `${object.slice(0, -1)}ies`;
+  });
+}
+
+// Code does not name a behaviour word: a backticked span, a call (`remove()`) or an identifier
+// (`clearCompleted`, `src/item.ts`) is stripped before tokenizing, so refactoring a method is not
+// read as deleting data.
+function stripCode(text) {
+  return String(text)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/~~~[\s\S]*?~~~/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/\b[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\([^)]*\)/g, ' ')
+    .replace(/\b[A-Za-z_$][\w$]*[A-Z_$][\w$]*\b/g, ' ')
+    .replace(/\b[A-Za-z_$][\w$]*_[\w$]+\b/g, ' ')
+    .replace(/\b[A-Za-z0-9_-]+(?:[./\\][A-Za-z0-9_-]+)+\b/g, ' ');
+}
+
+function tokensOf(text) {
+  return String(text).toLowerCase().split(/[^a-z0-9-]+/).filter((token) => token !== '');
+}
+
+// The one tokenizer every word fact reads: non-deletion words are kept as written, and a deletion
+// word is kept only when its clause names a data object, so "remove the `remove()` method" is a
+// refactor while "delete the item record" is a deletion.
+export function wordsOf(text) {
+  const { patterns, objects } = deletionRule();
+  const words = new Set();
+  for (const clause of stripCode(text).split(/[.!?;:,\n]+/)) {
+    const tokens = tokensOf(clause);
+    const objectPresent = tokens.some((token) => isObjectForm(token, objects));
+    for (const token of tokens) {
+      if (!objectPresent && matchesWord(patterns, token)) {
+        continue;
+      }
+      words.add(token);
+    }
+  }
+  return [...words].sort();
+}
+
 export function briefWords(text) {
   const { model } = parseBrief(typeof text === 'string' ? text : '');
   const sections = [model.sections.behaviour, ...model.acceptance.map((item) => item.text)];
   const words = new Set();
   for (const section of sections) {
-    for (const token of String(section).toLowerCase().split(/[^a-z0-9-]+/)) {
-      if (token !== '') {
-        words.add(token);
-      }
+    for (const word of wordsOf(section)) {
+      words.add(word);
     }
   }
   return [...words].sort();

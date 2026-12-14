@@ -10,6 +10,7 @@
 // dispatch line and nothing else, or - under `--json` - the one result object the contract defines
 // for a dispatching verb, which carries the same skill.
 
+import { wordsOf } from '../checker/brief.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { laneFacts, laneVerdict } from '../lanes.js';
 import { door, findVerb } from '../verbs.js';
@@ -59,15 +60,10 @@ function pickSlug(positionals) {
   return positionals[0];
 }
 
-// The request's own words: lowercased, split on anything that is not a letter, and deduplicated,
-// which is the shape `laneFacts` measures for `words`. The trigger table reads a request's word
-// exactly as it reads a specification's, so the two doors cannot disagree on what a migration is.
+// The request's own words, read through the brief tokenizer (`wordsOf`), so the two doors cannot
+// disagree on what a migration or a deletion is.
 function requestWords(request) {
-  const words = String(request)
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .filter((word) => word !== '');
-  return [...new Set(words)];
+  return wordsOf(request);
 }
 
 export async function run(name, argv, globals) {
