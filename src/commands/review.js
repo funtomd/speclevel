@@ -11,9 +11,12 @@
 // with zero blockers and the caller passes `--scope`, `review` copies that round's fields into the
 // frontmatter and moves a `grilled` specification to `approved` — the behaviour `record` has, so the
 // normal flow needs no separate `record`. The command never writes the round itself; the agent wrote
-// it, and `review` copies it. A ledger with no round, or a round that is not `APPROVED`, falls through
-// to the door exactly as before, and `record` stays the explicit verb for a hand-written round. The
-// state is judged on every path before anything is written: a recording round on a `draft` is
+// it, and `review` copies it. A ledger it cannot copy — no round, an out-of-order ledger, a round with
+// no verdict or no date, a log no reader can make a round out of — is `E_REVIEW_NOT_RECORDED` and a
+// non-zero exit, because a door line printed over an empty frontmatter reads as a recorded round. A
+// round that exists but is not an approval keeps the door: a rejected round is copied by nobody, and
+// the gate is what the caller needs next. `record` stays the explicit verb for a hand-written round.
+// The state is judged on every path before anything is written: a recording round on a `draft` is
 // `E_REVIEW_STATE`, because recording approves text and only the door may open a draft.
 //
 // The command names the agent rather than the skill on purpose: the gate is a separate agent in a
@@ -36,9 +39,10 @@
 //
 // The text round is the bare call and `--close` is its one kind flag, so a second `--close` is
 // `E_REVIEW_KIND`; a text-kind flag is not a flag this row carries and answers the boundary's
-// `E_USAGE`, and so does `--json`, because the door prints one line and declares no payload. A
-// closing round of a specification that is not `in-progress` is `E_REVIEW_STATE`, because a closing
-// review of work that never started judges nothing.
+// `E_USAGE`. The global `--json` prints the same result as one payload line, like every other verb: the
+// artifact, the kind and, when a round was copied, the line the text form prints. A closing round of a
+// specification that is not `in-progress` is `E_REVIEW_STATE`, because a closing review of work that
+// never started judges nothing.
 
 import path from 'node:path';
 
@@ -49,7 +53,7 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { writeAtomic } from '../fs-utils.js';
 import { createTree } from '../tree.js';
 import { transition } from '../lifecycle.js';
-import { approvingRound, consumeScope, recordRound, scopePaths } from './record.js';
+import { consumeScope, lastRound, recordRound, scopePaths } from './record.js';
 import { parseClosures } from './close.js';
 import { assertGrillIsGreen } from './transition.js';
 
@@ -75,6 +79,27 @@ function usage(description) {
 function refusal(code, description, fix) {
   const suffix = fix === undefined ? '' : ` \u00b7 run: ${fix}`;
   return new CliError(code, `${description}${suffix}`, EXIT_FINDINGS);
+}
+
+// The refusal a `--scope` call raises when the ledger holds no round it can copy: nothing reaches the
+// frontmatter, so the caller hears the reason instead of a door line it reads as a recording.
+function notRecorded(slug, reason) {
+  return refusal(
+    'E_REVIEW_NOT_RECORDED',
+    `review ${slug} --scope: no round could be recorded: ${reason}`,
+    `speclevel review ${slug}`,
+  );
+}
+
+// The facts both forms of the command report, so the text line and the payload cannot disagree.
+function resultPayload(slug, kind, artifact) {
+  return { event: 'result', command: 'review', name: slug, kind, artifact };
+}
+
+// The result in the form the caller asked for: the one line the text mode prints, or the one payload
+// object.
+function emitResult(out, json, payload, text) {
+  out(json ? `${JSON.stringify(payload)}\n` : text);
 }
 
 // `--dir` is lifted by the command boundary; what remains here is the slug, this command's
@@ -287,16 +312,9 @@ function appendRound(existing, block) {
 
 export async function run(name, argv, globals = {}) {
   const options = globals !== null && typeof globals === 'object' ? globals : {};
+  const json = options.json === true;
   const out = typeof options.out === 'function' ? options.out : (text) => process.stdout.write(text);
   const rootDir = typeof options.dir === 'string' && options.dir !== '' ? options.dir : '.';
-
-  // This verb is a door: it prints the one line that starts the reviewing agent and carries no
-  // payload of its own. The row of `contracts/cli.md` therefore does not carry `--json`, and the
-  // boundary lifts that global for every verb before the command sees it, so the refusal belongs
-  // here: a flag the row does not accept is `E_USAGE` (`contracts/cli.md`, the error table).
-  if (options.json === true) {
-    throw usage("unknown flag '--json'");
-  }
 
   const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, agreedBy, kind, selfReview, reason } = parseArgs(argv);
   const specName = pickName(positionals);
@@ -364,16 +382,30 @@ export async function run(name, argv, globals = {}) {
     // `review` records its own round: when the ledger already carries an `APPROVED` round with zero
     // blockers and the caller passes the scope, the same verb copies the round into the fields the
     // merge gate reads and moves a `grilled` specification to `approved`. The command never writes
-    // the round itself — the agent wrote it — and a ledger with no round or no approval falls through
-    // to the door exactly as before. `record` stays the explicit verb for a hand-written round. A
-    // draft is refused here rather than moved: recording approves text a round has not been run on.
-    if (scopeFlag !== undefined && approvingRound(typeof spec.files.review === 'string' ? spec.files.review : '')) {
+    // the round itself — the agent wrote it — and a round it cannot copy is a refusal, never a door
+    // line: the frontmatter stays empty, so an exit 0 would report a recording that did not happen. A
+    // round that exists and is not an approval keeps the door, because a rejection is copied by
+    // nobody and the gate is what the caller needs next. A draft is refused here rather than moved:
+    // recording approves text a round has not been run on.
+    if (scopeFlag !== undefined) {
       if (status === 'draft') {
         throw draftRefusal(specName);
       }
-      const scope = scopePaths(scopeFlag);
-      out(recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' }));
-      return EXIT_OK;
+      let round;
+      try {
+        round = lastRound(typeof spec.files.review === 'string' ? spec.files.review : '');
+      } catch (error) {
+        if (error instanceof CliError) {
+          throw notRecorded(specName, error.description);
+        }
+        throw error;
+      }
+      if (round.verdict === 'APPROVED' && round.blockers === 0) {
+        const scope = scopePaths(scopeFlag);
+        const line = recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' });
+        emitResult(out, json, { ...resultPayload(specName, kind, artifact), record: line.trim() }, line);
+        return EXIT_OK;
+      }
     }
     // The text gate opens at `grilled`, and review is the verb that opens it: a draft moves forward
     // here instead of being refused with a step the caller would only run to come back. The move is
@@ -397,6 +429,13 @@ export async function run(name, argv, globals = {}) {
   }
 
   const typed = kind === KIND_CLOSE ? `${specName} --close` : specName;
-  out(`review ${typed} \u00b7 ${artifact} \u00b7 run /speclevel-review ${specName}\n`);
+  // One payload line with the same facts the text form prints: the artifact the gate reads and the
+  // kind of round this call opens.
+  emitResult(
+    out,
+    json,
+    resultPayload(specName, kind, artifact),
+    `review ${typed} \u00b7 ${artifact} \u00b7 run /speclevel-review ${specName}\n`,
+  );
   return EXIT_OK;
 }

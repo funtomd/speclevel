@@ -234,8 +234,9 @@ function blockerCount(tail) {
 }
 
 // The last round of the ledger, read out of the ledger's own parser so the command and the checker
-// cannot disagree about where a round starts or what its verdict is.
-function lastRound(text) {
+// cannot disagree about where a round starts or what its verdict is. Exported: `review --scope` asks
+// the same question first, so a log it cannot copy is refused instead of printed over as a door.
+export function lastRound(text) {
   const rounds = parseRounds(text);
   if (rounds.length === 0) {
     throw refusal('E_RECORD_NO_ROUND', `${LEDGER} carries no round to record`);
@@ -266,20 +267,6 @@ function lastRound(text) {
     );
   }
   return { number: round.number, date: round.date, verdict: round.verdict, blockers };
-}
-
-// True when the ledger's last round is an approval with zero blockers to copy: the one round the
-// `review` verb records on its own, so the normal flow reaches `approved` without a separate
-// `record`. Every other ledger — no round, a round that is not `APPROVED`, a malformed or
-// out-of-order one — answers false and leaves the caller's own behaviour unchanged.
-export function approvingRound(text) {
-  let round;
-  try {
-    round = lastRound(typeof text === 'string' ? text : '');
-  } catch {
-    return false;
-  }
-  return round.verdict === 'APPROVED' && round.blockers === 0;
 }
 
 // The status the primary artifact carries, or null when its block cannot be read. The approval move

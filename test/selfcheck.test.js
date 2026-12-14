@@ -428,7 +428,7 @@ test('review --scope on a grilled specification records the round and approves i
   }
 });
 
-test('the start and claim bundles print the contract an Inputs line names, and say so when none is', () => {
+test('the start and claim bundles print the contract an Inputs line names, and name the held ones when none is', () => {
   const dir = project();
   try {
     assert.equal(cli(dir, ['review', 'demo']).status, 0);
@@ -441,7 +441,8 @@ test('the start and claim bundles print the contract an Inputs line names, and s
     assert.equal(started.status, 0, started.stdout + started.stderr);
     assert.match(started.stdout, /^## Contracts - specs\/demo\/contracts\/core\.md$/m, 'start prints the contract');
     assert.match(started.stdout, /One command that prints an answer\./, 'the contract body is the file');
-    assert.match(started.stdout, /_No contract is named by this task\._/, 'the task that names none still says so');
+    const note = 'no contract is named by this task; the specification holds contracts/core.md';
+    assert.ok(started.stdout.includes(note), 'the task that names none names what the specification holds');
 
     const claimed = cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1']);
     assert.equal(claimed.status, 0, claimed.stderr);
@@ -450,7 +451,9 @@ test('the start and claim bundles print the contract an Inputs line names, and s
 
     const unbound = cli(dir, ['claim', 'demo', '2', '--owner', 'agent-1']);
     assert.equal(unbound.status, 0, unbound.stderr);
-    assert.match(unbound.stdout, /_No contract is named by this task\._/);
+    const held = `## Contracts - specs/demo/contracts/\n\n${note}`;
+    assert.ok(started.stdout.includes(held), 'start prints the heading over the held contracts');
+    assert.ok(unbound.stdout.includes(held), 'claim prints the same two lines, byte for byte');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

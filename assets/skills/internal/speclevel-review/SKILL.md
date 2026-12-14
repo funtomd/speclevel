@@ -68,11 +68,15 @@ stays open until this run cites it.
 
 ## Step 1 — The mechanical check, first
 
-Before you read anything else, run:
+Before you read anything else, run it — but only when the specification changed since the last check:
 
 ```
 speclevel check --json <spec>
 ```
+
+A re-check of a specification no file changed since the last one is `RUN_REDUNDANT_CHECK`: the finding
+says the report you already have still describes this text, so the second run is waste rather than
+evidence, and an unchanged specification reads the report the last run printed.
 
 Read the report's own counters and print one line:
 

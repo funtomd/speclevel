@@ -452,6 +452,16 @@ function bundleFor({ specAbsolute, specDirRelative, slug, task, taskText }) {
     }
   }
 
+  // The contracts the specification holds, so the contract section of a task that names none names
+  // them instead of reading as a heading over nothing: the files inside its own `contracts/`.
+  const contractsDirectory = path.join(specAbsolute, 'contracts');
+  const heldContracts = isDirectory(contractsDirectory)
+    ? readdirSync(contractsDirectory, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => `contracts/${entry.name}`)
+        .sort()
+    : [];
+
   let evidence = null;
   try {
     const record = readEvidence(specAbsolute, task.number);
@@ -470,6 +480,7 @@ function bundleFor({ specAbsolute, specDirRelative, slug, task, taskText }) {
     taskText,
     task,
     contractTexts,
+    heldContracts,
     evidence,
   });
 }

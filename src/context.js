@@ -331,8 +331,10 @@ function renderVerification(commands, checks) {
 }
 
 // The five section descriptors, in contract order. `body` empty means the
-// section has nothing to show and `note` stands in for it.
-function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks, verificationSource }) {
+// section has nothing to show and `note` stands in for it; a section marked `omit`
+// has nothing to say at all and the renderer leaves it out — a heading with no
+// content under it reads as a contradiction of the heading.
+function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks, verificationSource, heldContracts }) {
   const at = (name) => (specDir === '' ? name : `${specDir}/${name}`);
   const requirementBody = requirementBlocks.map((block) => block.text).filter(Boolean).join('\n\n');
   const architectureBody = architecture.map((section) => section.text).filter(Boolean).join('\n\n');
@@ -352,6 +354,28 @@ function buildSections({ specDir, requirementBlocks, architecture, contracts, bl
     ? contracts.included.map((contract) => at(contract.path)).join(', ')
     : at('contracts/');
 
+  // The contract section says what the task reads, and nothing when the specification holds no
+  // contract at all: a heading over an empty note contradicted itself in the same cell, so a task that
+  // names none in a specification that holds some names them instead.
+  const held = Array.isArray(heldContracts) ? heldContracts.map(String).filter((name) => name !== '') : [];
+  const contractSection = contractParts.length === 0 && held.length > 0
+    ? {
+        key: 'contracts',
+        title: 'Contracts',
+        source: contractSource,
+        body: '',
+        note: `no contract is named by this task; the specification holds ${held.join(', ')}`,
+        omit: false,
+      }
+    : {
+        key: 'contracts',
+        title: 'Contracts',
+        source: contractSource,
+        body: contractParts.join('\n\n'),
+        note: '',
+        omit: contractParts.length === 0,
+      };
+
   return [
     {
       key: 'requirements',
@@ -367,13 +391,7 @@ function buildSections({ specDir, requirementBlocks, architecture, contracts, bl
       body: architectureBody,
       note: '_No architecture section matches this task._',
     },
-    {
-      key: 'contracts',
-      title: 'Contracts',
-      source: contractSource,
-      body: contractParts.join('\n\n'),
-      note: '_No contract is named by this task._',
-    },
+    contractSection,
     {
       key: 'task',
       title: 'Task',
@@ -391,15 +409,17 @@ function buildSections({ specDir, requirementBlocks, architecture, contracts, bl
   ];
 }
 
-// The five headings of a payload that carries no bodies, so `renderBundle` on a
-// bare payload still prints the contract order instead of nothing.
+// The headings of a payload that carries no bodies, so `renderBundle` on a bare payload still prints
+// the contract order instead of nothing. The contract section is the one a bare payload omits: it
+// holds no body and no listing of what the specification carries, so a heading for it would say
+// nothing at all.
 function defaultSections(sources) {
   const specDir = normalizeDir(sources && sources.specDir);
   const at = (name) => (specDir === '' ? name : `${specDir}/${name}`);
   return [
     { key: 'requirements', title: 'Requirements', source: at('intent.md'), body: '', note: '_No requirement is named by this task._' },
     { key: 'architecture', title: 'Architecture', source: at('architecture.md'), body: '', note: '_No architecture section matches this task._' },
-    { key: 'contracts', title: 'Contracts', source: at('contracts/'), body: '', note: '_No contract is named by this task._' },
+    { key: 'contracts', title: 'Contracts', source: at('contracts/'), body: '', note: '', omit: true },
     { key: 'task', title: 'Task', source: at('tasks.md'), body: '', note: '_The task block is empty._' },
     { key: 'verification', title: 'Verification', source: at('architecture.md'), body: '', note: '_No verification command is declared for this task._' },
   ];
@@ -410,10 +430,12 @@ function defaultSections(sources) {
  *
  * `task` is a parsed task block (`src/markers.js`), `taskText` the whole
  * `tasks.md` the block is cut from, and `contractTexts` the `[{ path, text }]`
- * of the contracts the task names that exist. `evidence`, when it carries a
- * non-empty `files` list, replaces the bundle's files and the task section's
- * `Files:` line (Requirement 30.5); every other section keeps the task block's
- * own list. The payload carries the five
+ * of the contracts the task names that exist. `heldContracts`, when given, is
+ * every contract the specification holds as a specification-relative path: the
+ * contract section names them when the task names none. `evidence`, when it
+ * carries a non-empty `files` list, replaces the bundle's files and the task
+ * section's `Files:` line (Requirement 30.5); every other section keeps the task
+ * block's own list. The payload carries the five
  * required keys plus `sections`, the rendered bodies the same payload renders
  * from; a payload may carry extra keys by `contracts/schemas.md`.
  */
@@ -426,6 +448,7 @@ export function buildBundle(options = {}) {
   const task = input.task && typeof input.task === 'object' ? input.task : null;
   const contractTexts = Array.isArray(input.contractTexts) ? input.contractTexts : [];
   const evidence = normalizeEvidence(input.evidence);
+  const heldContracts = Array.isArray(input.heldContracts) ? input.heldContracts : [];
 
   const taskFiles = task && Array.isArray(task.files) ? task.files.map(String) : [];
   const taskInputs = task && Array.isArray(task.inputs) ? task.inputs.map(String) : [];
@@ -461,6 +484,7 @@ export function buildBundle(options = {}) {
     commands,
     checks,
     verificationSource,
+    heldContracts,
   });
 
   return payload;
@@ -469,6 +493,7 @@ export function buildBundle(options = {}) {
 /**
  * Render a bundle payload as Markdown: the five sections in contract order, each
  * under a heading that names its source file, or a one-line note when it is empty.
+ * A section marked `omit` carries nothing to say and is left out.
  */
 export function renderBundle(payload, options = {}) {
   const sources = options !== null && typeof options === 'object' ? options.sources : undefined;
@@ -477,10 +502,12 @@ export function renderBundle(payload, options = {}) {
     ? value.sections
     : defaultSections(sources);
 
-  const blocks = sections.map((section) => {
-    const body = asText(section.body).replace(/\r/g, '').trim();
-    const rendered = body === '' ? asText(section.note) : body;
-    return `## ${section.title} - ${section.source}\n\n${rendered}`;
-  });
+  const blocks = sections
+    .filter((section) => section.omit !== true)
+    .map((section) => {
+      const body = asText(section.body).replace(/\r/g, '').trim();
+      const rendered = body === '' ? asText(section.note) : body;
+      return `## ${section.title} - ${section.source}\n\n${rendered}`;
+    });
   return `${blocks.join('\n\n')}\n`;
 }

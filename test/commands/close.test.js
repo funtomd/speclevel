@@ -6,14 +6,18 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { run as closeRun } from '../../src/commands/close.js';
 import { run as reviewRun } from '../../src/commands/review.js';
 import { run as statusRun } from '../../src/commands/transition.js';
 import { CliError } from '../../src/exit.js';
+
+const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
 
 const PRINCIPLES = `# Principles
 
@@ -330,14 +334,15 @@ test('close refuses a specification its own check reports critical, with E_CLOSE
 });
 
 // An absent ledger never reaches this check: `review.md` is required from `approved` on, so the
-// mechanical check refuses it first (E_CLOSE_CHECK, proved beside this test).
+// mechanical check refuses it first (E_CLOSE_CHECK, proved beside this test). The advice names the one
+// form that closes from here, because `review --close` would be refused on a log whose round exists.
 test('close refuses a log with no closing round with E_CLOSE_NO_REVIEW', async () => {
   const dir = cleanProject({ review: review('spec-review', 'text') });
   try {
     const sink = capture();
     await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
       assert.equal(error.code, 'E_CLOSE_NO_REVIEW');
-      assert.match(error.description, /run: speclevel review demo --close --owner <name>/);
+      assert.match(error.description, /run: speclevel close demo --self-review --reason <why>/);
       return true;
     });
     assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
@@ -563,6 +568,50 @@ test('--self-review stamps the round the author wrote and closes', async () => {
     assert.match(log, /^- reviewer: alex$/m);
     assert.match(log, /^- self-review: one session, no second agent was reachable$/m);
     assert.equal(log.match(/^- self-review:/gm).length, 1, 'one stamp, in the round that was written');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The second wall of the same cell: a specification with no closing round at all was closed by two
+// commands, and the first refusal named the second. The flag writes the round itself, so one call
+// closes from either state.
+test('--self-review with no closing round writes the round and closes in one call', async () => {
+  const dir = cleanProject({ review: review('spec-review', 'text') });
+  try {
+    const { code, stdout } = await command(dir, [
+      'demo', '--self-review', '--reason', 'one session, no second agent was reachable',
+    ]);
+    assert.equal(code, 0, stdout);
+    assert.match(stdout, /^demo: in-progress -> done$/m);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
+
+    const log = read(dir, 'specs/demo/review.md');
+    assert.match(log, /^## Round 3 \u2014 \d{4}-\d{2}-\d{2} \u2014 speclevel close --self-review$/m);
+    assert.match(log, /^- kind: close$/m);
+    assert.match(log, /^- reviewer: alex$/m, "the reviewer is the last done task's owner");
+    assert.match(log, /^- self-review: one session, no second agent was reachable$/m);
+    assert.match(log, /^\*\*Verdict: APPROVED\*\* \u00b7 0 blockers$/m);
+    assert.match(log, /^- kind: text$/m, 'the round the log already carried is left where it was');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The record the one call writes is the record `check --strict` fails on, so a project that forbids
+// self-closing keeps the switch it already has.
+test('the round --self-review writes is the record check --strict reports', async () => {
+  const dir = cleanProject({ review: review('spec-review', 'text') });
+  try {
+    await command(dir, ['demo', '--self-review', '--reason', 'one session']);
+    const result = spawnSync(
+      process.execPath,
+      [CLI, 'check', '--file', 'specs/demo/review.md', '--strict', '--dir', dir],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /REVIEW_SELF_CLOSED/);
+    assert.match(result.stdout, /one session/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

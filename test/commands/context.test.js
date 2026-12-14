@@ -250,13 +250,28 @@ test('one task\'s bundle never carries another task\'s check or file', () => {
   });
 });
 
-test('a task with no contract renders the empty-section note and 4.1 selects requirement 4', () => {
+// The defect the cell measured: `start` printed `## Contracts - specs/<spec>/contracts/` and, immediately
+// under it, "no contract is named by this task". A task that names none now names what the
+// specification holds, and a specification that holds none prints no heading at all.
+const HELD_NOTE = 'no contract is named by this task; the specification holds contracts/cli.md, contracts/other.md';
+
+test('a task with no contract names what the specification holds, and 4.1 selects requirement 4', () => {
   inProject((dir) => {
     const result = cli(dir, ['context', 'demo', '4']);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /### Requirement 4: Fourth behaviour/);
     assert.doesNotMatch(result.stdout, /### Requirement 1: First behaviour/);
-    assert.match(result.stdout, /_No contract is named by this task\._/);
+    assert.match(result.stdout, /^## Contracts - specs\/demo\/contracts\/$/m);
+    assert.ok(result.stdout.includes(HELD_NOTE), 'the note names every contract the specification holds');
+  });
+});
+
+test('a specification that holds no contract prints no contract heading', () => {
+  inProject((dir) => {
+    rmSync(path.join(dir, 'specs', 'demo', 'contracts'), { recursive: true, force: true });
+    const out = cli(dir, ['context', 'demo', '4']).stdout;
+    assert.doesNotMatch(out, /## Contracts/, 'a heading over nothing is what the cell measured as a contradiction');
+    assert.match(out, /## Task - specs\/demo\/tasks.md/, 'the other sections still print');
   });
 });
 
@@ -273,7 +288,7 @@ test('a contract named on the Inputs line is printed in the contract section', (
     const result = cli(dir, ['context', 'demo', '4']);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /# Contract: other/);
-    assert.doesNotMatch(result.stdout, /_No contract is named by this task\._/);
+    assert.doesNotMatch(result.stdout, /no contract is named by this task/);
     assert.doesNotMatch(result.stdout, /# Contract: cli/, 'only the contract the task names is printed');
 
     const json = cli(dir, ['context', 'demo', '4', '--json']);

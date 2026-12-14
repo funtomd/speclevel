@@ -3,15 +3,17 @@
 //
 // The command runs three mechanical checks and then three review checks, in this order, each refusing
 // with its own code before anything is written: every task is `[x]`, every done task has an evidence
-// record, `check` reports no critical finding, a review round of kind `close` exists, that round's
-// verdict is `APPROVED`, and that round was written by someone other than the owner of the
-// highest-numbered done task. Only then does it write `status: done` — never `shipped`, which records
-// the commit and belongs to `ship`.
+// record, `check` reports no critical finding, a review round of kind `close` exists (or is written
+// here under `--self-review`), that round's verdict is `APPROVED`, and that round was written by
+// someone other than the owner of the highest-numbered done task. Only then does it write
+// `status: done` — never `shipped`, which records the commit and belongs to `ship`.
 //
 // The independence rule stays the default. `--self-review --reason <why>` is the one recorded
-// exception: it writes the reason into the closing round the author wrote when that round carries no
-// stamp yet, so one command closes and the exception is on disk, and it refuses a round whose stamp
-// names a different reason exactly as the rule always did.
+// exception, and it closes in one call from either state: a closing round the author wrote and
+// nobody stamped gets the reason written into it, and a log with no closing round at all gets the
+// round written here — `kind: close`, the last task's owner as its reviewer, the reason as its own
+// stamp and the verdict the flag stands for. A round whose stamp names a different reason is still
+// refused exactly as the rule always did.
 //
 // The report is the evidence of the check rather than a claim that it happened: the state line the
 // transition wrote, then one line per check. Both forms answer from the files alone.
@@ -42,6 +44,9 @@ const FIELD_LINE = /^\s*(?:-\s*)?([A-Za-z_-]+):\s*(.*)$/;
 const VERDICT_LINE = /^\*\*Verdict:\s*([A-Z ]+)\*\*/;
 // The fields a round carries about itself; the self-review stamp lands after the last of them.
 const ROUND_FIELDS = new Set(['agent', 'model', 'date', 'kind', 'reviewer']);
+// The agent sentence a round `close --self-review` writes carries: it is the command that judged the
+// finished work on the caller's word, not a reviewing agent that never ran.
+const SELF_REVIEW_AGENT = 'speclevel close --self-review';
 
 // The five checks, in the contract's order. Each line names what was proved, so a reader sees the
 // claim and its evidence together.
@@ -277,6 +282,39 @@ export function stampSelfReview(text, number, reason) {
   return lines.join('\n');
 }
 
+/**
+ * The closing round a log with none gets, written by `--self-review`: the heading and the two fields
+ * `review --close` opens a round with, the reason as the author's own stamp, and the verdict the flag
+ * stands for. Written in the grammar the checker reads (`src/checker/review.js`), so `check` reports
+ * the self-close it records.
+ */
+function closingRoundBlock(number, date, reviewer, reason) {
+  return [
+    `## Round ${number} \u2014 ${date} \u2014 ${SELF_REVIEW_AGENT}`,
+    '',
+    '- kind: close',
+    `- reviewer: ${reviewer}`,
+    `- self-review: ${reason}`,
+    '',
+    '**Verdict: APPROVED** \u00b7 0 blockers',
+    '',
+  ].join('\n');
+}
+
+// The number the next round takes: one past the highest heading the log carries, 1 when it holds none.
+function nextRoundNumber(text) {
+  return parseClosures(text).reduce((highest, round) => Math.max(highest, round.number), 0) + 1;
+}
+
+// One block appended to a review log, leaving every existing byte where it was.
+function appendRound(existing, block) {
+  const text = typeof existing === 'string' ? existing : '';
+  if (text.trim() === '') {
+    return block;
+  }
+  return `${text.endsWith('\n') ? text : `${text}\n`}\n${block}`;
+}
+
 // Every task must be closed; `[~]` and `[ ]` alike are open work, and the message names the first.
 function assertEveryTaskClosed(slug, tasks) {
   for (const number of tasks.order) {
@@ -370,54 +408,72 @@ export async function run(name, argv, globals = {}) {
   const reviewFile = path.join(spec.absolute, REVIEW_FILE);
   const reviewText = existsSync(reviewFile) ? readText(reviewFile) : '';
   const closing = closingRound(reviewText);
-  if (closing === null) {
-    throw refusal(
-      'E_CLOSE_NO_REVIEW',
-      `close ${specName}: review.md holds no closing round of kind "close" with a reviewer`,
-      `speclevel review ${specName} --close --owner <name>`,
-    );
-  }
-
-  // The contract's sixth check: a closing round whose verdict is not `APPROVED` — `CHANGES REQUESTED`,
-  // `BLOCKED` or unrecorded — is a review that closed nothing, so it cannot unlock the state `done`.
-  // The remedy is the reviewing agent's own session, which appends the verdict under the round that
-  // already exists; `review --close` would be refused, because the finished work is judged once.
-  if (closing.verdict !== 'APPROVED') {
-    const found = closing.verdict === null ? 'unrecorded' : `"${closing.verdict}"`;
-    throw refusal(
-      'E_CLOSE_VERDICT',
-      `close ${specName}: the closing review's verdict is ${found}, not APPROVED`,
-      `/speclevel-review ${specName}`,
-    );
-  }
-
   const last = lastDoneTask(tasks);
   const owner = ownerOf(spec.absolute, last);
   let reviewOut = reviewText;
-  if (selfReview) {
-    // The exception the flag buys is narrow: the closing round carries the author's own stamp, and
-    // its reason must be the one this call repeats. A mismatch is a refusal, never a silent pick.
-    if (closing.selfReview !== null && closing.selfReview !== selfReviewReason) {
+
+  if (closing === null) {
+    // No closing round at all is the state the flag exists for: `review --close` would refuse a round
+    // the finished work was never judged by, so this command writes the round itself and closes. The
+    // round names the last task's owner as its reviewer and the reason as its own stamp, which is what
+    // the next `close` compares against; with no done task there is no author to self-review.
+    if (!selfReview || owner === null) {
+      const found = selfReview
+        ? 'no done task names an owner, so there is no author to self-review'
+        : `review.md holds no closing round of kind "close" with a reviewer`;
       throw refusal(
-        'E_CLOSE_SELF_REASON',
-        `close ${specName}: --reason "${selfReviewReason}" does not match the closing round's self-review "${closing.selfReview}"`,
+        'E_CLOSE_NO_REVIEW',
+        `close ${specName}: ${found}`,
+        selfReview
+          ? `speclevel review ${specName} --close --owner <name>`
+          : `speclevel close ${specName} --self-review --reason <why>`,
       );
     }
-    // A round the author wrote and nobody stamped is stamped here: the door exists, and now the flag
-    // that asks for it writes its own sign instead of leaving an edit by hand as the only way in.
-    if (closing.selfReview === null && owner !== null && closing.reviewer === owner) {
-      const stamped = stampSelfReview(reviewText, closing.number, selfReviewReason);
-      if (stamped !== null) {
-        reviewOut = stamped;
-      }
-    }
-  } else if (owner !== null && closing.reviewer === owner) {
-    // No stamp, or no flag: the independence rule refuses exactly as it always did.
-    throw refusal(
-      'E_CLOSE_SELF_REVIEW',
-      `close ${specName}: the closing review was written by ${owner}, who closed task ${last}`,
-      `speclevel close ${specName} --self-review --reason <why>`,
+    const date = new Date().toISOString().slice(0, 10);
+    reviewOut = appendRound(
+      reviewText,
+      closingRoundBlock(nextRoundNumber(reviewText), date, owner, selfReviewReason),
     );
+  } else {
+    // The contract's sixth check: a closing round whose verdict is not `APPROVED` — `CHANGES
+    // REQUESTED`, `BLOCKED` or unrecorded — is a review that closed nothing, so it cannot unlock the
+    // state `done`. The remedy is the reviewing agent's own session, which appends the verdict under
+    // the round that already exists; `review --close` would be refused, because the finished work is
+    // judged once.
+    if (closing.verdict !== 'APPROVED') {
+      const found = closing.verdict === null ? 'unrecorded' : `"${closing.verdict}"`;
+      throw refusal(
+        'E_CLOSE_VERDICT',
+        `close ${specName}: the closing review's verdict is ${found}, not APPROVED`,
+        `/speclevel-review ${specName}`,
+      );
+    }
+
+    if (selfReview) {
+      // The exception the flag buys is narrow: the closing round carries the author's own stamp, and
+      // its reason must be the one this call repeats. A mismatch is a refusal, never a silent pick.
+      if (closing.selfReview !== null && closing.selfReview !== selfReviewReason) {
+        throw refusal(
+          'E_CLOSE_SELF_REASON',
+          `close ${specName}: --reason "${selfReviewReason}" does not match the closing round's self-review "${closing.selfReview}"`,
+        );
+      }
+      // A round the author wrote and nobody stamped is stamped here: the door exists, and now the flag
+      // that asks for it writes its own sign instead of leaving an edit by hand as the only way in.
+      if (closing.selfReview === null && owner !== null && closing.reviewer === owner) {
+        const stamped = stampSelfReview(reviewText, closing.number, selfReviewReason);
+        if (stamped !== null) {
+          reviewOut = stamped;
+        }
+      }
+    } else if (owner !== null && closing.reviewer === owner) {
+      // No stamp, or no flag: the independence rule refuses exactly as it always did.
+      throw refusal(
+        'E_CLOSE_SELF_REVIEW',
+        `close ${specName}: the closing review was written by ${owner}, who closed task ${last}`,
+        `speclevel close ${specName} --self-review --reason <why>`,
+      );
+    }
   }
 
   if (reviewOut !== reviewText) {

@@ -9,12 +9,22 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { run as reviewRun } from '../../src/commands/review.js';
 import { findVerb, verbHelp } from '../../src/verbs.js';
+
+const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
+
+// The real binary, for the cases whose subject is the command boundary: the boundary is what lifts the
+// global `--json` out of a verb's arguments.
+function cli(dir, args) {
+  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+}
 
 function write(dir, file, text) {
   const full = path.join(dir, file);
@@ -253,10 +263,9 @@ test('an unknown name answers E_SPEC_NOT_FOUND at exit 2', async () => {
   }
 });
 
-// The review row of `contracts/cli.md` carries `--close` and nothing else on the kind axis, and the
-// door prints one line with no payload of its own: `--text` and the global `--json` are not flags
-// the row accepts, so both are refused as usage errors rather than accepted and ignored.
-test('review refuses --text and --json as unknown flags and advertises neither', async () => {
+// The review row of `contracts/cli.md` carries `--close` and nothing else on the kind axis, so `--text`
+// is not a flag the row accepts. The global `--json` is: it prints the same result as one payload line.
+test('review refuses --text as an unknown flag and advertises no kind flag but --close', async () => {
   const dir = project();
   try {
     assert.deepEqual(findVerb('review').flags, [
@@ -266,18 +275,63 @@ test('review refuses --text and --json as unknown flags and advertises neither',
     // flag that supplies one: the help a person reads is where the flag has to be found.
     assert.match(verbHelp(findVerb('review')), /--close --owner <name>/);
 
-    for (const [argv, globals] of [
-      [['demo', '--text'], {}],
-      [['demo'], { json: true }],
-    ]) {
-      const sink = capture();
-      await assert.rejects(reviewRun('review', argv, { dir, ...globals, out: sink.out }), (error) => {
-        assert.equal(error.code, 'E_USAGE');
-        assert.equal(error.exit, 2);
-        return true;
-      });
-      assert.equal(sink.lines.join(''), '', 'a refused call prints nothing');
-    }
+    const sink = capture();
+    await assert.rejects(reviewRun('review', ['demo', '--text'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_USAGE');
+      assert.equal(error.exit, 2);
+      return true;
+    });
+    assert.equal(sink.lines.join(''), '', 'a refused call prints nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The global `--json` reached every verb but this one: the door printed a sentence where the caller
+// asked for a payload. It now prints the one result line like the rest, and the text form is unchanged.
+// The call goes through the real boundary, because lifting `--json` out of the arguments is its job.
+test('review --json prints one payload line with the artifact and the kind', () => {
+  const dir = project();
+  try {
+    const opened = cli(dir, ['review', 'demo']);
+    assert.equal(opened.status, 0, opened.stderr);
+    const text = cli(dir, ['review', 'demo']);
+    const payload = cli(dir, ['review', 'demo', '--json']);
+    assert.equal(payload.status, text.status, 'the json form exits as the text form does');
+    assert.equal(payload.stdout.trim().split('\n').length, 1, 'one line');
+    assert.deepEqual(JSON.parse(payload.stdout), {
+      event: 'result',
+      command: 'review',
+      name: 'demo',
+      kind: 'text',
+      artifact: 'specs/demo/intent.md',
+    });
+
+    const closing = cli(dir, ['review', 'started', '--close', '--owner', 'agent-3', '--json']);
+    assert.equal(closing.status, 0, closing.stderr);
+    assert.equal(JSON.parse(closing.stdout).kind, 'close');
+
+    // The recording form reports the line the text form prints, inside the same payload.
+    write(dir, 'specs/demo/review.md', APPROVED_ROUND);
+    const recorded = cli(dir, ['review', 'demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex', '--json']);
+    assert.equal(recorded.status, 0, recorded.stderr);
+    assert.equal(recorded.stdout.trim().split('\n').length, 1, 'one line');
+    const recording = JSON.parse(recorded.stdout);
+    assert.equal(recording.command, 'review');
+    assert.match(recording.record, /^review demo \u00b7 round 1 \u00b7 verdict APPROVED .* status approved$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A refusal is a refusal in both forms: the payload never stands in for the error.
+test('review --json reports a refusal as the refusal it is', () => {
+  const dir = project();
+  try {
+    const result = cli(dir, ['review', 'nope', '--json']);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /^E_SPEC_NOT_FOUND: /);
+    assert.equal(result.stdout, '');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -313,9 +367,9 @@ test('review copies an APPROVED round into the fields and moves a grilled specif
   }
 });
 
-// A round that is absent or not APPROVED behaves exactly as today: the door line prints and nothing
-// is written, so a re-review after a rejection still opens the gate instead of copying a rejection.
-test('review stays the door when the ledger carries no round or no approval', async () => {
+// A round that exists and is not APPROVED keeps the door as it always did: a rejection is recorded by
+// nobody, so the call names the gate that must judge the work again instead of copying the rejection.
+test('review stays the door when the ledger carries a round that is not an approval', async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', [
@@ -328,6 +382,54 @@ test('review stays the door when the ledger carries no round or no approval', as
     const { code, stdout } = await review(dir, ['demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex']);
     assert.equal(code, 0);
     assert.equal(stdout, 'review demo \u00b7 specs/demo/intent.md \u00b7 run /speclevel-review demo\n');
+    assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The measurement this refusal answers: `--scope` printed the door line and exited 0 while the
+// frontmatter stayed empty, so the caller believed a round was recorded. A round the command cannot
+// copy is `E_REVIEW_NOT_RECORDED` naming why, and nothing is written.
+test('review --scope refuses E_REVIEW_NOT_RECORDED when the ledger holds no round', async () => {
+  const dir = project();
+  try {
+    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    const sink = capture();
+    await assert.rejects(
+      reviewRun('review', ['demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'E_REVIEW_NOT_RECORDED');
+        assert.equal(error.exit, 1);
+        assert.match(error.description, /no round could be recorded/);
+        assert.match(error.description, /carries no round to record/);
+        return true;
+      },
+    );
+    assert.deepEqual(sink.lines, [], 'a refused recording prints no door line');
+    assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A round file no reader can make a round of — here a heading with no verdict under it, the shape a
+// file that was not UTF-8 arrives in — is the same refusal, with its own reason.
+test('review --scope refuses a round it cannot read as a round', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review\n\nnothing was written here\n');
+    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    const sink = capture();
+    await assert.rejects(
+      reviewRun('review', ['demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'E_REVIEW_NOT_RECORDED');
+        assert.equal(error.exit, 1);
+        assert.match(error.description, /round 1 carries no verdict line/);
+        return true;
+      },
+    );
     assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before);
   } finally {
     rmSync(dir, { recursive: true, force: true });

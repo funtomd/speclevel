@@ -132,7 +132,27 @@ export function buildTaskBundle({ projectRoot, tree, specDir, spec, taskNumber }
     }
   }
 
-  const payload = buildBundle({ specName: spec, specDir, intentText, architectureText, taskText, task, contractTexts, evidence });
+  // Every contract the specification holds, as the contract section names them when this task names
+  // none: the files directly inside its `contracts/` directory, in name order.
+  const contractsDir = `${specDir}/contracts`;
+  const heldContracts = tree.isDir(contractsDir)
+    ? tree
+        .list(contractsDir)
+        .filter((name) => !tree.isDir(`${contractsDir}/${name}`))
+        .map((name) => `contracts/${name}`)
+    : [];
+
+  const payload = buildBundle({
+    specName: spec,
+    specDir,
+    intentText,
+    architectureText,
+    taskText,
+    task,
+    contractTexts,
+    heldContracts,
+    evidence,
+  });
   assertValid('bundle', payload);
   return payload;
 }

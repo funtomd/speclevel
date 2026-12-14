@@ -19,7 +19,7 @@ flowchart TD
   EV -->|"yes"| CK{"check reports 0 critical?"}
   CK -->|"no"| R3["E_CLOSE_CHECK: names the first critical file and line"]
   CK -->|"yes"| RV{"review.md holds a round of kind close with a reviewer?"}
-  RV -->|"no"| R4["E_CLOSE_NO_REVIEW: review spec --close --owner <name>"]
+  RV -->|"no"| R4["E_CLOSE_NO_REVIEW: close spec --self-review --reason <why>"]
   RV -->|"yes"| VD{"The closing round's verdict is APPROVED?"}
   VD -->|"no"| R5["E_CLOSE_VERDICT: /speclevel-review spec"]
   VD -->|"yes"| SR{"That reviewer is someone other than the owner of the highest done task?"}
@@ -35,6 +35,10 @@ with `CHANGES REQUESTED` or `BLOCKED`, proves nothing and does not count.
 The order matters: nobody is asked to commission a review of a specification that still has open
 tasks. When no second reviewer exists, `close <spec> --self-review --reason "<why>"` closes the
 specification and records the reason in the closing round, and `check --strict` fails on that record.
+A specification with no closing round at all gets the round written by that same call - kind `close`,
+the last done task's owner as its reviewer, the reason as its stamp, the verdict the flag stands for -
+so one command closes from either state, and `close` without the flag refuses with the advice that
+names it.
 
 ## 6.2 `ship`: the commit, and nothing else
 

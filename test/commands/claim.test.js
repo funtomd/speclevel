@@ -596,6 +596,33 @@ test('done with a deviation naming the task still open is E_DEVIATION_OPEN', () 
   });
 });
 
+// The refusal named no value, so the agent guessed one from the checker. It now names the status that
+// settles the entry — and the same call closes the task once that status is written.
+test('E_DEVIATION_OPEN names the status that closes the deviation', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+    const deviations = path.join(dir, 'specs', 'demo', 'deviations.md');
+    const entry = (status) => [
+      `## D1 \u2014 2026-12-07`,
+      '',
+      '- task: 1',
+      `- status: ${status}`,
+      '- why: the platform field is absent',
+      '',
+    ].join('\n');
+    writeFileSync(deviations, entry('open'));
+
+    const refused = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /^E_DEVIATION_OPEN: /);
+    assert.match(refused.stderr, /set status applied/, 'the message names the value instead of leaving it to guess');
+
+    // The value the message names is the one the command accepts: the same call closes once it is set.
+    writeFileSync(deviations, entry('applied'));
+    assert.equal(cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']).status, 0);
+  });
+});
+
 test('release returns a claimed task to open and records the attempt in the evidence file', () => {
   withRepo((dir) => {
     assert.equal(claim(dir).status, 0);

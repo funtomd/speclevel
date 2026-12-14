@@ -71,6 +71,9 @@ const RELEASE_NO_REASON = 'no reason given';
 const DEVIATION_HEADING = /^##\s+D(\d+)\s+\u2014\s+\S.*$/;
 const DEVIATION_FIELD = /^\s*[-*]\s*(task|status)\s*:\s*(.*)$/;
 const H2 = /^##(?:\s|$)/;
+// The status that settles a deviation: any value but `open` closes the entry, and `applied` is the one
+// the deviation lane writes, so the refusal names it instead of leaving the reader to guess.
+const DEVIATION_CLOSED = 'applied';
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -535,6 +538,17 @@ function deviationOpen(specDir, taskNumber) {
   return entries.some((entry) => entry.task === String(taskNumber) && entry.status === 'open');
 }
 
+// The refusal a `done` call raises while a deviation naming the task is still open: the entry is
+// settled by its status, so the message names the value the checker accepts instead of leaving the
+// reader to find it in the source.
+function deviationRefusal(taskNumber) {
+  return new CliError(
+    'E_DEVIATION_OPEN',
+    `a deviation naming task ${taskNumber} is still open; set status ${DEVIATION_CLOSED} in deviations.md`,
+    EXIT_FINDINGS,
+  );
+}
+
 function emit({ command, spec, task, from, to, owner, commit, json }) {
   if (json) {
     process.stdout.write(`${JSON.stringify({
@@ -832,7 +846,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       throw new CliError('E_AMEND_OPEN', `an amendment naming task ${taskNumber} is still open`, EXIT_FINDINGS);
     }
     if (deviationOpen(specDir, taskNumber)) {
-      throw new CliError('E_DEVIATION_OPEN', `a deviation naming task ${taskNumber} is still open`, EXIT_FINDINGS);
+      throw deviationRefusal(taskNumber);
     }
 
     clean();
@@ -1034,7 +1048,7 @@ export async function run(name, argv, globals = {}) {
       throw new CliError('E_AMEND_OPEN', `an amendment naming task ${taskNumber} is still open`, EXIT_FINDINGS);
     }
     if (deviationOpen(specDir, taskNumber)) {
-      throw new CliError('E_DEVIATION_OPEN', `a deviation naming task ${taskNumber} is still open`, EXIT_FINDINGS);
+      throw deviationRefusal(taskNumber);
     }
 
     assertClean({ projectRoot, taskFile, recordFile, subjectLine: found.line });

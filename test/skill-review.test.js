@@ -131,6 +131,19 @@ test('step 1 prints the mechanics line the checker supplies and nothing it inven
   const step = section(skill, '## Step 1 — The mechanical check, first').join('\n');
   assert.match(step, /before you read anything else/i);
 });
+
+// The two skills answered the same question differently: the author skill calls a second `check` with
+// nothing fixed in between `RUN_REDUNDANT_CHECK`, while the review skill's first step required it
+// unconditionally. The review step now carries the same qualifier, and the author's sentence stands.
+test('the review step sends a check only after a change, and the author skill says the same', () => {
+  const step = section(skill, '## Step 1 — The mechanical check, first').join('\n');
+  assert.match(step, /only when the specification changed since the last check/i);
+  assert.match(step, /`RUN_REDUNDANT_CHECK`/, 'the qualifier names the finding that reports a redundant run');
+  assert.match(step, /waste rather than\s+evidence/i, 'and says why in one clause');
+
+  const author = read(path.join(ROOT, 'assets', 'skills', 'internal', 'speclevel-author', 'SKILL.md'));
+  assert.match(author, /extra `check` with nothing fixed in between is `RUN_REDUNDANT_CHECK`/);
+});
 test('step 2 reads the whole specification in one pass and prints start and outcome', () => {
   const step = section(skill, '## Step 2 — One read-only pass over the whole specification').join('\n');
   assert.match(step, /one read/, 'the pass reads every artifact and every contract in one read');
