@@ -6,8 +6,10 @@
 // directory, so the exit code and both streams are judged exactly as a user would see them.
 
 import test, { after } from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import {
   appendFileSync,
   existsSync,
@@ -150,7 +152,7 @@ function project() {
 }
 
 function runInit(dir, args = [], env = DEFAULT_ENV) {
-  return spawnSync(process.execPath, [CLI, 'init', ...args], { cwd: dir, encoding: 'utf8', env });
+  return runCli(['init', ...args], { cwd: dir, env });
 }
 
 function lines(result) {
@@ -204,7 +206,8 @@ function config(dir) {
   return JSON.parse(readFileSync(path.join(dir, '.speclevel', 'config.json'), 'utf8'));
 }
 
-test('the first run creates the config, the record, the ignore block, the rules, both instruction files and the opencode integration', () => {
+cases("the first run creates the config, the record, the ignore block, the rules, both instruction files and the opencode integration (+2)", {
+  "the first run creates the config, the record, the ignore block, the rules, both instruction files and the opencode integration": () => {
   const dir = project();
   try {
     const result = runInit(dir);
@@ -260,16 +263,8 @@ test('the first run creates the config, the record, the ignore block, the rules,
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// A candidate command is a file of that name: `init` reads PATH and nothing else.
-function fakeCommand(directory) {
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(path.join(directory, 'speclevel'), '#!/bin/sh\n');
-  return directory;
-}
-
-test('the block carries the install line only while the command is missing', () => {
+},
+  "the block carries the install line only while the command is missing": () => {
   const dir = project();
   const empty = mkdtempSync(path.join(tmpdir(), 'speclevel-empty-path-'));
   try {
@@ -294,9 +289,8 @@ test('the block carries the install line only while the command is missing', () 
     rmSync(dir, { recursive: true, force: true });
     rmSync(empty, { recursive: true, force: true });
   }
-});
-
-test('a hit inside a temporary npx tree or the project node_modules does not count', () => {
+},
+  "a hit inside a temporary npx tree or the project node_modules does not count": () => {
   const npxRoot = mkdtempSync(path.join(tmpdir(), 'speclevel-npx-'));
   try {
     const npx = fakeCommand(path.join(npxRoot, '_npx', 'abc123', 'node_modules', '.bin'));
@@ -330,9 +324,20 @@ test('a hit inside a temporary npx tree or the project node_modules does not cou
   } finally {
     rmSync(npxRoot, { recursive: true, force: true });
   }
+},
 });
 
-test('--templates writes the project copy of the ten artifacts, byte for byte', () => {
+// A candidate command is a file of that name: `init` reads PATH and nothing else.
+function fakeCommand(directory) {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, 'speclevel'), '#!/bin/sh\n');
+  return directory;
+}
+
+
+
+cases("--templates writes the project copy of the ten artifacts, byte for byte (+2)", {
+  "--templates writes the project copy of the ten artifacts, byte for byte": () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--templates']);
@@ -372,9 +377,8 @@ test('--templates writes the project copy of the ten artifacts, byte for byte', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a second run reports every file unchanged and rewrites none', () => {
+},
+  "a second run reports every file unchanged and rewrites none": () => {
   const dir = project();
   try {
     assert.equal(runInit(dir).status, 0);
@@ -395,9 +399,8 @@ test('a second run reports every file unchanged and rewrites none', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a skill this tool did not write is a collision, and --force replaces it', () => {
+},
+  "a skill this tool did not write is a collision, and --force replaces it": () => {
   const dir = project();
   try {
     const skill = path.join(dir, '.opencode', 'skills', 'speclevel-review', 'SKILL.md');
@@ -426,9 +429,13 @@ test('a skill this tool did not write is a collision, and --force replaces it', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a skill directory holding another library files is a collision too', () => {
+
+
+cases("a skill directory holding another library files is a collision too (+2)", {
+  "a skill directory holding another library files is a collision too": () => {
   const dir = project();
   try {
     const directory = path.join(dir, '.opencode', 'skills', 'speclevel-format');
@@ -442,9 +449,8 @@ test('a skill directory holding another library files is a collision too', () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--dry-run lists a collision as a planned action and writes nothing', () => {
+},
+  "--dry-run lists a collision as a planned action and writes nothing": () => {
   const dir = project();
   try {
     const skill = path.join(dir, '.opencode', 'skills', 'speclevel-review', 'SKILL.md');
@@ -464,9 +470,8 @@ test('--dry-run lists a collision as a planned action and writes nothing', () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a speclevel binary another package declares is refused, and --force never replaces it', () => {
+},
+  "a speclevel binary another package declares is refused, and --force never replaces it": () => {
   const dir = project();
   try {
     writeFileSync(
@@ -488,9 +493,13 @@ test('a speclevel binary another package declares is refused, and --force never 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('the project rules file is written once and never touched again, --force included', () => {
+
+
+cases("the project rules file is written once and never touched again, --force included (+2)", {
+  "the project rules file is written once and never touched again, --force included": () => {
   const dir = project();
   try {
     const target = path.join(dir, 'principles.md');
@@ -516,19 +525,14 @@ test('the project rules file is written once and never touched again, --force in
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a project initialised this way reports no PRINCIPLES_MISSING', () => {
+},
+  "a project initialised this way reports no PRINCIPLES_MISSING": () => {
   const dir = project();
   try {
     assert.equal(runInit(dir).status, 0);
     mkdirSync(path.join(dir, 'specs'));
 
-    const checked = spawnSync(process.execPath, [CLI, 'check', 'specs', '--json'], {
-      cwd: dir,
-      encoding: 'utf8',
-      env: DEFAULT_ENV,
-    });
+    const checked = runCli(['--dir', dir, 'check', 'specs', '--json'], { cwd: dir, env: DEFAULT_ENV });
     assert.equal(checked.status, 0, checked.stderr);
     const report = JSON.parse(checked.stdout).report;
     assert.deepEqual(
@@ -539,11 +543,7 @@ test('a project initialised this way reports no PRINCIPLES_MISSING', () => {
 
     // The same run reports the finding when the file is gone, so the assertion above has a subject.
     rmSync(path.join(dir, 'principles.md'));
-    const without = spawnSync(process.execPath, [CLI, 'check', 'specs', '--json'], {
-      cwd: dir,
-      encoding: 'utf8',
-      env: DEFAULT_ENV,
-    });
+    const without = runCli(['--dir', dir, 'check', 'specs', '--json'], { cwd: dir, env: DEFAULT_ENV });
     const missing = JSON.parse(without.stdout).report;
     assert.ok(
       missing.global.some((finding) => finding.code === 'PRINCIPLES_MISSING'),
@@ -552,11 +552,8 @@ test('a project initialised this way reports no PRINCIPLES_MISSING', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The base release delimited its block with `speclevel:start` and `speclevel:end`. A project it set
-// up ends this run with one block, this tool's markers, and its own bytes around the block.
-test('a block the base release wrote is replaced in place, its markers rewritten', () => {
+},
+  "a block the base release wrote is replaced in place, its markers rewritten": () => {
   const dir = project();
   try {
     const house = '# House rules\n\nBe brief.\n\n';
@@ -579,9 +576,15 @@ test('a block the base release wrote is replaced in place, its markers rewritten
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('the ignore block preserves foreign entries and is replaced in place, never appended twice', () => {
+
+// The base release delimited its block with `speclevel:start` and `speclevel:end`. A project it set
+// up ends this run with one block, this tool's markers, and its own bytes around the block.
+
+cases("the ignore block preserves foreign entries and is replaced in place, never appended twice (+2)", {
+  "the ignore block preserves foreign entries and is replaced in place, never appended twice": () => {
   const dir = project();
   try {
     const foreign = 'node_modules/\n*.log\n';
@@ -613,9 +616,8 @@ test('the ignore block preserves foreign entries and is replaced in place, never
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an unpaired start marker is refused and the ignore file keeps its bytes', () => {
+},
+  "an unpaired start marker is refused and the ignore file keeps its bytes": () => {
   const dir = project();
   try {
     // The shape the deep gate found: a start marker the user left behind and no end marker. A later
@@ -635,9 +637,8 @@ test('an unpaired start marker is refused and the ignore file keeps its bytes', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an end marker alone is refused and nothing is written', () => {
+},
+  "an end marker alone is refused and nothing is written": () => {
   const dir = project();
   try {
     const orphan = '# speclevel: end\nafter\n';
@@ -655,9 +656,13 @@ test('an end marker alone is refused and nothing is written', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('two complete blocks are refused rather than silently merged', () => {
+
+
+cases("two complete blocks are refused rather than silently merged (+2)", {
+  "two complete blocks are refused rather than silently merged": () => {
   const dir = project();
   try {
     const twice = `${IGNORE_BLOCK}\n\n${IGNORE_BLOCK}\n`;
@@ -670,9 +675,8 @@ test('two complete blocks are refused rather than silently merged', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a CRLF ignore file receives a CRLF block and a second run is byte-identical', () => {
+},
+  "a CRLF ignore file receives a CRLF block and a second run is byte-identical": () => {
   const dir = project();
   try {
     const foreign = 'node_modules/\r\n*.log\r\n';
@@ -692,9 +696,8 @@ test('a CRLF ignore file receives a CRLF block and a second run is byte-identica
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an ignore file without a trailing newline receives a blank-line-separated block, once', () => {
+},
+  "an ignore file without a trailing newline receives a blank-line-separated block, once": () => {
   const dir = project();
   try {
     const foreign = 'dist/';
@@ -712,9 +715,13 @@ test('an ignore file without a trailing newline receives a blank-line-separated 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a line that only mentions the marker text is not a marker', () => {
+
+
+cases("a line that only mentions the marker text is not a marker (+2)", {
+  "a line that only mentions the marker text is not a marker": () => {
   const dir = project();
   try {
     const foreign = 'keep/\n# note: `# speclevel: start` is documented in the readme\n';
@@ -728,9 +735,8 @@ test('a line that only mentions the marker text is not a marker', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a hand-edited template is skipped without --force and replaced with it', () => {
+},
+  "a hand-edited template is skipped without --force and replaced with it": () => {
   const dir = project();
   try {
     assert.equal(runInit(dir, ['--templates']).status, 0);
@@ -757,9 +763,8 @@ test('a hand-edited template is skipped without --force and replaced with it', (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--dry-run prints the plan, including the ignore block, and leaves the project empty', () => {
+},
+  "--dry-run prints the plan, including the ignore block, and leaves the project empty": () => {
   const dir = project();
   try {
     const dry = runInit(dir, ['--dry-run']);
@@ -778,9 +783,13 @@ test('--dry-run prints the plan, including the ignore block, and leaves the proj
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--dry-run leaves an existing ignore file byte-identical', () => {
+
+
+cases("--dry-run leaves an existing ignore file byte-identical (+2)", {
+  "--dry-run leaves an existing ignore file byte-identical": () => {
   const dir = project();
   try {
     const foreign = 'dist/\n';
@@ -793,9 +802,8 @@ test('--dry-run leaves an existing ignore file byte-identical', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--agent=claude installs the claude convention and writes both instruction files', () => {
+},
+  "--agent=claude installs the claude convention and writes both instruction files": () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=claude']);
@@ -827,9 +835,8 @@ test('--agent=claude installs the claude convention and writes both instruction 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--agent=none writes the workspace and no agent file at all', () => {
+},
+  "--agent=none writes the workspace and no agent file at all": () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=none']);
@@ -848,9 +855,13 @@ test('--agent=none writes the workspace and no agent file at all', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('auto follows the one agent directory that exists', () => {
+
+
+cases("auto follows the one agent directory that exists (+2)", {
+  "auto follows the one agent directory that exists": () => {
   const dir = project();
   try {
     mkdirSync(path.join(dir, '.claude'));
@@ -864,12 +875,8 @@ test('auto follows the one agent directory that exists', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The report is the point of the unit: what the machine carries, where it was found, and which kit
-// each line decides. The two sources that are not the project are made for the run and for nothing
-// else.
-test('the automatic choice finds a project directory, a home directory and a binary, and installs each kit', () => {
+},
+  "the automatic choice finds a project directory, a home directory and a binary, and installs each kit": () => {
   const dir = project();
   const home = homeWith('.codex');
   const bin = mkdtempSync(path.join(tmpdir(), 'speclevel-agent-bin-'));
@@ -901,9 +908,8 @@ test('the automatic choice finds a project directory, a home directory and a bin
     rmSync(home, { recursive: true, force: true });
     rmSync(bin, { recursive: true, force: true });
   }
-});
-
-test('nothing found under the automatic choice states both facts and installs the opencode kit', () => {
+},
+  "nothing found under the automatic choice states both facts and installs the opencode kit": () => {
   const dir = project();
   try {
     const result = runInit(dir);
@@ -914,10 +920,17 @@ test('nothing found under the automatic choice states both facts and installs th
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
+// The report is the point of the unit: what the machine carries, where it was found, and which kit
+// each line decides. The two sources that are not the project are made for the run and for nothing
+// else.
+
+
 // A forced run still reports the machine and still records it; only the kit is the person's choice.
-test('a named convention runs the detection, prints it and marks the choice forced', () => {
+cases("a named convention runs the detection, prints it and marks the choice forced (+2)", {
+  "a named convention runs the detection, prints it and marks the choice forced": () => {
   const dir = project();
   const home = homeWith('.opencode');
   try {
@@ -934,9 +947,8 @@ test('a named convention runs the detection, prints it and marks the choice forc
     rmSync(dir, { recursive: true, force: true });
     rmSync(home, { recursive: true, force: true });
   }
-});
-
-test('all marks every kit forced, and none prints the detection and decides nothing', () => {
+},
+  "all marks every kit forced, and none prints the detection and decides nothing": () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=all']);
@@ -961,9 +973,8 @@ test('all marks every kit forced, and none prints the detection and decides noth
     rmSync(other, { recursive: true, force: true });
     rmSync(home, { recursive: true, force: true });
   }
-});
-
-test('the record carries every detected convention with its sources, on a forced run and on an empty one', () => {
+},
+  "the record carries every detected convention with its sources, on a forced run and on an empty one": () => {
   const dir = project();
   const home = homeWith('.claude/skills');
   try {
@@ -983,13 +994,17 @@ test('the record carries every detected convention with its sources, on a forced
   } finally {
     rmSync(empty, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The record names the machine, not the kit this tool just wrote: a second run finds those
 // directories, and a source that only its own install supports would change the record while every
 // other file stayed. A directory the project itself made keeps its source across the run that
 // installs into it, because the install fills that directory and the record is the only witness.
-test('a second run keeps the record byte-identical, and the project source it names survives it', () => {
+cases("a second run keeps the record byte-identical, and the project source it names survives it (+2)", {
+  "a second run keeps the record byte-identical, and the project source it names survives it": () => {
   const bare = project();
   try {
     assert.equal(runInit(bare).status, 0);
@@ -1024,11 +1039,8 @@ test('a second run keeps the record byte-identical, and the project source it na
   } finally {
     rmSync(own, { recursive: true, force: true });
   }
-});
-
-// The home directory is read for detection and never written: the content of the fixture, bytes
-// included, survives the run of every flag value.
-test('no flag value writes a byte into the home directory', () => {
+},
+  "no flag value writes a byte into the home directory": () => {
   const home = mkdtempSync(path.join(tmpdir(), 'speclevel-home-'));
   writeFileSync(path.join(home, 'notes.md'), 'my own file\n');
   mkdirSync(path.join(home, '.codex'), { recursive: true });
@@ -1048,9 +1060,8 @@ test('no flag value writes a byte into the home directory', () => {
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-});
-
-test('--agent=all plans each shared path once, and one convention owns the block', () => {
+},
+  "--agent=all plans each shared path once, and one convention owns the block": () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=all']);
@@ -1071,9 +1082,15 @@ test('--agent=all plans each shared path once, and one convention owns the block
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--json prints one result object carrying the same plan', () => {
+// The home directory is read for detection and never written: the content of the fixture, bytes
+// included, survives the run of every flag value.
+
+
+cases("--json prints one result object carrying the same plan (+2)", {
+  "--json prints one result object carrying the same plan": () => {
   const dir = project();
   try {
     const json = runInit(dir, ['--json']);
@@ -1094,11 +1111,8 @@ test('--json prints one result object carrying the same plan', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The result stream is the payload alone, so a machine note is left out of both streams rather than
-// written where a shell would report it as a failure.
-test('--json prints the payload alone and leaves the machine note off both streams for a host without commands', () => {
+},
+  "--json prints the payload alone and leaves the machine note off both streams for a host without commands": () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=codex', '--json']);
@@ -1110,9 +1124,8 @@ test('--json prints the payload alone and leaves the machine note off both strea
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an invalid existing config is E_CONFIG and nothing is written', () => {
+},
+  "an invalid existing config is E_CONFIG and nothing is written": () => {
   const dir = project();
   try {
     mkdirSync(path.join(dir, '.speclevel'));
@@ -1127,9 +1140,15 @@ test('an invalid existing config is E_CONFIG and nothing is written', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('an unknown --agent value and a stray positional are usage errors', () => {
+// The result stream is the payload alone, so a machine note is left out of both streams rather than
+// written where a shell would report it as a failure.
+
+
+cases("an unknown --agent value and a stray positional are usage errors (+2)", {
+  "an unknown --agent value and a stray positional are usage errors": () => {
   const dir = project();
   try {
     for (const args of [['--agent=bogus'], ['extra']]) {
@@ -1142,17 +1161,12 @@ test('an unknown --agent value and a stray positional are usage errors', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The normalisation is the fix itself, so it is asserted on its own: the sweep left every asset of
-// this repository LF, and a suite that only read the working tree stayed green with the
-// normalisation deleted. These two never trust the tree's bytes — a literal and a temp CRLF file.
-test('withLf turns CRLF into LF and leaves an LF text unchanged', () => {
+},
+  "withLf turns CRLF into LF and leaves an LF text unchanged": () => {
   assert.equal(withLf('a\r\nb\r\n'), 'a\nb\n');
   assert.equal(withLf('a\nb\n'), 'a\nb\n');
-});
-
-test('an asset read from a CRLF file yields LF content', () => {
+},
+  "an asset read from a CRLF file yields LF content": () => {
   const dir = project();
   try {
     const asset = path.join(dir, 'execute-spec.md');
@@ -1168,12 +1182,19 @@ test('an asset read from a CRLF file yields LF content', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The normalisation is the fix itself, so it is asserted on its own: the sweep left every asset of
+// this repository LF, and a suite that only read the working tree stayed green with the
+// normalisation deleted. These two never trust the tree's bytes — a literal and a temp CRLF file.
+
 
 // Every convention receives the same two guarantees for the files `init` installs from the package:
 // no skill file carries a carriage return, and every skill opens with a closed frontmatter block
 // that names it. The project's own files are not normalised — the CRLF case below covers that.
-test('init writes LF skill files that name themselves for every convention', () => {
+cases("init writes LF skill files that name themselves for every convention (+2)", {
+  "init writes LF skill files that name themselves for every convention": () => {
   for (const id of ['opencode', 'claude', 'codex']) {
     const dir = project();
     try {
@@ -1200,12 +1221,8 @@ test('init writes LF skill files that name themselves for every convention', () 
       rmSync(dir, { recursive: true, force: true });
     }
   }
-});
-
-// The bare-named copies left the tree, so the two installed skills are read from the namespaced
-// internal assets. Equality of the bytes is what proves the source: a read that still pointed at a
-// removed path would throw, and a read of a second copy would drift from the asset the tests own.
-test('the installed execute and review skills are the namespaced internal assets, byte for byte', () => {
+},
+  "the installed execute and review skills are the namespaced internal assets, byte for byte": () => {
   const dir = project();
   try {
     const result = runInit(dir);
@@ -1224,11 +1241,8 @@ test('the installed execute and review skills are the namespaced internal assets
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The four data files are the project's copy of the bundled lanes and profiles, so the run that
-// writes them is checked byte for byte, and the run after it must not reach an edited lane.
-test('the first run writes the four data files, and a later run never overwrites an edited lane', () => {
+},
+  "the first run writes the four data files, and a later run never overwrites an edited lane": () => {
   const dir = project();
   try {
     const first = runInit(dir);
@@ -1253,11 +1267,20 @@ test('the first run writes the four data files, and a later run never overwrites
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The bare-named copies left the tree, so the two installed skills are read from the namespaced
+// internal assets. Equality of the bytes is what proves the source: a read that still pointed at a
+// removed path would throw, and a read of a second copy would drift from the asset the tests own.
+
+// The four data files are the project's copy of the bundled lanes and profiles, so the run that
+// writes them is checked byte for byte, and the run after it must not reach an edited lane.
 
 // The exploration skill is not a row of the verb table, so it is installed beside the internal
 // skills of every convention rather than reached through a verb, and its text is the shipped asset.
-test('every convention installs explore-spec beside the execution and reviewing skills', () => {
+cases("every convention installs explore-spec beside the execution and reviewing skills (+2)", {
+  "every convention installs explore-spec beside the execution and reviewing skills": () => {
   for (const [id, root] of [['opencode', '.opencode'], ['claude', '.claude'], ['codex', '.codex']]) {
     const dir = project();
     try {
@@ -1277,11 +1300,8 @@ test('every convention installs explore-spec beside the execution and reviewing 
       rmSync(dir, { recursive: true, force: true });
     }
   }
-});
-
-// The two literals the exploration contract quotes verbatim, asserted on every installed authoring
-// skill: the single asset is copied per convention, and a copy is what the agent reads.
-test('every installed authoring skill carries the two exploration literals', () => {
+},
+  "every installed authoring skill carries the two exploration literals": () => {
   for (const [id, root] of [['opencode', '.opencode'], ['claude', '.claude'], ['codex', '.codex']]) {
     const dir = project();
     try {
@@ -1293,9 +1313,8 @@ test('every installed authoring skill carries the two exploration literals', () 
       rmSync(dir, { recursive: true, force: true });
     }
   }
-});
-
-test('--dry-run lists the data files and the exploration skill and writes nothing', () => {
+},
+  "--dry-run lists the data files and the exploration skill and writes nothing": () => {
   const dir = project();
   try {
     const dry = runInit(dir, ['--dry-run']);
@@ -1308,13 +1327,19 @@ test('--dry-run lists the data files and the exploration skill and writes nothin
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The two literals the exploration contract quotes verbatim, asserted on every installed authoring
+// skill: the single asset is copied per convention, and a copy is what the agent reads.
+
 
 // The instruction file belongs to the project, not to the package: an existing `AGENTS.md` written
 // in CRLF keeps every byte outside the managed block — carriage returns included — and only the
 // block region may change. Normalising the whole file would rewrite bytes the user owns, and the
 // repair branch must not mistake "the same text in CRLF" for the defect it repairs.
-test('an existing CRLF instruction file keeps its own bytes outside the managed block', () => {
+cases("an existing CRLF instruction file keeps its own bytes outside the managed block (+2)", {
+  "an existing CRLF instruction file keeps its own bytes outside the managed block": () => {
   const dir = project();
   try {
     assert.equal(runInit(dir, ['--agent=opencode']).status, 0);
@@ -1342,12 +1367,8 @@ test('an existing CRLF instruction file keeps its own bytes outside the managed 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The release that shipped carriage returns left projects whose installed skill holds the planned
-// text with CRLF and nothing else: a plain run repairs that, while every other difference is a
-// collision the plain run refuses.
-test('a skill that differs only in line endings is repaired, and a hand edit is a collision', () => {
+},
+  "a skill that differs only in line endings is repaired, and a hand edit is a collision": () => {
   const dir = project();
   try {
     assert.equal(runInit(dir).status, 0);
@@ -1369,17 +1390,8 @@ test('a skill that differs only in line endings is repaired, and a hand edit is 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The TUI lists only `.opencode/commands/*.md` in its slash palette, so `init` writes the command
-// asset there: the entry's typed form in the convention's own shape, never a second verb table.
-function commandBody(text) {
-  const close = text.indexOf('\n---', 4);
-  assert.ok(close > 4, 'the command file closes its frontmatter block');
-  return text.slice(close + 4);
-}
-
-test('a fresh init writes the opencode command asset, LF, pointing at the entry', () => {
+},
+  "a fresh init writes the opencode command asset, LF, pointing at the entry": () => {
   const dir = project();
   try {
     const result = runInit(dir);
@@ -1406,9 +1418,24 @@ test('a fresh init writes the opencode command asset, LF, pointing at the entry'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--agent=claude writes the claude command asset and no opencode one', () => {
+// The release that shipped carriage returns left projects whose installed skill holds the planned
+// text with CRLF and nothing else: a plain run repairs that, while every other difference is a
+// collision the plain run refuses.
+
+// The TUI lists only `.opencode/commands/*.md` in its slash palette, so `init` writes the command
+// asset there: the entry's typed form in the convention's own shape, never a second verb table.
+function commandBody(text) {
+  const close = text.indexOf('\n---', 4);
+  assert.ok(close > 4, 'the command file closes its frontmatter block');
+  return text.slice(close + 4);
+}
+
+
+cases("--agent=claude writes the claude command asset and no opencode one (+2)", {
+  "--agent=claude writes the claude command asset and no opencode one": () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=claude']);
@@ -1422,9 +1449,8 @@ test('--agent=claude writes the claude command asset and no opencode one', () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a hand-edited command file is a collision, and --force replaces it', () => {
+},
+  "a hand-edited command file is a collision, and --force replaces it": () => {
   const dir = project();
   try {
     assert.equal(runInit(dir).status, 0);
@@ -1444,9 +1470,8 @@ test('a hand-edited command file is a collision, and --force replaces it', () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--agent=codex writes no command file and prints the $speclevel form', () => {
+},
+  "--agent=codex writes no command file and prints the $speclevel form": () => {
   const dir = project();
   try {
     const result = runInit(dir, ['--agent=codex']);
@@ -1466,11 +1491,15 @@ test('--agent=codex writes no command file and prints the $speclevel form', () =
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // A host without a command directory is a fact about that host, not a failed run: the note travels on
 // stdout once, because a shell reports a native command's stderr write as a failure even at exit 0.
-test('init exits 0 and explains the invocation once for every host with no command directory', () => {
+cases("init exits 0 and explains the invocation once for every host with no command directory (+2)", {
+  "init exits 0 and explains the invocation once for every host with no command directory": () => {
   const hosts = AGENTS.filter((row) => row.commandsDir === null);
   assert.ok(hosts.length > 0, 'the table carries at least one host without a command directory');
   for (const row of hosts) {
@@ -1492,11 +1521,8 @@ test('init exits 0 and explains the invocation once for every host with no comma
       rmSync(dir, { recursive: true, force: true });
     }
   }
-});
-
-// A real fault keeps exiting non-zero: a directory where a planned file belongs cannot be read or
-// replaced, so the run stops with E_IO before writing anything.
-test('a genuine I/O fault still exits non-zero and writes nothing', () => {
+},
+  "a genuine I/O fault still exits non-zero and writes nothing": () => {
   const dir = project();
   try {
     mkdirSync(path.join(dir, '.gitignore'));
@@ -1508,12 +1534,8 @@ test('a genuine I/O fault still exits non-zero and writes nothing', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// Requirement 14.1: the gate command is installed beside the entry command for every convention whose
-// row carries a command directory, and for no other. Requirement 14.6's promise - "a project installed
-// before it existed reports nothing new" - is kept by the checker, which reads what is on disk.
-test('every convention with a command directory receives the gate command, and codex receives none', () => {
+},
+  "every convention with a command directory receives the gate command, and codex receives none": () => {
   for (const [id, root] of [['opencode', '.opencode'], ['claude', '.claude']]) {
     const dir = project();
     try {
@@ -1540,11 +1562,20 @@ test('every convention with a command directory receives the gate command, and c
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// A real fault keeps exiting non-zero: a directory where a planned file belongs cannot be read or
+// replaced, so the run stops with E_IO before writing anything.
+
+// Requirement 14.1: the gate command is installed beside the entry command for every convention whose
+// row carries a command directory, and for no other. Requirement 14.6's promise - "a project installed
+// before it existed reports nothing new" - is kept by the checker, which reads what is on disk.
 
 // The gate command is an owned file, so the install record holds its hash and `update` reads exactly
 // that path when it reinstalls the integration (`test/commands/update.test.js` proves the run).
-test('the install record carries the gate command the update verb reinstalls', () => {
+cases("the install record carries the gate command the update verb reinstalls (+2)", {
+  "the install record carries the gate command the update verb reinstalls": () => {
   const dir = project();
   try {
     assert.equal(runInit(dir, ['--agent=all']).status, 0);
@@ -1563,9 +1594,8 @@ test('the install record carries the gate command the update verb reinstalls', (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--dry-run lists the gate command and writes nothing', () => {
+},
+  "--dry-run lists the gate command and writes nothing": () => {
   const dir = project();
   try {
     const dry = runInit(dir, ['--dry-run']);
@@ -1578,7 +1608,32 @@ test('--dry-run lists the gate command and writes nothing', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "a terminal run opens the session, installs the marks and prints the per-agent lines first": async () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.claude'));
+    const result = await inProcess(dir, { keys: '\r' });
+
+    assert.equal(result.code, 0, result.err);
+    assert.ok(
+      result.out.includes('found claude · project · kit .claude\n'),
+      'the per-agent line of the detection comes first',
+    );
+    assert.ok(result.out.includes('kit .claude\n'), 'the directory the mark produced follows it');
+    assert.ok(
+      result.out.indexOf('kit .claude\n') < result.out.indexOf('created .speclevel/config.json'),
+      'the plan is printed after the report',
+    );
+    assert.deepEqual(config(dir).agents, ['claude']);
+    assert.ok(existsSync(path.join(dir, '.claude', 'skills', 'speclevel', 'SKILL.md')));
+    assert.equal(existsSync(path.join(dir, '.opencode')), false, 'an unmarked convention gets no kit');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
+
 
 // The session needs a terminal, which a spawned process never has here, so the run is driven
 // in-process with its streams injected. The environment is swapped for the same pinned machine the
@@ -1624,31 +1679,9 @@ async function inProcess(dir, { keys, terminal = true } = {}) {
   }
 }
 
-test('a terminal run opens the session, installs the marks and prints the per-agent lines first', async () => {
-  const dir = project();
-  try {
-    mkdirSync(path.join(dir, '.claude'));
-    const result = await inProcess(dir, { keys: '\r' });
 
-    assert.equal(result.code, 0, result.err);
-    assert.ok(
-      result.out.includes('found claude · project · kit .claude\n'),
-      'the per-agent line of the detection comes first',
-    );
-    assert.ok(result.out.includes('kit .claude\n'), 'the directory the mark produced follows it');
-    assert.ok(
-      result.out.indexOf('kit .claude\n') < result.out.indexOf('created .speclevel/config.json'),
-      'the plan is printed after the report',
-    );
-    assert.deepEqual(config(dir).agents, ['claude']);
-    assert.ok(existsSync(path.join(dir, '.claude', 'skills', 'speclevel', 'SKILL.md')));
-    assert.equal(existsSync(path.join(dir, '.opencode')), false, 'an unmarked convention gets no kit');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a mark removed in the session leaves that kit out and writes the rest', async () => {
+cases("a mark removed in the session leaves that kit out and writes the rest (+2)", {
+  "a mark removed in the session leaves that kit out and writes the rest": async () => {
   const dir = project();
   try {
     mkdirSync(path.join(dir, '.claude'));
@@ -1664,9 +1697,8 @@ test('a mark removed in the session leaves that kit out and writes the rest', as
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an interrupted session writes nothing and exits 1 with one line', async () => {
+},
+  "an interrupted session writes nothing and exits 1 with one line": async () => {
   const dir = project();
   try {
     mkdirSync(path.join(dir, '.claude'));
@@ -1679,9 +1711,8 @@ test('an interrupted session writes nothing and exits 1 with one line', async ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a confirmed empty selection installs no kit, writes the data files and exits 0', async () => {
+},
+  "a confirmed empty selection installs no kit, writes the data files and exits 0": async () => {
   const dir = project();
   try {
     mkdirSync(path.join(dir, '.claude'));
@@ -1697,7 +1728,10 @@ test('a confirmed empty selection installs no kit, writes the data files and exi
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 test('a run whose input is not a terminal asks nothing and takes the automatic choice', async () => {
   const dir = project();
@@ -1713,4 +1747,3 @@ test('a run whose input is not a terminal asks nothing and takes the automatic c
     rmSync(dir, { recursive: true, force: true });
   }
 });
-

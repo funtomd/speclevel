@@ -4,6 +4,7 @@
 // reads it as text and exercises nothing.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -96,14 +97,13 @@ function wholeWord(name) {
   return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
 }
 
-test('the skill exists, carries a name, a description and the internal flag, and is long enough to be a skill', () => {
+cases("the skill exists, carries a name, a description and the internal flag, and is long enough to be a skill (+2)", {
+  "the skill exists, carries a name, a description and the internal flag, and is long enough to be a skill": () => {
   assert.ok(skill.length > 2000, `the skill is ${skill.length} characters`);
   assert.match(skill, /^---\nname: speclevel-review\ndescription: .+\ninvocation: internal\n---\n/);
   assert.match(skill, /^# Review a specification$/m);
-});
-// The one-pass rule: both lanes read the whole specification once, so no shipped instruction may send
-// a reviewer to a pass per artifact, to a concurrent batch of passes, or to a separate merge pass.
-test('the review instruction asks for one pass over the whole specification and no per-artifact pass', () => {
+},
+  "the review instruction asks for one pass over the whole specification and no per-artifact pass": () => {
   const agent = read(path.join(ROOT, 'assets', 'agents', 'review.md'));
   for (const [name, text] of [['the skill', skill], ['the agent', agent]]) {
     assert.match(text, /one read-only pass (over|on) the whole specification/i, `${name} asks for one pass over the whole specification`);
@@ -114,8 +114,8 @@ test('the review instruction asks for one pass over the whole specification and 
       assert.ok(text.includes(artifact), `${name} names ${artifact} among the files the pass reads`);
     }
   }
-});
-test('the five steps appear as headings in contract order', () => {
+},
+  "the five steps appear as headings in contract order": () => {
   const positions = ['## Step 1', '## Step 2', '## Step 3', '## Step 4', '## Step 5'].map((step) =>
     skill.indexOf(step),
   );
@@ -124,14 +124,27 @@ test('the five steps appear as headings in contract order', () => {
   for (const artifact of ['intent.md', 'architecture.md', 'tasks.md', 'grill.md', 'contracts/']) {
     assert.ok(skill.includes(artifact), `the one pass names ${artifact}`);
   }
+},
 });
-test('step 1 prints the mechanics line the checker supplies and nothing it invented', () => {
+// The one-pass rule: both lanes read the whole specification once, so no shipped instruction may send
+// a reviewer to a pass per artifact, to a concurrent batch of passes, or to a separate merge pass.
+cases("step 1 prints the mechanics line the checker supplies and nothing it invented (+2)", {
+  "step 1 prints the mechanics line the checker supplies and nothing it invented": () => {
   assert.ok(skill.includes('speclevel check --json'));
   assert.ok(skill.includes('check: <n> tasks, <c> critical'));
   const step = section(skill, '## Step 1 — The mechanical check, first').join('\n');
   assert.match(step, /before you read anything else/i);
-});
-test('step 2 reads the whole specification in one pass and prints start and outcome', () => {
+},
+  "the review step sends a check only after a change, and the author skill says the same": () => {
+  const step = section(skill, '## Step 1 — The mechanical check, first').join('\n');
+  assert.match(step, /only when the specification changed since the last check/i);
+  assert.match(step, /`RUN_REDUNDANT_CHECK`/, 'the qualifier names the finding that reports a redundant run');
+  assert.match(step, /waste rather than\s+evidence/i, 'and says why in one clause');
+
+  const author = read(path.join(ROOT, 'assets', 'skills', 'internal', 'speclevel-author', 'SKILL.md'));
+  assert.match(author, /a second `--all` with nothing changed is the only redundant one/, 'the author skill states when a re-check is redundant');
+},
+  "step 2 reads the whole specification in one pass and prints start and outcome": () => {
   const step = section(skill, '## Step 2 — One read-only pass over the whole specification').join('\n');
   assert.match(step, /one read/, 'the pass reads every artifact and every contract in one read');
   assert.match(step, /no pass per artifact/i, 'a per-artifact pass is refused');
@@ -139,19 +152,25 @@ test('step 2 reads the whole specification in one pass and prints start and outc
   assert.ok(skill.includes('pass start 20:31:07'));
   assert.ok(skill.includes('pass ok 3 findings 41s'));
   assert.match(step, /`BLOCKED`/, 'an unreadable artifact still ends the run');
+},
 });
-test('step 2 judges the links between the artifacts in the same pass', () => {
+
+// The two skills answered the same question differently: the author skill calls a second `check` with
+// nothing fixed in between `RUN_REDUNDANT_CHECK`, while the review skill's first step required it
+// unconditionally. The review step now carries the same qualifier, and the author's sentence stands.
+cases("step 2 judges the links between the artifacts in the same pass (+2)", {
+  "step 2 judges the links between the artifacts in the same pass": () => {
   const step = section(skill, '## Step 2 — One read-only pass over the whole specification').join('\n');
   assert.match(step, /requirement no\s+task cites/i);
   assert.match(step, /contract no architecture section names/i);
   assert.match(step, /grill answer the intent contradicts/i);
-});
-test('step 3 reads the rejected register, and no pass judges the links before it', () => {
+},
+  "step 3 reads the rejected register, and no pass judges the links before it": () => {
   const register = section(skill, '## Step 3 — The rejected register, before the verdict').join('\n');
   assert.match(register, /`amendments\/rejected\/`/);
   assert.match(register, /the register lifts no finding by itself/i);
-});
-test('step 4 documents the round heading shape the checker reads', () => {
+},
+  "step 4 documents the round heading shape the checker reads": () => {
   assert.ok(skill.includes(HEADING_SHAPE));
   assert.ok(skill.includes('**Verdict: '));
   assert.ok(skill.includes('**Verdict: <V>** · mode light · <b> blockers'), 'the sample verdict line carries the mode after the verdict, as the contract shows');
@@ -159,29 +178,26 @@ test('step 4 documents the round heading shape the checker reads', () => {
   assert.ok(skill.includes('<file>:<line> — <what is wrong> — <what to do instead>'));
   const step = section(skill, '## Step 4 — Write the round').join('\n');
   assert.match(step, /never rewrite an earlier round/i);
+},
 });
-test('step 5 records the round through the verb and returns one line', () => {
+cases("step 5 records the round through the verb and returns one line (+2)", {
+  "step 5 records the round through the verb and returns one line": () => {
   assert.ok(skill.includes(RETURN_SHAPE));
-  assert.ok(skill.includes('speclevel review <name> --scope <paths>'), 'step 5 records through the review verb');
+  assert.ok(skill.includes('speclevel review <name> --scope --agreed-by <identity>'), 'step 5 records through the review verb without retyped paths');
   assert.ok(skill.includes('speclevel record <name> --scope <paths>'), 'record stays the explicit verb for a hand round');
   const step = section(skill, '## Step 5 — Record the round and return one line').join('\n');
   assert.match(step, /copies the verdict, the date and the blocker count out\s+of the last round/i);
   assert.match(step, /exactly one line and nothing else/i);
-});
-
-// The definition the checker compares against, written identically in the skill: the artifacts, the
-// contracts and the amendment fragments. A task's own output is never part of it, because the code a
-// round approves may not exist yet.
-test('step 5 defines the scope as the checker does', () => {
+},
+  "step 5 defines the scope as the checker does": () => {
   const step = section(skill, '## Step 5 — Record the round and return one line').join('\n');
   assert.match(step, /every file under\s+`contracts\/`/i);
   assert.match(step, /every path an amendment fragment supersedes/i);
-  assert.match(step, /A task's own output is never part of it/i);
+  assert.match(step, /outputs of the\s+tasks the round read/i);
+  assert.match(step, /explicit path list still\s+wins/i);
   assert.match(step, /`E_RECORD_SCOPE_NARROW`/);
-});
-// The amendment paragraph of the review contract: a delta is judged on three reads, two rounds per
-// revision, its verdict appended to the amendment itself, and no second whole-specification pass.
-test('an amendment is reviewed as a delta, not as a second whole-specification pass', () => {
+},
+  "an amendment is reviewed as a delta, not as a second whole-specification pass": () => {
   const delta = flatten(section(skill, '## An amendment is reviewed as a delta').join('\n'));
   assert.match(
     delta,
@@ -194,7 +210,14 @@ test('an amendment is reviewed as a delta, not as a second whole-specification p
   const start = skill.indexOf('## An amendment is reviewed as a delta');
   assert.ok(start > skill.indexOf('## Step 5'), 'the delta section follows the five steps');
   assert.ok(start < skill.indexOf('## The frontmatter of intent.md'), 'the delta section precedes the frontmatter');
+},
 });
+
+// The definition the checker compares against, written identically in the skill: the artifacts, the
+// contracts and the amendment fragments. A task's own output is never part of it, because the code a
+// round approves may not exist yet.
+// The amendment paragraph of the review contract: a delta is judged on three reads, two rounds per
+// revision, its verdict appended to the amendment itself, and no second whole-specification pass.
 test('the documented round heading parses against the two real rounds', { skip: REAL_REVIEW_LIVE.missing || false }, () => {
   assert.ok(skill.includes('on <model>'), 'the shape carries the model clause');
   const headings = REAL_REVIEW_LIVE.text
@@ -211,20 +234,19 @@ test('the documented round heading parses against the two real rounds', { skip: 
 });
 // The solo close has to be findable from the skill a session reads: a bench cell closed every task
 // and then never learned the flag existed, because nothing it read named it.
-test('the skill names the solo close, with its reason and the strict check', () => {
+cases("the skill names the solo close, with its reason and the strict check (+2)", {
+  "the skill names the solo close, with its reason and the strict check": () => {
   assert.match(
     skill,
     /`close <name> --self-review --reason "<why>"` closes and records the\s+reason in the closing round/,
   );
   assert.match(skill, /`check --strict` fails on that record/);
-});
-
-test('the skill states the manual approval path beside the recorded one', () => {
+},
+  "the skill states the manual approval path beside the recorded one": () => {
   assert.match(skill, /`status <name> approved\s*--agreed-by <who>` remains the manual path for a review that lives outside this ledger/);
   assert.match(skill, /`review` is the\s*path a normal flow uses/);
-});
-
-test('the three verdict words, the recording verb and the status rule are stated', () => {
+},
+  "the three verdict words, the recording verb and the status rule are stated": () => {
   for (const verdict of ['APPROVED', 'CHANGES REQUESTED', 'BLOCKED']) {
     assert.ok(skill.includes(verdict), `the skill names ${verdict}`);
   }
@@ -236,8 +258,12 @@ test('the three verdict words, the recording verb and the status rule are stated
   assert.match(frontmatter, /no field is typed by hand/i, 'the frontmatter is not rewritten by hand');
   assert.match(frontmatter, /leaves the status exactly as the review found it/);
   assert.doesNotMatch(skill, /write three fields/, 'the skill still tells a reader to type the fields');
+},
 });
-test('a blocker that touches a rule cites violates principle <n>', () => {
+
+
+cases("a blocker that touches a rule cites violates principle <n> (+2)", {
+  "a blocker that touches a rule cites violates principle <n>": () => {
   assert.ok(skill.includes('violates principle <n>'));
   for (const rule of templateRules().filter((entry) => entry.kind === 'review')) {
     assert.ok(
@@ -245,9 +271,8 @@ test('a blocker that touches a rule cites violates principle <n>', () => {
       `the rubric carries principle ${rule.number}`,
     );
   }
-});
-
-test('the rubric answers every review rule the shipped register holds', () => {
+},
+  "the rubric answers every review rule the shipped register holds": () => {
   const rubric = section(skill, '## The review rubric').join('\n');
   const reviewNumbers = templateRules()
     .filter((rule) => rule.kind === 'review')
@@ -259,9 +284,8 @@ test('the rubric answers every review rule the shipped register holds', () => {
     [...reviewNumbers].sort(),
     'the rubric names every review rule, and no rule it does not hold',
   );
-});
-
-test('every rubric reference names the template rule whose statement matches its topic', () => {
+},
+  "every rubric reference names the template rule whose statement matches its topic": () => {
   const rubric = section(skill, '## The review rubric').join('\n');
   const template = read(path.join(ROOT, 'assets', 'templates', 'principles.md'));
   const rules = new Map(
@@ -273,10 +297,14 @@ test('every rubric reference names the template rule whose statement matches its
   for (const [, number, topic] of refs) {
     assert.equal(rules.get(number), topic, `principle ${number} is "${topic}" in the shipped register`);
   }
+},
 });
+
+
 // The seam rule: the one pass owns both judgements, records both answers whether they pass or fail,
 // and neither judgement joins the closed principle register.
-test('the rubric asks the two seam questions in the pass and records both answers', () => {
+cases("the rubric asks the two seam questions in the pass and records both answers (+2)", {
+  "the rubric asks the two seam questions in the pass and records both answers": () => {
   const rubric = section(skill, '## The review rubric').join('\n');
   assert.match(rubric, /pass answers two further rubric questions/i, 'the pass owns both questions');
   assert.match(rubric, /each `Misses` line[^.]*blind spot the seam can\s+actually produce/i);
@@ -301,10 +329,8 @@ test('the rubric asks the two seam questions in the pass and records both answer
     ],
     'the principle table names all six review rules and no seam row',
   );
-});
-// The retro-register rule: the pass reads the refused decisions before it judges, a repeat of one is
-// a blocker that names the record, and the round says which register it read.
-test('the pass reads the rejected register before it judges and names the record a repeat copies', () => {
+},
+  "the pass reads the rejected register before it judges and names the record a repeat copies": () => {
   const register = flatten(section(skill, '## Step 3 — The rejected register, before the verdict').join('\n'));
   assert.match(register, /before the pass judges, it reads the specification's rejected register/i);
   assert.ok(register.includes('`amendments/rejected/`'), 'the pass names the register directory');
@@ -312,14 +338,17 @@ test('the pass reads the rejected register before it judges and names the record
   assert.match(register, /new evidence is the only thing that lifts the ban/i);
   assert.match(register, /it is written in the specification with its own citation/i);
   assert.match(flatten(skill), /the round records the register it read — the records under `amendments\/rejected\/`/i);
-});
-test('the rationalization table has four or five rows and the unclear-task rule is carried', () => {
+},
+  "the rationalization table has four or five rows and the unclear-task rule is carried": () => {
   const rows = tableRows(skill, '## Rationalization table');
   assert.ok(rows.length >= 4 && rows.length <= 5, `the table has ${rows.length} rows`);
   assert.match(skill, /An unclear task is not a task/i);
   assert.ok(skill.includes('TASK_UNCLEAR'));
   assert.match(skill, /make it work/);
+},
 });
+// The retro-register rule: the pass reads the refused decisions before it judges, a repeat of one is
+// a blocker that names the record, and the round says which register it read.
 test('the skill stays inside the repository boundaries: no Cyrillic, no forbidden name', { skip: PRINCIPLES_LIVE.missing || false }, () => {
   assert.doesNotMatch(skill, /[\u0400-\u04FF]/u);
   const names = forbiddenNames();
@@ -328,16 +357,38 @@ test('the skill stays inside the repository boundaries: no Cyrillic, no forbidde
     assert.doesNotMatch(skill, wholeWord(name), `the skill names "${name}"`);
   }
 });
-test('the skill may not edit any artifact and says so', () => {
+cases("the skill may not edit any artifact and says so (+2)", {
+  "the skill may not edit any artifact and says so": () => {
   assert.match(skill, /may not edit any artifact/i);
   assert.ok(skill.includes('EDIT_REFUSED'));
   assert.match(skill, /appended round/i);
-});
-// Requirement 14.7's other half: the harness a command cannot serve is not left without an answer.
-test('the skill names the session the review starts in and the command a person may type', () => {
+},
+  "the skill names the session the review starts in and the command a person may type": () => {
   assert.match(skill, /starts in a new session as the reviewing agent/);
   assert.ok(skill.includes('/speclevel-review'), 'the command name is given for a person who has one');
+},
+  "the rule is one paragraph: the sentence verbatim, then both mechanism names inside it": () => {
+  const block = ruleBlock(skill);
+  assert.ok(block, `the asset carries the paragraph that opens with the rule sentence: ${RULE_ASSET}`);
+  const wrapped = skill.replace(block, block.replace('closed set updates', 'closed\nset updates'));
+  const reworded = skill.replace(block, block.replace('names the values.', 'names the value.'));
+  const split = skill.replace(block, `${RULE_SENTENCE}\n\n${RULE_NAMES.join(' and ')}`);
+  const unnamed = skill.replace(block, RULE_SENTENCE);
+  const absent = skill.replace(block, 'The rule is gone.');
+  assert.equal(hasRule(skill), true, JSON.stringify(ruleMissing(skill)));
+  assert.deepEqual(
+    [wrapped, reworded, split, unnamed, absent].map(ruleMissing),
+    [
+      null,
+      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
+      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
+      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
+      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
+    ],
+  );
+},
 });
+// Requirement 14.7's other half: the harness a command cannot serve is not left without an answer.
 
 // The rule of specs/skill-rule/contracts/rule.md: one paragraph that opens with the sentence and
 // names, inside that same paragraph, what fails when the sentence is broken.
@@ -370,26 +421,6 @@ function hasRule(text) {
   return ruleMissing(text) === null;
 }
 
-test('the rule is one paragraph: the sentence verbatim, then both mechanism names inside it', () => {
-  const block = ruleBlock(skill);
-  assert.ok(block, `the asset carries the paragraph that opens with the rule sentence: ${RULE_ASSET}`);
-  const wrapped = skill.replace(block, block.replace('closed set updates', 'closed\nset updates'));
-  const reworded = skill.replace(block, block.replace('names the values.', 'names the value.'));
-  const split = skill.replace(block, `${RULE_SENTENCE}\n\n${RULE_NAMES.join(' and ')}`);
-  const unnamed = skill.replace(block, RULE_SENTENCE);
-  const absent = skill.replace(block, 'The rule is gone.');
-  assert.equal(hasRule(skill), true, JSON.stringify(ruleMissing(skill)));
-  assert.deepEqual(
-    [wrapped, reworded, split, unnamed, absent].map(ruleMissing),
-    [
-      null,
-      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
-      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
-      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
-      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
-    ],
-  );
-});
 test('the light pass, its refusal and its mode are stated verbatim', () => {
   const text = skill.replace(/\s+/g, ' ').trim();
   const clauses = [

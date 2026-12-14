@@ -110,15 +110,26 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 
 The whole loop, start to finish, is `new` → author every block → `check --all` → `review` (the
 reviewing agent writes the round) → `start` → per task `claim` (prints the bundle) → work → `done`,
-and, once every task is done, `review <spec> --close` (the closing round) and then `close` as the
-last step. `new` creates the specification, the authoring
-skill writes every artifact block, one `check --all` reads the whole specification, `review` opens the
-gate and records the round, `start` opens the work, `claim`, the work and `done` close one task at a
-time, and `close` reports the finished specification `done` — until it runs, `check` reports
-`LIFECYCLE_STATUS_DRIFT` while every task is done and the status is still `in-progress`. When the
-project wants the guarantees every checker describes, that same final `check --all` carries
-`--strict` — the last call of the loop, never an extra pass. `record` and `context` stay as the
-explicit verbs for a round written by hand and for re-reading a task's bundle later.
+and `close` as the last step — it writes the closing round itself from the last APPROVED text round.
+`review <spec> --close` stays optional when a project wants the closing read. `new` creates the
+specification, the authoring skill writes every artifact block, one `check --all` reads the whole
+specification, `review` opens the gate and records the round, `start` prints the task list, the wave
+and the next command, `claim`, the work and `done` close one task at a time, and `close` reports the
+finished specification `done` — until it runs, `check` reports `LIFECYCLE_STATUS_DRIFT` while every
+task is done and the status is still `in-progress`. When the project wants the guarantees every
+checker describes, that same final `check --all` carries `--strict` — the last call of the loop,
+never an extra pass. `record` and `context` stay as the explicit verbs for a round written by hand
+and for re-reading a task's bundle later.
+
+The stage walk is an authoring and gate order: `speclevel stage <name>` prints the stage table,
+`check --stage <name>` records the stage at `agent` when it reports no critical (the mechanical
+gate; a stage round is optional), and the human approves the stage with `--human --note "<why>"`
+before the next stage opens. `requirements` is the one stage the human signs by default; every
+other stage needs the agent alone, and a project that wants the full walk sets `"stages": "walk"` in
+`.speclevel/config.json` or passes `--walk` to `new`. `start` refuses until every stage of the lane
+has reached its required level. The agent's semantic review is one walk over the complete
+specification before `start`. The walk and its two approvals are drawn in
+[`docs/business/09-stage-walk.md`](docs/business/09-stage-walk.md).
 
 ## Commands
 
@@ -135,11 +146,13 @@ speclevel new demo --kind heavy
 speclevel spec billing
 speclevel task billing
 speclevel fix billing
+speclevel author billing --file blocks.txt
 speclevel check
 speclevel schema heavy
 speclevel list
 speclevel show demo
 speclevel review demo
+speclevel stage demo
 speclevel record demo --scope intent.md --agreed-by you
 speclevel plan billing
 speclevel next billing
@@ -193,8 +206,9 @@ semantic round. `amendments/` and `deviations.md` record a change to a specifica
 approved.
 
 The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
-rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
-rollout and rollback — and the grammar accepts five to nine. A project adds the rules its own work
+filled rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
+rollout and rollback — and the grammar accepts five to nine. They are defaults a project can keep as
+they stand, and a project replaces the ones it decides differently or adds the rules its own work
 needs after the sixth, each with its own `review` question: observability, data and migrations, and
 language are the three the shipped register leaves out, because they did not earn their cost in the
 measurement rather than because they do not matter.
@@ -232,8 +246,8 @@ speclevel baseline <name>
 date; `in-progress`, `done` and `shipped` are refused there because `start`, `close` and `ship` are
 the verbs that check them, and `status <name> approved` records who approved and when;
 `start <name> --branch <branch>` moves it to `in-progress`, records the branch and prints the wave it has
-opened — every open task of that wave with its files, its bundle and the line that claims it, or one line
-saying nothing is ready; `ship <name> --commit <sha>` (or `--branch <branch>`) moves it to `shipped` and
+opened — every open task of that wave with its files and the line that claims it, or one line saying
+nothing is ready; `claim` prints the bundle once. `ship <name> --commit <sha>` (or `--branch <branch>`) moves it to `shipped` and
 records the commit. `baseline <name>` scaffolds `specs/<name>/` from the code that already exists, so the
 components inventory of the generated `architecture.md` is the project's real tree, followed by its
 exported symbols and schema files.
@@ -251,18 +265,20 @@ does not know is refused. It also adds `update`, which reinstalls the
 integration files for the version the binary ships, prints both versions and leaves a file the user
 changed alone until `--force` names it, and `close <name>`, which marks a finished specification
 `done`. `status <name> <state>`
-is still the transition. The normal flow reaches `approved` through `review <name> --scope <paths>
---agreed-by <id>`, which copies the round the reviewing agent wrote and, on `APPROVED` with zero
-blockers, moves a `grilled` specification to `approved` under that attestor and the round's date.
+is still the transition. The normal flow reaches `approved` through `review <name> --scope
+--agreed-by <id>`, which copies the round the reviewing agent wrote — its verdict, blockers, reviewer
+and date, approved or not — and, on `APPROVED` with zero blockers, moves a `grilled` specification to
+`approved` under that attestor and the round's date. With no paths `--scope` takes the
+specification's own scope, the artifacts, the contracts and the outputs of the tasks; an explicit
+path list still wins. A round that is not an approval is recorded the
+same way and leaves the status where the review found it, so no round lives only in the ledger.
 `record <name> --scope <paths> --agreed-by <id>` copies the last review round into the frontmatter and
 does the same for a round written by hand or by another agent, so the state it produces passes `check`
 and is accepted by `start`; a specification already past `approved`
 keeps the state the round found, so a review recorded while work is under way never rewinds the
-lifecycle. The scope must be every path the round read — the artifacts of the specification and every
-file under `contracts/`, plus any path an amendment fragments; a task's own outputs are guarded by `done`
-and its evidence record, never by the scope, because the code a round approves may not exist yet — and
-the verb refuses a narrow one with `E_RECORD_SCOPE_NARROW`, naming every missing path, before it writes
-a field. `status <name> approved` is the manual path for a review that lives outside the ledger: it takes
+lifecycle. The scope must cover the artifacts of the specification and every file under `contracts/`,
+plus any path an amendment fragments; the verb refuses a narrow one with `E_RECORD_SCOPE_NARROW`,
+naming every missing path, before it writes a field. `status <name> approved` is the manual path for a review that lives outside the ledger: it takes
 an optional `--agreed-by` (then `git config user.name`, then `git config user.email`) and applies the
 same locks, so a hand-approved specification carries the record `record` would have written.
 
@@ -276,13 +292,13 @@ speclevel done <spec> <task>
 speclevel release <spec> <task>
 ```
 
-When the last task is done, `speclevel review <name> --close --owner <id>` writes the closing round
-and `speclevel close <name>` checks the specification's own completeness — every task
-closed, an evidence record per task, `check` with no critical, and a closing review with an `APPROVED` verdict
-by an agent other than the last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>`
-then records the merged commit and is the only command that writes `shipped`. When no second reviewer exists,
-`close <name> --self-review --reason "<why>"` closes and records the reason in the closing round, and
-`check --strict` fails on that record.
+When the last task is done, `speclevel close <name>` checks the specification's own completeness —
+every task closed, an evidence record per task, `check` with no critical, and an APPROVED review —
+writes the closing round itself from the last APPROVED text round and marks it `done`;
+`speclevel review <name> --close --owner <id>` remains the optional closing read. `speclevel ship
+<name> --commit <sha>` then records the merged commit and is the only command that writes
+`shipped`. `close <name> --self-review --reason "<why>"` still records the reason in the closing
+round, and `check --strict` fails on that record.
 
 `plan` returns the waves, every task's `blockedBy` set and the single next task. A task with an open
 marker is ready as soon as everything it waits for is done, even when its declared outputs already

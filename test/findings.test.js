@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -292,19 +293,18 @@ test('the schema-profiles-explore catalogue is complete and free of duplicates',
   assert.equal(new Set(codes).size, codes.length, 'no such code appears twice');
 });
 
-test('SEVERITIES is the frozen severity ladder', () => {
+cases("SEVERITIES is the frozen severity ladder (+2)", {
+  "SEVERITIES is the frozen severity ladder": () => {
   assert.deepEqual([...SEVERITIES], ['critical', 'warn', 'info']);
   assert.ok(Object.isFrozen(SEVERITIES));
-});
-
-test('severityOf resolves a code and throws on an unknown one', () => {
+},
+  "severityOf resolves a code and throws on an unknown one": () => {
   assert.equal(severityOf('TASK_DUP_NUMBER'), 'critical');
   assert.equal(severityOf('TASK_NO_TESTS'), 'critical');
   assert.equal(severityOf('TASK_STATUS'), 'info');
   assert.throws(() => severityOf('NO_SUCH_CODE'), /unknown finding code/);
-});
-
-test('makeFinding takes the severity from the catalogue and ignores the caller', () => {
+},
+  "makeFinding takes the severity from the catalogue and ignores the caller": () => {
   const finding = makeFinding('TASK_DUP_NUMBER', 'tasks.md', 4, 'task number 3 repeats', 'info');
   assert.deepEqual(finding, {
     code: 'TASK_DUP_NUMBER',
@@ -318,9 +318,13 @@ test('makeFinding takes the severity from the catalogue and ignores the caller',
   assert.equal(advice.severity, 'info');
 
   assert.throws(() => makeFinding('NO_SUCH_CODE', 'tasks.md', 1, 'x'), /unknown finding code/);
+},
 });
 
-test('createReport starts empty and keeps the declared key order', () => {
+
+
+cases("createReport starts empty and keeps the declared key order (+2)", {
+  "createReport starts empty and keeps the declared key order": () => {
   const report = createReport('0.1.0');
   assert.deepEqual(report, {
     tool: 'speclevel',
@@ -336,9 +340,8 @@ test('createReport starts empty and keeps the declared key order', () => {
     ['specs', 'tasks', 'critical', 'warn', 'info'],
   );
   assert.equal(createReport().version, null);
-});
-
-test('summary counts checked findings and global findings together', () => {
+},
+  "summary counts checked findings and global findings together": () => {
   const report = createReport('0.1.0');
 
   addSpecResult(report, 'specs/billing', [
@@ -361,9 +364,8 @@ test('summary counts checked findings and global findings together', () => {
   assert.equal(report.summary.info, 1);
   assert.equal(report.ok, false);
   assert.equal(report.ok, report.summary.critical === 0);
-});
-
-test('ok is true while no critical finding exists', () => {
+},
+  "ok is true while no critical finding exists": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/clean', [
     makeFinding('TASK_NO_TYPE', 'tasks.md', 1, 'no type line'),
@@ -373,9 +375,13 @@ test('ok is true while no critical finding exists', () => {
   assert.equal(report.summary.critical, 0);
   assert.equal(report.ok, true);
   assert.equal(report.summary.tasks, 5);
+},
 });
 
-test('sortReport orders checked by spec, findings by file, line (null first), code', () => {
+
+
+cases("sortReport orders checked by spec, findings by file, line (null first), code (+2)", {
+  "sortReport orders checked by spec, findings by file, line (null first), code": () => {
   const report = createReport('0.1.0');
 
   addSpecResult(report, 'specs/two', [
@@ -411,9 +417,8 @@ test('sortReport orders checked by spec, findings by file, line (null first), co
     'README.md:8:REF_UNKNOWN_SPEC',
     'principles.md:null:PRINCIPLES_MISSING',
   ]);
-});
-
-test('a null line sorts before any numbered line in the same file', () => {
+},
+  "a null line sorts before any numbered line in the same file": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/x', [
     makeFinding('TASK_NO_TESTS', 'tasks.md', 1, 'first line'),
@@ -424,9 +429,8 @@ test('a null line sorts before any numbered line in the same file', () => {
     report.checked[0].findings.map((f) => f.code),
     ['TASK_NO_TYPE', 'TASK_NO_TESTS'],
   );
-});
-
-test('sortReport and summarize preserve the accumulated task count and subset', () => {
+},
+  "sortReport and summarize preserve the accumulated task count and subset": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/a', [makeFinding('TASK_NO_TYPE', 'tasks.md', 1, 'x')], { tasks: 7 });
   report.subset = { files: ['tasks.md'] };
@@ -437,9 +441,13 @@ test('sortReport and summarize preserve the accumulated task count and subset', 
   assert.equal(report.summary.tasks, 7);
   assert.deepEqual(report.subset, { files: ['tasks.md'] });
   assert.equal(report.ok, true);
+},
 });
 
-test('two runs over the same input produce byte-identical JSON', () => {
+
+
+cases("two runs over the same input produce byte-identical JSON (+2)", {
+  "two runs over the same input produce byte-identical JSON": () => {
   const build = () => {
     const report = createReport('0.1.0');
     addSpecResult(report, 'specs/store-admin', [
@@ -453,9 +461,8 @@ test('two runs over the same input produce byte-identical JSON', () => {
   const first = JSON.stringify(build());
   const second = JSON.stringify(build());
   assert.equal(first, second);
-});
-
-test('the report carries no timestamp, host name or absolute path', () => {
+},
+  "the report carries no timestamp, host name or absolute path": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/store-admin', [
     makeFinding('TASK_DUP_NUMBER', 'tasks.md', 23, 'task number 3 repeats'),
@@ -482,9 +489,8 @@ test('the report carries no timestamp, host name or absolute path', () => {
       assert.ok(!/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value), `timestamp leaked: ${value}`);
     }
   }
-});
-
-test('summary.specs counts only the validated specifications, without changing the JSON', () => {
+},
+  "summary.specs counts only the validated specifications, without changing the JSON": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/live', [
     makeFinding('TASK_NO_TESTS', 'tasks.md', 1, 'no test line'),
@@ -496,4 +502,5 @@ test('summary.specs counts only the validated specifications, without changing t
   assert.equal(report.checked[1].validated, false);
   assert.deepEqual(Object.keys(report.checked[1]), ['spec', 'status', 'findings']);
   assert.equal(JSON.stringify(report).includes('validated'), false);
+},
 });

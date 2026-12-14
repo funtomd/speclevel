@@ -15,9 +15,11 @@ export const QUESTION_HEADING = /^###\s+Q(\d+)\.\s+(\S.*)$/;
 
 // A question block ends at the next heading of any level used by the spec.
 const HEADING = /^#{1,4}\s/;
-const ANSWER_MARKER = /^\*\*Answer\.\*\*/;
+const ANSWER_MARKER = /^\*\*Answer(?: \(recommended\))?\.\*\*/;
+const RECOMMENDED_ANSWER_MARKER = /^\*\*Answer \(recommended\)\.\*\*/;
 const CHANGE_MARKER = /^\*\*Change\.\*\*/;
 const RECOMMENDED_MARKER = /^\*\*Recommended\.\*\*/;
+const CLARIFY_MARKER = 'NEEDS CLARIFICATION';
 
 // The same whole-word rule as the `intent.md` checker: a letter, a digit, `_`
 // or `-` on either side means the match is part of a longer token. `\b` cannot
@@ -35,6 +37,7 @@ function wordPattern(term) {
 const PLACEHOLDER_PATTERNS = PLACEHOLDER_MARKERS.map((marker) =>
   marker === '???' ? { marker, pattern: null } : { marker, pattern: wordPattern(marker) },
 );
+const CLARIFY_PATTERN = wordPattern(CLARIFY_MARKER);
 
 function findPlaceholder(text) {
   for (const entry of PLACEHOLDER_PATTERNS) {
@@ -112,6 +115,7 @@ export function parseQuestions(text) {
 
   return blocks.map((block) => {
     const answer = readParagraph(block.body, ANSWER_MARKER);
+    const answerLine = block.body.find((entry) => ANSWER_MARKER.test(entry.text));
     const recommended = readParagraph(block.body, RECOMMENDED_MARKER);
     const change = readParagraph(block.body, CHANGE_MARKER);
     return {
@@ -119,6 +123,7 @@ export function parseQuestions(text) {
       line: block.line,
       text: block.text,
       answer,
+      answerRecommended: answerLine !== undefined && RECOMMENDED_ANSWER_MARKER.test(answerLine.text),
       recommended,
       change,
       answered: answer !== '' && findPlaceholder(answer) === null,
@@ -202,26 +207,59 @@ export function checkGrill(options = {}) {
 
   for (const question of questions) {
     if (!question.answered) {
-      const message =
-        question.answer === ''
-          ? `question Q${question.id} has an empty answer`
-          : `question Q${question.id} carries a placeholder marker`;
-      push('GRILL_UNANSWERED', question.line, message);
-    }
-    if (!question.hasChange) {
-      push('GRILL_NO_CHANGE', question.line, `question Q${question.id} has no Change paragraph`);
-    }
-    // Only an answered question is judged: a template's placeholder answer is already
-    // GRILL_UNANSWERED, and a marker repeated from the recommendation says nothing about the owner.
-    if (question.answered && repeatsRecommendation(question.answer, question.recommended)) {
+      const why = question.answer === '' ? 'an empty answer' : 'a placeholder marker';
+      push('GRILL_UNANSWERED', question.line, `question Q${question.id} has ${why}`);
+      push('CLARIFY_OPEN', question.line, `question Q${question.id} is still open with ${why}`);
+    } else if (!question.answerRecommended && repeatsRecommendation(question.answer, question.recommended)) {
+      // An answer marked as the recommendation is openly the agent's proposal; only an unmarked
+      // answer that copies the recommendation pretends to be the owner's word.
       push(
         'GRILL_ANSWER_IS_RECOMMENDATION',
         question.line,
         'the answer repeats the recommendation; the owner decided nothing here',
       );
     }
+    if (!question.hasChange) {
+      push('GRILL_NO_CHANGE', question.line, `question Q${question.id} has no Change paragraph`);
+    }
   }
 
+  findings.sort(compareFindings);
+  return findings;
+}
+
+/**
+ * Scan the specification artifacts for the literal `NEEDS CLARIFICATION` marker. Each line carrying
+ * it produces one CLARIFY_OPEN finding at that 1-based line; `files` carries the flat artifact texts
+ * and `contracts` the `{ file, text }` entries under `contracts/`. The caller decides which artifacts
+ * are in scope: the clarify gate passes only the open and touched ones (`src/clarify-scope.js`).
+ */
+export function checkClarifyMarkers({ files = {}, contracts = [] } = {}) {
+  const entries = [
+    { file: 'intent.md', text: files?.intent },
+    { file: 'brief.md', text: files?.brief },
+    { file: 'architecture.md', text: files?.architecture },
+    { file: 'tasks.md', text: files?.tasks },
+    ...(Array.isArray(contracts) ? contracts : []),
+  ];
+  const findings = [];
+  for (const entry of entries) {
+    if (typeof entry?.text !== 'string') {
+      continue;
+    }
+    const lines = entry.text.split('\n');
+    for (let index = 0; index < lines.length; index += 1) {
+      if (CLARIFY_PATTERN.test(lines[index].replace(/\r$/, ''))) {
+        const line = index + 1;
+        findings.push(makeFinding(
+          'CLARIFY_OPEN',
+          entry.file,
+          line,
+          `${entry.file}:${line} still carries a ${CLARIFY_MARKER} marker`,
+        ));
+      }
+    }
+  }
   findings.sort(compareFindings);
   return findings;
 }

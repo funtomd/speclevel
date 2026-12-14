@@ -6,6 +6,7 @@
 // the business overview.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -25,7 +26,8 @@ function read(parts) {
   return readFileSync(path.join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n');
 }
 
-test('the closing round is named before close in the skill, the README and the business overview', () => {
+cases("the closing round is named before close in the skill, the README and the business overview (+1)", {
+  "the closing round is named before close in the skill, the README and the business overview": () => {
   for (const [label, parts] of TEXTS) {
     const source = read(parts);
     assert.match(
@@ -41,9 +43,9 @@ test('the closing round is named before close in the skill, the README and the b
       `${label} must name the closing round before the close that reads it (${round} < ${close})`,
     );
   }
-});
-
-test('the solo close keeps its one-call form beside the closing round', () => {
+},
+  "the solo close keeps its one-call form beside the closing round": () => {
   const skill = read(['assets', 'skills', 'internal', 'speclevel-execute', 'SKILL.md']);
   assert.match(skill, /`close <spec> --self-review --reason "<why>"` closes the specification and records the reason/);
+},
 });

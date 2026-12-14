@@ -5,6 +5,7 @@
 // refusal is asserted twice: the error it raises and the artifact it leaves untouched.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -137,7 +138,8 @@ async function refusal(dir, name, argv, code, pattern) {
   assert.equal(read(dir), before, 'the artifact is untouched');
 }
 
-test('approving a draft is R_NOT_GRILLED and names the status command', async () => {
+cases("approving a draft is R_NOT_GRILLED and names the status command (+2)", {
+  "approving a draft is R_NOT_GRILLED and names the status command": async () => {
   const dir = project('draft');
   try {
     await refusal(dir, 'status', ['demo', 'approved', ...ATTESTATION],
@@ -145,9 +147,8 @@ test('approving a draft is R_NOT_GRILLED and names the status command', async ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('approving with no review round is R_NOT_REVIEWED and names the review verb', async () => {
+},
+  "approving with no review round is R_NOT_REVIEWED and names the review verb": async () => {
   const dir = project('grilled');
   try {
     await refusal(dir, 'status', ['demo', 'approved', ...ATTESTATION],
@@ -155,9 +156,8 @@ test('approving with no review round is R_NOT_REVIEWED and names the review verb
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a review round under a verdict other than APPROVED is R_NOT_REVIEWED', async () => {
+},
+  "a review round under a verdict other than APPROVED is R_NOT_REVIEWED": async () => {
   const dir = project('grilled', { verdict: 'CHANGES REQUESTED' }, { review: ROUND });
   try {
     await refusal(dir, 'status', ['demo', 'approved', ...ATTESTATION],
@@ -165,9 +165,13 @@ test('a review round under a verdict other than APPROVED is R_NOT_REVIEWED', asy
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('an open blocker count is R_BLOCKERS', async () => {
+
+
+cases("an open blocker count is R_BLOCKERS (+2)", {
+  "an open blocker count is R_BLOCKERS": async () => {
   const dir = project('grilled', { verdict: 'APPROVED', blockers: 2 }, { review: ROUND });
   try {
     await refusal(dir, 'status', ['demo', 'approved', ...ATTESTATION],
@@ -175,9 +179,8 @@ test('an open blocker count is R_BLOCKERS', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an approved round with no blocker approves and records the attestation', async () => {
+},
+  "an approved round with no blocker approves and records the attestation": async () => {
   const dir = project('grilled', { verdict: 'APPROVED', blockers: 0 }, { review: ROUND });
   try {
     const sink = capture();
@@ -192,9 +195,8 @@ test('an approved round with no blocker approves and records the attestation', a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a repeated approval is a no-op that reads no lock', async () => {
+},
+  "a repeated approval is a no-op that reads no lock": async () => {
   const dir = project('approved');
   try {
     const before = read(dir);
@@ -207,9 +209,13 @@ test('a repeated approval is a no-op that reads no lock', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('moving to grilled on a critical grill is R_GRILL and names the add verb', async () => {
+
+
+cases("moving to grilled on a critical grill is R_GRILL and names the add verb (+1)", {
+  "moving to grilled on a critical grill is R_GRILL and names the add verb": async () => {
   const grill = '# Grill: demo\n\n### Q1. What is printed?\n\n**Answer.** ???\n';
   const dir = project('draft', {}, { grill });
   try {
@@ -218,9 +224,8 @@ test('moving to grilled on a critical grill is R_GRILL and names the add verb', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a light brief reaches grilled with no grill.md to judge', async () => {
+},
+  "a light brief reaches grilled with no grill.md to judge": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-approve-locks-'));
   try {
     write(dir, 'specs/demo/brief.md', brief('draft'));
@@ -233,4 +238,5 @@ test('a light brief reaches grilled with no grill.md to judge', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

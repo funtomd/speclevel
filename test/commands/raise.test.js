@@ -6,8 +6,10 @@
 // ever points the command at the repository's own specification.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -49,7 +51,7 @@ function spec(dir, name = 'store-admin', { deviations = true } = {}) {
 }
 
 function cli(cwd, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', cwd], { cwd, encoding: 'utf8' });
+  return runCli([...args, '--dir', cwd], { cwd });
 }
 
 function read(dir, relative) {
@@ -69,7 +71,8 @@ function inProject(body) {
   }
 }
 
-test('raise --kind deviation appends the next numbered entry and fills the fields it was given', () => {
+cases("raise --kind deviation appends the next numbered entry and fills the fields it was given (+2)", {
+  "raise --kind deviation appends the next numbered entry and fills the fields it was given": () => {
   inProject((dir) => {
     spec(dir, 'store-admin', { deviations: false });
 
@@ -92,9 +95,8 @@ test('raise --kind deviation appends the next numbered entry and fills the field
     assert.match(after, /^## D2 \u2014 /m);
     assert.match(after, /^## D1 \u2014 /m, 'the first entry survives the second');
   });
-});
-
-test('raise --kind amendment writes the next number, the title slug and the given fields', () => {
+},
+  "raise --kind amendment writes the next number, the title slug and the given fields": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -119,9 +121,8 @@ test('raise --kind amendment writes the next number, the title slug and the give
     assert.equal(second.status, 0, second.stderr);
     assert.equal(second.stdout, 'specs/store-admin/amendments/002-amendment.md\n');
   });
-});
-
-test('raise --kind amendment without --affects leaves the placeholder marker, not an empty list', () => {
+},
+  "raise --kind amendment without --affects leaves the placeholder marker, not an empty list": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -133,9 +134,13 @@ test('raise --kind amendment without --affects leaves the placeholder marker, no
     assert.doesNotMatch(text, /^affects:\s*$/m);
     assert.match(text, /^evidence: NEEDS CLARIFICATION$/m);
   });
+},
 });
 
-test('raise --json returns one result object naming the lane and the written path', () => {
+
+
+cases("raise --json returns one result object naming the lane and the written path (+2)", {
+  "raise --json returns one result object naming the lane and the written path": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -149,9 +154,8 @@ test('raise --json returns one result object naming the lane and the written pat
       path: 'specs/store-admin/amendments/001-amendment.md',
     });
   });
-});
-
-test('raise --kind scope-change writes the templates and supersedes the source specification', () => {
+},
+  "raise --kind scope-change writes the templates and supersedes the source specification": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -174,9 +178,8 @@ test('raise --kind scope-change writes the templates and supersedes the source s
     assert.equal(source.fields.updated, today());
     assert.equal(source.fields.revision, '3', 'the rest of the source frontmatter survives');
   });
-});
-
-test('a scope change onto a directory that holds an artifact is E_SPEC_EXISTS and writes nothing', () => {
+},
+  "a scope change onto a directory that holds an artifact is E_SPEC_EXISTS and writes nothing": () => {
   inProject((dir) => {
     spec(dir);
     spec(dir, 'store-admin-v2');
@@ -188,9 +191,13 @@ test('a scope change onto a directory that holds an artifact is E_SPEC_EXISTS an
     const source = parseFrontmatter(read(dir, 'specs/store-admin/intent.md'));
     assert.equal(source.fields.status, 'draft', 'the source stays untouched');
   });
+},
 });
 
-test('a scope change whose --as is not a slug is E_BAD_NAME and builds no path', () => {
+
+
+cases("a scope change whose --as is not a slug is E_BAD_NAME and builds no path (+2)", {
+  "a scope change whose --as is not a slug is E_BAD_NAME and builds no path": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -202,9 +209,8 @@ test('a scope change whose --as is not a slug is E_BAD_NAME and builds no path',
     }
     assert.equal(existsSync(path.resolve(dir, 'specs', '..', 'escape')), false, 'a refused name escaped specs/');
   });
-});
-
-test('an unknown specification is E_SPEC_NOT_FOUND before any file is touched', () => {
+},
+  "an unknown specification is E_SPEC_NOT_FOUND before any file is touched": () => {
   inProject((dir) => {
     spec(dir);
     const before = read(dir, 'specs/store-admin/deviations.md');
@@ -215,9 +221,8 @@ test('an unknown specification is E_SPEC_NOT_FOUND before any file is touched', 
     assert.match(result.stderr, /^E_SPEC_NOT_FOUND: /);
     assert.equal(read(dir, 'specs/store-admin/deviations.md'), before);
   });
-});
-
-test('raise --kind light on a specification with no brief is E_BRIEF_MISSING and writes nothing', () => {
+},
+  "raise --kind light on a specification with no brief is E_BRIEF_MISSING and writes nothing": () => {
   inProject((dir) => {
     spec(dir);
     const before = read(dir, 'specs/store-admin/intent.md');
@@ -231,9 +236,13 @@ test('raise --kind light on a specification with no brief is E_BRIEF_MISSING and
     assert.match(result.stderr, /brief/, 'the message says the brief must exist first');
     assert.equal(read(dir, 'specs/store-admin/intent.md'), before, 'the lane field is unchanged');
   });
+},
 });
 
-test('raise --kind light refuses while a heavy trigger fires, and writes nothing', () => {
+
+
+cases("raise --kind light refuses while a heavy trigger fires, and writes nothing (+2)", {
+  "raise --kind light refuses while a heavy trigger fires, and writes nothing": () => {
   inProject((dir) => {
     spec(dir);
     // The light lane reads `brief.md` and the contract beside it fires the trigger, so the refusal
@@ -251,9 +260,8 @@ test('raise --kind light refuses while a heavy trigger fires, and writes nothing
 
     assert.equal(read(dir, 'specs/store-admin/brief.md'), before, 'the lane field is unchanged');
   });
-});
-
-test('raise --kind heavy and --kind light write the lane field of a triggered-free specification', () => {
+},
+  "raise --kind heavy and --kind light write the lane field of a triggered-free specification": () => {
   inProject((dir) => {
     // A light specification: a brief and its plan, no contract file, so no trigger fires.
     for (const relative of ['brief.md', 'tasks.md']) {
@@ -269,9 +277,8 @@ test('raise --kind heavy and --kind light write the lane field of a triggered-fr
     assert.equal(light.status, 0, light.stderr);
     assert.equal(parseFrontmatter(read(dir, 'specs/store-admin/brief.md')).fields.kind, 'light');
   });
-});
-
-test('raise --json names the lane kind and the written artifact', () => {
+},
+  "raise --json names the lane kind and the written artifact": () => {
   inProject((dir) => {
     for (const relative of ['brief.md', 'tasks.md']) {
       cpSync(path.join(TEMPLATES, relative), path.join(dir, 'specs', 'store-admin', relative));
@@ -286,7 +293,10 @@ test('raise --json names the lane kind and the written artifact', () => {
       path: 'specs/store-admin/brief.md',
     });
   });
+},
 });
+
+
 
 
 test('a missing or unknown --kind, a scope change without --as and an unknown flag are E_USAGE', () => {

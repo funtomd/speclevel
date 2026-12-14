@@ -150,5 +150,5 @@ live. Run state is kept out of every commit by the `.gitignore` block `init` own
 | `deviations.md` | `raise --kind deviation` |
 | `amendments/*.md` | `raise --kind amendment`, then `amend apply` |
 | `evidence/TASK.json` | `claim` (opens) and `done` (completes) |
-| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `review` (the `draft` → `grilled` move), `raise --kind scope-change`, and the review skill's three fields |
+| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `review` (the `draft` → `grilled` move, and the round's fields with `--scope`), `raise --kind scope-change`, and the review skill's five recorded fields |
 | `.run.json`, `.run.jsonl` | a whole `check` run only |

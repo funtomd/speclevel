@@ -11,6 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -49,6 +50,12 @@ kind: heavy
 status: draft
 updated: 2026-12-09
 revision: 1
+stage-intent: agent
+stage-requirements: human
+stage-clarify: agent
+stage-design: agent
+stage-contracts: agent
+stage-tasks: agent
 ---
 
 # Intent: demo
@@ -196,9 +203,8 @@ test('the documented loop reaches approved and a done task in ten tool calls on 
   const calls = [];
   const run = (args) => {
     calls.push(args.join(' '));
-    return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], {
+    return runCli([...args, '--dir', dir], {
       cwd: dir,
-      encoding: 'utf8',
       env: { ...process.env, ...GIT_ENV, SPECLEVEL_OWNER: '' },
     });
   };

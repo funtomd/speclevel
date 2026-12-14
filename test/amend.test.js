@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -102,16 +103,16 @@ function isCliError(code, exit) {
   };
 }
 
-test('the module names its two artifacts and the three contract lanes', () => {
+cases("the module names its two artifacts and the three contract lanes (+2)", {
+  "the module names its two artifacts and the three contract lanes": () => {
   assert.equal(AMENDMENT_DIR, 'amendments');
   assert.equal(DEVIATIONS_FILE, 'deviations.md');
   assert.deepEqual([...LANES], ['deviation', 'amendment', 'scope-change']);
   assert.deepEqual([...AMENDMENT_STATUSES], ['draft', 'approved', 'applied', 'rejected']);
   assert.ok(Object.isFrozen(LANES));
   assert.equal(amendmentPath('specs/x', '001-slug'), path.join('specs/x', 'amendments', '001-slug.md'));
-});
-
-test('a well-formed amendment parses its id, fields, fragments and new tasks', () => {
+},
+  "a well-formed amendment parses its id, fields, fragments and new tasks": () => {
   const parsed = parseAmendment(AMENDMENT, 'amendments/001-exit-table.md', {
     revision: 3,
     tasks: ['12', '14'],
@@ -129,23 +130,25 @@ test('a well-formed amendment parses its id, fields, fragments and new tasks', (
     { before: '- E_ROW: the refusal is not expressible', after: '- E_ROW: the refusal is expressible' },
   ]);
   assert.deepEqual(parsed.newTasks, ['41']);
-});
-
-test('a file whose stem is not NNN-<slug> is AMENDMENT_BAD_ID', () => {
+},
+  "a file whose stem is not NNN-<slug> is AMENDMENT_BAD_ID": () => {
   const parsed = parseAmendment(AMENDMENT, 'amendments/12-x.md');
   assert.deepEqual(codesOf(parsed), ['AMENDMENT_BAD_ID']);
   assert.equal(parsed.errors[0].line, 1);
   assert.equal(parsed.ok, false);
+},
 });
 
-test('a status outside the four is AMENDMENT_BAD_STATUS at its line', () => {
+
+
+cases("a status outside the four is AMENDMENT_BAD_STATUS at its line (+2)", {
+  "a status outside the four is AMENDMENT_BAD_STATUS at its line": () => {
   const text = AMENDMENT.replace('status: approved', 'status: done');
   const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
   assert.deepEqual(codesOf(parsed), ['AMENDMENT_BAD_STATUS']);
   assert.equal(parsed.errors[0].line, 2);
-});
-
-test('a revision other than the given current one is AMENDMENT_UNKNOWN_REVISION', () => {
+},
+  "a revision other than the given current one is AMENDMENT_UNKNOWN_REVISION": () => {
   const mismatched = parseAmendment(AMENDMENT, 'amendments/001-exit-table.md', { revision: 4 });
   assert.deepEqual(codesOf(mismatched), ['AMENDMENT_UNKNOWN_REVISION']);
   assert.equal(mismatched.errors[0].line, 3);
@@ -153,27 +156,29 @@ test('a revision other than the given current one is AMENDMENT_UNKNOWN_REVISION'
 
   const matching = parseAmendment(AMENDMENT, 'amendments/001-exit-table.md', { revision: 3 });
   assert.deepEqual(matching.errors, []);
-});
-
-test('an applied or rejected amendment is exempt from the revision equality', () => {
+},
+  "an applied or rejected amendment is exempt from the revision equality": () => {
   for (const status of ['applied', 'rejected']) {
     const text = AMENDMENT.replace('status: approved', `status: ${status}`);
     const parsed = parseAmendment(text, 'amendments/001-exit-table.md', { revision: 4 });
     assert.deepEqual(parsed.errors, [], status);
     assert.equal(parsed.revision, 3, status);
   }
+},
 });
 
-test('draft and approved still name the specification\'s current revision', () => {
+
+
+cases("draft and approved still name the specification's current revision (+2)", {
+  "draft and approved still name the specification's current revision": () => {
   for (const status of ['draft', 'approved']) {
     const text = AMENDMENT.replace('status: approved', `status: ${status}`);
     const parsed = parseAmendment(text, 'amendments/001-exit-table.md', { revision: 4 });
     assert.deepEqual(codesOf(parsed), ['AMENDMENT_UNKNOWN_REVISION'], status);
     assert.equal(parsed.errors[0].line, 3, status);
   }
-});
-
-test('a revision that is not an integer is AMENDMENT_UNKNOWN_REVISION under every status', () => {
+},
+  "a revision that is not an integer is AMENDMENT_UNKNOWN_REVISION under every status": () => {
   for (const status of AMENDMENT_STATUSES) {
     const text = AMENDMENT
       .replace('status: approved', `status: ${status}`)
@@ -183,17 +188,20 @@ test('a revision that is not an integer is AMENDMENT_UNKNOWN_REVISION under ever
     assert.equal(parsed.errors[0].line, 3, status);
     assert.match(parsed.errors[0].message, /not an integer/, status);
   }
-});
-
-test('a status outside the four keeps the revision finding beside its own', () => {
+},
+  "a status outside the four keeps the revision finding beside its own": () => {
   const text = AMENDMENT
     .replace('status: approved', 'status: done')
     .replace('revision: 3', 'revision: 2');
   const parsed = parseAmendment(text, 'amendments/001-exit-table.md', { revision: 4 });
   assert.deepEqual(codesOf(parsed), ['AMENDMENT_BAD_STATUS', 'AMENDMENT_UNKNOWN_REVISION']);
+},
 });
 
-test('an empty affects is AMENDMENT_NO_AFFECTS and an unknown task is AMENDMENT_UNKNOWN_TASK', () => {
+
+
+cases("an empty affects is AMENDMENT_NO_AFFECTS and an unknown task is AMENDMENT_UNKNOWN_TASK (+2)", {
+  "an empty affects is AMENDMENT_NO_AFFECTS and an unknown task is AMENDMENT_UNKNOWN_TASK": () => {
   const empty = AMENDMENT.replace('affects: 12, 14, contracts/cli.md#check-errors', 'affects:');
   assert.deepEqual(codesOf(parseAmendment(empty, 'amendments/001-exit-table.md')), ['AMENDMENT_NO_AFFECTS']);
 
@@ -205,23 +213,25 @@ test('an empty affects is AMENDMENT_NO_AFFECTS and an unknown task is AMENDMENT_
   assert.deepEqual(codesOf(parsed), ['AMENDMENT_UNKNOWN_TASK']);
   assert.equal(parsed.errors[0].line, 4);
   assert.match(parsed.errors[0].message, /99/);
-});
-
-test('a contract id in affects is accepted as written', () => {
+},
+  "a contract id in affects is accepted as written": () => {
   const text = AMENDMENT.replace('affects: 12, 14, contracts/cli.md#check-errors', 'affects: contracts/cli.md');
   const parsed = parseAmendment(text, 'amendments/001-exit-table.md', { tasks: [] });
   assert.deepEqual(parsed.errors, []);
-});
-
-test('an affects entry that is neither a task nor a contract id is AMENDMENT_NO_AFFECTS', () => {
+},
+  "an affects entry that is neither a task nor a contract id is AMENDMENT_NO_AFFECTS": () => {
   const text = AMENDMENT.replace('affects: 12, 14, contracts/cli.md#check-errors', 'affects: banana');
   const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
   assert.deepEqual(codesOf(parsed), ['AMENDMENT_NO_AFFECTS']);
   assert.equal(parsed.errors[0].line, 4);
   assert.match(parsed.errors[0].message, /banana/);
+},
 });
 
-test('an amendment without evidence is AMENDMENT_NO_EVIDENCE at its line', () => {
+
+
+cases("an amendment without evidence is AMENDMENT_NO_EVIDENCE at its line (+2)", {
+  "an amendment without evidence is AMENDMENT_NO_EVIDENCE at its line": () => {
   const text = AMENDMENT.replace(
     'evidence: src/cli.js:88 - the table cannot express the refusal',
     'evidence:',
@@ -229,9 +239,8 @@ test('an amendment without evidence is AMENDMENT_NO_EVIDENCE at its line', () =>
   const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
   assert.deepEqual(codesOf(parsed), ['AMENDMENT_NO_EVIDENCE']);
   assert.equal(parsed.errors[0].line, 5);
-});
-
-test('a placeholder in any field or body is BLOCK_MALFORMED at that line', () => {
+},
+  "a placeholder in any field or body is BLOCK_MALFORMED at that line": () => {
   const text = AMENDMENT
     .replace('revision: 3', `revision: ${PLACEHOLDER}`)
     .replace('affects: 12, 14, contracts/cli.md#check-errors', `affects: ${PLACEHOLDER}`)
@@ -248,17 +257,20 @@ test('a placeholder in any field or body is BLOCK_MALFORMED at that line', () =>
     ['revision', 'affects', 'evidence', 'fragment heading', 'fragment body'],
   );
   assert.equal(parsed.ok, false);
-});
-
-test('an unfilled new-tasks body is BLOCK_MALFORMED too', () => {
+},
+  "an unfilled new-tasks body is BLOCK_MALFORMED too": () => {
   const text = AMENDMENT.replace('- [ ] 41. Emit the new refusal', `- [ ] ${PLACEHOLDER}`);
   const parsed = parseAmendment(text, 'amendments/001-exit-table.md');
   const malformed = parsed.errors.filter((error) => error.code === 'BLOCK_MALFORMED');
   assert.deepEqual(malformed.map((error) => error.line), [24]);
   assert.match(malformed[0].message, /new tasks body/);
+},
 });
 
-test('validateShape restates the parsed errors as catalogue findings', () => {
+
+
+cases("validateShape restates the parsed errors as catalogue findings (+2)", {
+  "validateShape restates the parsed errors as catalogue findings": () => {
   const parsed = parseAmendment(AMENDMENT, 'amendments/001-exit-table.md', { revision: 4 });
   const findings = validateShape(parsed);
   assert.equal(findings.length, 1);
@@ -267,9 +279,8 @@ test('validateShape restates the parsed errors as catalogue findings', () => {
   assert.equal(findings[0].file, 'amendments/001-exit-table.md');
   assert.equal(findings[0].line, 3);
   assert.deepEqual(validateShape(null), []);
-});
-
-test('validateShape reports a placeholder as a critical BLOCK_MALFORMED at its line', () => {
+},
+  "validateShape reports a placeholder as a critical BLOCK_MALFORMED at its line": () => {
   const text = AMENDMENT.replace(
     'evidence: src/cli.js:88 - the table cannot express the refusal',
     `evidence: ${PLACEHOLDER}`,
@@ -279,9 +290,8 @@ test('validateShape reports a placeholder as a critical BLOCK_MALFORMED at its l
     findings.map((finding) => [finding.code, finding.severity, finding.line]),
     [['BLOCK_MALFORMED', 'critical', 5]],
   );
-});
-
-test('a deviation that names a contract path is out of its lane', () => {
+},
+  "a deviation that names a contract path is out of its lane": () => {
   const [first, second, third] = parseDeviations(DEVIATIONS, 'deviations.md');
 
   assert.deepEqual(first, {
@@ -304,15 +314,18 @@ test('a deviation that names a contract path is out of its lane', () => {
   assert.equal(third.requirement, 'Requirement 37');
   assert.equal(third.errors[0].code, 'DEVIATION_OUT_OF_LANE');
   assert.equal(third.errors[0].line, 23);
+},
 });
 
-test('a deviation that cites only a reason stays clean', () => {
+
+
+cases("a deviation that cites only a reason stays clean (+2)", {
+  "a deviation that cites only a reason stays clean": () => {
   const entries = parseDeviations(DEVIATIONS.split(`\n\n## D2`)[0], 'deviations.md');
   assert.equal(entries.length, 1);
   assert.deepEqual(entries[0].errors, []);
-});
-
-test('scaffold amendment writes a placeholder file that is red in every field', () => {
+},
+  "scaffold amendment writes a placeholder file that is red in every field": () => {
   withSpecDir((specDir) => {
     const written = scaffold(specDir, { lane: 'amendment', id: '001', slug: 'exit-refusal' });
     const expected = path.join(specDir, AMENDMENT_DIR, '001-exit-refusal.md');
@@ -341,9 +354,8 @@ test('scaffold amendment writes a placeholder file that is red in every field', 
       ['revision', 'affects', 'evidence', 'fragment heading', 'fragment body', 'fragment body'],
     );
   });
-});
-
-test('scaffold amendment with tasks marks the new-tasks body as well', () => {
+},
+  "scaffold amendment with tasks marks the new-tasks body as well": () => {
   withSpecDir((specDir) => {
     const { path: target } = scaffold(specDir, {
       lane: 'amendment',
@@ -360,9 +372,13 @@ test('scaffold amendment with tasks marks the new-tasks body as well', () => {
       [3, 4, 5, 12, 14, 18, 24],
     );
   });
+},
 });
 
-test('scaffold deviation appends an entry and keeps what was there', () => {
+
+
+cases("scaffold deviation appends an entry and keeps what was there (+2)", {
+  "scaffold deviation appends an entry and keeps what was there": () => {
   withSpecDir((specDir) => {
     const target = path.join(specDir, DEVIATIONS_FILE);
     const first = scaffold(specDir, { lane: 'deviation', id: '1' });
@@ -376,9 +392,8 @@ test('scaffold deviation appends an entry and keeps what was there', () => {
     assert.ok(twice.startsWith(once.trimEnd()), 'the earlier entry survives the append');
     assert.match(twice, /^## D2 \u2014 \d{4}-\d\d-\d\d$/m);
   });
-});
-
-test('scaffold deviation writes the given fields verbatim', () => {
+},
+  "scaffold deviation writes the given fields verbatim": () => {
   withSpecDir((specDir) => {
     scaffold(specDir, {
       lane: 'deviation',
@@ -398,9 +413,8 @@ test('scaffold deviation writes the given fields verbatim', () => {
     assert.match(text, /^- why: the contract allows it$/m);
     assert.ok(!text.includes(PLACEHOLDER), 'a given field carries no marker');
   });
-});
-
-test('scaffold writes the given fields verbatim and is green when every field is given', () => {
+},
+  "scaffold writes the given fields verbatim and is green when every field is given": () => {
   withSpecDir((specDir) => {
     const { path: target } = scaffold(specDir, {
       lane: 'amendment',
@@ -422,9 +436,13 @@ test('scaffold writes the given fields verbatim and is green when every field is
     assert.equal(parsed.revision, 3);
     assert.deepEqual(parsed.affects, ['12']);
   });
+},
 });
 
-test('scaffold marks only the fields it was not given', () => {
+
+
+cases("scaffold marks only the fields it was not given (+2)", {
+  "scaffold marks only the fields it was not given": () => {
   withSpecDir((specDir) => {
     const { path: target } = scaffold(specDir, {
       lane: 'amendment',
@@ -444,9 +462,8 @@ test('scaffold marks only the fields it was not given', () => {
       [3, 4],
     );
   });
-});
-
-test('scaffold never overwrites an existing amendment', () => {
+},
+  "scaffold never overwrites an existing amendment": () => {
   withSpecDir((specDir) => {
     const { path: target } = scaffold(specDir, { lane: 'amendment', id: '003', slug: 'kept' });
     const before = readFileSync(target);
@@ -457,18 +474,21 @@ test('scaffold never overwrites an existing amendment', () => {
     );
     assert.deepEqual(readFileSync(target), before);
   });
-});
-
-test('scaffold refuses a lane it does not know', () => {
+},
+  "scaffold refuses a lane it does not know": () => {
   withSpecDir((specDir) => {
     assert.throws(
       () => scaffold(specDir, { lane: 'hotfix', id: '001', slug: 'x' }),
       isCliError('E_USAGE', 2),
     );
   });
+},
 });
 
-test('the scope-change lane is named but belongs to the raise command', () => {
+
+
+cases("the scope-change lane is named but belongs to the raise command (+1)", {
+  "the scope-change lane is named but belongs to the raise command": () => {
   withSpecDir((specDir) => {
     assert.throws(
       () => scaffold(specDir, { lane: 'scope-change', id: '001', slug: 'x' }),
@@ -481,9 +501,8 @@ test('the scope-change lane is named but belongs to the raise command', () => {
       },
     );
   });
-});
-
-test('a scaffold turns green one filled field at a time', () => {
+},
+  "a scaffold turns green one filled field at a time": () => {
   withSpecDir((specDir) => {
     const { path: target } = scaffold(specDir, { lane: 'amendment', id: '004', slug: 'filled' });
     let text = readFileSync(target, 'utf8');
@@ -509,4 +528,5 @@ test('a scaffold turns green one filled field at a time', () => {
     assert.deepEqual(parsed.errors, []);
     assert.equal(parsed.ok, true);
   });
+},
 });

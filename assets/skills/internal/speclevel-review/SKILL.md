@@ -68,11 +68,15 @@ stays open until this run cites it.
 
 ## Step 1 — The mechanical check, first
 
-Before you read anything else, run:
+Before you read anything else, run it — but only when the specification changed since the last check:
 
 ```
 speclevel check --json <spec>
 ```
+
+A re-check of a specification no file changed since the last one is `RUN_REDUNDANT_CHECK`: the finding
+says the report you already have still describes this text, so the second run is waste rather than
+evidence, and an unchanged specification reads the report the last run printed.
 
 Read the report's own counters and print one line:
 
@@ -169,6 +173,15 @@ Non-blockers: `grill.md:18` repeats an answer already given at line 9.
 Missing context: `contracts/review.md` cites a table that does not exist in the file.
 ```
 
+### A stage round
+
+A stage round is optional: `speclevel check --stage <stage> <name>` records the stage at `agent`
+itself when it reports no critical, the mechanical gate, and needs no `stage:<name>`
+round. A project that writes one anyway still has it accepted. A round reviewing one stage of the
+walk carries `- kind: stage:<name>` under its heading (for example `- kind: stage:requirements`)
+and a verdict line with `0 blockers` when it approves. Every blocker is cited with `file:line`, and
+the human approves with `--human --note "<why>"` before the next stage opens.
+
 ### The closing round
 
 The closing kind is reached through `review <name> --close`, and that command has already opened
@@ -179,8 +192,10 @@ frontmatter field of the specification: the state a closing round enables is wri
 not by a review. A round without a verdict is a closing review nobody judged, and `close` refuses
 it.
 
-When no second reviewer exists, `close <name> --self-review --reason "<why>"` closes and records the
-reason in the closing round, and `check --strict` fails on that record.
+A closing round is optional: `close <name>` closes from the last APPROVED text round plus the
+mechanical facts and writes the closing round itself. When no second reviewer exists,
+`close <name> --self-review --reason "<why>"` closes and records the reason in the closing round and
+writes the stamp, and `check --strict` fails on that record.
 
 ```markdown
 ## Round 3 — 2026-12-09 — speclevel-review
@@ -196,20 +211,21 @@ reason in the closing round, and `check --strict` fails on that record.
 Before the line, run the one verb that writes the verdict where the merge gate reads it:
 
 ```
-speclevel review <name> --scope <paths> --agreed-by <identity>
+speclevel review <name> --scope --agreed-by <identity>
 ```
 
-The round is already in the ledger, so the same `review` verb you opened the gate with now copies it:
-on an `APPROVED` round with zero blockers it writes the fields and moves a `grilled` specification to
-`approved`, and on any other round it behaves exactly as the door. `speclevel record <name> --scope <paths>`
+The round is already in the ledger, so the same `review` verb you opened the gate with now copies it,
+whatever its verdict: the frontmatter takes the round's verdict, its blockers, its reviewer and its
+date, and an `APPROVED` round with zero blockers also moves a `grilled` specification to `approved`.
+A `CHANGES REQUESTED` or `BLOCKED` round is recorded the same way and leaves the status exactly as the
+review found it, so no round is ever left only in the ledger. `speclevel record <name> --scope <paths>`
 remains the explicit verb for a round written by hand or by another agent; the normal flow needs
 `review` alone.
 
-`<paths>` is every path this round read: each artifact of the specification, every file under
-`contracts/`, and every path an amendment fragment supersedes — the one definition the checker compares
-against. A task's own output is never part of it: the code a round approves may not exist yet, and a file
-the task creates afterwards is guarded by `done` and its evidence record, so a correct review can never be
-called narrow by the code it led to.
+With no paths, `--scope` takes the specification's own scope: each artifact of the specification,
+every file under `contracts/`, every path an amendment fragment supersedes and the outputs of the
+tasks the round read — the checker computes it, so no path is retyped. An explicit path list still
+wins when given.
 The verb copies the verdict, the date and the blocker count out
 of the last round; it takes none of them from a flag and refuses a round it cannot copy. It checks
 the scope before it writes: one that leaves out a required path is `E_RECORD_SCOPE_NARROW`, naming
@@ -250,7 +266,7 @@ single verdict line.
 
 The merge gate never reads this ledger; it reads the frontmatter of `intent.md`. `speclevel record`
 writes it, and the normal flow writes the same fields by `speclevel review --scope`: the verb copies
-`verdict`, `reviewed` and `blockers` out of the last round and records the
+`verdict`, `reviewed`, `reviewer` and `blockers` out of the last round and records the
 `scope` it was given, so no field is typed by hand and no verdict is asserted over a round that says
 otherwise. On `APPROVED` with zero blockers the verb moves a `grilled` specification's `status` to
 `approved`, records the `--agreed-by` attestor and the round's date as `agreed_at`, and leaves the state
@@ -265,6 +281,7 @@ status: grilled
 updated: 2026-12-07
 verdict: CHANGES REQUESTED
 reviewed: 2026-12-07
+reviewer: speclevel-review
 blockers: 2
 ```
 

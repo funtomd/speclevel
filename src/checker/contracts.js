@@ -248,10 +248,11 @@ function checkFile(file, text) {
 
 export function checkContracts({ files } = {}) {
   const list = Array.isArray(files) ? files : [];
+  // A specification without contracts is legal: the light lane never has one, and a heavy
+  // specification whose work touches no interface leaves the directory empty. Nothing to judge is
+  // not a finding.
   if (list.length === 0) {
-    return [
-      makeFinding('CONTRACTS_EMPTY', 'contracts/', null, 'the contracts directory holds no contract file'),
-    ];
+    return [];
   }
   const findings = [];
   for (const entry of list) {

@@ -7,6 +7,7 @@
 // a failure naming the debt that must be removed.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -260,39 +261,43 @@ function demoRow(t, contractText, code, extra = {}) {
 
 // --- the cell-reading rule -------------------------------------------------
 
-test('a single code span is markup and is read without its wrapper', () => {
+cases("a single code span is markup and is read without its wrapper (+2)", {
+  "a single code span is markup and is read without its wrapper": () => {
   assert.equal(readCell('`constant in code`'), 'constant in code');
   assert.equal(readCell('` x `'), 'x');
-});
-
-test('a two-backtick wrapper keeps the literal backticks inside it', () => {
+},
+  "a two-backtick wrapper keeps the literal backticks inside it": () => {
   assert.equal(readCell('`` `_Type:` is one of ``'), '`_Type:` is one of');
   assert.equal(readCell('`` `SUBSET_ARTIFACTS` declares them ``'), '`SUBSET_ARTIFACTS` declares them');
-});
-
-test('an escaped pipe and an escaped backtick lose the backslash', () => {
+},
+  "an escaped pipe and an escaped backtick lose the backslash": () => {
   assert.equal(readCell('`\\| \\`--only\\` \\|`'), '| `--only` |');
+},
 });
 
-test('a value without a wrapper is read as it stands', () => {
+
+
+cases("a value without a wrapper is read as it stands (+2)", {
+  "a value without a wrapper is read as it stands": () => {
   assert.equal(readCell('constant in code'), 'constant in code');
   assert.equal(readCell(' a b '), ' a b ');
-});
-
-// --- the closure rule ------------------------------------------------------
-
-test('a block carries every member only as whole words', () => {
+},
+  "a block carries every member only as whole words": () => {
   assert.equal(carriesEvery('`a`, `b` and `c`', ['a', 'b', 'c']), true);
   assert.equal(carriesEvery('a b', ['a', 'b', 'c']), false);
-});
-
-test('a member inside a longer word or identifier is not carried', () => {
+},
+  "a member inside a longer word or identifier is not carried": () => {
   assert.equal(carriesEvery('alpha a1 xa_', ['a']), false);
   assert.equal(carriesEvery('a.b', ['a']), false);
   assert.equal(carriesEvery('a-b', ['a']), false);
   assert.equal(carriesEvery('a_b', ['a']), false);
   assert.equal(carriesEvery('intent\\|architecture', ['intent', 'architecture']), true);
+},
 });
+
+// --- the closure rule ------------------------------------------------------
+
+
 
 // --- the live rows ---------------------------------------------------------
 
@@ -326,14 +331,14 @@ test('the row-set row compares equal and names every row', { skip: ROWS_ABSENT }
   assert.deepEqual(result.inContract, ROW_IDS);
 });
 
-for (const id of ['only', 'only-usage', 'frame', 'task-types', 'task-tests']) {
-  test(`the ${id} row compares equal against its contract`, { skip: LIVE_ABSENT }, async (t) => {
+test('each live row compares equal against its contract', { skip: LIVE_ABSENT }, async (t) => {
+  for (const id of ['only', 'only-usage', 'frame', 'task-types', 'task-tests']) {
     const result = await verdict(BINDINGS[id], ROOT);
     if (result.inContract) t.diagnostic(`${id} reads ${result.inContract.join(', ')}`);
     assert.equal(result.ok, true, result.message ?? `${id} was not compared`);
     assert.deepEqual(result.inContract, result.inCode, `${id} reads the same in both places`);
-  });
-}
+  }
+});
 
 test('the counted-set rows compare equal, and the row-set row carries both before rows', { skip: SET_ABSENT || ROWS_ABSENT }, async (t) => {
   for (const id of ['count-words', 'set-nouns']) {
@@ -361,28 +366,30 @@ test('the two stale rows report their owner, date and repair', { skip: SKIP_ABSE
 // skipped rows; every other row carries the five fields without it.
 const ROW_FIELDS = ['id', 'contract', 'anchor', 'symbol', 'module', 'skip'];
 
-test('no row carries a field outside the closed set the contract fixes', () => {
+cases("no row carries a field outside the closed set the contract fixes (+2)", {
+  "no row carries a field outside the closed set the contract fixes": () => {
   for (const id of ROW_IDS) {
     const fields = ROW_FIELDS.filter((field) => field !== 'skip' || BINDINGS[id].skip !== undefined);
     assert.deepEqual(Object.keys(BINDINGS[id]), fields, `${id} carries the contract's fields only`);
   }
-});
-
-test('the table and the row list hold the same ids in the same order', () => {
+},
+  "the table and the row list hold the same ids in the same order": () => {
   const drift = keyDrift(BINDINGS, ROW_IDS);
   assert.deepEqual(
     Object.keys(BINDINGS),
     ROW_IDS,
     `the table is missing [${drift.missing}] or extra [${drift.extra}]`,
   );
-});
-
-test('a table keyed with an extra id is drift', () => {
+},
+  "a table keyed with an extra id is drift": () => {
   const table = { ...BINDINGS, ghost: BINDINGS.only };
   assert.deepEqual(keyDrift(table, ROW_IDS), { missing: [], extra: ['ghost'] });
   const short = { only: BINDINGS.only };
   assert.deepEqual(keyDrift(short, ROW_IDS).missing.includes('frame'), true);
+},
 });
+
+
 
 // --- extraction ------------------------------------------------------------
 

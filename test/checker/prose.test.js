@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -17,7 +18,8 @@ function codes(findings) {
   return findings.map((finding) => finding.code);
 }
 
-test('a path in a criterion is one PROSE_PATH at its line; a path on a carrier line is allowed', () => {
+cases("a path in a criterion is one PROSE_PATH at its line; a path on a carrier line is allowed (+2)", {
+  "a path in a criterion is one PROSE_PATH at its line; a path on a carrier line is allowed": () => {
   const lines = [
     '- [ ] 1. Keep the redirect',
     '  - Files: `src/link.js`',
@@ -35,9 +37,8 @@ test('a path in a criterion is one PROSE_PATH at its line; a path on a carrier l
   assert.equal(findings[0].file, 'tasks.md');
   assert.match(findings[0].message, /src\/link\.js/);
   assert.match(findings[0].message, /outside a file, output or input line/);
-});
-
-test('the four negative cases fire nothing', () => {
+},
+  "the four negative cases fire nothing": () => {
   const lines = [
     '- [ ] 1. Negative cases',
     '  - Files: `src/a.js`',
@@ -49,9 +50,8 @@ test('the four negative cases fire nothing', () => {
     '  - _Tests: mvp_',
   ];
   assert.deepEqual(checkTaskBlock(block(lines)), []);
-});
-
-test('a backticked path and a bare path fire; a URL and node:fs do not', () => {
+},
+  "a backticked path and a bare path fire; a URL and node:fs do not": () => {
   const lines = [
     '- [ ] 1. Mixed',
     '  - Files: none',
@@ -70,9 +70,13 @@ test('a backticked path and a bare path fire; a URL and node:fs do not', () => {
   ]);
   assert.match(findings[0].message, /src\/a\.js/);
   assert.match(findings[1].message, /src\/b\.js/);
+},
 });
 
-test('each dotted relative form is one path finding at its own line, and the schemes stay clean', () => {
+
+
+cases("each dotted relative form is one path finding at its own line, and the schemes stay clean (+2)", {
+  "each dotted relative form is one path finding at its own line, and the schemes stay clean": () => {
   const lines = [
     '- [ ] 1. Dotted relative forms',
     '  - Files: none',
@@ -96,9 +100,8 @@ test('each dotted relative form is one path finding at its own line, and the sch
   assert.match(findings[0].message, /\.\/src\/link/);
   assert.match(findings[1].message, /\.\.\/link\.js/);
   assert.match(findings[2].message, /~\/notes\.md/);
-});
-
-test('a Windows drive path is a path, not a scheme', () => {
+},
+  "a Windows drive path is a path, not a scheme": () => {
   const lines = [
     '- [ ] 1. Drive path',
     '  - Files: none',
@@ -113,9 +116,8 @@ test('a Windows drive path is a path, not a scheme', () => {
 
   assert.deepEqual(outline(findings), [['PROSE_PATH', 5]]);
   assert.match(findings[0].message, /C:\\repo\\src\\link\.js/);
-});
-
-test('a fenced block in a criterion is one PROSE_CODE and its interior is not scanned', () => {
+},
+  "a fenced block in a criterion is one PROSE_CODE and its interior is not scanned": () => {
   const lines = [
     '- [ ] 1. Fence in prose',
     '  - Files: none',
@@ -134,9 +136,13 @@ test('a fenced block in a criterion is one PROSE_CODE and its interior is not sc
   assert.deepEqual(outline(findings), [['PROSE_CODE', 6]]);
   assert.equal(findings[0].severity, 'critical');
   assert.match(findings[0].message, /fenced block/);
+},
 });
 
-test('a brief reports a path in Behaviour and in an acceptance item, not in Out of Scope, Verification or a check declaration', () => {
+
+
+cases("a brief reports a path in Behaviour and in an acceptance item, not in Out of Scope, Verification or a check declaration (+2)", {
+  "a brief reports a path in Behaviour and in an acceptance item, not in Out of Scope, Verification or a check declaration": () => {
   const lines = [
     '# Brief: keep the query string',
     '',
@@ -170,9 +176,8 @@ test('a brief reports a path in Behaviour and in an acceptance item, not in Out 
   assert.match(findings[0].message, /outside the verification, diagnosis or check declaration/);
   assert.match(findings[0].message, /src\/link\.js/);
   assert.match(findings[1].message, /src\/value\.js/);
-});
-
-test('a fence in Behaviour is one PROSE_CODE; a fence in Verification is silent', () => {
+},
+  "a fence in Behaviour is one PROSE_CODE; a fence in Verification is silent": () => {
   const lines = [
     '# Brief: fences',
     '',
@@ -193,9 +198,8 @@ test('a fence in Behaviour is one PROSE_CODE; a fence in Verification is silent'
     '```',
   ];
   assert.deepEqual(outline(checkBriefBody(block(lines))), [['PROSE_CODE', 9]]);
-});
-
-test('startLine shifts the reported line and file is reported verbatim', () => {
+},
+  "startLine shifts the reported line and file is reported verbatim": () => {
   const lines = [
     '- [ ] 1. Keep the redirect',
     '  - Files: none',
@@ -210,9 +214,13 @@ test('startLine shifts the reported line and file is reported verbatim', () => {
 
   assert.deepEqual(outline(findings), [['PROSE_PATH', 44]]);
   assert.equal(findings[0].file, 'specs/demo/tasks.md');
+},
 });
 
-test('the checker never throws on malformed input', () => {
+
+
+cases("the checker never throws on malformed input (+2)", {
+  "the checker never throws on malformed input": () => {
   assert.deepEqual(checkTaskBlock(null), []);
   assert.deepEqual(checkTaskBlock(undefined), []);
   assert.deepEqual(checkTaskBlock(42), []);
@@ -220,9 +228,8 @@ test('the checker never throws on malformed input', () => {
   assert.deepEqual(checkBriefBody(''), []);
   assert.deepEqual(checkBriefBody(null), []);
   assert.deepEqual(checkBriefBody({}), []);
-});
-
-test('every finding carries the catalogue severity', () => {
+},
+  "every finding carries the catalogue severity": () => {
   const text = block([
     '- [ ] 1. Mixed',
     '  - Files: none',
@@ -238,16 +245,19 @@ test('every finding carries the catalogue severity', () => {
   for (const finding of findings) {
     assert.equal(finding.severity, severityOf(finding.code));
   }
-});
-
-test('the checker imports no filesystem, child spawn or global object', () => {
+},
+  "the checker imports no filesystem, child spawn or global object": () => {
   const source = readFileSync(new URL('../../src/checker/prose.js', import.meta.url), 'utf8');
   assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
   assert.equal(/\bprocess\b/.test(source), false);
   assert.equal(/\brequire\s*\(/.test(source), false);
+},
 });
 
-test('a counting paragraph that names nothing is one SET_UNVALUED at the count line, with both remedies', () => {
+
+
+cases("a counting paragraph that names nothing is one SET_UNVALUED at the count line, with both remedies (+2)", {
+  "a counting paragraph that names nothing is one SET_UNVALUED at the count line, with both remedies": () => {
   const text = block([
     'The scope paragraph is ordinary prose.',
     '',
@@ -260,9 +270,8 @@ test('a counting paragraph that names nothing is one SET_UNVALUED at the count l
   assert.match(findings[0].message, /a count of seven `names` names no values/);
   assert.match(findings[0].message, /write them as backticked values in this paragraph/);
   assert.match(findings[0].message, /name the array that owns the set/);
-});
-
-test('a numeral and one allowed adjective fire once per paragraph, at the first count', () => {
+},
+  "a numeral and one allowed adjective fire once per paragraph, at the first count": () => {
   const text = block([
     'The report settles 7 frozen names, and later another count of nine kinds.',
   ]);
@@ -270,16 +279,30 @@ test('a numeral and one allowed adjective fire once per paragraph, at the first 
 
   assert.deepEqual(outline(findings), [['SET_UNVALUED', 1]]);
   assert.match(findings[0].message, /a count of 7 `names`/);
-});
-
-test('the same paragraph naming at least as many backticked values as it counts is silent', () => {
+},
+  "the same paragraph naming at least as many backticked values as it counts is silent": () => {
   const text = block([
     'The report settles two names: `alpha` and `beta`, and prints them.',
   ]);
   assert.deepEqual(checkSetParagraphs(text, 'intent.md', 'normative'), []);
+},
 });
 
-test('a noun outside the list and a preposition after the count are both silent', () => {
+
+
+test('a paragraph that counts a set and states a closed set names both requirements once', () => {
+  const text = block([
+    'The report settles three names and the set is frozen.',
+  ]);
+  const findings = checkSetParagraphs(text, 'intent.md', 'normative');
+  assert.deepEqual(outline(findings), [['SET_UNVALUED', 1]]);
+  assert.match(findings[0].message, /names no values/);
+  assert.match(findings[0].message, /closed set with no binding/);
+  assert.match(findings[0].message, /\(check: <test path>\) or \(bound: <path>\)/);
+});
+
+cases("a noun outside the list and a preposition after the count are both silent (+2)", {
+  "a noun outside the list and a preposition after the count are both silent": () => {
   assert.deepEqual(
     checkSetParagraphs(block(['The run covers three artifacts and two lanes.'])),
     [],
@@ -290,9 +313,8 @@ test('a noun outside the list and a preposition after the count are both silent'
     [],
     'a preposition after the count ends the run the rule looks for',
   );
-});
-
-test('a fence, a table row, a heading and a carrier line are not paragraph text', () => {
+},
+  "a fence, a table row, a heading and a carrier line are not paragraph text": () => {
   const fenced = block([
     'A sample:',
     '',
@@ -306,9 +328,8 @@ test('a fence, a table row, a heading and a carrier line are not paragraph text'
   assert.deepEqual(checkSetParagraphs(block(['  - Files: three names'])), [], 'a list of paths is a list of paths');
   assert.deepEqual(checkSetParagraphs(block(['  - Outputs: three names'])), []);
   assert.deepEqual(checkSetParagraphs(block(['  - Inputs: three names'])), []);
-});
-
-test('a record kind is not scanned', () => {
+},
+  "a record kind is not scanned": () => {
   const text = block(['The grill records three names and prints them.']);
 
   assert.deepEqual([...RECORD_KINDS], ['grill', 'review', 'deviations'], 'the record set is these three and no other');
@@ -316,7 +337,10 @@ test('a record kind is not scanned', () => {
     assert.deepEqual(checkSetParagraphs(text, `${kind}.md`, kind), [], `${kind} is a record and yields nothing`);
   }
   assert.deepEqual(outline(checkSetParagraphs(text, 'intent.md', 'intent')), [['SET_UNVALUED', 1]]);
+},
 });
+
+
 
 test('the finding carries the catalogue warn whatever a caller passes', () => {
   const findings = checkSetParagraphs(block(['The report settles four codes.']));

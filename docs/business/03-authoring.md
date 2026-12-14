@@ -104,10 +104,10 @@ switch for the whole run.
 ## 3.4 Review: the semantic half
 
 `review spec` opens the reviewing skill. Towards the artifacts it is a door: the skill appends one
-round in `review.md` and writes three frontmatter fields, and the command itself writes only the
-`status` a `draft` moves to `grilled`. The skill runs `check --json` first, then one read-only pass
-over the whole specification — every artifact and every contract in one read — which judges each file
-and the links between them together.
+round in `review.md`, and `review spec --scope` copies the round's verdict, blockers, reviewer and
+date into the frontmatter; the only state the command moves is a `draft` to `grilled`. The skill runs
+`check --json` first, then one read-only pass over the whole specification — every artifact and every
+contract in one read — which judges each file and the links between them together.
 
 ```mermaid
 flowchart TD
@@ -119,7 +119,7 @@ flowchart TD
   C1 --> PASS["One read-only pass over the whole specification: every artifact and every contract"]
   PASS --> MERGE["Inside that pass: a requirement no task cites, a contract no section names"]
   MERGE --> W["Append Round N to review.md"]
-  W --> FM["Write verdict, reviewed, blockers into the frontmatter"]
+  W --> FM["Write verdict, reviewer, blockers and the scope into the frontmatter"]
   FM --> VD{"Verdict"}
   VD -->|"APPROVED"| AP["No blocker; the human's agreement is the next step"]
   VD -->|"CHANGES REQUESTED"| CR["Blockers cited file:line; the author returns to the block"]

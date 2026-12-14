@@ -3,6 +3,7 @@
 // default one. The frame guard is the shipped checker's, proven by dropping one heavy frame record.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -45,28 +46,30 @@ function withoutRecord(text, id) {
   return lines.join('\n');
 }
 
-test('heavy requires every frame artifact, contracts after architecture', () => {
+cases("heavy requires every frame artifact, contracts after architecture (+2)", {
+  "heavy requires every frame artifact, contracts after architecture": () => {
   const heavy = lane('heavy');
   const at = (id) => heavy.artifacts.findIndex((artifact) => artifact.id === id);
 
   assert.equal(heavy.lane, 'heavy');
   assert.deepEqual(heavyCodes(read('assets', 'schema', 'heavy.yaml')), []);
   assert.ok(at('contracts') > at('architecture'), 'contracts is declared after architecture');
-});
-
-test('light declares exactly intent, tasks and grill', () => {
+},
+  "light declares exactly intent, tasks and grill": () => {
   const light = lane('light');
 
   assert.equal(light.lane, 'light');
   assert.deepEqual(light.artifacts.map((artifact) => artifact.id), ['intent', 'tasks', 'grill']);
   assert.ok(light.artifacts.every((artifact) => artifact.required));
-});
-
-test('the frame check reports a heavy lane that dropped one artifact', () => {
+},
+  "the frame check reports a heavy lane that dropped one artifact": () => {
   const dropped = withoutRecord(read('assets', 'schema', 'heavy.yaml'), 'review');
 
   assert.deepEqual(heavyCodes(dropped), ['SCHEMA_HEAVY_INCOMPLETE']);
+},
 });
+
+
 
 test('expanded carries every verb of the default profile', () => {
   const basic = profile('default').verbs;

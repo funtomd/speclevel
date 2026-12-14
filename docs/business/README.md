@@ -58,6 +58,7 @@ flowchart TD
 | [06-delivery-and-changes.md](06-delivery-and-changes.md) | Closing, shipping, archiving, and the three routes a change may take. |
 | [07-reading-and-gates.md](07-reading-and-gates.md) | How to ask where the work stands, what `check` runs, and what gates a merge. |
 | [08-gates-and-enforcement.md](08-gates-and-enforcement.md) | Every pre-work lock, its code, what stays procedural, and the pattern two widely used spec-driven kits follow. |
+| [09-stage-walk.md](09-stage-walk.md) | How a specification is reviewed one stage at a time, the agent's review and the human's approval, and why the next step opens only after both. |
 
 ## Conventions
 

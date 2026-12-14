@@ -53,7 +53,7 @@ changed lines, and its approval and start are judged exactly as the heavy lane's
 | `draft` → `grilled` | `review spec`, or `status spec grilled` | a heavy grill log with a critical finding (`R_GRILL`); a backward move (`E_TRANSITION`) |
 | → `approved` | `status spec approved --agreed-by X` | wrong state, no round, wrong verdict, open blockers, no attestor (`R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS`, `R_NO_ATTESTATION`) |
 | → `in-progress` | `start spec --branch B` | no plan (`E_NO_PLAN`); status neither `approved` nor `in-progress` (`R_APPROVED`); a critical check finding (`R_CHECK`); no branch (`E_NO_BRANCH`); a different branch on a repeat (`E_TRANSITION`) |
-| → `done` | `close spec` | open task, missing evidence, critical check, no closing round, a closing verdict that is not `APPROVED`, a reviewer who is the last author (`E_CLOSE_OPEN_TASKS`, `E_CLOSE_NO_EVIDENCE`, `E_CLOSE_CHECK`, `E_CLOSE_NO_REVIEW`, `E_CLOSE_VERDICT`, `E_CLOSE_SELF_REVIEW`) |
+| → `done` | `close spec` | open task, missing evidence, critical check, a closing verdict that is not `APPROVED` (`E_CLOSE_OPEN_TASKS`, `E_CLOSE_NO_EVIDENCE`, `E_CLOSE_CHECK`, `E_CLOSE_VERDICT`); `close` writes the closing round itself when none exists |
 | → `shipped` | `ship spec --commit SHA` or `--branch REF` | status not `done` (`E_TRANSITION`); a sha that does not resolve (`E_GIT`, `E_BAD_COMMIT`); an unsettled amendment (`E_AMEND_OPEN`) |
 | → `archived` | `archive spec` or `status spec archived` | a task neither done nor manual, a critical finding, non-zero `blockers` (`E_ARCHIVE_BLOCKED`); an unsettled amendment (`E_AMEND_OPEN`) |
 | → `superseded` | `raise spec --kind scope-change --as NEW` | the target already holds an artifact (`E_SPEC_EXISTS`); a bad name (`E_BAD_NAME`); no `intent.md` to supersede (`E_SPEC_NOT_FOUND`) |
@@ -96,7 +96,7 @@ principle forbids naming an external toolkit.
 | unit | a specification directory with a status | a change folder plus a delta-spec DAG | a feature folder driven by ordered commands |
 | structural gate | `check`, local, no model, `file:line CODE` findings | a validator over delta headings and scenarios, with a strict mode | a read-only cross-artifact analysis run by the agent |
 | pre-work gate | `approved` needs a round, `APPROVED` verdict, `blockers: 0`, the human's words; `start` runs `check` | the change is validated before its deltas merge; plan quality is not a verdict | reads checklist checkboxes and **asks** before proceeding when any are unchecked; it cannot edit them |
-| post-work gate | `close`: every task `[x]`, evidence each, `check` green, an `APPROVED` closing round by a different reviewer | merges deltas; a later audit checks that every archived change has all tasks ticked | append-only convergence adds gap tasks until it reports converged |
+| post-work gate | `close`: every task `[x]`, evidence each, `check` green, an `APPROVED` closing round (written by `close` when absent) | merges deltas; a later audit checks that every archived change has all tasks ticked | append-only convergence adds gap tasks until it reports converged |
 | human confirmation | `agreed_by` / `agreed_at` from `--agreed-by` or the git identity | a confirmation prompt, or a non-interactive flag for an agent | the command asks before implementing on an unchecked checklist |
 | state machine | eight states, forward only, one verb per locked state | none | none |
 

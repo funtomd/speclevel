@@ -3,6 +3,7 @@
 // touches the disk.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { checkSpecDeps } from '../../src/checker/deps.js';
@@ -17,7 +18,8 @@ function check(tree, spec, text) {
   return checkSpecDeps({ text, file: 'tasks.md', spec, tree });
 }
 
-test('a name that resolves to no specification is critical at the key line', () => {
+cases("a name that resolves to no specification is critical at the key line (+2)", {
+  "a name that resolves to no specification is critical at the key line": () => {
   const tree = createMemoryTree({
     'specs/a': null,
     'specs/a/tasks.md': tasksFile({ dependsOn: ['ghost'], waves: [{ id: 0, tasks: ['1'] }] }),
@@ -32,9 +34,8 @@ test('a name that resolves to no specification is critical at the key line', () 
   assert.equal(findings[0].file, 'tasks.md');
   assert.equal(findings[0].line, keyLine);
   assert.match(findings[0].message, /ghost/);
-});
-
-test('a cycle is reported once for each specification sitting on it', () => {
+},
+  "a cycle is reported once for each specification sitting on it": () => {
   const tree = createMemoryTree({
     'specs/a': null,
     'specs/a/tasks.md': tasksFile({ dependsOn: ['b'], waves: [{ id: 0, tasks: ['1'] }] }),
@@ -60,9 +61,8 @@ test('a cycle is reported once for each specification sitting on it', () => {
     'specs/b/tasks.md': tasksFile({ dependsOn: ['a'], waves: [{ id: 0, tasks: ['1'] }] }),
   });
   assert.deepEqual(check(upstream, 'specs/c', upstream.read('specs/c/tasks.md')), []);
-});
-
-test('a valid pair and a specification naming itself are told apart', () => {
+},
+  "a valid pair and a specification naming itself are told apart": () => {
   const valid = createMemoryTree({
     'specs/a': null,
     'specs/a/tasks.md': tasksFile({ dependsOn: ['b'], waves: [{ id: 0, tasks: ['1'] }] }),
@@ -77,7 +77,10 @@ test('a valid pair and a specification naming itself are told apart', () => {
   });
   const findings = check(self, 'specs/a', self.read('specs/a/tasks.md'));
   assert.deepEqual(findings.map((finding) => finding.code), ['SPEC_DEP_CYCLE']);
+},
 });
+
+
 
 test('a graph without the key produces nothing', () => {
   const tree = createMemoryTree({

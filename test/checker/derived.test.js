@@ -2,6 +2,7 @@
 // own artifacts and compared with every `<n> <kind>` stated in plain form.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -94,7 +95,8 @@ function fixtureTotals() {
   });
 }
 
-test('a correct fixture yields the five recomputed totals and no finding', () => {
+cases("a correct fixture yields the five recomputed totals and no finding (+2)", {
+  "a correct fixture yields the five recomputed totals and no finding": () => {
   const totals = fixtureTotals();
   assert.deepEqual(totals, { tasks: 4, waves: 2, principles: 6, contracts: 2, findingCodes: 10 });
 
@@ -114,9 +116,8 @@ test('a correct fixture yields the five recomputed totals and no finding', () =>
     ],
   );
   assert.deepEqual(checkDerived({ texts, totals }), []);
-});
-
-test('one wrong number per kind is one finding naming file, line and both numbers', () => {
+},
+  "one wrong number per kind is one finding naming file, line and both numbers": () => {
   const texts = [
     {
       file: 'intent.md',
@@ -141,9 +142,8 @@ test('one wrong number per kind is one finding naming file, line and both number
     assert.equal(finding.line, index + 1);
     assert.equal(finding.message, `states ${stated} ${kind}, the specification has ${counted}`);
   });
-});
-
-test('a subset count is never matched', () => {
+},
+  "a subset count is never matched": () => {
   const texts = [
     {
       file: 'tasks.md',
@@ -158,9 +158,13 @@ test('a subset count is never matched', () => {
   ];
   assert.deepEqual(findStatedCounts(texts), []);
   assert.deepEqual(checkDerived({ texts, totals: fixtureTotals() }), []);
+},
 });
 
-test('a reference form writes no number and produces nothing', () => {
+
+
+cases("a reference form writes no number and produces nothing (+2)", {
+  "a reference form writes no number and produces nothing": () => {
   const texts = [
     {
       file: 'intent.md',
@@ -175,9 +179,8 @@ test('a reference form writes no number and produces nothing', () => {
   ];
   assert.deepEqual(findStatedCounts(texts), []);
   assert.deepEqual(checkDerived({ texts, totals: fixtureTotals() }), []);
-});
-
-test('two wrong statements in one file are two findings, not one per file', () => {
+},
+  "two wrong statements in one file are two findings, not one per file": () => {
   const text = 'The plan holds 7 tasks.\nEvery wave is listed.\nThe plan has 3 waves.\n';
   const findings = checkDerived({ texts: [{ file: 'tasks.md', text }], totals: fixtureTotals() });
 
@@ -188,9 +191,8 @@ test('two wrong statements in one file are two findings, not one per file', () =
       [3, 'DERIVED_MISMATCH'],
     ],
   );
-});
-
-test('findings are ordered by file, then line', () => {
+},
+  "findings are ordered by file, then line": () => {
   const texts = [
     { file: 'tasks.md', text: 'A plan.\n7 tasks\n' },
     { file: 'contracts/demo.md', text: '9 contracts\n' },
@@ -202,7 +204,10 @@ test('findings are ordered by file, then line', () => {
     findings.map((finding) => `${finding.file}:${finding.line}`),
     ['contracts/demo.md:1', 'intent.md:4', 'tasks.md:2'],
   );
+},
 });
+
+
 
 test('a README on disk is outside the specification and is never read', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'speclevel-derived-'));

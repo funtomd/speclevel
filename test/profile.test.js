@@ -6,6 +6,7 @@
 // other case is text in and an object out - no fixture directory, no file read, no subprocess.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { PROFILE_FALLBACK, parseProfile, resolveProfile } from '../src/profile.js';
@@ -13,7 +14,8 @@ import { isImplemented, isKnown, verbRows, verbs, verbTable } from '../src/verbs
 
 const DEFAULT_FILE = '.speclevel/profiles/default.json';
 
-test('the registry is the dispatcher\'s table: the same names, in the same order', () => {
+cases("the registry is the dispatcher's table: the same names, in the same order (+2)", {
+  "the registry is the dispatcher's table: the same names, in the same order": () => {
   const table = verbRows(verbTable()).map((row) => row.command);
   assert.deepEqual([...verbs], table, 'the registry and the table are one list');
   assert.ok(Object.isFrozen(verbs), 'the registry is frozen');
@@ -23,16 +25,12 @@ test('the registry is the dispatcher\'s table: the same names, in the same order
   }
   assert.equal(isKnown('frobnicate'), false);
   assert.equal(isImplemented('frobnicate'), isKnown('frobnicate'), 'the two predicates answer alike');
-});
-
-// The recording verb is the one a merge depends on, so a profile that hid it would leave the gate
-// with no step to run: it is in the registry every profile is judged against.
-test('the recording verb is a known, implemented verb', () => {
+},
+  "the recording verb is a known, implemented verb": () => {
   assert.equal(isKnown('record'), true);
   assert.equal(isImplemented('record'), true);
-});
-
-test('a valid profile parses, and a duplicate or an unknown verb survives unchanged', () => {
+},
+  "a valid profile parses, and a duplicate or an unknown verb survives unchanged": () => {
   const text = JSON.stringify({ version: 1, name: 'default', verbs: ['check', 'check', 'bogus'] });
   const parsed = parseProfile(text, DEFAULT_FILE);
 
@@ -40,9 +38,15 @@ test('a valid profile parses, and a duplicate or an unknown verb survives unchan
   assert.deepEqual(parsed.profile, { version: 1, name: 'default', verbs: ['check', 'check', 'bogus'] });
   assert.deepEqual(parsed.profile.verbs, ['check', 'check', 'bogus'], 'nothing is deduplicated or filtered');
   assert.equal(isKnown('bogus'), false, 'the loader kept a name the registry lacks');
+},
 });
 
-test('a file outside the closed shape is a typed refusal, never a profile', () => {
+// The recording verb is the one a merge depends on, so a profile that hid it would leave the gate
+// with no step to run: it is in the registry every profile is judged against.
+
+
+cases("a file outside the closed shape is a typed refusal, never a profile (+2)", {
+  "a file outside the closed shape is a typed refusal, never a profile": () => {
   const valid = { version: 1, name: 'default', verbs: ['check'] };
   const cases = [
     ['not JSON', '{', /not valid JSON/],
@@ -60,15 +64,8 @@ test('a file outside the closed shape is a typed refusal, never a profile', () =
     assert.match(parsed.reason, reason, label);
     assert.equal(parsed.profile, undefined, `${label} yields no profile`);
   }
-});
-
-const FILES = Object.freeze({
-  default: Object.freeze({ version: 1, name: 'default', verbs: ['check'] }),
-  expanded: Object.freeze({ version: 1, name: 'expanded', verbs: ['check', 'schema'] }),
-  strict: Object.freeze({ version: 1, name: 'strict', verbs: ['check', 'go'] }),
-});
-
-test('resolveProfile applies the flag, then the configuration key, then the expanded fallback', () => {
+},
+  "resolveProfile applies the flag, then the configuration key, then the expanded fallback": () => {
   const fromFlag = resolveProfile({ flag: 'strict', config: { profile: 'default' }, files: FILES });
   assert.deepEqual(fromFlag, { name: 'strict', source: 'flag', profile: FILES.strict });
 
@@ -85,13 +82,19 @@ test('resolveProfile applies the flag, then the configuration key, then the expa
   const empty = resolveProfile({ flag: '', config: { profile: '' }, files: FILES });
   assert.equal(empty.name, PROFILE_FALLBACK, 'an empty string counts as absent at either level');
   assert.equal(empty.source, 'default');
-});
-
-test('a name matching no parsed profile is reported, and nothing is read to answer it', () => {
+},
+  "a name matching no parsed profile is reported, and nothing is read to answer it": () => {
   const missing = resolveProfile({ flag: 'ghost', config: { profile: 'strict' }, files: FILES });
   assert.deepEqual(missing, { name: 'ghost', source: 'flag', profile: null });
 
   // The loader holds no filesystem handle at all, so a call with no files answers from the fallback
   // name rather than reaching for `.speclevel/profiles/` to find `expanded`.
   assert.deepEqual(resolveProfile({}), { name: PROFILE_FALLBACK, source: 'default', profile: null });
+},
+});
+
+const FILES = Object.freeze({
+  default: Object.freeze({ version: 1, name: 'default', verbs: ['check'] }),
+  expanded: Object.freeze({ version: 1, name: 'expanded', verbs: ['check', 'schema'] }),
+  strict: Object.freeze({ version: 1, name: 'strict', verbs: ['check', 'go'] }),
 });

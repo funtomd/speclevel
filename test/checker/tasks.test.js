@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -108,16 +109,16 @@ function realRequirements() {
   );
 }
 
-test('an empty plan reports TASK_NO_TASKS and the zero counters', () => {
+cases("an empty plan reports TASK_NO_TASKS and the zero counters (+2)", {
+  "an empty plan reports TASK_NO_TASKS and the zero counters": () => {
   const findings = checkTasks({ text: '# Plan\n\n## Tasks\n\nNothing yet.\n' });
   assert.deepEqual(outline(findings), [
     ['TASK_NO_TASKS', null],
     ['TASK_STATUS', null],
   ]);
   assert.equal(findings[1].message, 'open 0, claimed 0, done 0');
-});
-
-test('the unknown-reference message names the file the lane actually carries', () => {
+},
+  "the unknown-reference message names the file the lane actually carries": () => {
   const findings = checkTasks({
     text: doc(block(1, { refs: ['9.1'] })),
     requirementNumbers: ['1'],
@@ -127,15 +128,18 @@ test('the unknown-reference message names the file the lane actually carries', (
   const unknown = findings.find((finding) => finding.code === 'TASK_UNKNOWN_REQUIREMENT');
   assert.ok(unknown, JSON.stringify(findings));
   assert.match(unknown.message, /brief\.md does not define/);
-});
-
-test('a clean plan reports only its status counters', () => {
+},
+  "a clean plan reports only its status counters": () => {
   const findings = checkTasks({ text: doc(block(1), block(2)) });
   assert.deepEqual(outline(findings), [['TASK_STATUS', null]]);
   assert.equal(findings[0].severity, 'info');
+},
 });
 
-test('TASK_DUP_NUMBER is reported at the later task line', () => {
+
+
+cases("TASK_DUP_NUMBER is reported at the later task line (+2)", {
+  "TASK_DUP_NUMBER is reported at the later task line": () => {
   const text = doc(block(1, { outputs: ['one.js'] }), block(1, { files: ['two.js'], outputs: ['two.js'] }));
   const lines = taskLines(text);
   const findings = checkTasks({ text });
@@ -145,9 +149,8 @@ test('TASK_DUP_NUMBER is reported at the later task line', () => {
     ['TASK_DUP_NUMBER', lines[1]],
   ]);
   assert.equal(findings[1].severity, 'critical');
-});
-
-test('TASK_NUMBER_GAP names the missing number and sits at no line', () => {
+},
+  "TASK_NUMBER_GAP names the missing number and sits at no line": () => {
   const findings = checkTasks({ text: doc(block(1), block(3)) });
   const gaps = findings.filter((finding) => finding.code === 'TASK_NUMBER_GAP');
 
@@ -155,9 +158,8 @@ test('TASK_NUMBER_GAP names the missing number and sits at no line', () => {
   assert.equal(gaps[0].line, null);
   assert.match(gaps[0].message, /2/);
   assert.deepEqual(codes(findings), ['TASK_NUMBER_GAP', 'TASK_STATUS']);
-});
-
-test('TASK_NO_FILES is reported at the task line', () => {
+},
+  "TASK_NO_FILES is reported at the task line": () => {
   const text = doc(block(1, { omit: ['files'] }));
   const findings = checkTasks({ text });
 
@@ -166,9 +168,13 @@ test('TASK_NO_FILES is reported at the task line', () => {
     ['TASK_NO_FILES', 7],
   ]);
   assert.equal(findings[1].severity, 'critical');
+},
 });
 
-test('TASK_NO_IO names the missing Outputs or Inputs line', () => {
+
+
+cases("TASK_NO_IO names the missing Outputs or Inputs line (+2)", {
+  "TASK_NO_IO names the missing Outputs or Inputs line": () => {
   const text = doc(block(1, { omit: ['outputs'] }), block(2, { omit: ['inputs'] }));
   const findings = checkTasks({ text });
   const io = findings.filter((finding) => finding.code === 'TASK_NO_IO');
@@ -177,14 +183,12 @@ test('TASK_NO_IO names the missing Outputs or Inputs line', () => {
   assert.equal(io[0].line, 7);
   assert.equal(io[1].line, 14);
   assert.equal(io[0].severity, 'critical');
-});
-
-test('Outputs: none and Inputs: none are declared lists, not missing ones', () => {
+},
+  "Outputs: none and Inputs: none are declared lists, not missing ones": () => {
   const findings = checkTasks({ text: doc(block(1, { outputs: ['none'], inputs: ['none'] })) });
   assert.equal(codes(findings).includes('TASK_NO_IO'), false);
-});
-
-test('TASK_DUPLICATE_OUTPUT is reported at the later task line', () => {
+},
+  "TASK_DUPLICATE_OUTPUT is reported at the later task line": () => {
   const text = doc(block(1, { outputs: ['src/shared.js'] }), block(2, { outputs: ['src/shared.js'] }));
   const lines = taskLines(text);
   const findings = checkTasks({ text });
@@ -192,9 +196,13 @@ test('TASK_DUPLICATE_OUTPUT is reported at the later task line', () => {
 
   assert.deepEqual(outline(duplicate), [['TASK_DUPLICATE_OUTPUT', lines[1]]]);
   assert.equal(duplicate[0].severity, 'critical');
+},
 });
 
-test('five counted paths are silent and six or eight report TASK_TOO_WIDE', () => {
+
+
+cases("five counted paths are silent and six or eight report TASK_TOO_WIDE (+2)", {
+  "five counted paths are silent and six or eight report TASK_TOO_WIDE": () => {
   const silent = checkTasks({ text: doc(block(1, { files: ['a', 'b', 'c'], outputs: ['d', 'e'] })) });
   assert.equal(codes(silent).includes('TASK_TOO_WIDE'), false);
   assert.equal(codes(silent).includes('TASK_IS_A_WAVE'), false);
@@ -207,9 +215,8 @@ test('five counted paths are silent and six or eight report TASK_TOO_WIDE', () =
     assert.equal(wide[0].severity, 'warn');
     assert.equal(codes(findings).includes('TASK_IS_A_WAVE'), false);
   }
-});
-
-test('nine counted paths report TASK_IS_A_WAVE and never TASK_TOO_WIDE beside it', () => {
+},
+  "nine counted paths report TASK_IS_A_WAVE and never TASK_TOO_WIDE beside it": () => {
   const findings = checkTasks({
     text: doc(block(1, { files: ['a', 'b', 'c', 'd', 'e'], outputs: ['f', 'g', 'h', 'i'] })),
   });
@@ -220,9 +227,8 @@ test('nine counted paths report TASK_IS_A_WAVE and never TASK_TOO_WIDE beside it
   ]);
   assert.equal(findings[1].severity, 'critical');
   assert.equal(codes(findings).includes('TASK_TOO_WIDE'), false);
-});
-
-test('a block with no file line is TASK_NO_FILES only, never a width finding', () => {
+},
+  "a block with no file line is TASK_NO_FILES only, never a width finding": () => {
   const text = doc(
     block(1, { omit: ['files'], outputs: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] }),
   );
@@ -232,9 +238,13 @@ test('a block with no file line is TASK_NO_FILES only, never a width finding', (
     ['TASK_STATUS', null],
     ['TASK_NO_FILES', 7],
   ]);
+},
 });
 
-test('a path on both lines counts once, and the output and input literals count nothing', () => {
+
+
+cases("a path on both lines counts once, and the output and input literals count nothing (+2)", {
+  "a path on both lines counts once, and the output and input literals count nothing": () => {
   const shared = ['a', 'b', 'c', 'd', 'e'];
   const both = checkTasks({ text: doc(block(1, { files: shared, outputs: shared })) });
   assert.equal(codes(both).includes('TASK_TOO_WIDE'), false);
@@ -253,14 +263,12 @@ test('a path on both lines counts once, and the output and input literals count 
     ),
   });
   assert.equal(codes(inputs).includes('TASK_TOO_WIDE'), false);
-});
-
-test('the width constants hold the last value of each band', () => {
+},
+  "the width constants hold the last value of each band": () => {
   assert.equal(TASK_PATHS_WARN, 5);
   assert.equal(TASK_PATHS_CRITICAL, 8);
-});
-
-test('each width message names its count, its ceiling and the remedy', () => {
+},
+  "each width message names its count, its ceiling and the remedy": () => {
   const warn = checkTasks({
     text: doc(block(1, { files: ['a', 'b', 'c'], outputs: ['d', 'e', 'f'] })),
   });
@@ -276,9 +284,13 @@ test('each width message names its count, its ceiling and the remedy', () => {
     critical.find((finding) => finding.code === 'TASK_IS_A_WAVE').message,
     'task 1 names 9 paths across Files and Outputs, more than eight: split it into a wave of tasks, because at that width it already is one',
   );
+},
 });
 
-test('TASK_NO_REQUIREMENTS_REF covers both an absent and an empty line', () => {
+
+
+cases("TASK_NO_REQUIREMENTS_REF covers both an absent and an empty line (+2)", {
+  "TASK_NO_REQUIREMENTS_REF covers both an absent and an empty line": () => {
   for (const options of [{ omit: ['refs'] }, { refs: [] }]) {
     const findings = checkTasks({ text: doc(block(1, options)) });
     const missing = findings.filter((finding) => finding.code === 'TASK_NO_REQUIREMENTS_REF');
@@ -286,9 +298,8 @@ test('TASK_NO_REQUIREMENTS_REF covers both an absent and an empty line', () => {
     assert.equal(missing[0].line, 7);
     assert.equal(missing[0].severity, 'warn');
   }
-});
-
-test('TASK_UNKNOWN_REQUIREMENT is reported per unknown reference', () => {
+},
+  "TASK_UNKNOWN_REQUIREMENT is reported per unknown reference": () => {
   const text = doc(block(1, { refs: ['9.1'] }));
   const findings = checkTasks({ text, requirementNumbers: ['1'] });
   const unknown = findings.filter((finding) => finding.code === 'TASK_UNKNOWN_REQUIREMENT');
@@ -297,9 +308,8 @@ test('TASK_UNKNOWN_REQUIREMENT is reported per unknown reference', () => {
   assert.equal(unknown[0].line, 7);
   assert.match(unknown[0].message, /9/);
   assert.equal(unknown[0].severity, 'critical');
-});
-
-test('COVERAGE_UNCOVERED_REQUIREMENT names a requirement no task references', () => {
+},
+  "COVERAGE_UNCOVERED_REQUIREMENT names a requirement no task references": () => {
   const findings = checkTasks({ text: doc(block(1, { refs: ['1.1'] })), requirementNumbers: ['1', '2'] });
   const uncovered = findings.filter((finding) => finding.code === 'COVERAGE_UNCOVERED_REQUIREMENT');
 
@@ -307,15 +317,18 @@ test('COVERAGE_UNCOVERED_REQUIREMENT names a requirement no task references', ()
   assert.equal(uncovered[0].line, null);
   assert.match(uncovered[0].message, /requirement 2/);
   assert.equal(uncovered[0].severity, 'critical');
+},
 });
 
-test('both requirement codes are skipped when no intent text is supplied', () => {
+
+
+cases("both requirement codes are skipped when no intent text is supplied (+2)", {
+  "both requirement codes are skipped when no intent text is supplied": () => {
   const findings = checkTasks({ text: doc(block(1, { refs: ['9.1'] })) });
   assert.equal(codes(findings).includes('TASK_UNKNOWN_REQUIREMENT'), false);
   assert.equal(codes(findings).includes('COVERAGE_UNCOVERED_REQUIREMENT'), false);
-});
-
-test('TASK_MALFORMED_CHECKBOX is reported on the broken checkbox line', () => {
+},
+  "TASK_MALFORMED_CHECKBOX is reported on the broken checkbox line": () => {
   const text = doc(block(1), '- [?] 2. Broken');
   const broken = text.split('\n').findIndex((line) => line.startsWith('- [?]')) + 1;
   const findings = checkTasks({ text });
@@ -325,9 +338,8 @@ test('TASK_MALFORMED_CHECKBOX is reported on the broken checkbox line', () => {
     ['TASK_MALFORMED_CHECKBOX', broken],
   ]);
   assert.equal(findings[1].severity, 'warn');
-});
-
-test('TASK_STATUS counts open, claimed and done, and TASK_IN_PROGRESS repeats claimed', () => {
+},
+  "TASK_STATUS counts open, claimed and done, and TASK_IN_PROGRESS repeats claimed": () => {
   const text = doc(
     block(1),
     block(2, { marker: '~', owner: 'agent-2' }),
@@ -341,23 +353,25 @@ test('TASK_STATUS counts open, claimed and done, and TASK_IN_PROGRESS repeats cl
   ]);
   assert.equal(findings[0].message, 'claimed 1');
   assert.equal(findings[1].message, 'open 1, claimed 1, done 1');
+},
 });
 
-test('no claimed task means no TASK_IN_PROGRESS', () => {
+
+
+cases("no claimed task means no TASK_IN_PROGRESS (+2)", {
+  "no claimed task means no TASK_IN_PROGRESS": () => {
   const findings = checkTasks({ text: doc(block(1), block(2, { marker: 'x' })) });
   assert.deepEqual(outline(findings), [['TASK_STATUS', null]]);
-});
-
-test('TASK_NO_OWNER is critical for a claimed task without an owner', () => {
+},
+  "TASK_NO_OWNER is critical for a claimed task without an owner": () => {
   const findings = checkTasks({ text: doc(block(1, { marker: '~' })) });
   const missing = findings.filter((finding) => finding.code === 'TASK_NO_OWNER');
 
   assert.equal(missing.length, 1);
   assert.equal(missing[0].line, 7);
   assert.equal(missing[0].severity, 'critical');
-});
-
-test('TASK_STALE_OWNER is a warn for an open or done task that still records an owner', () => {
+},
+  "TASK_STALE_OWNER is a warn for an open or done task that still records an owner": () => {
   const text = doc(
     block(1, { marker: ' ', owner: 'a' }),
     block(2, { marker: 'x', owner: 'b' }),
@@ -371,9 +385,13 @@ test('TASK_STALE_OWNER is a warn for an open or done task that still records an 
 
   const claimed = checkTasks({ text: doc(block(1, { marker: '~', owner: 'a' })) });
   assert.equal(codes(claimed).includes('TASK_STALE_OWNER'), false);
+},
 });
 
-test('TASK_NO_TYPE and TASK_NO_TESTS are reported at the task line', () => {
+
+
+cases("TASK_NO_TYPE and TASK_NO_TESTS are reported at the task line (+2)", {
+  "TASK_NO_TYPE and TASK_NO_TESTS are reported at the task line": () => {
   const text = doc(block(1, { omit: ['type', 'tests'] }));
   const findings = checkTasks({ text });
 
@@ -382,9 +400,8 @@ test('TASK_NO_TYPE and TASK_NO_TESTS are reported at the task line', () => {
     ['TASK_NO_TESTS', 7],
     ['TASK_NO_TYPE', 7],
   ]);
-});
-
-test('TASK_NO_TESTS is exempt for an optional task and a documentation task', () => {
+},
+  "TASK_NO_TESTS is exempt for an optional task and a documentation task": () => {
   const optionalStar = doc(block(1, { omit: ['tests'] }).replace('- [ ] 1.', '- [ ]* 1.'));
   assert.equal(codes(checkTasks({ text: optionalStar })).includes('TASK_NO_TESTS'), false);
 
@@ -398,23 +415,25 @@ test('TASK_NO_TESTS is exempt for an optional task and a documentation task', ()
     block(1, { omit: ['tests', 'type'], files: ['docs/guide.md'], outputs: ['README.md'] }),
   );
   assert.equal(codes(checkTasks({ text: untypedDoc })).includes('TASK_NO_TESTS'), false);
-});
-
-test('an optional task still covers its requirement, so COVERAGE is not reported', () => {
+},
+  "an optional task still covers its requirement, so COVERAGE is not reported": () => {
   const text = doc(
     block(1, { refs: ['1.1'], title: 'Deferred (optional)' }).replace('- [ ] 1.', '- [ ]* 1.'),
   );
   const findings = checkTasks({ text, requirementNumbers: ['1'] });
   assert.equal(codes(findings).includes('COVERAGE_UNCOVERED_REQUIREMENT'), false);
+},
 });
 
-test('a bare acceptance unit reference covers its requirement', () => {
+
+
+cases("a bare acceptance unit reference covers its requirement (+2)", {
+  "a bare acceptance unit reference covers its requirement": () => {
   const text = doc(block(1, { refs: ['1'] }));
   const findings = checkTasks({ text, requirementNumbers: ['1'], requirementsFile: 'brief.md' });
   assert.equal(codes(findings).includes('COVERAGE_UNCOVERED_REQUIREMENT'), false);
-});
-
-test('requirement identifiers compare as strings, not as numbers', () => {
+},
+  "requirement identifiers compare as strings, not as numbers": () => {
   const ten = checkTasks({ text: doc(block(10, { refs: ['10.1'] })), requirementNumbers: ['10'] });
   assert.equal(codes(ten).includes('TASK_UNKNOWN_REQUIREMENT'), false);
 
@@ -431,9 +450,8 @@ test('requirement identifiers compare as strings, not as numbers', () => {
     false,
     '1.10 resolves to requirement 1, not to a numeric 1.1',
   );
-});
-
-test('findings are ordered by file, then line with null first, then code', () => {
+},
+  "findings are ordered by file, then line with null first, then code": () => {
   const text = doc(block(1, { omit: ['files', 'type'] }), '- [?] broken');
   const findings = checkTasks({ text });
   const keys = findings.map((finding) => [finding.line === null ? -1 : finding.line, finding.code]);
@@ -441,21 +459,34 @@ test('findings are ordered by file, then line with null first, then code', () =>
 
   assert.deepEqual(keys, sorted);
   assert.deepEqual(keys[0], [-1, 'TASK_STATUS']);
+},
 });
 
-test('every finding carries the catalogue severity', () => {
+
+
+cases("every finding carries the catalogue severity (+2)", {
+  "every finding carries the catalogue severity": () => {
   const text = doc(block(1, { omit: ['files', 'type', 'inputs'] }), '- [?] broken');
   for (const finding of checkTasks({ text, requirementNumbers: ['1', '2'] })) {
     assert.equal(finding.severity, severityOf(finding.code));
   }
-});
-
-test('a pre-parsed value is used instead of parsing the text again', () => {
+},
+  "a pre-parsed value is used instead of parsing the text again": () => {
   const text = doc(block(1));
   assert.deepEqual(checkTasks({ text, tasks: parseTasks(text) }), checkTasks({ text }));
+},
+  "the checker imports no filesystem, child spawn or global object": () => {
+  const source = readFileSync(new URL('../../src/checker/tasks.js', import.meta.url), 'utf8');
+  assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
+  assert.equal(/\bprocess\b/.test(source), false);
+  assert.equal(/\brequire\s*\(/.test(source), false);
+},
 });
 
-test('the repository tasks.md is structurally clean and reports its own counters', { skip: LIVE_MISSING }, () => {
+
+test("the repository tasks.md is structurally clean and reports its own counters (+1)", { skip: LIVE_MISSING }, async () => {
+  // the repository tasks.md is structurally clean and reports its own counters
+  await (() => {
   const text = LIVE_TASKS.text;
   const findings = checkTasks({
     text,
@@ -481,9 +512,9 @@ test('the repository tasks.md is structurally clean and reports its own counters
   // branch; the two-finding state is asserted by the next test.
   const inProgress = findings.filter((finding) => finding.code === 'TASK_IN_PROGRESS');
   assert.equal(inProgress.length, claimed > 0 ? 1 : 0);
-});
-
-test('claiming a task on the repository tasks.md reports exactly the two counters', { skip: LIVE_MISSING }, () => {
+})();
+  // claiming a task on the repository tasks.md reports exactly the two counters
+  await (() => {
   const source = LIVE_TASKS.text;
   const lines = source.split('\n');
   const index = lines.findIndex((line) => /^- \[[ x]\](?:\*)? [0-9]+\. /.test(line));
@@ -513,18 +544,15 @@ test('claiming a task on the repository tasks.md reports exactly the two counter
       ['TASK_STATUS', `open ${counts.open}, claimed ${counts.claimed}, done ${counts.done}`],
     ],
   );
+})();
 });
 
-test('the checker imports no filesystem, child spawn or global object', () => {
-  const source = readFileSync(new URL('../../src/checker/tasks.js', import.meta.url), 'utf8');
-  assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
-  assert.equal(/\bprocess\b/.test(source), false);
-  assert.equal(/\brequire\s*\(/.test(source), false);
-});
+
 
 // The size guard: twelve requirements and twenty tasks are legal, and one more of either is the
 // SPEC_TOO_LARGE warning that names the count and the ceiling.
-test('twelve requirements stay quiet and a thirteenth is SPEC_TOO_LARGE', () => {
+cases("twelve requirements stay quiet and a thirteenth is SPEC_TOO_LARGE (+2)", {
+  "twelve requirements stay quiet and a thirteenth is SPEC_TOO_LARGE": () => {
   const twelve = Array.from({ length: 12 }, (_, index) => String(index + 1));
 
   const quiet = checkTasks({ text: doc(block(1)), requirementNumbers: twelve });
@@ -537,9 +565,8 @@ test('twelve requirements stay quiet and a thirteenth is SPEC_TOO_LARGE', () => 
   assert.equal(loud[0].line, null);
   assert.equal(loud[0].severity, 'warn');
   assert.match(loud[0].message, /intent\.md declares 13 requirements, more than 12/);
-});
-
-test('twenty tasks stay quiet and a twenty-first is SPEC_TOO_LARGE', () => {
+},
+  "twenty tasks stay quiet and a twenty-first is SPEC_TOO_LARGE": () => {
   const twenty = Array.from({ length: 20 }, (_, index) => block(index + 1));
   assert.equal(
     codes(checkTasks({ text: doc(...twenty) })).includes('SPEC_TOO_LARGE'),
@@ -553,12 +580,8 @@ test('twenty tasks stay quiet and a twenty-first is SPEC_TOO_LARGE', () => {
   assert.equal(loud[0].file, 'tasks.md');
   assert.equal(loud[0].line, null);
   assert.match(loud[0].message, /tasks\.md declares 21 tasks, more than 20/);
-});
-
-// `Modifies:` names the outputs a task changes rather than creates, so a path there that its
-// `Outputs:` line does not carry is a change nobody declared. One warning per task, however many
-// such paths it names.
-test('TASK_MODIFIES_UNKNOWN warns once on a task that changes a path its Outputs line does not name', () => {
+},
+  "TASK_MODIFIES_UNKNOWN warns once on a task that changes a path its Outputs line does not name": () => {
   const text = doc(block(1, { outputs: ['src/a.js'], modifies: ['src/b.js', 'src/c.js'] }));
   const findings = checkTasks({ text });
   const found = findings.filter((finding) => finding.code === 'TASK_MODIFIES_UNKNOWN');
@@ -568,7 +591,13 @@ test('TASK_MODIFIES_UNKNOWN warns once on a task that changes a path its Outputs
   assert.equal(found[0].file, 'tasks.md');
   assert.equal(found[0].line, taskLines(text)[0]);
   assert.equal(found[0].message, 'task 1 changes paths its Outputs line does not name: src/b.js, src/c.js');
+},
 });
+
+
+// `Modifies:` names the outputs a task changes rather than creates, so a path there that its
+// `Outputs:` line does not carry is a change nobody declared. One warning per task, however many
+// such paths it names.
 
 test('a Modifies: path the Outputs line names produces nothing, and neither does a task without the line', () => {
   for (const text of [

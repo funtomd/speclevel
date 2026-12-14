@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { checkBlockedBy } from '../../src/checker/blockedby.js';
@@ -13,7 +14,8 @@ function waves(json) {
   return `## Task Dependency Graph\n\n\`\`\`json\n${json}\n\`\`\`\n`;
 }
 
-test('a declared blocker in a later wave is a forward edge', () => {
+cases("a declared blocker in a later wave is a forward edge (+2)", {
+  "a declared blocker in a later wave is a forward edge": () => {
   const text = [
     '# Plan',
     '',
@@ -30,9 +32,8 @@ test('a declared blocker in a later wave is a forward edge', () => {
     'tasks.md:3:TASK_BLOCKED_BY_CYCLE',
     'tasks.md:3:TASK_BLOCKED_BY_FORWARD',
   ]);
-});
-
-test('a task that declares itself is critical', () => {
+},
+  "a task that declares itself is critical": () => {
   const text = [
     '- [ ] 1. One',
     '  - _BlockedBy: 1_',
@@ -41,9 +42,8 @@ test('a task that declares itself is critical', () => {
   ].join('\n');
 
   assert.deepEqual(triples(checkBlockedBy({ text })), ['tasks.md:1:TASK_BLOCKED_BY_SELF']);
-});
-
-test('two tasks that wait on each other are a cycle', () => {
+},
+  "two tasks that wait on each other are a cycle": () => {
   const text = [
     '- [ ] 1. One',
     '  - _BlockedBy: 2_',
@@ -56,9 +56,13 @@ test('two tasks that wait on each other are a cycle', () => {
   const findings = checkBlockedBy({ text });
   assert.deepEqual(triples(findings), ['tasks.md:1:TASK_BLOCKED_BY_CYCLE']);
   assert.match(findings[0].message, /tasks 1, 2/);
+},
 });
 
-test('a cycle that runs through the wave order is one cycle and its forward edges', () => {
+
+
+cases("a cycle that runs through the wave order is one cycle and its forward edges (+2)", {
+  "a cycle that runs through the wave order is one cycle and its forward edges": () => {
   const text = [
     '- [ ] 1. One',
     '  - _BlockedBy: 2_',
@@ -77,9 +81,8 @@ test('a cycle that runs through the wave order is one cycle and its forward edge
     'tasks.md:3:TASK_BLOCKED_BY_FORWARD',
   ]);
   assert.match(findings[0].message, /tasks 1, 2, 3/);
-});
-
-test('a declared blocker that names no task is critical', () => {
+},
+  "a declared blocker that names no task is critical": () => {
   const text = [
     '- [ ] 1. One',
     '  - _BlockedBy: 9_',
@@ -88,7 +91,20 @@ test('a declared blocker that names no task is critical', () => {
   ].join('\n');
 
   assert.deepEqual(triples(checkBlockedBy({ text })), ['tasks.md:1:TASK_BLOCKED_BY_UNKNOWN']);
+},
+  "a brief blocked by an unknown specification is unknown": () => {
+  const tree = createMemoryTree({ 'specs/demo/tasks.md': TASKS });
+  const findings = checkBlockedBy({
+    text: TASKS,
+    spec: 'specs/demo',
+    tree,
+    brief: briefOf('store-admin#4_'),
+  });
+
+  assert.deepEqual(triples(findings), ['brief.md:7:TASK_BLOCKED_BY_UNKNOWN']);
+},
 });
+
 
 // The light lane's half of the family: the brief's ids are read through the tree and never as task
 // numbers of its own plan.
@@ -109,19 +125,9 @@ function briefOf(value) {
   ].join('\n');
 }
 
-test('a brief blocked by an unknown specification is unknown', () => {
-  const tree = createMemoryTree({ 'specs/demo/tasks.md': TASKS });
-  const findings = checkBlockedBy({
-    text: TASKS,
-    spec: 'specs/demo',
-    tree,
-    brief: briefOf('store-admin#4_'),
-  });
 
-  assert.deepEqual(triples(findings), ['brief.md:7:TASK_BLOCKED_BY_UNKNOWN']);
-});
-
-test('a brief id that is not shaped <spec>#<task> is the same unknown finding', () => {
+cases("a brief id that is not shaped <spec>#<task> is the same unknown finding (+2)", {
+  "a brief id that is not shaped <spec>#<task> is the same unknown finding": () => {
   const tree = createMemoryTree({ 'specs/demo/tasks.md': TASKS });
   const findings = checkBlockedBy({
     text: TASKS,
@@ -131,9 +137,8 @@ test('a brief id that is not shaped <spec>#<task> is the same unknown finding', 
   });
 
   assert.deepEqual(triples(findings), ['brief.md:7:TASK_BLOCKED_BY_UNKNOWN']);
-});
-
-test('a brief id that resolves to the block carrying the declared set is the self edge', () => {
+},
+  "a brief id that resolves to the block carrying the declared set is the self edge": () => {
   const tree = createMemoryTree({ 'specs/demo/tasks.md': TASKS });
   const findings = checkBlockedBy({
     text: TASKS,
@@ -143,9 +148,8 @@ test('a brief id that resolves to the block carrying the declared set is the sel
   });
 
   assert.deepEqual(triples(findings), ['brief.md:7:TASK_BLOCKED_BY_SELF']);
-});
-
-test('an edge the waves already imply and a brief id of another specification produce nothing', () => {
+},
+  "an edge the waves already imply and a brief id of another specification produce nothing": () => {
   const text = [
     '- [ ] 1. One',
     '- [ ] 2. Two',
@@ -162,7 +166,10 @@ test('an edge the waves already imply and a brief id of another specification pr
     checkBlockedBy({ text, spec: 'specs/demo', tree, brief: briefOf('other#2_') }),
     [],
   );
+},
 });
+
+
 
 // The carrier inside one wave is the graph's own listing order, not the file's: wave 0 lists 2 before
 // 1, so 2 carries the brief's declared set even though the file writes 1 first — the same block

@@ -8,6 +8,16 @@
 
 import { makeFinding } from '../findings.js';
 import { parseTasks } from '../markers.js';
+import {
+  CLAIM_WORDS,
+  carriesClaimWord,
+  claimsClosedSetUnbound,
+  combinedSetClaimMessage,
+  countedSetUnvalued,
+  valueRunsOf,
+} from './setclaim.js';
+
+export { CLAIM_WORDS, valueRunsOf };
 
 // The cut-off: a unit is judged when the `started` date of its primary artifact
 // is not earlier than this day (contracts/normal-form.md, "The cut-off"). A unit
@@ -46,10 +56,7 @@ export const EXEMPT = Object.freeze([
 // constant and to the contract's sentence in the same diff, never by a local
 // exception.
 
-// Shape 1, "the frozen claim", at either case.
-export const CLAIM_WORDS = Object.freeze([
-  'frozen', 'closed set', 'the set of', 'exactly', 'all of',
-]);
+// Shape 1, "the frozen claim", at either case, is shared with the counted-set scan in setclaim.js.
 
 // Shape 2, "the absolute criterion": the count, the at most one word between the
 // count and its severity, and the severities of the catalogue.
@@ -74,15 +81,9 @@ const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])(?:\s|$)/;
 const NUMBERED = /^ {0,3}\d+[.)](?:\s|$)/;
 const STEP = NUMBERED;
 const TASK_CARRIER = /^\s*-\s*(?:Files|Outputs|Inputs):/;
-const BACKTICKED = /`([^`\n]*)`/g;
 // A span names its path either in backticks or, for `bound:`, bare; `check:` keeps the backticks,
 // because a contract states `(check: cmd: ...)` and a bare reading would claim `cmd:` as a path.
 const SPAN = /\((check|bound):\s*(?:`([^`\s<]+)`|([^`\s<()]+))([^)\n]*)\)/g;
-// A declaration of any form: `(check: ...)` or `(bound: ...)` carrying a path or a test name. The
-// claim rule asks only whether the paragraph declares one, so the backtick is not required and a test
-// name with a space in it (`... .spec.ts > adds the task`) is a declaration too. A `<place>` holder is
-// the grammar's sample, not a reference, and declares nothing.
-const DECLARES = /\((?:check|bound):\s*[^<\s]/;
 const BASELINE = new RegExp(
   `^\\s*(?:;\\s*baseline\\s+\\d+\\s+on\\s+(\\d{4}-\\d{2}-\\d{2})\\s+(${DIRECTION_WORDS.join('|')}))?\\s*$`,
 );
@@ -125,14 +126,7 @@ function endsWith(text, suffix) {
   return text !== null && text !== undefined && text.toLowerCase().endsWith(suffix);
 }
 
-function escape(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function carriesClaimWord(text) {
-  const lower = text.toLowerCase();
-  return CLAIM_WORDS.some((word) => new RegExp(`\\b${escape(word)}\\b`).test(lower));
-}
+// `carriesClaimWord` is imported from setclaim.js.
 
 /**
  * The declaration spans of one line, or of a text's first line.
@@ -167,42 +161,6 @@ export function spansOf(text) {
     });
   }
   return spans;
-}
-
-/**
- * The runs of backticked values in a text, shared by the claim rule and by the
- * sibling contract's counted-set reader: neighbours of one run are separated by
- * nothing but whitespace, a comma or the word `and`, and a word that is not the
- * conjunction ends the run.
- */
-export function valueRunsOf(text) {
-  const source = asText(text);
-  const tokens = [];
-  BACKTICKED.lastIndex = 0;
-  let match;
-  while ((match = BACKTICKED.exec(source)) !== null) {
-    if (match[1].trim() === '') {
-      continue;
-    }
-    tokens.push({ start: match.index, end: match.index + match[0].length });
-  }
-
-  const runs = [];
-  let run = [];
-  for (const token of tokens) {
-    if (run.length > 0) {
-      const gap = source.slice(run[run.length - 1].end, token.start);
-      if (!/^[\s,]*(?:and[\s,]*)?$/.test(gap)) {
-        runs.push(run);
-        run = [];
-      }
-    }
-    run.push(token);
-  }
-  if (run.length > 0) {
-    runs.push(run);
-  }
-  return runs;
 }
 
 /**
@@ -537,10 +495,23 @@ function claimFinding(paragraph, file) {
   if (!carriesClaimWord(text)) {
     return null;
   }
+  const unvalued = countedSetUnvalued(text);
+  if (unvalued !== null) {
+    if (!claimsClosedSetUnbound(text)) {
+      return null;
+    }
+    const line = paragraph.start + text.slice(0, unvalued.index).split('\n').length - 1;
+    return makeFinding(
+      'SET_UNVALUED',
+      file,
+      line,
+      combinedSetClaimMessage(unvalued.count, unvalued.noun),
+    );
+  }
   if (!valueRunsOf(text).some((run) => run.length >= 2)) {
     return null;
   }
-  if (DECLARES.test(text)) {
+  if (claimsClosedSetUnbound(text) === false) {
     return null;
   }
   return makeFinding('CLAIM_UNBOUND', file, paragraph.start, CLAIM_MESSAGE);

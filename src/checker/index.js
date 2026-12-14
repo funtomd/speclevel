@@ -13,11 +13,12 @@
 // the status, because an author checks a draft while writing it.
 //
 // Two checkers are project-level, not specification-level, and are therefore
-// outside the per-specification loop: `location` (an artifact outside the root)
-// and `principles` (the rules at the repository root, whose mechanical checks
-// walk the whole repository). Their findings belong to no specification and go
-// to `report.global[]`. The reference scan joins them when `--refs` is asked for,
-// and so does the ownership relation between plans.
+// outside the per-specification loop: `principles` (the rules at the repository
+// root, whose mechanical checks walk the whole repository) and `refs` (the source
+// references, when `--refs` is asked for). Their findings belong to no
+// specification and go to `report.global[]`, and so does the outside-root scan of
+// a path the user named on purpose, which `check` runs itself (`checker/location.js`).
+// The ownership relation between plans joins them.
 
 import { CATALOGUE, addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport } from '../findings.js';
 import { EVIDENCE_MODES, evidenceMode, parseFrontmatter } from '../frontmatter.js';
@@ -36,7 +37,6 @@ import { checkSections } from './sections.js';
 import { checkProfiles } from './profile.js';
 import { checkExplore, scanMisplacedExplore } from './explore.js';
 import { discoverSpecs, isSpecDir, normalizeSpecsDir, primaryArtifact, readSpecFiles, specStatus } from './discover.js';
-import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
 import { checkPrinciples, checkPrincipleScopes, checkConstitution, parseRules } from './principles.js';
 import { checkIntent, parseRequirements } from './intent.js';
@@ -46,8 +46,9 @@ import { checkArchitecture } from './architecture.js';
 import { checkSeams } from './seams.js';
 import { checkContracts } from './contracts.js';
 import { checkTasks } from './tasks.js';
-import { checkGrill } from './grill.js';
+import { checkClarifyMarkers, checkGrill } from './grill.js';
 import { checkReview } from './review.js';
+import { checkStages } from './stages.js';
 import { checkRecord } from './record.js';
 import { checkForward } from './forward.js';
 import { checkEvidence } from './evidence.js';
@@ -1026,12 +1027,23 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   };
 
   let findings;
+  const clarifyArtifact = lane === 'light' ? 'brief' : 'grill';
   if (artifact !== null) {
     findings = custom === null
       ? runOne(CHECKER_BY_ARTIFACT[artifact], context)
       : sectionFindings(context, custom);
+    // A clarify stage run reads the marker in every artifact the loop scans that is in scope: an
+    // artifact of an open stage, or one the author has touched. The caller supplies the scope
+    // (`src/clarify-scope.js`); without it the whole run keeps the broad reading.
+    if (artifact === clarifyArtifact && custom === null) {
+      const scope = typeof opts.clarifyScope === 'function'
+        ? opts.clarifyScope({ lane, primaryText: primary.text ?? '', files: discovered, contracts: contractEntries, unit })
+        : null;
+      findings.push(...checkClarifyMarkers(scope ?? { files: discovered, contracts: contractEntries }));
+    }
   } else {
     findings = [...runAll(context), ...laneFindings(context)];
+    findings.push(...checkClarifyMarkers({ files: discovered, contracts: contractEntries }));
     // The plan answers the project's own rule register: the Constitution Check is judged on the full
     // run, beside the tasks it belongs to, and only when both the register and the plan exist. An
     // incremental run stays one checker and one `subset`, so `--only=tasks` never grows this finding.
@@ -1056,6 +1068,16 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       tree: port,
       link: declaredField(discovered.intent, 'explore') ?? declaredField(primary.text, 'explore'),
     }));
+    // The stage walk gates `start`: judged on the full run, and only when the specification is
+    // ready to start (`approved`).
+    findings.push(...checkStages({
+      text: primary.text,
+      file: primary.file,
+      lane,
+      status,
+      slug: unit,
+      stagesMode: typeof opts.stages === 'string' ? opts.stages : 'light',
+    }));
   }
 
   // The mode is a closed pair: a value that names neither is read as the default (optional) and
@@ -1069,12 +1091,22 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     ));
   }
 
+  const unique = [];
+  const seenFindings = new Set();
+  for (const finding of Array.isArray(findings) ? findings : []) {
+    const key = [finding.code, finding.file, finding.line ?? '', finding.message].join('\u0000');
+    if (!seenFindings.has(key)) {
+      seenFindings.add(key);
+      unique.push(finding);
+    }
+  }
+
   return {
     spec: specDir,
     status,
     lane,
     validated: true,
-    findings: Array.isArray(findings) ? findings : [],
+    findings: unique,
     tasks,
   };
 }
@@ -1168,10 +1200,9 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
   // this run judged and says nothing before one of them is `approved`.
   const statuses = specs.map((spec) => spec.status);
   if (artifact === 'principles') {
-    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses }));
+    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses, specsDir }));
   } else if (artifact === null) {
-    addGlobalFindings(report, scanLocations(tree, { specsDir }));
-    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses }));
+    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses, specsDir }));
     // The installed surface is the project's, not one specification's: the files an install leaves in
     // the project root are judged once and land in the project-wide bucket (`contracts/cli.md`).
     addGlobalFindings(report, checkAssets({ tree }));
@@ -1217,7 +1248,9 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           lanes: opts.lanes,
           bundledLanes: opts.bundledLanes,
           defaultWorkflow: opts.defaultWorkflow,
+          stages: opts.stages,
           strict: opts.strict === true,
+          clarifyScope: opts.clarifyScope,
         },
       });
       addSpecResult(report, spec.dir, result.findings, {

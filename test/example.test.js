@@ -6,6 +6,7 @@
 // it is the only sample of a brief, a plan and a closing round a reader has.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -40,7 +41,8 @@ function findingLines(report) {
     .join('\n');
 }
 
-test('the todo-cli example reports no critical finding', () => {
+cases("the todo-cli example reports no critical finding (+2)", {
+  "the todo-cli example reports no critical finding": () => {
   const tree = createTree(EXAMPLE);
   const { report } = checkTree({
     rootDir: EXAMPLE,
@@ -53,9 +55,8 @@ test('the todo-cli example reports no critical finding', () => {
     0,
     `the example reports critical findings:\n${findingLines(report)}`,
   );
-});
-
-test('the light brief diagnoses a real defect and its acceptance names that command', () => {
+},
+  "the light brief diagnoses a real defect and its acceptance names that command": () => {
   const { model } = parseBrief(read(FIX_ORDER, 'brief.md'), { file: 'brief.md' });
 
   assert.equal(model.kind, 'light');
@@ -70,9 +71,8 @@ test('the light brief diagnoses a real defect and its acceptance names that comm
     model.acceptance.some((item) => flattened(item.check) === command),
     `no acceptance item names the diagnosis command:\n${model.acceptance.map((item) => item.check).join('\n')}`,
   );
-});
-
-test('the light plan cites an acceptance unit of the brief, not a dotted requirement id', () => {
+},
+  "the light plan cites an acceptance unit of the brief, not a dotted requirement id": () => {
   const { model } = parseBrief(read(FIX_ORDER, 'brief.md'), { file: 'brief.md' });
   const ids = new Set(model.acceptance.map((item) => item.id));
 
@@ -87,18 +87,21 @@ test('the light plan cites an acceptance unit of the brief, not a dotted require
 
   assert.deepEqual(refs, ['1']);
   assert.ok(ids.has('1'), `the brief defines no acceptance unit 1: ${[...ids].join(', ')}`);
+},
 });
 
-test('the worked light specification closes with a closing round carrying mode light', () => {
+
+
+cases("the worked light specification closes with a closing round carrying mode light (+1)", {
+  "the worked light specification closes with a closing round carrying mode light": () => {
   const rounds = parseRounds(read(FIX_ORDER, 'review.md'));
 
   assert.ok(rounds.length > 0, 'the review artifact carries no round');
   const closing = rounds[rounds.length - 1];
   assert.equal(closing.mode, 'light');
   assert.equal(closing.verdict, 'APPROVED');
-});
-
-test('the done task of the light plan carries an evidence record of the contracted shape', () => {
+},
+  "the done task of the light plan carries an evidence record of the contracted shape": () => {
   const record = JSON.parse(read(FIX_ORDER, path.join('evidence', '1.json')));
 
   assert.equal(record.task, '1');
@@ -108,7 +111,9 @@ test('the done task of the light plan carries an evidence record of the contract
   assert.ok(Number.isNaN(Date.parse(record.doneAt)) === false);
   assert.ok(Array.isArray(record.files) && record.files.length > 0);
   assert.ok(record.files.every((file) => typeof file === 'string' && file !== ''));
+},
 });
+
 
 test('the light fix really reads a store saved with a byte-order mark', (t) => {
   const directory = mkdtempSync(path.join(tmpdir(), 'todo-cli-example-'));

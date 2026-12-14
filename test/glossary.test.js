@@ -8,6 +8,7 @@
 // to the wiring task, not to this file.
 
 import { test } from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -123,12 +124,12 @@ async function problemsOf(text, root = ROOT) {
   return problems;
 }
 
-test('every owner in the glossary resolves', async () => {
+cases("every owner in the glossary resolves (+1)", {
+  "every owner in the glossary resolves": async () => {
   const text = readFileSync(join(ROOT, 'glossary.md'), 'utf8');
   assert.deepEqual(await problemsOf(text), []);
-});
-
-test('a glossary whose rows do not hold is refused', async () => {
+},
+  "a glossary whose rows do not hold is refused": async () => {
   const header = '| Term | Meaning | Owner |\n| --- | --- | --- |\n';
   const cases = [
     ['a missing owner', '| kind | A lane. |  |', /names no owner/],
@@ -142,4 +143,5 @@ test('a glossary whose rows do not hold is refused', async () => {
     assert.equal(problems.length, 1, `${name}: ${problems.join('; ')}`);
     assert.match(problems[0], expected, name);
   }
+},
 });

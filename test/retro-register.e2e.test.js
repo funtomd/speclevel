@@ -7,8 +7,10 @@
 // lane's end-to-end cases do, so nothing here reads or writes this checkout.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -108,7 +110,7 @@ function project() {
 }
 
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+  return runCli([...args, '--dir', dir], { cwd: dir });
 }
 
 function read(dir, ...parts) {
@@ -159,7 +161,8 @@ function inProject(body) {
   }
 }
 
-test('a finding is stamped in one line and one commit', () => {
+cases("a finding is stamped in one line and one commit (+2)", {
+  "a finding is stamped in one line and one commit": () => {
   inProject((dir) => {
     const before = read(dir, SPEC, 'retro.md');
     const commits = commitCount(dir);
@@ -183,9 +186,8 @@ test('a finding is stamped in one line and one commit', () => {
       `retro apply demo 1: applied ${today()}`,
     );
   });
-});
-
-test('a second stamp on the same finding is refused and the file is untouched', () => {
+},
+  "a second stamp on the same finding is refused and the file is untouched": () => {
   inProject((dir) => {
     assert.equal(cli(dir, ['retro', 'apply', 'demo', '1']).status, 0);
     const stamped = read(dir, SPEC, 'retro.md');
@@ -197,9 +199,8 @@ test('a second stamp on the same finding is refused and the file is untouched', 
     assert.equal(read(dir, SPEC, 'retro.md'), stamped, 'the refusal leaves the file as the first stamp left it');
     assert.equal(commitCount(dir), commits, 'the refusal adds no commit');
   });
-});
-
-test('a mechanical finding without a rule id fails the check at its proposal line', () => {
+},
+  "a mechanical finding without a rule id fails the check at its proposal line": () => {
   inProject((dir) => {
     const result = cli(dir, ['check', SPEC, '--json']);
     assert.equal(result.status, 1, result.stderr);
@@ -208,7 +209,10 @@ test('a mechanical finding without a rule id fails the check at its proposal lin
     assert.ok(finding, findings.map((entry) => entry.code).join(', '));
     assert.equal(finding.line, lineOf(RETRO, '- **Proposal.** none'));
   });
+},
 });
+
+
 
 test('a rejected record without a reason fails the check at its reason line', () => {
   inProject((dir) => {

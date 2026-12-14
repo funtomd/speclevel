@@ -1,15 +1,17 @@
-// Outside-root scan: the single root rule of `contracts/spec-format.md`.
+// Outside-root scan: one named path, judged against the root a specification may live in.
 //
-// A specification lives under the specs root and nowhere else. This module walks
-// the project tree through the Tree port and reports every specification
-// artifact it meets outside that root as `SPEC_OUTSIDE_ROOT` at `critical`,
-// except inside the directories the format names as configuration and template
-// holders: the agent asset roots, the bundled template set and the test fixture
-// tree. The finding is project-level, so `file` is relative to the project root and
-// the caller puts it in `report.global[]`.
+// The project-wide walk that used to sweep the whole tree is gone. A repository hosts other tools'
+// specifications — `.opencode/specs/**`, `.kiro/specs/**`, `.claude/` — and every one of them was a
+// critical `SPEC_OUTSIDE_ROOT`, so `check` exited 1 and `start`/`close` refused on a tree that was
+// never ours. `check` now discovers specifications under the configured `specsDir` and scans nothing
+// else, whatever a directory outside it holds and whatever it is called.
 //
-// Pure: a Tree port in, findings out. The module imports no filesystem module and
-// reads nothing else.
+// The finding keeps its meaning for a path a person names on purpose: `speclevel check
+// .opencode/specs/activity-year` reports every specification artifact inside it as
+// `SPEC_OUTSIDE_ROOT`, so nothing is silently ignored when the user points at it. The finding names
+// a file relative to the project root and the caller puts it in `report.global[]`.
+//
+// Pure: a Tree port in, findings out. The module imports no filesystem module and reads nothing else.
 
 import { ARTIFACTS } from './discover.js';
 import { makeFinding } from '../findings.js';
@@ -94,13 +96,17 @@ function compareFindings(a, b) {
 }
 
 /**
- * Every specification artifact found outside the specs root.
+ * Every specification artifact inside the one path named on purpose.
  *
- * `options.specsDir` is the one root that may hold a specification (default
- * `specs`); it is skipped entirely. A directory whose path starts with a dot is
- * scanned like any other because that is exactly where a misplaced specification
- * hides, but the agent configuration roots and the template set are exempt, and
- * the generated trees of `SKIPPED_DIRS` are never entered.
+ * `options.path` is the explicit path the user pointed at, relative to the tree
+ * root: a directory that path holds artifacts under, or one artifact file. With
+ * no path nothing is scanned — the specification tree is the one the run
+ * discovered, and no other directory of this project is ours.
+ *
+ * `options.specsDir` is the root a specification may live in (default `specs`); a
+ * path under it reports nothing. The generated trees of `SKIPPED_DIRS` are never
+ * entered, and a path under an `ALLOWED_PREFIXES` root is configuration or a
+ * template rather than a misplaced specification.
  */
 export function scanLocations(tree, options = {}) {
   if (tree === null || tree === undefined || typeof tree.list !== 'function') {
@@ -108,7 +114,25 @@ export function scanLocations(tree, options = {}) {
   }
   const settings = options !== null && typeof options === 'object' ? options : {};
   const specsDir = normalize(settings.specsDir === undefined ? 'specs' : settings.specsDir);
+  const scope = normalize(settings.path);
+  if (scope === '' || (specsDir !== '' && underPrefix(scope, specsDir))) {
+    return [];
+  }
+  if (ALLOWED_PREFIXES.some((prefix) => underPrefix(scope, prefix))) {
+    return [];
+  }
   const findings = [];
+
+  const report = (path) => {
+    findings.push(
+      makeFinding(
+        'SPEC_OUTSIDE_ROOT',
+        path,
+        null,
+        `specification artifact "${path}" lives outside ${specsDir === '' ? 'the project root' : `${specsDir}/`}`,
+      ),
+    );
+  };
 
   const walk = (dir) => {
     const names = tree.list(dir);
@@ -133,18 +157,15 @@ export function scanLocations(tree, options = {}) {
       if (!isArtifactPath(path)) {
         continue;
       }
-      findings.push(
-        makeFinding(
-          'SPEC_OUTSIDE_ROOT',
-          path,
-          null,
-          `specification artifact "${path}" lives outside ${specsDir === '' ? 'the project root' : `${specsDir}/`}`,
-        ),
-      );
+      report(path);
     }
   };
 
-  walk('');
+  if (tree.isDir(scope)) {
+    walk(scope);
+  } else if (isArtifactPath(scope)) {
+    report(scope);
+  }
   findings.sort(compareFindings);
   return findings;
 }

@@ -8,6 +8,7 @@
 // the reading, the schema and the exit codes are exercised without spawning a second process.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -119,7 +120,8 @@ State: done
   return dir;
 }
 
-test('status <slug> prints the list line byte for byte and writes nothing', async () => {
+cases("status <slug> prints the list line byte for byte and writes nothing (+1)", {
+  "status <slug> prints the list line byte for byte and writes nothing": async () => {
   const dir = project();
   try {
     const before = snapshot(dir);
@@ -136,9 +138,8 @@ test('status <slug> prints the list line byte for byte and writes nothing', asyn
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('status <slug> --json is the list element and passes the list schema', async () => {
+},
+  "status <slug> --json is the list element and passes the list schema": async () => {
   const dir = project();
   try {
     const before = snapshot(dir);
@@ -165,4 +166,5 @@ test('status <slug> --json is the list element and passes the list schema', asyn
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

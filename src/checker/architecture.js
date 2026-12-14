@@ -1,10 +1,14 @@
 // Architecture-to-contract link checker.
 //
-// An architecture file must carry five level-two sections and must name every
+// An architecture file must carry four level-two sections and must name every
 // contract file that sits in its `contracts/` directory in backticks, while
 // naming no contract that is absent. The directory listing is read through the
 // Tree port, so this module never imports the filesystem and stays testable
 // against an in-memory tree.
+//
+// `CLI Surface` is optional: a project with no command of its own has no section to write, and the
+// section it used to force the test command into is `Verification` instead. When the section is
+// present it is accepted like any other and nothing about it is judged.
 
 import { makeFinding } from '../findings.js';
 
@@ -12,15 +16,15 @@ export const REQUIRED_SECTIONS = Object.freeze([
   'Components',
   'Data Model',
   'Error Model',
-  'CLI Surface',
   'Testing',
 ]);
 
 // The extended set, applied only when the primary artifact declares `kind: heavy`. The writer's
 // declaration decides, never the lane a run resolves: a specification written before the lane
-// format declares no `kind` and keeps the five base sections (specs/seams/contracts/seams.md,
-// "When the section is required").
-export const HEAVY_SECTIONS = Object.freeze([...REQUIRED_SECTIONS, 'Seams']);
+// format declares no `kind` and keeps the four base sections (specs/seams/contracts/seams.md,
+// "When the section is required"). `Verification` holds the commands that prove the work; a heavy
+// specification owes it for the same reason it owes a seam list.
+export const HEAVY_SECTIONS = Object.freeze([...REQUIRED_SECTIONS, 'Verification', 'Seams']);
 
 // The two sections `evidence: optional` does not require. When either is present it is still checked
 // as before; only its absence stops being a finding, because a project may prove a criterion with a

@@ -8,6 +8,7 @@
 // cases the contract names, the slug derivation and the alias.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -92,21 +93,19 @@ test('the shipped phrase table is the contract\'s table, one row at a time', {
 });
 
 // The brief is explicit: the phrases are stored as Unicode escapes so the data file stays ASCII.
-test('the phrase file is ASCII and decodes to the Russian phrases', () => {
+cases("the phrase file is ASCII and decodes to the Russian phrases (+2)", {
+  "the phrase file is ASCII and decodes to the Russian phrases": () => {
   const raw = readFileSync(new URL('../src/verbs/phrases.json', import.meta.url), 'utf8');
   assert.match(raw, /^[\x00-\x7F]*$/, 'phrases.json carries a non-ASCII byte');
   assert.match(raw, /\\u04/, 'phrases.json stores no \\u escape');
   const spec = phraseFamilies(PHRASES).find((family) => family.verb === 'spec');
   assert.ok(spec.phrases.includes('\u043d\u0430\u043f\u0438\u0448\u0438 \u0441\u043f\u0435\u043a\u0443'), 'a Russian phrase did not decode');
-});
-
-test('the table is read once and reports the shipped file', () => {
+},
+  "the table is read once and reports the shipped file": () => {
   assert.equal(phraseTable(), phraseTable(), 'the phrase table is read once');
   assert.equal(phraseFamilies(), phraseTable().families, 'the rows are the shipped file\'s rows');
-});
-
-// Requirement 2.1: every phrase row walks to its verb.
-test('every stored phrase resolves to its family\'s verb', () => {
+},
+  "every stored phrase resolves to its family's verb": () => {
   for (const family of phraseFamilies(PHRASES)) {
     for (const phrase of family.phrases) {
       const resolution = resolveText(phrase, { families: phraseFamilies(PHRASES) });
@@ -118,29 +117,29 @@ test('every stored phrase resolves to its family\'s verb', () => {
       assert.equal(resolution.matched, normalise(phrase), `"${phrase}": the matched phrase`);
     }
   }
+},
 });
 
+
+// Requirement 2.1: every phrase row walks to its verb.
+
 // Requirement 2.6: `implement` is the go phrase, and it is no alias of any other verb.
-test('the alias `implement` resolves to `go`', () => {
+cases("the alias `implement` resolves to `go` (+2)", {
+  "the alias `implement` resolves to `go`": () => {
   const resolution = resolveText('implement', { families: phraseFamilies(PHRASES) });
   assert.equal(resolution.verb, 'go');
   assert.equal(resolution.matched, 'implement');
-});
-
-// Requirement 2.4: no row means the verb list and one question, and never a guess.
-test('a text that matches no row returns the verb list with one question and no verb', () => {
-  const resolution = resolveText('\u0434\u043e\u0431\u0430\u0432\u044c \u043c\u0438\u0433\u0440\u0430\u0446\u0438\u044e \u0442\u043e\u043a\u0435\u043d\u043e\u0432', { families: phraseFamilies(PHRASES) });
+},
+  "a text that matches no row returns the verb list with one question and no verb": () => {
+  const resolution = resolveText('a an the to every each becomes', { families: phraseFamilies(PHRASES) });
   assert.equal(resolution.verb, null);
   assert.equal(resolution.slug, null);
   assert.equal(resolution.line, null);
   assert.deepEqual(resolution.verbs, verbCommands());
   assert.equal(typeof resolution.question, 'string');
   assert.match(resolution.question, /no verb matches/);
-});
-
-// Requirement 2.5: two rows whose matched phrases have the same length are the question, never the
-// first row. `write a spec` and `where are we` are both twelve characters.
-test('two rows of equal length yield the question, not the first row', () => {
+},
+  "two rows of equal length yield the question, not the first row": () => {
   const text = 'write a spec where are we';
   const resolution = resolveText(text, { families: phraseFamilies(PHRASES) });
   assert.equal(resolution.verb, null, 'the resolution took a row instead of asking');
@@ -149,11 +148,19 @@ test('two rows of equal length yield the question, not the first row', () => {
   assert.match(resolution.question, /more than one verb/);
   assert.match(resolution.question, /spec/);
   assert.match(resolution.question, /status/);
+},
 });
+
+// Requirement 2.4: a text made only of filler words names no object, so it keeps the verb list and
+// one question, and never a guessed verb.
+
+// Requirement 2.5: two rows whose matched phrases have the same length are the question, never the
+// first row. `write a spec` and `where are we` are both twelve characters.
 
 // The same length rule, proved on a table a caller injects, so it does not depend on which shipped
 // phrases happen to tie: two families whose only phrase is the one word are the same length.
-test('two rows of one word each are an ambiguity, and a longer rival breaks the tie', () => {
+cases("two rows of one word each are an ambiguity, and a longer rival breaks the tie (+2)", {
+  "two rows of one word each are an ambiguity, and a longer rival breaks the tie": () => {
   const families = [
     { intent: 'a', verb: 'go', lane: 'named', slug: true, phrases: ['alpha'] },
     { intent: 'b', verb: 'fix', lane: 'light', slug: true, phrases: ['beta'] },
@@ -169,18 +176,14 @@ test('two rows of one word each are an ambiguity, and a longer rival breaks the 
   const resolution = resolveText('gamma delta', { families: tied });
   assert.equal(resolution.verb, null);
   assert.match(resolution.question, /more than one verb/);
-});
-
-test('the longest match wins when the lengths differ', () => {
+},
+  "the longest match wins when the lengths differ": () => {
   // `review the spec` is fifteen characters; `status` is six, and both occur whole.
   const resolution = resolveText('review the spec status', { families: phraseFamilies(PHRASES) });
   assert.equal(resolution.verb, 'review');
   assert.equal(resolution.matched, 'review the spec');
-});
-
-// The normalisation the contract names: lower case, every whitespace run collapsed into one space,
-// punctuation replaced with a space, and the ends trimmed.
-test('the normalisation cases the contract names', () => {
+},
+  "the normalisation cases the contract names": () => {
   const families = phraseFamilies(PHRASES);
   const cases = [
     ['WRITE A SPEC', 'spec'],
@@ -191,18 +194,23 @@ test('the normalisation cases the contract names', () => {
   for (const [text, verb] of cases) {
     assert.equal(resolveText(text, { families }).verb, verb, `"${text}" did not normalise to ${verb}`);
   }
+},
 });
+
+
+// The normalisation the contract names: lower case, every whitespace run collapsed into one space,
+// punctuation replaced with a space, and the ends trimmed.
 
 // A substring that cuts a word is not a phrase occurrence: `rewrite a spec` contains `write a spec`
 // only across the `w`, which is not a word boundary. The keyword rule then reads the text for what it
 // says, so the assertion is about the phrase and not about a miss.
-test('a phrase that cuts a word does not match', () => {
+cases("a phrase that cuts a word does not match (+2)", {
+  "a phrase that cuts a word does not match": () => {
   const resolution = resolveText('rewrite a spec', { families: phraseFamilies(PHRASES) });
   assert.notEqual(resolution.matched, 'write a spec', 'a phrase matched across a word boundary');
   assert.equal(resolution.verb, 'new', 'the keyword `spec` picked the verb instead');
-});
-
-test('the derived slug follows the contract\'s rule', () => {
+},
+  "the derived slug follows the contract's rule": () => {
   // `write a spec for billing`: the words, without `a` and `for`, joined by hyphens.
   assert.equal(deriveSlug('write a spec for billing'), 'write-spec-billing');
   // Cut to four words.
@@ -219,9 +227,8 @@ test('the derived slug follows the contract\'s rule', () => {
   assert.equal(resolution.slug, 'write-spec-billing');
   assert.equal(resolution.lane, 'heavy');
   assert.equal(resolution.line, 'spec write-spec-billing, heavy lane');
-});
-
-test('a matching --slug wins over the derivation, and a bad one falls through to it', () => {
+},
+  "a matching --slug wins over the derivation, and a bad one falls through to it": () => {
   const families = phraseFamilies(PHRASES);
   const given = resolveText('write a spec for billing', { families, slug: 'billing' });
   assert.equal(given.slug, 'billing');
@@ -229,7 +236,10 @@ test('a matching --slug wins over the derivation, and a bad one falls through to
 
   const bad = resolveText('write a spec for billing', { families, slug: 'Not_A_Slug' });
   assert.equal(bad.slug, 'write-spec-billing');
+},
 });
+
+
 
 // The keyword rule: a text no stored phrase carries is read for its first intent word, in the file's
 // order, and the resolution says which word matched. The rows below are the contract's table, one case
@@ -254,7 +264,8 @@ const KEYWORD_CASES = [
   ['new shopping cart', 'new', 'new'],
 ];
 
-test('every keyword row maps its words to its verb, and says which word matched', () => {
+cases("every keyword row maps its words to its verb, and says which word matched (+2)", {
+  "every keyword row maps its words to its verb, and says which word matched": () => {
   for (const [text, verb, word] of KEYWORD_CASES) {
     const resolution = resolveText(text, { families: phraseFamilies(PHRASES) });
     assert.equal(resolution.verb, verb, `"${text}" resolved to ${resolution.verb}, not ${verb}`);
@@ -263,9 +274,8 @@ test('every keyword row maps its words to its verb, and says which word matched'
     assert.equal(resolution.lane, null, 'a keyword row names a verb, not a lane');
     assert.match(resolution.slug, /^[a-z0-9][a-z0-9-]*$/, `"${text}": the derived slug`);
   }
-});
-
-test('the keyword rows are checked in order, so a text carrying two intents takes the earlier one', () => {
+},
+  "the keyword rows are checked in order, so a text carrying two intents takes the earlier one": () => {
   // `bug` is the first row and `add` the last, so a text carrying both is a defect.
   const both = resolveText('add a fix for the bug', { families: phraseFamilies(PHRASES) });
   assert.equal(both.verb, 'fix');
@@ -281,9 +291,8 @@ test('the keyword rows are checked in order, so a text carrying two intents take
   assert.equal(stored.verb, 'go');
   assert.equal(stored.matched, 'implement');
   assert.equal(stored.note, null, 'a phrase hit carries no keyword note');
-});
-
-test('the keyword slug is derived from the text, not a constant', () => {
+},
+  "the keyword slug is derived from the text, not a constant": () => {
   const resolution = resolveText('fix the broken undo', { families: phraseFamilies(PHRASES) });
   assert.equal(resolution.verb, 'fix');
   assert.equal(resolution.slug, 'undo', 'the intent word is set aside and the subject stays');
@@ -297,20 +306,60 @@ test('the keyword slug is derived from the text, not a constant', () => {
     resolveText('fix the export', { families: phraseFamilies(PHRASES) }).slug,
     resolveText('fix the import', { families: phraseFamilies(PHRASES) }).slug,
   );
+},
 });
 
-test('a text no phrase and no keyword carries keeps the verb list and one question', () => {
-  const resolution = resolveText('a sentence no row carries', { families: phraseFamilies(PHRASES) });
+
+
+// A request made only of filler words names no object: it is the one text that still asks, because a
+// slug derived from `the` or `to` would be a guess with nothing behind it.
+const FILLER_ONLY = 'the a an to every each becomes';
+
+cases("a text no phrase and no keyword carries keeps the verb list and one question when it names no object (+2)", {
+  "a text no phrase and no keyword carries keeps the verb list and one question when it names no object": () => {
+  const resolution = resolveText(FILLER_ONLY, { families: phraseFamilies(PHRASES) });
   assert.equal(resolution.verb, null);
   assert.equal(resolution.note, null);
   assert.match(resolution.question, /no verb matches/);
-});
+},
+  "a request with no intent word resolves to new with a slug built from its object": () => {
+  const priority = resolveText('add a priority to every task', { families: phraseFamilies(PHRASES) });
+  assert.equal(priority.verb, 'new');
+  assert.equal(priority.slug, 'priority-task', 'the leading verb, articles and filler are dropped');
 
-test('every keyword row names a verb the table carries and at least one word', () => {
+  const gerund = resolveText('Removing a task becomes undoable', { families: phraseFamilies(PHRASES) });
+  assert.equal(gerund.verb, 'new');
+  assert.equal(gerund.slug, 'task-undoable', 'a leading gerund names the act, not the object');
+
+  for (const resolution of [priority, gerund]) {
+    assert.match(resolution.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, 'a sentence shape never reaches a slug');
+    assert.equal(resolution.line, `new ${resolution.slug}`);
+    assert.equal(resolution.question, null);
+  }
+  assert.equal(priority.note, 'no stored phrase matched; the keyword "add" picked new');
+  assert.equal(gerund.note, 'no stored phrase matched; no defect word, so new');
+
+  // A single noun is the whole request, and a defect word still wins over the default.
+  assert.equal(resolveText('priority', { families: phraseFamilies(PHRASES) }).slug, 'priority');
+  assert.equal(
+    resolveText('priority', { families: phraseFamilies(PHRASES) }).note,
+    'no stored phrase matched; no defect word, so new',
+  );
+  const defect = resolveText('the export fails', { families: phraseFamilies(PHRASES) });
+  assert.equal(defect.verb, 'fix');
+  assert.equal(defect.slug, 'export');
+  assert.equal(defect.matched, 'fails');
+  assert.equal(resolveText('a crash in the export', { families: phraseFamilies(PHRASES) }).verb, 'fix');
+},
+  "every keyword row names a verb the table carries and at least one word": () => {
   const rows = keywordRows(PHRASES);
   assert.ok(rows.length >= 6, 'the keyword rule carries the contract\'s rows');
   for (const row of rows) {
     assert.ok(verbCommands().includes(row.verb), `"${row.verb}" is not a verb of the table`);
     assert.ok(Array.isArray(row.words) && row.words.length > 0, `"${row.verb}" names no word`);
   }
+},
 });
+
+// The two measured requests of the flow/reliability unit: a feature with no intent word resolves to
+// `new` with a slug built from its object, and the leading verb or gerund never reaches the slug.

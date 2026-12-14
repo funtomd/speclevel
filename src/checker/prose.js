@@ -10,6 +10,16 @@
 // is a person's work in progress.
 
 import { makeFinding } from '../findings.js';
+import {
+  COUNT_WORDS,
+  SET_NOUNS,
+  claimsClosedSetUnbound,
+  combinedSetClaimMessage,
+  countedSetUnvalued,
+  setUnvaluedMessage,
+} from './setclaim.js';
+
+export { COUNT_WORDS, SET_NOUNS };
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
@@ -187,47 +197,14 @@ export function checkBriefBody(text, options = {}) {
   });
 }
 
-// The two frozen lists of specs/set-unvalued/contracts/sets.md, "The counted set", in the order the
-// contract's table writes them. They are the only vocabulary the scan owns: a checker extends the
-// list by adding to the constant and to the contract's table in the same diff, never by a local
-// exception, and specs/contract-binding reads each row back out of that table.
-export const COUNT_WORDS = Object.freeze([
-  'one', 'two', 'three', 'four', 'five', 'six',
-  'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
-]);
-
-export const SET_NOUNS = Object.freeze([
-  'values', 'names', 'kinds', 'codes', 'verbs', 'fields',
-  'keys', 'types', 'modes', 'states', 'markers', 'severities',
-]);
-
 // The artifact kinds that quote what was said rather than state a contract (the grilled log, the
 // review ledger, the deviations ledger): a record's text is never scanned, and this set is the only
 // place that exclusion lives. Its members are the names `artifactForPath` returns, so the dispatch
 // hands the scan that name unchanged.
 export const RECORD_KINDS = Object.freeze(['grill', 'review', 'deviations']);
 
-// The adjectives the contract allows between a count and its noun, and no others.
-const SET_ADJECTIVES = Object.freeze(['frozen', 'closed', 'fixed', 'built-in']);
-
-// The numeral is a rule of this scan and not an entry of `COUNT_WORDS`: the binding's extraction
-// reads backticked tokens, and a regular expression is not one.
-const NUMERAL = '\\d{1,2}';
-
-// A count, at most one of the adjectives, then a noun of the frozen list - all within one run of
-// whitespace, so a preposition after the count ends the shape. Group 1 is the count as written,
-// group 2 the noun.
-const COUNTED_SET = new RegExp(
-  `(\\b(?:${NUMERAL}|${COUNT_WORDS.join('|')}))`
-  + `(?:(?:\\s+(?:${SET_ADJECTIVES.join('|')}))?\\s+(${SET_NOUNS.join('|')}))\\b`,
-  'gi',
-);
-
 const HEADING = /^ {0,3}#{1,6}(?:\s|$)/;
 const TABLE_ROW = /^\s*\|/;
-const BACKTICKED = /`[^`\n]+`/g;
-
-const COUNT_VALUE = new Map(COUNT_WORDS.map((word, index) => [word, index + 1]));
 
 // A paragraph is a run of consecutive lines that are none of: blank, a fence or a line inside one,
 // a heading, a table row, and a file, output or input line of a task block.
@@ -238,37 +215,20 @@ function isParagraphLine(line) {
     && !TASK_CARRIER.test(line);
 }
 
-function countValueOf(word) {
-  const normalized = word.toLowerCase();
-  return COUNT_VALUE.get(normalized) ?? Number.parseInt(normalized, 10);
-}
-
-function setUnvaluedMessage(count, noun) {
-  return `a count of ${count} \`${noun}\` names no values; write them as backticked values in this paragraph, or name the array that owns the set`;
-}
-
 // The one finding a paragraph yields, or null: its first counted set, judged against the number of
-// backticked tokens the whole paragraph carries.
+// backticked tokens the whole paragraph carries. A paragraph that also states a closed set with no
+// binding names both requirements in one finding, so one edit satisfies both rules at once.
 function setFindingOf(paragraph, file) {
-  let counted = null;
-  for (const line of paragraph) {
-    for (const match of line.text.matchAll(COUNTED_SET)) {
-      counted = { count: match[1], noun: match[2], line: line.number };
-      break;
-    }
-    if (counted !== null) {
-      break;
-    }
-  }
+  const text = paragraph.map((line) => line.text).join('\n');
+  const counted = countedSetUnvalued(text);
   if (counted === null) {
     return null;
   }
-  const text = paragraph.map((line) => line.text).join('\n');
-  const tokens = text.match(BACKTICKED);
-  if (tokens !== null && tokens.length >= countValueOf(counted.count)) {
-    return null;
-  }
-  return makeFinding('SET_UNVALUED', file, counted.line, setUnvaluedMessage(counted.count, counted.noun));
+  const line = paragraph[0].number + text.slice(0, counted.index).split('\n').length - 1;
+  const message = claimsClosedSetUnbound(text)
+    ? combinedSetClaimMessage(counted.count, counted.noun)
+    : setUnvaluedMessage(counted.count, counted.noun);
+  return makeFinding('SET_UNVALUED', file, line, message);
 }
 
 /**

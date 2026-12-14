@@ -21,11 +21,9 @@ import { writeAtomic } from '../fs-utils.js';
 import { scanProject } from '../scan.js';
 import { NAME_PATTERN, TEMPLATE_FILES, holdsArtifact, substitute, templateText } from './new.js';
 
-// The artifacts a baseline writes, in the order the command writes them: the four author-facing
-// files and one contract file (Requirement 28.1, Q17). The scanner measures modules and schemas and
-// does not invent an interface, so the contract is the template's example operation — but it must
-// exist, because the generated `architecture.md` names it and a missing file is `ARCH_UNKNOWN_CONTRACT`
-// plus `CONTRACTS_EMPTY` against the baseline's own output.
+// The artifacts a baseline writes, in the order the command writes them: the same four the scaffold
+// writes. A baseline measures modules and schemas and does not invent an interface, so it writes no
+// contract; the contracts directory is created empty like `new` leaves it.
 const ARTIFACTS = TEMPLATE_FILES;
 
 const COMPONENTS_HEADING = /^##[ \t]+Components[ \t]*$/;
@@ -213,13 +211,13 @@ function replaceInventory(text, inventory) {
 
 // Write the artifacts, substituting the slug and the date in one pass and measuring the
 // architecture file. A file that already exists is `replaced`, a new one is `created`.
-function writeArtifacts(target, projectRoot, slug, inventory) {
+function writeArtifacts(target, projectRoot, slug, inventory, specsDir) {
   const date = new Date().toISOString().slice(0, 10);
   const actions = [];
   for (const relative of ARTIFACTS) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
-    let text = substitute(templateText(projectRoot, relative), slug, date);
+    let text = substitute(templateText(projectRoot, relative, specsDir), slug, date);
     if (relative === 'architecture.md') {
       text = replaceInventory(text, inventory);
     }
@@ -253,7 +251,8 @@ export async function run(name, argv, globals) {
   const root = typeof globals?.dir === 'string' && globals.dir !== '' ? globals.dir : '.';
   const projectRoot = path.resolve(root);
   const config = readConfig(root);
-  const target = path.resolve(projectRoot, resolveSpecsDir({ config }), slug);
+  const specsDir = resolveSpecsDir({ config });
+  const target = path.resolve(projectRoot, specsDir, slug);
 
   if (holdsArtifact(target) && !force) {
     const where = display(target, projectRoot);
@@ -263,7 +262,7 @@ export async function run(name, argv, globals) {
   // The scan runs before the artifacts are written, so a custom specs directory that the scanner
   // does not skip by name still cannot invent a module out of the files this run creates.
   const inventory = scanProject(projectRoot);
-  const actions = writeArtifacts(target, projectRoot, slug, inventory);
+  const actions = writeArtifacts(target, projectRoot, slug, inventory, specsDir);
 
   emit(slug, actions, inventory, globals?.json === true);
   return EXIT_OK;

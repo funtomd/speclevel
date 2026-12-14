@@ -4,8 +4,10 @@
 // reading behind the named lane are exercised, not a hand-built call.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -36,10 +38,7 @@ function project() {
 }
 
 function resolve(dir, args) {
-  return spawnSync(process.execPath, [CLI, '--dir', dir, 'resolve', ...args], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  });
+  return runCli(['--dir', dir, 'resolve', ...args], { cwd: ROOT });
 }
 
 // Every file under `dir`, relative and sorted, so a command that writes anything is a visible diff.
@@ -59,7 +58,8 @@ function snapshot(dir) {
   return found.sort();
 }
 
-test('a resolved text prints one line with the lane it read', () => {
+cases("a resolved text prints one line with the lane it read (+2)", {
+  "a resolved text prints one line with the lane it read": () => {
   const dir = project();
   try {
     const result = resolve(dir, ['write a spec for billing', '--slug', 'billing']);
@@ -69,9 +69,8 @@ test('a resolved text prints one line with the lane it read', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a resolved text without a lane prints the verb and the slug only', () => {
+},
+  "a resolved text without a lane prints the verb and the slug only": () => {
   const dir = project();
   try {
     const continue_ = resolve(dir, ['continue']);
@@ -84,9 +83,8 @@ test('a resolved text without a lane prints the verb and the slug only', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the derived slug is printed when no --slug is given', () => {
+},
+  "the derived slug is printed when no --slug is given": () => {
   const dir = project();
   try {
     const spec = resolve(dir, ['write a spec for billing']);
@@ -97,9 +95,13 @@ test('the derived slug is printed when no --slug is given', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a named specification supplies the lane of a `go` or `review`', () => {
+
+
+cases("a named specification supplies the lane of a `go` or `review` (+2)", {
+  "a named specification supplies the lane of a `go` or `review`": () => {
   const dir = project();
   try {
     assert.equal(resolve(dir, ['continue billing', '--slug', 'billing']).stdout, 'go billing, heavy lane\n');
@@ -112,12 +114,11 @@ test('a named specification supplies the lane of a `go` or `review`', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a text that matches no row prints the verb list and one question, and exits 0', () => {
+},
+  "a text that matches no row prints the verb list and one question, and exits 0": () => {
   const dir = project();
   try {
-    const result = resolve(dir, ['\u0434\u043e\u0431\u0430\u0432\u044c \u043c\u0438\u0433\u0440\u0430\u0446\u0438\u044e \u0442\u043e\u043a\u0435\u043d\u043e\u0432']);
+    const result = resolve(dir, ['a an the to every each becomes']);
     assert.equal(result.status, 0);
     assert.equal(result.stderr, '');
     assert.match(result.stdout, /^speclevel <verb> <argument>\n {2}/);
@@ -129,9 +130,8 @@ test('a text that matches no row prints the verb list and one question, and exit
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the JSON object carries the contract\'s keys in order for a clean match', () => {
+},
+  "the JSON object carries the contract's keys in order for a clean match": () => {
   const dir = project();
   try {
     const result = resolve(dir, ['write a spec for billing', '--slug', 'billing', '--json']);
@@ -155,12 +155,16 @@ test('the JSON object carries the contract\'s keys in order for a clean match', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('the JSON object of a miss carries the verb list and one question', () => {
+
+
+cases("the JSON object of a miss carries the verb list and one question (+2)", {
+  "the JSON object of a miss carries the verb list and one question": () => {
   const dir = project();
   try {
-    const result = resolve(dir, ['\u0434\u043e\u0431\u0430\u0432\u044c \u043c\u0438\u0433\u0440\u0430\u0446\u0438\u044e \u0442\u043e\u043a\u0435\u043d\u043e\u0432', '--json']);
+    const result = resolve(dir, ['a an the to every each becomes', '--json']);
     assert.equal(result.status, 0);
     const payload = JSON.parse(result.stdout);
     assert.equal(payload.verb, null);
@@ -171,9 +175,8 @@ test('the JSON object of a miss carries the verb list and one question', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a missing text is a usage error at exit 2 and writes nothing', () => {
+},
+  "a missing text is a usage error at exit 2 and writes nothing": () => {
   const dir = project();
   try {
     const before = snapshot(dir);
@@ -185,9 +188,8 @@ test('a missing text is a usage error at exit 2 and writes nothing', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the resolution creates nothing', () => {
+},
+  "the resolution creates nothing": () => {
   const dir = project();
   try {
     const before = snapshot(dir);
@@ -198,12 +200,16 @@ test('the resolution creates nothing', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The keyword rule at the command boundary: a wish no stored phrase carries is read for its first
 // intent word, and the printed answer shows both the line and the word that picked it, so an agent
 // can see the inference instead of guessing what happened.
-test('a wish no phrase carries prints the verb, the derived slug and the keyword that picked it', () => {
+cases("a wish no phrase carries prints the verb, the derived slug and the keyword that picked it (+2)", {
+  "a wish no phrase carries prints the verb, the derived slug and the keyword that picked it": () => {
   const dir = project();
   try {
     const result = resolve(dir, ['fix the broken undo']);
@@ -223,9 +229,8 @@ test('a wish no phrase carries prints the verb, the derived slug and the keyword
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the keyword rule takes the earlier row when a text carries two intents', () => {
+},
+  "the keyword rule takes the earlier row when a text carries two intents": () => {
   const dir = project();
   try {
     const result = resolve(dir, ['add a fix for the bug']);
@@ -235,17 +240,39 @@ test('the keyword rule takes the earlier row when a text carries two intents', (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a text neither a phrase nor a keyword carries keeps the verb list, the question and exit 0', () => {
+},
+  "a text naming only filler keeps the verb list, the question and exit 0": () => {
   const dir = project();
   try {
-    const result = resolve(dir, ['water the plants']);
+    const result = resolve(dir, ['the a an to every each becomes']);
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /no verb matches "water the plants"/);
-    const payload = JSON.parse(resolve(dir, ['water the plants', '--json']).stdout);
+    assert.match(result.stdout, /no verb matches "the a an to every each becomes"/);
+    const payload = JSON.parse(resolve(dir, ['the a an to every each becomes', '--json']).stdout);
     assert.equal(payload.verb, null);
     assert.equal(payload.note, null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+});
+
+
+
+// The two measured requests of the flow/reliability unit at the boundary: a feature sentence resolves
+// to `new` with an object slug, and a defect sentence still resolves to `fix`.
+test('a feature request with no intent word prints new and an object slug', () => {
+  const dir = project();
+  try {
+    assert.equal(
+      resolve(dir, ['add a priority to every task']).stdout,
+      'new priority-task\nno stored phrase matched; the keyword "add" picked new\n',
+    );
+    assert.equal(
+      resolve(dir, ['Removing a task becomes undoable']).stdout,
+      'new task-undoable\nno stored phrase matched; no defect word, so new\n',
+    );
+    assert.equal(resolve(dir, ['priority']).stdout.split('\n')[0], 'new priority');
+    assert.match(resolve(dir, ['the export fails']).stdout, /^fix export\n/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

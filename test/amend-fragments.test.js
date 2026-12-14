@@ -6,7 +6,7 @@
 // so the record is read defensively and this suite skips while it is absent (test/findings.test.js
 // reads its contract tables the same way).
 
-import { describe, it } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -70,44 +70,34 @@ const text = present ? readFileSync(AMENDMENT_PATH, 'utf8') : '';
 const { fields, bodyStart } = present ? parseFrontmatter(text) : { fields: {}, bodyStart: 0 };
 const fragments = present ? splitFragments(text) : [];
 
-describe('amendment 002 - the frozen text it moves', {
+test('amendment 002 - the frozen text it moves', {
   skip: present ? false : 'specs/ is not in this checkout',
 }, () => {
-  it('moves four fragments', () => {
-    assert.equal(fragments.length, 4);
+  assert.equal(fragments.length, 4, 'the amendment moves four fragments');
+
+  fragments.forEach((fragment, index) => {
+    const label = `fragment ${index + 1} (${fragment.file})`;
+    const target = path.join(SPEC_DIR, fragment.file);
+    assert.ok(existsSync(target), `${label} names a file that does not exist: ${target}`);
+    assert.notEqual(fragment.before, '', `${label} has a non-empty \`before\` block`);
+    assert.notEqual(fragment.after, '', `${label} has a non-empty \`after\` block`);
+    const frozen = normalise(readFileSync(target, 'utf8'));
+    assert.ok(frozen.includes(fragment.before), `${label}: its \`before\` block is not found verbatim in ${fragment.file}`);
   });
 
-  it('quotes every frozen text verbatim in the file its heading names', () => {
-    fragments.forEach((fragment, index) => {
-      const label = `fragment ${index + 1} (${fragment.file})`;
-      const target = path.join(SPEC_DIR, fragment.file);
-      assert.ok(existsSync(target), `${label} names a file that does not exist: ${target}`);
-      assert.notEqual(fragment.before, '', `${label} has a non-empty \`before\` block`);
-      assert.notEqual(fragment.after, '', `${label} has a non-empty \`after\` block`);
-      const frozen = normalise(readFileSync(target, 'utf8'));
-      assert.ok(frozen.includes(fragment.before), `${label}: its \`before\` block is not found verbatim in ${fragment.file}`);
-    });
-  });
+  assert.equal(fields.status, 'approved');
+  assert.match(String(fields.revision), /^\d+$/, 'the revision is an integer');
+  assert.deepEqual(
+    String(fields.affects).split(',').map((id) => id.trim()),
+    ['contracts/cli.md', 'contracts/findings.md'],
+    'affects carries exactly the two contract ids and no task number',
+  );
 
-  it('carries the record the lane accepts', () => {
-    assert.equal(fields.status, 'approved');
-    assert.match(String(fields.revision), /^\d+$/, 'the revision is an integer');
-    assert.deepEqual(
-      String(fields.affects).split(',').map((id) => id.trim()),
-      ['contracts/cli.md', 'contracts/findings.md'],
-      'affects carries exactly the two contract ids and no task number',
-    );
-  });
+  const cited = [...String(fields.evidence).matchAll(/([A-Za-z0-9_./-]+\.md):(\d+)/g)]
+    .map((match) => match[1]);
+  for (const file of ['specs/speclevel-mvp/intent.md', 'specs/speclevel-mvp/contracts/cli.md', 'specs/speclevel-mvp/contracts/findings.md']) {
+    assert.ok(cited.includes(file), `the evidence cites ${file}`);
+  }
 
-  it('names the line of each defect as file:line in its evidence', () => {
-    const cited = [...String(fields.evidence).matchAll(/([A-Za-z0-9_./-]+\.md):(\d+)/g)]
-      .map((match) => match[1]);
-    for (const file of ['specs/speclevel-mvp/intent.md', 'specs/speclevel-mvp/contracts/cli.md', 'specs/speclevel-mvp/contracts/findings.md']) {
-      assert.ok(cited.includes(file), `the evidence cites ${file}`);
-    }
-  });
-
-  it('names its author in its own paragraph', () => {
-    assert.match(text.slice(bodyStart), /^Author: \S+/m, 'the record has no author field, so its prose names one');
-  });
+  assert.match(text.slice(bodyStart), /^Author: \S+/m, 'the record has no author field, so its prose names one');
 });

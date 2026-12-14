@@ -170,3 +170,16 @@ export function setFields(text, patch) {
 
   return `${stringifyBlock(merged, block.eol)}${block.eol}${input.slice(block.bodyStart)}`;
 }
+
+// Removes the named keys from the leading block and keeps every other byte unchanged: a block that
+// does not open leaves the text exactly as it was.
+export function removeFields(text, keys) {
+  const input = stripBom(typeof text === 'string' ? text : '');
+  const block = scan(input);
+  if (!block) {
+    return input;
+  }
+  const remove = new Set((Array.isArray(keys) ? keys : [keys]).map(String));
+  const kept = [...block.fields.entries()].filter(([key]) => !remove.has(key));
+  return `${stringifyBlock(kept, block.eol)}${block.eol}${input.slice(block.bodyStart)}`;
+}

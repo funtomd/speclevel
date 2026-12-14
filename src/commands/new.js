@@ -13,28 +13,29 @@
 // `--source` records the request the specification is written from: the primary artifact's templates
 // carry an empty `source:` field, and the flag fills it in the same call, verbatim.
 
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
-import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
+import { isNonEmptyDir, writeAtomic } from '../fs-utils.js';
+import { substitute, templateText } from '../templates.js';
 
-const BUNDLED_TEMPLATES = fileURLToPath(new URL('../../assets/templates/', import.meta.url));
+export { substitute, templateText };
 
 // The slug the CLI accepts, and the compiled form of the same pattern for an error message. It is
 // exported because `raise`, `add` and `plan` resolve an existing specification by the same rule.
 export const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-// The five artifacts, in the order the scaffold writes them; every path is relative to a
-// specification directory, so the project copy and the bundled copy resolve the same way.
+// The four author-facing artifacts, in the order the scaffold writes them; every path is relative to
+// a specification directory, so the project copy and the bundled copy resolve the same way. `new`
+// writes no example contract: the contracts directory is created empty, because a specification whose
+// work touches no interface has no contract and an empty directory is not a finding.
 export const TEMPLATE_FILES = Object.freeze([
   'intent.md',
   'architecture.md',
   'tasks.md',
   'grill.md',
-  'contracts/example.md',
 ]);
 
 // The two lane values `--kind` takes. The light lane writes its brief and its plan — the brief is
@@ -63,10 +64,6 @@ const ARTIFACT_FILES = Object.freeze([
 ]);
 const ARTIFACT_DIRS = Object.freeze(['contracts', 'amendments']);
 
-// One pass over the original text. A token the replacer writes back is never rescanned, which is
-// what keeps the substitution single-pass.
-const TOKEN = /\{\{(name|date)\}\}/g;
-
 function usage(description) {
   return new CliError('E_USAGE', description);
 }
@@ -79,10 +76,13 @@ function parseArgs(argv) {
   let force = false;
   let kind;
   let source;
+  let walk = false;
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === '--force') {
       force = true;
+    } else if (token === '--walk') {
+      walk = true;
     } else if (token === '--kind') {
       const value = argv[index + 1];
       if (value === undefined) {
@@ -114,7 +114,7 @@ function parseArgs(argv) {
       positionals.push(token);
     }
   }
-  return { positionals, specsDir, force, kind, source };
+  return { positionals, specsDir, force, kind, source, walk };
 }
 
 // Exactly one positional, and it is the slug. Missing or extra is a usage error, never a guess.
@@ -144,17 +144,6 @@ export function holdsArtifact(target) {
   return ARTIFACT_DIRS.some((directory) => isNonEmptyDir(path.join(target, directory)));
 }
 
-// The project copy wins file by file; the bundled set is the fallback, never a merge.
-export function templateText(projectRoot, relative) {
-  const projectFile = path.join(projectRoot, 'specs', '_template', relative);
-  const source = existsSync(projectFile) ? projectFile : path.join(BUNDLED_TEMPLATES, relative);
-  return readText(source);
-}
-
-export function substitute(text, slug, date) {
-  return text.replace(TOKEN, (token, name) => (name === 'name' ? slug : date));
-}
-
 // `--source` fills the `source:` line the primary artifact's frontmatter carries, and adds the line
 // under the opening `---` of a template that predates the field. The value is written after every
 // token is substituted, so a request holding `{{name}}` is recorded as it was typed. The frontmatter
@@ -171,12 +160,25 @@ function withSource(text, source) {
   return text.replace(/^---(\r?\n)/, (opening, eol) => `${opening}${value}${eol}`);
 }
 
+// `--walk` asks the human for every stage of the walk instead of `requirements` alone: the primary
+// artifact's frontmatter carries `stages: walk`, the same field the stage command reads.
+function withWalk(text, walk) {
+  if (!walk) {
+    return text;
+  }
+  const value = 'stages: walk';
+  if (/^stages:.*$/m.test(text)) {
+    return text.replace(/^stages:.*$/m, () => value);
+  }
+  return text.replace(/^---(\r?\n)/, (opening, eol) => `${opening}${value}${eol}`);
+}
+
 // The path a reader types: relative to the project root, always with `/` separators.
 function display(file, projectRoot) {
   return path.relative(projectRoot, file).split(path.sep).join('/');
 }
 
-function scaffold(target, projectRoot, slug, kind, source) {
+function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
   const date = new Date().toISOString().slice(0, 10);
   const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
   const primary = PRIMARY_FILE[kind];
@@ -184,9 +186,17 @@ function scaffold(target, projectRoot, slug, kind, source) {
   for (const relative of files) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
-    const written = substitute(templateText(projectRoot, relative), slug, date);
-    writeAtomic(file, relative === primary ? withSource(written, source) : written);
+    const written = substitute(templateText(projectRoot, relative, specsDir), slug, date);
+    writeAtomic(
+      file,
+      relative === primary ? withWalk(withSource(written, source), walk) : written,
+    );
     actions.push({ path: display(file, projectRoot), status: existed ? 'replaced' : 'created' });
+  }
+  if (kind !== 'light') {
+    // No example contract is written (it was red on arrival); the empty directory is the heavy
+    // lane's, because a specification whose work touches no interface has no contract file.
+    mkdirSync(path.join(target, 'contracts'), { recursive: true });
   }
   return actions;
 }
@@ -200,7 +210,7 @@ function emit(command, actions, json) {
 }
 
 export async function run(name, argv, globals) {
-  const { positionals, specsDir, force, kind, source } = parseArgs(argv);
+  const { positionals, specsDir, force, kind, source, walk } = parseArgs(argv);
   // An unknown lane value is refused before a path is built, so a typo writes nothing.
   if (kind !== undefined && !KINDS.includes(kind)) {
     throw usage(`unknown --kind '${kind}'; expected ${KINDS.join(' or ')}`);
@@ -215,13 +225,14 @@ export async function run(name, argv, globals) {
 
   const config = readConfig(globals.dir);
   const projectRoot = path.resolve(globals.dir);
-  const target = path.resolve(projectRoot, resolveSpecsDir({ flag: specsDir, config }), slug);
+  const resolvedSpecsDir = resolveSpecsDir({ flag: specsDir, config });
+  const target = path.resolve(projectRoot, resolvedSpecsDir, slug);
 
   if (holdsArtifact(target) && !force) {
     const where = display(target, projectRoot);
     throw new CliError('E_SPEC_EXISTS', `${where} already holds a specification artifact; pass --force to overwrite`);
   }
 
-  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND, source), globals.json);
+  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND, source, resolvedSpecsDir, walk), globals.json);
   return EXIT_OK;
 }

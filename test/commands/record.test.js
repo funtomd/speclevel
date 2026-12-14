@@ -7,6 +7,7 @@
 // heading is not the highest numbered one is stale. Every refusal writes nothing and exits 2.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -83,7 +84,8 @@ function frontmatter(text) {
   }));
 }
 
-test('an approved round writes the four fields, records the scope and moves the status to approved', async () => {
+cases("an approved round writes the five fields, records the scope and moves the status to approved (+2)", {
+  "an approved round writes the five fields, records the scope and moves the status to approved": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-08', 'CHANGES REQUESTED', 1), round(2, '2026-12-09', 'APPROVED', 0)));
   try {
     const result = await record(dir, ['demo', '--scope', 'intent.md, tasks.md, contracts/cli.md, review.md', '--agreed-by', 'alex']);
@@ -104,21 +106,21 @@ test('an approved round writes the four fields, records the scope and moves the 
         'revision: 1',
         'verdict: APPROVED',
         'reviewed: 2026-12-09',
+        'reviewer: speclevel-review on `model`',
         'blockers: 0',
         'scope: intent.md, tasks.md, contracts/cli.md, review.md',
         'agreed_by: alex',
         'agreed_at: 2026-12-09',
         '---',
       ].join('\n'),
-      'every other field survives byte for byte, the four joined the block and the approval carries its attestation',
+      'every other field survives byte for byte, the five joined the block and the approval carries its attestation',
     );
     assert.equal(text.slice(block(text).length), '\n\n# Intent: demo\n\nThe demo specification.\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the two later verdicts record the date and the count and leave the status exactly as it was', async () => {
+},
+  "the two later verdicts record the date and the count and leave the status exactly as it was": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'CHANGES REQUESTED', 2), round(2, '2026-12-10', 'BLOCKED', 1)));
   try {
     const result = await record(dir, ['demo', '--scope', 'intent.md, review.md']);
@@ -134,9 +136,8 @@ test('the two later verdicts record the date and the count and leave the status 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an APPROVED that contradicts its own blocker count is a contradiction and writes nothing', async () => {
+},
+  "an APPROVED that contradicts its own blocker count is a contradiction and writes nothing": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 3)));
   try {
     const before = intentText(dir);
@@ -148,9 +149,13 @@ test('an APPROVED that contradicts its own blocker count is a contradiction and 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a last round with no verdict line is bad and writes nothing', async () => {
+
+
+cases("a last round with no verdict line is bad and writes nothing (+2)", {
+  "a last round with no verdict line is bad and writes nothing": async () => {
   const dir = project(['## Round 1 \u2014 2026-12-09 \u2014 speclevel-review', '', 'Nothing judged.', ''].join('\n'));
   try {
     const before = intentText(dir);
@@ -162,9 +167,8 @@ test('a last round with no verdict line is bad and writes nothing', async () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a ledger with no round and a ledger whose rounds are out of order are both refused', async () => {
+},
+  "a ledger with no round and a ledger whose rounds are out of order are both refused": async () => {
   const empty = project('# Review\n\nNo round yet.\n');
   const stale = project(ledgerOf(round(2, '2026-12-09', 'APPROVED', 0), round(1, '2026-12-08', 'APPROVED', 0)));
   try {
@@ -185,11 +189,8 @@ test('a ledger with no round and a ledger whose rounds are out of order are both
     rmSync(empty, { recursive: true, force: true });
     rmSync(stale, { recursive: true, force: true });
   }
-});
-
-// The flag itself is the first thing to fix, and the message says so: a missing `--scope` is its own
-// code, `E_RECORD_NO_SCOPE`, and the message names the flag to pass rather than a path to add.
-test('a round with no scope is refused with the flag it is missing', async () => {
+},
+  "a round with no scope is refused with the flag it is missing": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
     const before = intentText(dir);
@@ -208,11 +209,17 @@ test('a round with no scope is refused with the flag it is missing', async () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
+// The flag itself is the first thing to fix, and the message says so: a missing `--scope` is its own
+// code, `E_RECORD_NO_SCOPE`, and the message names the flag to pass rather than a path to add.
 
 // The two scope refusals are two facts, and the contract states both codes: the flag is missing, or
 // the list is incomplete. Merging them would leave one of the two documented codes unraised.
-test('a missing --scope and an incomplete scope are two codes', async () => {
+cases("a missing --scope and an incomplete scope are two codes (+2)", {
+  "a missing --scope and an incomplete scope are two codes": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
     // One more implied path so a scope that names only the intent is genuinely incomplete: the review
@@ -229,9 +236,8 @@ test('a missing --scope and an incomplete scope are two codes', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a slug no specification carries is E_SPEC_NOT_FOUND at exit 2', async () => {
+},
+  "a slug no specification carries is E_SPEC_NOT_FOUND at exit 2": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
   try {
     await assert.rejects(
@@ -241,7 +247,17 @@ test('a slug no specification carries is E_SPEC_NOT_FOUND at exit 2', async () =
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "an approval with no --agreed-by is E_RECORD_NO_ATTESTATION and writes nothing": async () => {
+  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
+  try {
+    await refused(dir, ['demo', '--scope', 'intent.md'], 'E_RECORD_NO_ATTESTATION');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
+
 
 // The approval is earned by the same conditions `status <spec> approved` applies: a state the
 // lifecycle allows, an `APPROVED` last round with zero blockers, and an attestor. A recorded
@@ -259,38 +275,25 @@ async function refused(dir, argv, code) {
   assert.equal(intentText(dir), before, 'a refusal writes nothing');
 }
 
-test('an approval with no --agreed-by is E_RECORD_NO_ATTESTATION and writes nothing', async () => {
-  const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)));
-  try {
-    await refused(dir, ['demo', '--scope', 'intent.md'], 'E_RECORD_NO_ATTESTATION');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
-test('an approval from draft is R_NOT_GRILLED even with an attestor, and writes nothing', async () => {
+cases("an approval from draft is R_NOT_GRILLED even with an attestor, and writes nothing (+2)", {
+  "an approval from draft is R_NOT_GRILLED even with an attestor, and writes nothing": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'draft');
   try {
     await refused(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION], 'R_NOT_GRILLED');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The guard that stops `record` writing fields into a unit whose status is not a lifecycle state at
-// all: an approval moves nothing it cannot name, and it writes nothing.
-test('an approval from a status outside the lifecycle is E_RECORD_STATE and writes nothing', async () => {
+},
+  "an approval from a status outside the lifecycle is E_RECORD_STATE and writes nothing": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'mystery');
   try {
     await refused(dir, ['demo', '--scope', 'intent.md', ...ATTESTATION], 'E_RECORD_STATE');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// Item 4 of the lifecycle cleanup: a round recorded while the work is under way writes its fields
-// and leaves the state alone, so `review --close` still finds the `in-progress` it requires.
-test('an approved round recorded under way keeps in-progress and review --close then works', async () => {
+},
+  "an approved round recorded under way keeps in-progress and review --close then works": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'in-progress');
   try {
     const result = await record(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION]);
@@ -308,10 +311,18 @@ test('an approved round recorded under way keeps in-progress and review --close 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
+// The guard that stops `record` writing fields into a unit whose status is not a lifecycle state at
+// all: an approval moves nothing it cannot name, and it writes nothing.
+
+// Item 4 of the lifecycle cleanup: a round recorded while the work is under way writes its fields
+// and leaves the state alone, so `review --close` still finds the `in-progress` it requires.
+
 // A state later than the work is left alone too: the round is recorded, the lifecycle does not move.
-test('an approved round from done records its fields and keeps done', async () => {
+cases("an approved round from done records its fields and keeps done (+2)", {
+  "an approved round from done records its fields and keeps done": async () => {
   const dir = project(ledgerOf(round(1, '2026-12-09', 'APPROVED', 0)), 'done');
   try {
     const result = await record(dir, ['demo', '--scope', 'intent.md, review.md', ...ATTESTATION]);
@@ -323,6 +334,44 @@ test('an approved round from done records its fields and keeps done', async () =
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "a recorded approval passes check with no critical and start accepts it": async () => {
+  const dir = greenProject();
+  const scope = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md, src/demo.js';
+  try {
+    const recorded = await record(dir, ['demo', '--scope', scope, ...ATTESTATION]);
+    assert.equal(recorded.code, 0);
+
+    const checked = await check(dir, ['specs/demo']);
+    assert.equal(checked.code, 0, `check exits 0, got ${checked.code}`);
+    assert.equal(checked.report.summary.critical, 0);
+
+    const started = await start(dir, ['demo', '--branch', 'feature/demo']);
+    assert.equal(started.code, 0);
+    assert.match(started.stdout, /^demo: approved -> in-progress$/m);
+    assert.match(intentText(dir), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "a scope that omits only task files nobody has written yet leaves check green": async () => {
+  const dir = greenProject();
+  // The pre-implementation round: `src/demo.js` is named by the tasks but does not exist, so a round
+  // that read the artifacts it has is complete. Requiring the file would make the criterion
+  // impossible by construction (`specs/schema-profiles-explore/measurements/spec-defect-scope-rule.md`).
+  const scope = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
+  try {
+    const recorded = await record(dir, ['demo', '--scope', scope, ...ATTESTATION]);
+    assert.equal(recorded.code, 0);
+
+    const checked = await check(dir, ['specs/demo']);
+    const narrow = checked.report.checked[0].findings.filter((finding) => finding.code === 'RECORD_SCOPE_NARROW');
+    assert.deepEqual(narrow, []);
+    assert.equal(checked.report.summary.critical, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
 
 // The integration proof the gate asked for: a specification the verb recorded is one `check` finds
@@ -350,6 +399,12 @@ kind: heavy
 status: grilled
 updated: 2026-12-09
 revision: 1
+stage-intent: agent
+stage-requirements: human
+stage-clarify: agent
+stage-design: agent
+stage-contracts: agent
+stage-tasks: agent
 ---
 
 # Intent: demo
@@ -480,48 +535,12 @@ async function start(dir, argv) {
   return { code, stdout: printed.join('') };
 }
 
-test('a recorded approval passes check with no critical and start accepts it', async () => {
-  const dir = greenProject();
-  const scope = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md, src/demo.js';
-  try {
-    const recorded = await record(dir, ['demo', '--scope', scope, ...ATTESTATION]);
-    assert.equal(recorded.code, 0);
 
-    const checked = await check(dir, ['specs/demo']);
-    assert.equal(checked.code, 0, `check exits 0, got ${checked.code}`);
-    assert.equal(checked.report.summary.critical, 0);
-
-    const started = await start(dir, ['demo', '--branch', 'feature/demo']);
-    assert.equal(started.code, 0);
-    assert.match(started.stdout, /^demo: approved -> in-progress$/m);
-    assert.match(intentText(dir), /^status: in-progress$/m);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a scope that omits only task files nobody has written yet leaves check green', async () => {
-  const dir = greenProject();
-  // The pre-implementation round: `src/demo.js` is named by the tasks but does not exist, so a round
-  // that read the artifacts it has is complete. Requiring the file would make the criterion
-  // impossible by construction (`specs/schema-profiles-explore/measurements/spec-defect-scope-rule.md`).
-  const scope = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
-  try {
-    const recorded = await record(dir, ['demo', '--scope', scope, ...ATTESTATION]);
-    assert.equal(recorded.code, 0);
-
-    const checked = await check(dir, ['specs/demo']);
-    const narrow = checked.report.checked[0].findings.filter((finding) => finding.code === 'RECORD_SCOPE_NARROW');
-    assert.deepEqual(narrow, []);
-    assert.equal(checked.report.summary.critical, 0);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 // Item G of the lifecycle cleanup: the file the task created after the round exists now, and it is
 // still not a required read. The delta-only round below is the control: it is refused.
-test('a scope that covers the artifacts and contracts is accepted even after a task wrote its output', async () => {
+cases("a scope that covers the artifacts and contracts is accepted even after a task wrote its output (+2)", {
+  "a scope that covers the artifacts and contracts is accepted even after a task wrote its output": async () => {
   const dir = greenProject();
   const scope = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
   try {
@@ -538,13 +557,8 @@ test('a scope that covers the artifacts and contracts is accepted even after a t
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The defect this case exists for: the command used to record whatever scope it was given and exit
-// 0, so a narrow round surfaced much later, as a `RECORD_SCOPE_NARROW` finding under `start`. The
-// command now makes the checker's own comparison itself, before it writes, and names every missing
-// path.
-test('a scope that omits paths the specification implies is E_RECORD_SCOPE_NARROW and names them all', async () => {
+},
+  "a scope that omits paths the specification implies is E_RECORD_SCOPE_NARROW and names them all": async () => {
   const dir = greenProject();
   try {
     const before = intentText(dir);
@@ -563,9 +577,8 @@ test('a scope that omits paths the specification implies is E_RECORD_SCOPE_NARRO
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a round heading written with a hyphen is recorded, not refused for a missing date', async () => {
+},
+  "a round heading written with a hyphen is recorded, not refused for a missing date": async () => {
   const ledger = [
     '## Round 1 - 2026-12-09 - speclevel-review on `model`',
     '',
@@ -580,7 +593,14 @@ test('a round heading written with a hyphen is recorded, not refused for a missi
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The defect this case exists for: the command used to record whatever scope it was given and exit
+// 0, so a narrow round surfaced much later, as a `RECORD_SCOPE_NARROW` finding under `start`. The
+// command now makes the checker's own comparison itself, before it writes, and names every missing
+// path.
+
 
 // The scope flag accepts every honest spelling of one set (the defect the speed-loop cell hit):
 // project-root-relative paths, a comma list PowerShell split into separate argv entries, and a
@@ -588,7 +608,8 @@ test('a round heading written with a hyphen is recorded, not refused for a missi
 
 const SCOPE = 'intent.md, architecture.md, contracts/core.md, tasks.md, grill.md, review.md';
 
-test('a project-root-relative --scope records the same set as the spec-relative one', async () => {
+cases("a project-root-relative --scope records the same set as the spec-relative one (+2)", {
+  "a project-root-relative --scope records the same set as the spec-relative one": async () => {
   const dir = greenProject();
   try {
     const rootRelative = 'specs/demo/intent.md, specs/demo/architecture.md, specs/demo/contracts/core.md, specs/demo/tasks.md, specs/demo/grill.md, specs/demo/review.md';
@@ -599,9 +620,8 @@ test('a project-root-relative --scope records the same set as the spec-relative 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an unquoted --scope split into separate arguments records every entry', async () => {
+},
+  "an unquoted --scope split into separate arguments records every entry": async () => {
   const dir = greenProject();
   try {
     const split = ['intent.md', 'architecture.md', 'contracts/core.md', 'tasks.md', 'grill.md', 'review.md'];
@@ -612,9 +632,8 @@ test('an unquoted --scope split into separate arguments records every entry', as
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a repeated --scope accumulates into one set', async () => {
+},
+  "a repeated --scope accumulates into one set": async () => {
   const dir = greenProject();
   try {
     const result = await record(dir, [
@@ -630,9 +649,13 @@ test('a repeated --scope accumulates into one set', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a split --scope that genuinely omits a path still refuses E_RECORD_SCOPE_NARROW', async () => {
+
+
+cases("a split --scope that genuinely omits a path still refuses E_RECORD_SCOPE_NARROW (+2)", {
+  "a split --scope that genuinely omits a path still refuses E_RECORD_SCOPE_NARROW": async () => {
   const dir = greenProject();
   try {
     const before = intentText(dir);
@@ -651,6 +674,43 @@ test('a split --scope that genuinely omits a path still refuses E_RECORD_SCOPE_N
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "record takes --scope repeated, inline, and with a space list on one flag": async () => {
+  const dir = greenProject();
+  try {
+    const result = await record(dir, [
+      'demo',
+      '--scope', 'intent.md',
+      '--scope', 'architecture.md, contracts/core.md',
+      '--scope=tasks.md, grill.md',
+      ...ATTESTATION,
+    ]);
+    assert.equal(result.code, 0, result.stdout);
+    assert.equal(frontmatter(intentText(dir)).scope, SPELLED);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "a spec-relative and a root-relative scope produce the same round": async () => {
+  const specRelative = greenProject();
+  const rootRelative = greenProject();
+  try {
+    const first = await record(specRelative, ['demo', '--scope', SPELLED, ...ATTESTATION]);
+    const second = await record(rootRelative, [
+      'demo',
+      '--scope',
+      'specs/demo/intent.md, specs/demo/architecture.md, specs/demo/contracts/core.md, specs/demo/tasks.md, specs/demo/grill.md',
+      ...ATTESTATION,
+    ]);
+    assert.equal(first.code, 0, first.stdout);
+    assert.equal(second.code, 0, second.stdout);
+    assert.equal(second.stdout, first.stdout, 'the two spellings print the same round line');
+    assert.equal(block(intentText(rootRelative)), block(intentText(specRelative)), 'and write the same fields');
+  } finally {
+    rmSync(specRelative, { recursive: true, force: true });
+    rmSync(rootRelative, { recursive: true, force: true });
+  }
+},
 });
 
 // The measured defect: an agent names exactly the implied paths and still hears
@@ -684,48 +744,13 @@ for (const [name, entries] of SPELLINGS) {
   });
 }
 
-test('record takes --scope repeated, inline, and with a space list on one flag', async () => {
-  const dir = greenProject();
-  try {
-    const result = await record(dir, [
-      'demo',
-      '--scope', 'intent.md',
-      '--scope', 'architecture.md, contracts/core.md',
-      '--scope=tasks.md, grill.md',
-      ...ATTESTATION,
-    ]);
-    assert.equal(result.code, 0, result.stdout);
-    assert.equal(frontmatter(intentText(dir)).scope, SPELLED);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 // The round a spelling produces is the round: the same files named spec-relative and root-relative
 // give the same line, the same stored scope and the same frontmatter, so a reader cannot tell which
 // one an agent typed.
-test('a spec-relative and a root-relative scope produce the same round', async () => {
-  const specRelative = greenProject();
-  const rootRelative = greenProject();
-  try {
-    const first = await record(specRelative, ['demo', '--scope', SPELLED, ...ATTESTATION]);
-    const second = await record(rootRelative, [
-      'demo',
-      '--scope',
-      'specs/demo/intent.md, specs/demo/architecture.md, specs/demo/contracts/core.md, specs/demo/tasks.md, specs/demo/grill.md',
-      ...ATTESTATION,
-    ]);
-    assert.equal(first.code, 0, first.stdout);
-    assert.equal(second.code, 0, second.stdout);
-    assert.equal(second.stdout, first.stdout, 'the two spellings print the same round line');
-    assert.equal(block(intentText(rootRelative)), block(intentText(specRelative)), 'and write the same fields');
-  } finally {
-    rmSync(specRelative, { recursive: true, force: true });
-    rmSync(rootRelative, { recursive: true, force: true });
-  }
-});
 
-test('a spelling that still omits a path is E_RECORD_SCOPE_NARROW naming it', async () => {
+cases("a spelling that still omits a path is E_RECORD_SCOPE_NARROW naming it (+1)", {
+  "a spelling that still omits a path is E_RECORD_SCOPE_NARROW naming it": async () => {
   const dir = greenProject();
   try {
     await assert.rejects(
@@ -740,11 +765,8 @@ test('a spelling that still omits a path is E_RECORD_SCOPE_NARROW naming it', as
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The defect this case exists for: `scopePaths` split one token on whitespace, so a quoted entry
-// was torn apart and a specification directory whose name holds a space could never be recorded.
-test('a quoted scope entry keeps the spaces of a specification directory name', async () => {
+},
+  "a quoted scope entry keeps the spaces of a specification directory name": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-record-space-'));
   try {
     write(
@@ -766,4 +788,8 @@ test('a quoted scope entry keeps the spaces of a specification directory name', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The defect this case exists for: `scopePaths` split one token on whitespace, so a quoted entry
+// was torn apart and a specification directory whose name holds a space could never be recorded.

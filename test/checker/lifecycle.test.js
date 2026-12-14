@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -44,7 +45,8 @@ function lines(findings) {
   return findings.map((finding) => finding.line);
 }
 
-test('stateOrdinal is the index of each state and null for anything else', () => {
+cases("stateOrdinal is the index of each state and null for anything else (+2)", {
+  "stateOrdinal is the index of each state and null for anything else": () => {
   assert.deepEqual([...LIFECYCLE_STATES], [
     'draft',
     'grilled',
@@ -59,9 +61,8 @@ test('stateOrdinal is the index of each state and null for anything else', () =>
   for (const value of ['Draft', 'draft ', 'finished', '', null, undefined, 3, {}]) {
     assert.equal(stateOrdinal(value), null, String(value));
   }
-});
-
-test('isForward is true only from a lower ordinal to a higher one', () => {
+},
+  "isForward is true only from a lower ordinal to a higher one": () => {
   for (let from = 0; from < LIFECYCLE_STATES.length; from += 1) {
     for (let to = 0; to < LIFECYCLE_STATES.length; to += 1) {
       const pair = `${LIFECYCLE_STATES[from]} -> ${LIFECYCLE_STATES[to]}`;
@@ -71,9 +72,8 @@ test('isForward is true only from a lower ordinal to a higher one', () => {
   assert.equal(isForward('draft', 'unknown'), false);
   assert.equal(isForward('unknown', 'shipped'), false);
   assert.equal(isForward(undefined, 'archived'), false);
-});
-
-test('the sha and date patterns are those of the contract', () => {
+},
+  "the sha and date patterns are those of the contract": () => {
   assert.equal(SHA_PATTERN.test('0a1b2c3'), true);
   assert.equal(SHA_PATTERN.test('a'.repeat(40)), true);
   assert.equal(SHA_PATTERN.test('abc123'), false);
@@ -82,11 +82,15 @@ test('the sha and date patterns are those of the contract', () => {
   assert.equal(DATE_PATTERN.test('2026-12-06'), true);
   assert.equal(DATE_PATTERN.test('2026-1-6'), false);
   assert.equal(DATE_PATTERN.test('06.12.2026'), false);
+},
 });
+
+
 
 // The source field is context, not a gate: present but empty is a placeholder at its own line, and
 // absent - every specification written before the field existed - reports nothing.
-test('SOURCE_MISSING: an empty source field warns at its line, an absent one produces nothing', () => {
+cases("SOURCE_MISSING: an empty source field warns at its line, an absent one produces nothing (+2)", {
+  "SOURCE_MISSING: an empty source field warns at its line, an absent one produces nothing": () => {
   const empty = doc('status: approved', 'source:', 'updated: 2026-12-06');
   assert.deepEqual(codes(checkLifecycle({ text: empty })), ['SOURCE_MISSING']);
   assert.equal(checkLifecycle({ text: empty })[0].line, 3);
@@ -97,9 +101,8 @@ test('SOURCE_MISSING: an empty source field warns at its line, an absent one pro
 
   const absent = doc('status: approved', 'updated: 2026-12-06');
   assert.deepEqual(checkLifecycle({ text: absent }), []);
-});
-
-test('a legal block has no findings', () => {
+},
+  "a legal block has no findings": () => {
   const text = doc(
     'status: approved',
     'branch:',
@@ -111,9 +114,8 @@ test('a legal block has no findings', () => {
     'blockers: 0',
   );
   assert.deepEqual(checkLifecycle({ text, file: 'specs/x/intent.md' }), []);
-});
-
-test('a text without a closed block yields only LIFECYCLE_NO_FRONTMATTER at line 1', () => {
+},
+  "a text without a closed block yields only LIFECYCLE_NO_FRONTMATTER at line 1": () => {
   for (const text of ['# Intent\n\nstatus: draft\n', '---\nstatus: draft\n', '', undefined, 42]) {
     const findings = checkLifecycle({ text });
     assert.deepEqual(codes(findings), ['LIFECYCLE_NO_FRONTMATTER'], String(text));
@@ -121,22 +123,24 @@ test('a text without a closed block yields only LIFECYCLE_NO_FRONTMATTER at line
     assert.equal(findings[0].severity, 'critical');
     assert.equal(findings[0].file, 'intent.md');
   }
+},
 });
 
-test('an absent status is LIFECYCLE_UNKNOWN_STATUS at line null', () => {
+
+
+cases("an absent status is LIFECYCLE_UNKNOWN_STATUS at line null (+2)", {
+  "an absent status is LIFECYCLE_UNKNOWN_STATUS at line null": () => {
   const findings = checkLifecycle({ text: doc('updated: 2026-12-06') });
   assert.deepEqual(codes(findings), ['LIFECYCLE_UNKNOWN_STATUS']);
   assert.equal(findings[0].line, null);
-});
-
-test('a status outside the eight states is LIFECYCLE_UNKNOWN_STATUS at its own line', () => {
+},
+  "a status outside the eight states is LIFECYCLE_UNKNOWN_STATUS at its own line": () => {
   const findings = checkLifecycle({ text: doc('updated: 2026-12-06', 'status: finished') });
   assert.deepEqual(codes(findings), ['LIFECYCLE_UNKNOWN_STATUS']);
   assert.equal(findings[0].line, 3);
   assert.equal(findings[0].severity, 'critical');
-});
-
-test('in-progress without a branch is LIFECYCLE_NO_BRANCH at the branch line', () => {
+},
+  "in-progress without a branch is LIFECYCLE_NO_BRANCH at the branch line": () => {
   const empty = checkLifecycle({ text: doc('status: in-progress', 'branch:', 'updated: 2026-12-06') });
   assert.deepEqual(codes(empty), ['LIFECYCLE_NO_BRANCH']);
   assert.equal(empty[0].line, 3);
@@ -144,16 +148,19 @@ test('in-progress without a branch is LIFECYCLE_NO_BRANCH at the branch line', (
   const absent = checkLifecycle({ text: doc('status: in-progress', 'updated: 2026-12-06') });
   assert.deepEqual(codes(absent), ['LIFECYCLE_NO_BRANCH']);
   assert.equal(absent[0].line, null);
+},
 });
 
-test('a named branch satisfies in-progress and shipped', () => {
+
+
+cases("a named branch satisfies in-progress and shipped (+2)", {
+  "a named branch satisfies in-progress and shipped": () => {
   assert.deepEqual(
     checkLifecycle({ text: doc('status: in-progress', 'branch: work/x', 'updated: 2026-12-06') }),
     [],
   );
-});
-
-test('shipped without a commit sha is LIFECYCLE_NO_COMMIT', () => {
+},
+  "shipped without a commit sha is LIFECYCLE_NO_COMMIT": () => {
   const absent = checkLifecycle({
     text: doc('status: shipped', 'branch: main', 'updated: 2026-12-06'),
   });
@@ -166,30 +173,35 @@ test('shipped without a commit sha is LIFECYCLE_NO_COMMIT', () => {
   assert.deepEqual(codes(malformed), ['LIFECYCLE_NO_COMMIT']);
   assert.equal(malformed[0].line, 4);
   assert.equal(malformed[0].severity, 'critical');
-});
-
-test('shipped with a valid sha has no findings', () => {
+},
+  "shipped with a valid sha has no findings": () => {
   const text = doc('status: shipped', 'branch: main', 'shipped: 0a1b2c3', 'updated: 2026-12-06');
   assert.deepEqual(checkLifecycle({ text }), []);
+},
 });
 
-test('a done specification is a known state: no branch and no commit are demanded', () => {
+
+
+cases("a done specification is a known state: no branch and no commit are demanded (+2)", {
+  "a done specification is a known state: no branch and no commit are demanded": () => {
   const text = doc('status: done', 'updated: 2026-12-06', 'agreed_by: alex', 'agreed_at: 2026-12-06');
   assert.deepEqual(checkLifecycle({ text }), []);
-});
-
-test('a done specification carrying its attestation has no attestation finding', () => {
+},
+  "a done specification carrying its attestation has no attestation finding": () => {
   const text = doc('status: done', 'updated: 2026-12-06', 'agreed_by: alex', 'agreed_at: 2026-12-06');
   assert.deepEqual(checkAttestation({ text }), []);
-});
-
-test('a done specification without the attestation is LIFECYCLE_NO_ATTESTATION at critical', () => {
+},
+  "a done specification without the attestation is LIFECYCLE_NO_ATTESTATION at critical": () => {
   const findings = checkAttestation({ text: doc('status: done', 'updated: 2026-12-06') });
   assert.deepEqual(codes(findings), ['LIFECYCLE_NO_ATTESTATION']);
   assert.equal(findings[0].severity, 'critical');
+},
 });
 
-test('one LIFECYCLE_BAD_DATE per offending date field, each at its own line', () => {
+
+
+cases("one LIFECYCLE_BAD_DATE per offending date field, each at its own line (+2)", {
+  "one LIFECYCLE_BAD_DATE per offending date field, each at its own line": () => {
   const findings = checkLifecycle({
     text: doc('status: draft', 'started: 06-12-2026', 'updated: 06.12.2026', 'archived: yesterday'),
   });
@@ -203,20 +215,22 @@ test('one LIFECYCLE_BAD_DATE per offending date field, each at its own line', ()
   assert.match(findings[1].message, /updated/);
   assert.match(findings[2].message, /archived/);
   assert.equal(findings[0].severity, 'warn');
-});
-
-test('an absent updated is LIFECYCLE_BAD_DATE at line null', () => {
+},
+  "an absent updated is LIFECYCLE_BAD_DATE at line null": () => {
   const findings = checkLifecycle({ text: doc('status: draft') });
   assert.deepEqual(codes(findings), ['LIFECYCLE_BAD_DATE']);
   assert.equal(findings[0].line, null);
-});
-
-test('an empty optional date is unset, not malformed', () => {
+},
+  "an empty optional date is unset, not malformed": () => {
   const text = doc('status: draft', 'started:', 'updated: 2026-12-06', 'archived:');
   assert.deepEqual(checkLifecycle({ text }), []);
+},
 });
 
-test('a verdict outside the closed vocabulary is LIFECYCLE_UNKNOWN_VERDICT at its line', () => {
+
+
+cases("a verdict outside the closed vocabulary is LIFECYCLE_UNKNOWN_VERDICT at its line (+2)", {
+  "a verdict outside the closed vocabulary is LIFECYCLE_UNKNOWN_VERDICT at its line": () => {
   const findings = checkLifecycle({
     text: doc('status: approved', 'updated: 2026-12-06', 'verdict: MAYBE'),
   });
@@ -227,9 +241,8 @@ test('a verdict outside the closed vocabulary is LIFECYCLE_UNKNOWN_VERDICT at it
     const text = doc('status: approved', 'updated: 2026-12-06', `verdict: ${verdict}`);
     assert.deepEqual(checkLifecycle({ text }), [], verdict);
   }
-});
-
-test('a value that is not a non-negative integer is LIFECYCLE_BAD_BLOCKERS', () => {
+},
+  "a value that is not a non-negative integer is LIFECYCLE_BAD_BLOCKERS": () => {
   for (const value of ['-1', '1.5', 'three']) {
     const text = doc('status: approved', 'updated: 2026-12-06', `blockers: ${value}`);
     const findings = checkLifecycle({ text });
@@ -240,9 +253,8 @@ test('a value that is not a non-negative integer is LIFECYCLE_BAD_BLOCKERS', () 
     const text = doc('status: approved', 'updated: 2026-12-06', `blockers: ${value}`);
     assert.deepEqual(checkLifecycle({ text }), [], value);
   }
-});
-
-test('archived needs nothing beyond status, but a written sha is still checked', () => {
+},
+  "archived needs nothing beyond status, but a written sha is still checked": () => {
   const plain = doc('status: archived', 'updated: 2026-12-06', 'archived: 2026-12-06');
   assert.deepEqual(checkLifecycle({ text: plain }), []);
 
@@ -254,15 +266,18 @@ test('archived needs nothing beyond status, but a written sha is still checked',
 
   const good = doc('status: archived', 'shipped: 0a1b2c3', 'updated: 2026-12-06');
   assert.deepEqual(checkLifecycle({ text: good }), []);
+},
 });
 
-test('superseded is the eighth state, after archived', () => {
+
+
+cases("superseded is the eighth state, after archived (+2)", {
+  "superseded is the eighth state, after archived": () => {
   assert.equal(stateOrdinal('superseded'), 7);
   assert.equal(isForward('archived', 'superseded'), true);
   assert.equal(isForward('superseded', 'draft'), false);
-});
-
-test('superseded without superseded_by is LIFECYCLE_NO_SUPERSEDED_BY at the field line', () => {
+},
+  "superseded without superseded_by is LIFECYCLE_NO_SUPERSEDED_BY at the field line": () => {
   const file = 'specs/x/intent.md';
   const absent = checkLifecycle({ text: doc('status: superseded', 'updated: 2026-12-06'), file });
   assert.deepEqual(codes(absent), ['LIFECYCLE_NO_SUPERSEDED_BY']);
@@ -278,9 +293,8 @@ test('superseded without superseded_by is LIFECYCLE_NO_SUPERSEDED_BY at the fiel
   assert.deepEqual(codes(empty), ['LIFECYCLE_NO_SUPERSEDED_BY']);
   assert.equal(empty[0].line, 4);
   assert.equal(empty[0].severity, 'critical');
-});
-
-test('superseded_by is resolved against specNames when they are provided', () => {
+},
+  "superseded_by is resolved against specNames when they are provided": () => {
   const text = doc('status: superseded', 'updated: 2026-12-06', 'superseded_by: other');
 
   assert.deepEqual(checkLifecycle({ text, specNames: ['other'] }), []);
@@ -292,9 +306,13 @@ test('superseded_by is resolved against specNames when they are provided', () =>
   assert.equal(named[0].line, 4);
   assert.equal(named[0].severity, 'critical');
   assert.match(named[0].message, /other/);
+},
 });
 
-test('a superseded specification still has its dates checked', () => {
+
+
+cases("a superseded specification still has its dates checked (+2)", {
+  "a superseded specification still has its dates checked": () => {
   const findings = checkLifecycle({
     text: doc('status: superseded', 'updated: 06.12.2026', 'superseded_by: other'),
     specNames: ['other'],
@@ -302,9 +320,8 @@ test('a superseded specification still has its dates checked', () => {
   assert.deepEqual(codes(findings), ['LIFECYCLE_BAD_DATE']);
   assert.equal(findings[0].line, 3);
   assert.equal(findings[0].severity, 'warn');
-});
-
-test('a finding is reported at the 1-based line of its key inside the block', () => {
+},
+  "a finding is reported at the 1-based line of its key inside the block": () => {
   const text = doc('updated: 2026-12-06', 'status: nope', 'reviewed: 2026-12-06', 'verdict: MAYBE');
   const findings = checkLifecycle({ text });
   assert.deepEqual(
@@ -314,9 +331,8 @@ test('a finding is reported at the 1-based line of its key inside the block', ()
       ['LIFECYCLE_UNKNOWN_VERDICT', 5],
     ],
   );
-});
-
-test('findings sort by line with the null line first, then by code', () => {
+},
+  "findings sort by line with the null line first, then by code": () => {
   const text = doc('status: nope', 'verdict: MAYBE');
   const findings = checkLifecycle({ text });
   assert.deepEqual(
@@ -327,28 +343,21 @@ test('findings sort by line with the null line first, then by code', () => {
       ['LIFECYCLE_UNKNOWN_VERDICT', 3],
     ],
   );
+},
 });
 
-test('every finding takes its severity from the catalogue', () => {
+
+
+cases("every finding takes its severity from the catalogue (+2)", {
+  "every finding takes its severity from the catalogue": () => {
   const text = doc('status: nope', 'started: x', 'updated:', 'verdict: MAYBE', 'blockers: -1');
   const findings = checkLifecycle({ text });
   assert.equal(findings.length, 5);
   for (const finding of findings) {
     assert.equal(finding.severity, severityOf(finding.code));
   }
-});
-
-// A `tasks.md` text with one task line per marker given, in order.
-function tasksText(...markers) {
-  return [
-    '# Tasks: demo',
-    '',
-    ...markers.map((marker, index) => `- [${marker}] ${index + 1}. Task ${index + 1}`),
-    '',
-  ].join('\n');
-}
-
-test('every task done while the status is still in-progress is LIFECYCLE_STATUS_DRIFT at warn, line null', () => {
+},
+  "every task done while the status is still in-progress is LIFECYCLE_STATUS_DRIFT at warn, line null": () => {
   const text = doc('status: in-progress', 'branch: work/x', 'updated: 2026-12-06');
   const tasks = parseTasks(tasksText('x', 'x', 'x'));
   const findings = checkLifecycle({ text, file: 'specs/x/intent.md', tasks });
@@ -358,9 +367,8 @@ test('every task done while the status is still in-progress is LIFECYCLE_STATUS_
   assert.equal(findings[0].file, 'specs/x/intent.md');
   assert.equal(findings[0].line, null);
   assert.equal(findings[0].message, 'every one of the 3 tasks is done while the status is in-progress');
-});
-
-test('a closed or not-yet-started status never drifts, even when every task is done', () => {
+},
+  "a closed or not-yet-started status never drifts, even when every task is done": () => {
   const states = [
     ['draft', []],
     ['grilled', []],
@@ -375,25 +383,37 @@ test('a closed or not-yet-started status never drifts, even when every task is d
     });
     assert.deepEqual(codes(findings), [], `${status} must not drift when every task is done`);
   }
+},
 });
 
-test('one open task suppresses the drift: ~ and a space both mean not done', () => {
+// A `tasks.md` text with one task line per marker given, in order.
+function tasksText(...markers) {
+  return [
+    '# Tasks: demo',
+    '',
+    ...markers.map((marker, index) => `- [${marker}] ${index + 1}. Task ${index + 1}`),
+    '',
+  ].join('\n');
+}
+
+
+
+cases("one open task suppresses the drift: ~ and a space both mean not done (+2)", {
+  "one open task suppresses the drift: ~ and a space both mean not done": () => {
   const text = doc('status: in-progress', 'branch: work/x', 'updated: 2026-12-06');
   for (const markers of [['~'], [' '], ['x', '~'], ['x', ' '], ['x', ' ', 'x']]) {
     assert.deepEqual(checkLifecycle({ text, tasks: parseTasks(tasksText(...markers)) }), [], markers.join('|'));
   }
-});
-
-test('a manual task counts by its marker: open suppresses the drift, done does not', () => {
+},
+  "a manual task counts by its marker: open suppresses the drift, done does not": () => {
   const text = doc('status: in-progress', 'branch: work/x', 'updated: 2026-12-06');
   const open = parseTasks('# Tasks: demo\n\n- [ ] 1. [M] Update the changelog\n');
   assert.deepEqual(checkLifecycle({ text, tasks: open }), []);
 
   const done = parseTasks('# Tasks: demo\n\n- [x] 1. [M] Update the changelog\n');
   assert.deepEqual(codes(checkLifecycle({ text, tasks: done })), ['LIFECYCLE_STATUS_DRIFT']);
-});
-
-test('shipped, archived and superseded never drift, whatever the tasks say', () => {
+},
+  "shipped, archived and superseded never drift, whatever the tasks say": () => {
   const tasks = parseTasks(tasksText('x', 'x'));
   const shipped = doc('status: shipped', 'branch: main', 'shipped: 0a1b2c3', 'updated: 2026-12-06');
   const archived = doc('status: archived', 'updated: 2026-12-06');
@@ -402,25 +422,27 @@ test('shipped, archived and superseded never drift, whatever the tasks say', () 
   assert.deepEqual(checkLifecycle({ text: shipped, tasks }), []);
   assert.deepEqual(checkLifecycle({ text: archived, tasks }), []);
   assert.deepEqual(checkLifecycle({ text: superseded, tasks, specNames: ['other'] }), []);
+},
 });
 
-test('an empty or absent task set never drifts: vacuous truth is not drift', () => {
+
+
+cases("an empty or absent task set never drifts: vacuous truth is not drift (+2)", {
+  "an empty or absent task set never drifts: vacuous truth is not drift": () => {
   const text = doc('status: grilled', 'updated: 2026-12-06');
   assert.deepEqual(checkLifecycle({ text }), []);
   assert.deepEqual(checkLifecycle({ text, tasks: null }), []);
   assert.deepEqual(checkLifecycle({ text, tasks: parseTasks('') }), []);
   assert.deepEqual(checkLifecycle({ text, tasks: parseTasks('# Tasks: demo\n\nNo tasks yet.\n') }), []);
-});
-
-test('an unknown status never drifts: the state itself is already a critical finding', () => {
+},
+  "an unknown status never drifts: the state itself is already a critical finding": () => {
   const findings = checkLifecycle({
     text: doc('status: finished', 'updated: 2026-12-06'),
     tasks: parseTasks(tasksText('x')),
   });
   assert.deepEqual(codes(findings), ['LIFECYCLE_UNKNOWN_STATUS']);
-});
-
-test('the drift sits beside the existing findings, it does not replace them', () => {
+},
+  "the drift sits beside the existing findings, it does not replace them": () => {
   const text = doc(
     'status: in-progress',
     'branch: work/x',
@@ -438,14 +460,18 @@ test('the drift sits beside the existing findings, it does not replace them', ()
       ['LIFECYCLE_BAD_BLOCKERS', 6],
     ],
   );
+},
 });
+
+
 
 test('the repository intent.md has no lifecycle finding', { skip: LIVE_INTENT.missing || false }, () => {
   const source = LIVE_INTENT.text;
   assert.deepEqual(checkLifecycle({ text: source, file: 'specs/speclevel-mvp/intent.md' }), []);
 });
 
-test('the primary artifact of the lane carries the status it reports', () => {
+cases("the primary artifact of the lane carries the status it reports (+1)", {
+  "the primary artifact of the lane carries the status it reports": () => {
   const tree = createMemoryTree({
     'specs/heavy/intent.md': '---\nstatus: approved\nupdated: 2026-12-06\n---\n\n# Intent\n',
     'specs/light/brief.md': '---\nstatus: in-progress\nbranch: work/light\nupdated: 2026-12-06\n---\n\n# Brief: demo\n',
@@ -459,11 +485,11 @@ test('the primary artifact of the lane carries the status it reports', () => {
   const discovered = discoverSpecs(tree, 'specs');
   assert.equal(discovered.specs.find((spec) => spec.name === 'heavy').status, 'approved');
   assert.equal(discovered.specs.find((spec) => spec.name === 'light').status, 'in-progress');
-});
-
-test('a light brief reports its own name when the frontmatter block is missing', () => {
+},
+  "a light brief reports its own name when the frontmatter block is missing": () => {
   const findings = checkLifecycle({ text: '# Brief: demo\n', file: 'brief.md' });
   assert.deepEqual(codes(findings), ['LIFECYCLE_NO_FRONTMATTER']);
   assert.equal(findings[0].file, 'brief.md');
   assert.equal(findings[0].message.startsWith('brief.md'), true);
+},
 });

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import {
@@ -43,11 +44,11 @@ const EXPECTED_TEXT = [
   '2 specs, 2 critical, 2 warn, 1 info',
 ].join('\n');
 
-test('renderText emits the exact contract lines for a two-spec report with a global bucket', () => {
+cases("renderText emits the exact contract lines for a two-spec report with a global bucket (+2)", {
+  "renderText emits the exact contract lines for a two-spec report with a global bucket": () => {
   assert.equal(renderText(sampleReport()), EXPECTED_TEXT);
-});
-
-test('renderText ends cleanly and carries no ANSI escapes by default', () => {
+},
+  "renderText ends cleanly and carries no ANSI escapes by default": () => {
   const report = sampleReport();
   const text = renderText(report);
 
@@ -55,9 +56,8 @@ test('renderText ends cleanly and carries no ANSI escapes by default', () => {
   assert.ok(!text.includes('\n\n\n'));
   assert.ok(!text.includes('\u001b'));
   assert.equal(renderText(report, { color: false }), text);
-});
-
-test('renderText closes with exactly one summary line from the report counters', () => {
+},
+  "renderText closes with exactly one summary line from the report counters": () => {
   const report = sampleReport();
   const { specs, critical, warn, info } = report.summary;
   const lines = renderText(report).split('\n');
@@ -65,9 +65,13 @@ test('renderText closes with exactly one summary line from the report counters',
   assert.equal(lines.at(-1), `${specs} specs, ${critical} critical, ${warn} warn, ${info} info`);
   assert.equal(lines.at(-1), '2 specs, 2 critical, 2 warn, 1 info');
   assert.equal(lines.filter((line) => line.endsWith(' info')).length, 1);
+},
 });
 
-test('renderText groups a specification block critical, then warn, then info', () => {
+
+
+cases("renderText groups a specification block critical, then warn, then info (+2)", {
+  "renderText groups a specification block critical, then warn, then info": () => {
   const lines = renderText(sampleReport()).split('\n');
   const critical = lines.indexOf('tasks.md:23 TASK_DUP_NUMBER task number 3 repeats');
   const warn = lines.indexOf('tasks.md:12 TASK_NO_TYPE task 3 has no _Type_ line');
@@ -75,9 +79,8 @@ test('renderText groups a specification block critical, then warn, then info', (
 
   assert.ok(critical !== -1 && warn !== -1 && info !== -1);
   assert.ok(critical < warn && warn < info);
-});
-
-test('renderText prints a null line as <file> <CODE> <message>', () => {
+},
+  "renderText prints a null line as <file> <CODE> <message>": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/x', [
     makeFinding('SPEC_EMPTY', 'intent.md', null, 'no artifact'),
@@ -88,23 +91,25 @@ test('renderText prints a null line as <file> <CODE> <message>', () => {
     '',
     '1 specs, 0 critical, 1 warn, 0 info',
   ]);
-});
-
-test('renderText omits the global block when it holds no findings', () => {
+},
+  "renderText omits the global block when it holds no findings": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/x', [
     makeFinding('SPEC_EMPTY', 'intent.md', null, 'no artifact'),
   ], {});
   assert.ok(!renderText(report).includes('<project>'));
+},
 });
 
-test('renderText still prints the heading of a checked specification with no findings', () => {
+
+
+cases("renderText still prints the heading of a checked specification with no findings (+2)", {
+  "renderText still prints the heading of a checked specification with no findings": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/clean', [], { tasks: 3 });
   assert.equal(renderText(report), 'specs/clean\n\n1 specs, 0 critical, 0 warn, 0 info');
-});
-
-test('renderJson is a single line wrapping the report unchanged', () => {
+},
+  "renderJson is a single line wrapping the report unchanged": () => {
   const report = sampleReport();
   const json = renderJson(report);
 
@@ -116,9 +121,8 @@ test('renderJson is a single line wrapping the report unchanged', () => {
   assert.equal(parsed.event, 'report');
   assert.deepEqual(Object.keys(parsed.report), Object.keys(report));
   assert.deepEqual(parsed.report, report);
-});
-
-test('renderJson keeps subset set by the caller, through sort and summarize', () => {
+},
+  "renderJson keeps subset set by the caller, through sort and summarize": () => {
   const report = sampleReport();
   report.subset = { files: ['tasks.md'], only: ['TASK_DUP_NUMBER'] };
 
@@ -131,24 +135,24 @@ test('renderJson keeps subset set by the caller, through sort and summarize', ()
 
   assert.deepEqual(report.subset, { files: ['tasks.md'], only: ['TASK_DUP_NUMBER'] });
   assert.equal(renderJson(report), withSubset);
+},
 });
 
-test('renderJson without subset adds no subset key', () => {
+
+
+cases("renderJson without subset adds no subset key (+2)", {
+  "renderJson without subset adds no subset key": () => {
   const parsed = JSON.parse(renderJson(sampleReport()));
   assert.equal(Object.hasOwn(parsed.report, 'subset'), false);
-});
-
-test('renderText names the principle register instead of counting zero specs', () => {
+},
+  "renderText names the principle register instead of counting zero specs": () => {
   const report = createReport('0.1.0');
   report.subset = 'principles';
   addGlobalFindings(report, [makeFinding('PRINCIPLE_COUNT', 'principles.md', null, 'too few rules')]);
 
   assert.match(renderText(report), /^principle register, 0 critical, 1 warn, 0 info$/m);
-});
-
-// The text renderer groups what repeats: one line per file, code and message, with the count and the
-// line numbers, so a cell carrying a dozen identical warnings pays for the sentence once.
-test('renderText collapses three identical findings into one counted line', () => {
+},
+  "renderText collapses three identical findings into one counted line": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/x', [
     makeFinding('INTENT_CHECK_UNNAMED', 'intent.md', 41, 'write (check: path > text in the file)'),
@@ -163,9 +167,15 @@ test('renderText collapses three identical findings into one counted line', () =
     '',
     '1 specs, 0 critical, 3 warn, 0 info',
   ]);
+},
 });
 
-test('renderText keeps two codes in one file on two lines, ordered by code', () => {
+
+// The text renderer groups what repeats: one line per file, code and message, with the count and the
+// line numbers, so a cell carrying a dozen identical warnings pays for the sentence once.
+
+cases("renderText keeps two codes in one file on two lines, ordered by code (+2)", {
+  "renderText keeps two codes in one file on two lines, ordered by code": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/x', [
     makeFinding('TASK_NO_TYPE', 'tasks.md', 12, 'task 3 has no _Type_ line'),
@@ -177,9 +187,8 @@ test('renderText keeps two codes in one file on two lines, ordered by code', () 
     'tasks.md:23 TASK_DUP_NUMBER task number 3 repeats',
     'tasks.md:12 TASK_NO_TYPE task 3 has no _Type_ line',
   ]);
-});
-
-test('renderText never merges findings whose sentences differ', () => {
+},
+  "renderText never merges findings whose sentences differ": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/x', [
     makeFinding('CONSTITUTION_UNANSWERED', 'tasks.md', 12, 'rule 1 is not answered in the Constitution Check'),
@@ -189,9 +198,8 @@ test('renderText never merges findings whose sentences differ', () => {
 
   const lines = renderText(report).split('\n').filter((line) => line.includes('CONSTITUTION_UNANSWERED'));
   assert.equal(lines.length, 2, lines.join('\n'));
-});
-
-test('renderJson keeps one element per finding while the text groups them', () => {
+},
+  "renderJson keeps one element per finding while the text groups them": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/x', [
     makeFinding('INTENT_CHECK_UNNAMED', 'intent.md', 21, 'write (check: path > text in the file)'),
@@ -204,12 +212,16 @@ test('renderJson keeps one element per finding while the text groups them', () =
   assert.equal(parsed.report.checked[0].findings.length, 3, 'the JSON contract is one element per finding');
   assert.deepEqual(parsed.report, report);
   assert.equal(renderText(report).split('\n').filter((line) => line.includes('INTENT_CHECK_UNNAMED')).length, 1);
+},
 });
+
+
 
 // A specification that rewrites existing files fires TASK_ALREADY_IMPLEMENTED on every open task, and
 // its sentences differ on purpose, so the collapse is by code: the text says it once on the first
 // triggering task with the count, and the JSON keeps the per-task fact.
-test('renderText prints TASK_ALREADY_IMPLEMENTED once with the count of the tasks it applies to', () => {
+cases("renderText prints TASK_ALREADY_IMPLEMENTED once with the count of the tasks it applies to (+1)", {
+  "renderText prints TASK_ALREADY_IMPLEMENTED once with the count of the tasks it applies to": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/x', [
     makeFinding(
@@ -246,9 +258,8 @@ test('renderText prints TASK_ALREADY_IMPLEMENTED once with the count of the task
     parsed.report.checked[0].findings.map((finding) => finding.line),
     [12, 18, 24],
   );
-});
-
-test('renderText leaves a single already-implemented task as its own sentence', () => {
+},
+  "renderText leaves a single already-implemented task as its own sentence": () => {
   const report = createReport('0.1.0');
   addSpecResult(report, 'specs/x', [
     makeFinding(
@@ -266,4 +277,5 @@ test('renderText leaves a single already-implemented task as its own sentence', 
     '',
     '1 specs, 0 critical, 0 warn, 1 info',
   ]);
+},
 });

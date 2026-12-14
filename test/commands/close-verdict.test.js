@@ -4,6 +4,7 @@
 // nothing, and the refusal leaves every byte of the primary artifact untouched.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -227,15 +228,14 @@ async function refusal(reviewText, named) {
   }
 }
 
-test('close refuses a closing round with CHANGES REQUESTED, naming the verdict', async () => {
+cases("close refuses a closing round with CHANGES REQUESTED, naming the verdict (+2)", {
+  "close refuses a closing round with CHANGES REQUESTED, naming the verdict": async () => {
   await refusal(review({ field: 'CHANGES REQUESTED', line: 'CHANGES REQUESTED' }), 'CHANGES REQUESTED');
-});
-
-test('close refuses a closing round whose only verdict is the base verdict line', async () => {
+},
+  "close refuses a closing round whose only verdict is the base verdict line": async () => {
   await refusal(review({ line: 'BLOCKED' }), 'BLOCKED');
-});
-
-test('close closes on an APPROVED closing round, in either verdict form', async () => {
+},
+  "close closes on an APPROVED closing round, in either verdict form": async () => {
   for (const log of [
     review({ field: 'APPROVED', line: 'APPROVED' }),
     review({ line: 'APPROVED' }),
@@ -251,4 +251,5 @@ test('close closes on an APPROVED closing round, in either verdict form', async 
       rmSync(dir, { recursive: true, force: true });
     }
   }
+},
 });

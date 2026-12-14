@@ -7,14 +7,19 @@
 // the only thing that may call a model. A verdict is a judgement, so the deterministic layer never
 // invents one.
 //
-// The same verb records the round it judged: when the ledger already carries an `APPROVED` round
-// with zero blockers and the caller passes `--scope`, `review` copies that round's fields into the
-// frontmatter and moves a `grilled` specification to `approved` — the behaviour `record` has, so the
-// normal flow needs no separate `record`. The command never writes the round itself; the agent wrote
-// it, and `review` copies it. A ledger with no round, or a round that is not `APPROVED`, falls through
-// to the door exactly as before, and `record` stays the explicit verb for a hand-written round. The
-// state is judged on every path before anything is written: a recording round on a `draft` is
-// `E_REVIEW_STATE`, because recording approves text and only the door may open a draft.
+// The same verb records the round it judged: when the caller passes `--scope`, `review` copies the
+// last round's fields into the frontmatter the merge gate reads — its verdict, its blockers, its
+// reviewer and its date — and moves a `grilled` specification to `approved` only when that round is
+// an approval with zero blockers. The command never writes the round itself; the agent wrote it, and
+// `review` copies it, whether the verdict opened the gate or sent the work back. A ledger it cannot
+// copy — no round, an out-of-order ledger, a round with no verdict or no date, a log no reader can
+// make a round out of — is `E_REVIEW_NOT_RECORDED` and a non-zero exit, because a door line printed
+// over an empty frontmatter reads as a recorded round. Without `--scope` the door keeps its one line
+// when the ledger holds no round yet, and names `review <spec> --scope` when one exists that is not
+// an approval, so the step that writes the frontmatter is never left to guesswork. `record` stays the
+// explicit verb for a hand-written round. The state is judged on every path before anything is
+// written: a recording round on a `draft` is `E_REVIEW_STATE`, because recording approves text and
+// only the door may open a draft.
 //
 // The command names the agent rather than the skill on purpose: the gate is a separate agent in a
 // child session, with no context of the author it judges, and that isolation is the whole point of
@@ -36,20 +41,23 @@
 //
 // The text round is the bare call and `--close` is its one kind flag, so a second `--close` is
 // `E_REVIEW_KIND`; a text-kind flag is not a flag this row carries and answers the boundary's
-// `E_USAGE`, and so does `--json`, because the door prints one line and declares no payload. A
-// closing round of a specification that is not `in-progress` is `E_REVIEW_STATE`, because a closing
-// review of work that never started judges nothing.
+// `E_USAGE`. The global `--json` prints the same result as one payload line, like every other verb: the
+// artifact, the kind and, when a round was copied, the line the text form prints. A closing round of a
+// specification that is not `in-progress` is `E_REVIEW_STATE`, because a closing review of work that
+// never started judges nothing.
 
 import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
+import { parseRounds } from '../checker/review.js';
+import { specificationScopePaths } from '../checker/record.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { writeAtomic } from '../fs-utils.js';
 import { createTree } from '../tree.js';
 import { transition } from '../lifecycle.js';
-import { approvingRound, consumeScope, recordRound, scopePaths } from './record.js';
+import { consumeScope, lastRound, recordRound, scopePaths } from './record.js';
 import { parseClosures } from './close.js';
 import { assertGrillIsGreen } from './transition.js';
 
@@ -77,6 +85,27 @@ function refusal(code, description, fix) {
   return new CliError(code, `${description}${suffix}`, EXIT_FINDINGS);
 }
 
+// The refusal a `--scope` call raises when the ledger holds no round it can copy: nothing reaches the
+// frontmatter, so the caller hears the reason instead of a door line it reads as a recording.
+function notRecorded(slug, reason) {
+  return refusal(
+    'E_REVIEW_NOT_RECORDED',
+    `review ${slug} --scope: no round could be recorded: ${reason}`,
+    `speclevel review ${slug}`,
+  );
+}
+
+// The facts both forms of the command report, so the text line and the payload cannot disagree.
+function resultPayload(slug, kind, artifact) {
+  return { event: 'result', command: 'review', name: slug, kind, artifact };
+}
+
+// The result in the form the caller asked for: the one line the text mode prints, or the one payload
+// object.
+function emitResult(out, json, payload, text) {
+  out(json ? `${JSON.stringify(payload)}\n` : text);
+}
+
 // `--dir` is lifted by the command boundary; what remains here is the slug, this command's
 // `--specs-dir`, its one kind flag `--close`, the `--scope` and `--agreed-by` a recording round
 // copies, and the `--owner` a closing round records. The review row of `contracts/cli.md` carries
@@ -86,6 +115,7 @@ function refusal(code, description, fix) {
 function parseArgs(argv) {
   const positionals = [];
   const scopeEntries = [];
+  let scopeGiven = false;
   let specsDir;
   let owner;
   let agreedBy;
@@ -139,7 +169,8 @@ function parseArgs(argv) {
       continue;
     }
     if (token === '--scope' || token.startsWith('--scope=')) {
-      const { entries, last } = consumeScope(tokens, index);
+      scopeGiven = true;
+      const { entries, last } = consumeScope(tokens, index, { allowEmpty: true });
       scopeEntries.push(...entries);
       index = last;
       continue;
@@ -169,7 +200,7 @@ function parseArgs(argv) {
     }
     positionals.push(token);
   }
-  return { positionals, specsDir, owner, scope: scopeEntries.length > 0 ? scopeEntries : undefined, agreedBy, kind: kind ?? KIND_TEXT, selfReview, reason };
+  return { positionals, specsDir, owner, scope: scopeEntries.length > 0 ? scopeEntries : undefined, scopeGiven, agreedBy, kind: kind ?? KIND_TEXT, selfReview, reason };
 }
 
 function pickName(positionals) {
@@ -263,6 +294,28 @@ function closingRoundText(number, date, reviewer, selfReview) {
   return lines.join('\n');
 }
 
+// The last round of the ledger when it carries a judgement that is not an approval, or null: a door
+// with no round prints its line, and a door over a round that asks for another pass names the verb
+// that records it. `parseRounds` never throws, so a log this cannot read as a round keeps the door
+// instead of turning it into the refusal `--scope` raises.
+function unapprovedRound(reviewText) {
+  const rounds = parseRounds(typeof reviewText === 'string' ? reviewText : '')
+    .filter((candidate) =>
+      !(typeof candidate.kind === 'string' && /^(stage|human|reopen):/.test(candidate.kind)));
+  const round = rounds.length === 0 ? null : rounds[rounds.length - 1];
+  if (round === null || round.verdict === null || round.verdict === 'APPROVED') {
+    return null;
+  }
+  return round;
+}
+
+// The line the door prints over a round it did not record: the round it sees, and the command that
+// writes it. `--scope` with no paths takes the specification's own scope, so no path is retyped.
+function unapprovedLine(slug, round) {
+  return `review ${slug} \u00b7 round ${round.number} \u00b7 verdict ${round.verdict}`
+    + ` \u00b7 record it with speclevel review ${slug} --scope\n`;
+}
+
 // The reason `--self-review` carries: mandatory, non-empty, and on one line, because it lands on one
 // field line of `review.md` and `close` compares it with its own `--reason`.
 function selfReviewReason(reason) {
@@ -287,24 +340,17 @@ function appendRound(existing, block) {
 
 export async function run(name, argv, globals = {}) {
   const options = globals !== null && typeof globals === 'object' ? globals : {};
+  const json = options.json === true;
   const out = typeof options.out === 'function' ? options.out : (text) => process.stdout.write(text);
   const rootDir = typeof options.dir === 'string' && options.dir !== '' ? options.dir : '.';
 
-  // This verb is a door: it prints the one line that starts the reviewing agent and carries no
-  // payload of its own. The row of `contracts/cli.md` therefore does not carry `--json`, and the
-  // boundary lifts that global for every verb before the command sees it, so the refusal belongs
-  // here: a flag the row does not accept is `E_USAGE` (`contracts/cli.md`, the error table).
-  if (options.json === true) {
-    throw usage("unknown flag '--json'");
-  }
-
-  const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, agreedBy, kind, selfReview, reason } = parseArgs(argv);
+  const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, scopeGiven, agreedBy, kind, selfReview, reason } = parseArgs(argv);
   const specName = pickName(positionals);
 
   // `--scope` records a text round and `--close` opens the closing round; the two are different
   // acts, and a closing round writes no field of the specification, so a scope beside `--close`
   // would be dropped silently. It is refused instead, naming both flags.
-  if (kind === KIND_CLOSE && scopeFlag !== undefined) {
+  if (kind === KIND_CLOSE && scopeGiven) {
     throw usage("review takes one kind: '--close' and '--scope' cannot be combined");
   }
   // The self-review exception belongs to the closing round alone: a text round is never written by
@@ -361,18 +407,30 @@ export async function run(name, argv, globals = {}) {
     if (ordinalOf(status) === null) {
       throw textRefusal(specName, status);
     }
-    // `review` records its own round: when the ledger already carries an `APPROVED` round with zero
-    // blockers and the caller passes the scope, the same verb copies the round into the fields the
-    // merge gate reads and moves a `grilled` specification to `approved`. The command never writes
-    // the round itself — the agent wrote it — and a ledger with no round or no approval falls through
-    // to the door exactly as before. `record` stays the explicit verb for a hand-written round. A
-    // draft is refused here rather than moved: recording approves text a round has not been run on.
-    if (scopeFlag !== undefined && approvingRound(typeof spec.files.review === 'string' ? spec.files.review : '')) {
+    // `review` records its own round: when the caller passes the scope, the same verb copies the last
+    // round into the fields the merge gate reads — the verdict, the blockers, the reviewer and the
+    // date, approved or not — and moves a `grilled` specification to `approved` only when that round
+    // is an approval with zero blockers. The command never writes the round itself — the agent wrote
+    // it — and a round it cannot copy is a refusal, never a door line: the frontmatter stays empty, so
+    // an exit 0 would report a recording that did not happen. A draft is refused here rather than
+    // moved: a recorded round on a draft would open a gate no round was let through.
+    if (scopeGiven) {
       if (status === 'draft') {
         throw draftRefusal(specName);
       }
-      const scope = scopePaths(scopeFlag);
-      out(recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' }));
+      try {
+        lastRound(typeof spec.files.review === 'string' ? spec.files.review : '');
+      } catch (error) {
+        if (error instanceof CliError) {
+          throw notRecorded(specName, error.description);
+        }
+        throw error;
+      }
+      const scope = scopeFlag !== undefined
+        ? scopePaths(scopeFlag)
+        : specificationScopePaths({ dir: spec.dir, files: spec.files, tree });
+      const line = recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' });
+      emitResult(out, json, { ...resultPayload(specName, kind, artifact), record: line.trim() }, line);
       return EXIT_OK;
     }
     // The text gate opens at `grilled`, and review is the verb that opens it: a draft moves forward
@@ -394,9 +452,35 @@ export async function run(name, argv, globals = {}) {
         writeAtomic(path.resolve(projectRoot, spec.dir, primary.file), moved.text);
       }
     }
+    // A round the ledger already carries and the caller did not record is named in one line, with
+    // the verb that writes it: a verdict of CHANGES REQUESTED is a step of the loop, not a closed
+    // door, and the merge gate reads the fields only once they are copied.
+    const pending = unapprovedRound(spec.files.review);
+    if (pending !== null) {
+      const fix = `speclevel review ${specName} --scope`;
+      emitResult(
+        out,
+        json,
+        {
+          ...resultPayload(specName, kind, artifact),
+          round: pending.number,
+          verdict: pending.verdict,
+          record: fix,
+        },
+        unapprovedLine(specName, pending),
+      );
+      return EXIT_OK;
+    }
   }
 
   const typed = kind === KIND_CLOSE ? `${specName} --close` : specName;
-  out(`review ${typed} \u00b7 ${artifact} \u00b7 run /speclevel-review ${specName}\n`);
+  // One payload line with the same facts the text form prints: the artifact the gate reads and the
+  // kind of round this call opens.
+  emitResult(
+    out,
+    json,
+    resultPayload(specName, kind, artifact),
+    `review ${typed} \u00b7 ${artifact} \u00b7 run /speclevel-review ${specName}\n`,
+  );
   return EXIT_OK;
 }

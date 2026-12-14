@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,30 +48,32 @@ function namesWholeWord(text, name) {
   return new RegExp(`(?<![A-Za-z0-9-])${escaped}(?![A-Za-z0-9-])`, 'i').test(text);
 }
 
-test('resolveBinding returns null when no usable binding is injected', () => {
+cases("resolveBinding returns null when no usable binding is injected (+2)", {
+  "resolveBinding returns null when no usable binding is injected": () => {
   assert.equal(resolveBinding(), null);
   assert.equal(resolveBinding(null), null);
   assert.equal(resolveBinding({}), null);
   assert.equal(resolveBinding({ binding: null }), null);
-});
-
-test('resolveBinding returns null for a half-implemented binding', () => {
+},
+  "resolveBinding returns null for a half-implemented binding": () => {
   const half = { spawn() {}, wait() {} };
   assert.equal(resolveBinding({ binding: half }), null);
   assert.equal(resolveBinding({ binding: { spawn() {}, wait() {}, collect: 'later' } }), null);
-});
-
-test('resolveBinding returns the object itself when all three operations are its own functions', () => {
+},
+  "resolveBinding returns the object itself when all three operations are its own functions": () => {
   const binding = { spawn() {}, wait() {}, collect() {} };
   assert.equal(resolveBinding({ binding }), binding);
+},
 });
 
-test('resolveBinding ignores an operation that is only inherited', () => {
+
+
+cases("resolveBinding ignores an operation that is only inherited (+2)", {
+  "resolveBinding ignores an operation that is only inherited": () => {
   const binding = Object.create({ spawn() {}, wait() {}, collect() {} });
   assert.equal(resolveBinding({ binding }), null);
-});
-
-test('localDelegation works in place and reports the round trip as done', async () => {
+},
+  "localDelegation works in place and reports the round trip as done": async () => {
   const delegation = localDelegation();
   assert.equal(delegation.note, 'D_NO_BINDING');
 
@@ -86,9 +89,8 @@ test('localDelegation works in place and reports the round trip as done', async 
   assert.equal(outcome.status, 'done');
   assert.equal(outcome.exitCode, 0);
   assert.ok(outcome.log.startsWith('D_NO_BINDING'));
-});
-
-test('localDelegation marks a non-zero exit as failed and keeps the log', async () => {
+},
+  "localDelegation marks a non-zero exit as failed and keeps the log": async () => {
   const delegation = localDelegation();
   await delegation.spawn({ ...ENVELOPE, task: '7' });
 
@@ -98,18 +100,21 @@ test('localDelegation marks a non-zero exit as failed and keeps the log', async 
   assert.equal(outcome.exitCode, 1);
   assert.ok(outcome.log.startsWith('D_NO_BINDING'));
   assert.ok(outcome.log.includes('verification failed'));
+},
 });
 
-test('localDelegation leaves changedFiles untouched', async () => {
+
+
+cases("localDelegation leaves changedFiles untouched (+2)", {
+  "localDelegation leaves changedFiles untouched": async () => {
   const delegation = localDelegation(ENVELOPE);
   const result = { exitCode: 0, log: '', changedFiles: ['src/delegation.js'] };
 
   const outcome = await delegation.collect(result);
   assert.deepEqual(result.changedFiles, ['src/delegation.js']);
   assert.equal('changedFiles' in outcome, false);
-});
-
-test('localDelegation does not throw without an envelope or a result', async () => {
+},
+  "localDelegation does not throw without an envelope or a result": async () => {
   const delegation = localDelegation(null);
 
   const handle = await delegation.spawn();
@@ -122,13 +127,15 @@ test('localDelegation does not throw without an envelope or a result', async () 
   const outcome = await delegation.collect();
   assert.equal(typeof outcome.status, 'string');
   assert.ok(outcome.log.startsWith('D_NO_BINDING'));
-});
-
-test('the module has no import statement at all', () => {
+},
+  "the module has no import statement at all": () => {
   assert.doesNotMatch(SOURCE, /^\s*import\b/m);
   assert.doesNotMatch(SOURCE, /\bfrom\s+['"]/);
   assert.doesNotMatch(SOURCE, /\brequire\s*\(/);
+},
 });
+
+
 
 test('the module reports no execution code beyond the in-place note', () => {
   const codes = SOURCE.match(/\bD_[A-Z_]+\b/g) ?? [];

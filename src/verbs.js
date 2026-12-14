@@ -79,6 +79,8 @@ export function helpText(table = verbTable()) {
   lines.push(pad('  speclevel --help', 'List the commands and the global flags'));
   for (const row of verbRows(table)) {
     lines.push(pad(`  speclevel ${row.usage}`, row.summary));
+    const flags = Array.isArray(row.flags) ? row.flags : [];
+    lines.push(`      flags: ${flags.length === 0 ? 'none' : flags.join(', ')}`);
   }
   lines.push('', 'Global flags:');
   lines.push(pad('  --dir <path>', 'Project root (default: .)'));
@@ -94,14 +96,20 @@ export function helpText(table = verbTable()) {
 // dispatch accepts instead of guessing from the whole table.
 export function verbHelp(row) {
   const flags = Array.isArray(row.flags) ? row.flags : [];
-  return [
+  const lines = [
     `speclevel ${row.usage}`,
     `  ${row.summary}`,
+  ];
+  if (typeof row.help === 'string' && row.help !== '') {
+    lines.push(`  ${row.help}`);
+  }
+  lines.push(
     '',
     `Flags: ${flags.length === 0 ? 'none' : flags.join(', ')}`,
     'Global flags: --dir <path>, --json, --help, --version',
     '',
-  ].join('\n');
+  );
+  return lines.join('\n');
 }
 
 // A refusal is a result of a precondition, not a fault: it names the code, the reason and the

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -61,11 +62,11 @@ function replaced(fixture, from, to) {
   return text;
 }
 
-test('a clean review.md with three ascending rounds produces no finding', () => {
+cases("a clean review.md with three ascending rounds produces no finding (+2)", {
+  "a clean review.md with three ascending rounds produces no finding": () => {
   assert.deepEqual(checkReview({ text: CLEAN }), []);
-});
-
-test('parseRounds reads number, date, agent, verdict, 1-based heading line and mode', () => {
+},
+  "parseRounds reads number, date, agent, verdict, 1-based heading line and mode": () => {
   assert.deepEqual(parseRounds(CLEAN), [
     {
       number: 1,
@@ -98,15 +99,18 @@ test('parseRounds reads number, date, agent, verdict, 1-based heading line and m
       selfReview: null,
     },
   ]);
-});
-
-test('a round carrying mode light parses the mode and produces no finding', () => {
+},
+  "a round carrying mode light parses the mode and produces no finding": () => {
   const text = replaced(CLEAN, '**Verdict: APPROVED**', '**Verdict: APPROVED** · mode light');
   assert.equal(parseRounds(text)[2].mode, 'light');
   assert.deepEqual(checkReview({ text }), []);
+},
 });
 
-test('a round carrying mode heavy parses the mode', () => {
+
+
+cases("a round carrying mode heavy parses the mode (+2)", {
+  "a round carrying mode heavy parses the mode": () => {
   const text = replaced(
     CLEAN,
     '**Verdict: APPROVED**',
@@ -114,15 +118,13 @@ test('a round carrying mode heavy parses the mode', () => {
   );
   assert.equal(parseRounds(text)[2].mode, 'heavy');
   assert.deepEqual(checkReview({ text }), []);
-});
-
-test('a mode outside light and heavy reads as null and produces no finding', () => {
+},
+  "a mode outside light and heavy reads as null and produces no finding": () => {
   const text = replaced(CLEAN, '**Verdict: APPROVED**', '**Verdict: APPROVED** · mode sideway');
   assert.equal(parseRounds(text)[2].mode, null);
   assert.deepEqual(checkReview({ text }), []);
-});
-
-test('a closing round keeps its shape and carries mode null when it has none', () => {
+},
+  "a closing round keeps its shape and carries mode null when it has none": () => {
   assert.deepEqual(parseRounds(CLOSING), [
     {
       number: 3,
@@ -136,16 +138,34 @@ test('a closing round keeps its shape and carries mode null when it has none', (
     },
   ]);
   assert.deepEqual(checkReview({ text: CLOSING }), []);
+},
 });
 
-test('ROUND_HEADING matches a numbered round but not a near-miss or a deeper heading', () => {
+
+
+cases("ROUND_HEADING matches a numbered round but not a near-miss or a deeper heading (+2)", {
+  "ROUND_HEADING matches a numbered round but not a near-miss or a deeper heading": () => {
   assert.equal(ROUND_HEADING.test('## Round 10 — 2026-12-03 — agent'), true);
   assert.equal(ROUND_HEADING.test('### Round 3 — 2026-12-03 — agent'), false);
   assert.equal(ROUND_HEADING.test('## Roundup'), false);
   assert.equal(ROUND_HEADING.test('## Round 3x'), false);
+},
+  "REVIEW_ROUND_OUT_OF_ORDER: a round number no greater than the previous one": () => {
+  const repeated = replaced(CLEAN, '## Round 2 —', '## Round 1 —');
+  assert.deepEqual(pairs(checkReview({ text: repeated })), [['REVIEW_ROUND_OUT_OF_ORDER', 9]]);
+
+  const decreasing = replaced(CLEAN, '## Round 3 —', '## Round 2 —');
+  assert.deepEqual(pairs(checkReview({ text: decreasing })), [['REVIEW_ROUND_OUT_OF_ORDER', 15]]);
+},
+  "REVIEW_ROUND_NO_VERDICT: a round without a verdict line": () => {
+  const text = replaced(CLEAN, '**Verdict: APPROVED**\n\n', '');
+  assert.deepEqual(pairs(checkReview({ text })), [['REVIEW_ROUND_NO_VERDICT', 15]]);
+},
 });
 
-test('the two real rounds parse with their dates and agents', { skip: LIVE_REVIEW.missing || false }, () => {
+test("the two real rounds parse with their dates and agents (+1)", { skip: LIVE_REVIEW.missing || false }, async () => {
+  // the two real rounds parse with their dates and agents
+  await (() => {
   const rounds = parseRounds(LIVE_REVIEW.text);
   assert.equal(rounds.length, 2);
   assert.deepEqual(
@@ -155,40 +175,30 @@ test('the two real rounds parse with their dates and agents', { skip: LIVE_REVIE
       [2, '2026-12-06', 'same agent and model', 'CHANGES REQUESTED', null],
     ],
   );
-});
-
-test('the real review.md of this specification produces no finding', { skip: LIVE_REVIEW.missing || false }, () => {
+})();
+  // the real review.md of this specification produces no finding
+  await (() => {
   const text = LIVE_REVIEW.text;
   assert.ok(text.length > 1000, 'the fixture is the specification this task implements');
   assert.deepEqual(checkReview({ text, file: 'specs/speclevel-mvp/review.md' }), []);
+})();
 });
 
-test('REVIEW_ROUND_OUT_OF_ORDER: a round number no greater than the previous one', () => {
-  const repeated = replaced(CLEAN, '## Round 2 —', '## Round 1 —');
-  assert.deepEqual(pairs(checkReview({ text: repeated })), [['REVIEW_ROUND_OUT_OF_ORDER', 9]]);
 
-  const decreasing = replaced(CLEAN, '## Round 3 —', '## Round 2 —');
-  assert.deepEqual(pairs(checkReview({ text: decreasing })), [['REVIEW_ROUND_OUT_OF_ORDER', 15]]);
-});
 
-test('REVIEW_ROUND_NO_VERDICT: a round without a verdict line', () => {
-  const text = replaced(CLEAN, '**Verdict: APPROVED**\n\n', '');
-  assert.deepEqual(pairs(checkReview({ text })), [['REVIEW_ROUND_NO_VERDICT', 15]]);
-});
 
-test('REVIEW_ROUND_NO_VERDICT: a verdict word outside the closed vocabulary', () => {
+cases("REVIEW_ROUND_NO_VERDICT: a verdict word outside the closed vocabulary (+2)", {
+  "REVIEW_ROUND_NO_VERDICT: a verdict word outside the closed vocabulary": () => {
   const text = replaced(CLEAN, '**Verdict: APPROVED**', '**Verdict: LGTM**');
   assert.deepEqual(pairs(checkReview({ text })), [['REVIEW_ROUND_NO_VERDICT', 15]]);
-});
-
-test('REVIEW_ROUND_INCOMPLETE: a heading without a date is one finding', () => {
+},
+  "REVIEW_ROUND_INCOMPLETE: a heading without a date is one finding": () => {
   const text = replaced(CLEAN, '## Round 3 — 2026-12-03 —', '## Round 3 —');
   const findings = checkReview({ text });
   assert.deepEqual(pairs(findings), [['REVIEW_ROUND_INCOMPLETE', 15]]);
   assert.match(findings[0].message, /no date/);
-});
-
-test('REVIEW_ROUND_INCOMPLETE: a heading without an agent is one finding', () => {
+},
+  "REVIEW_ROUND_INCOMPLETE: a heading without an agent is one finding": () => {
   const text = replaced(
     CLEAN,
     '## Round 3 — 2026-12-03 — `spec-oracle` on `model-b`',
@@ -197,9 +207,13 @@ test('REVIEW_ROUND_INCOMPLETE: a heading without an agent is one finding', () =>
   const findings = checkReview({ text });
   assert.deepEqual(pairs(findings), [['REVIEW_ROUND_INCOMPLETE', 15]]);
   assert.match(findings[0].message, /no agent/);
+},
 });
 
-test('findings come sorted by file, then line (null first), then code', () => {
+
+
+cases("findings come sorted by file, then line (null first), then code (+2)", {
+  "findings come sorted by file, then line (null first), then code": () => {
   const text = [
     '## Round 2 — 2026-12-01 — agent',
     '**Verdict: APPROVED**',
@@ -212,15 +226,13 @@ test('findings come sorted by file, then line (null first), then code', () => {
     ['REVIEW_ROUND_NO_VERDICT', 3],
     ['REVIEW_ROUND_OUT_OF_ORDER', 3],
   ]);
-});
-
-test('an absent or empty review.md produces no finding', () => {
+},
+  "an absent or empty review.md produces no finding": () => {
   for (const text of [undefined, null, '', '  \n\n']) {
     assert.deepEqual(checkReview({ text }), []);
   }
-});
-
-test('severity comes from the catalogue and the file argument is reported', () => {
+},
+  "severity comes from the catalogue and the file argument is reported": () => {
   const text = replaced(CLEAN, '**Verdict: APPROVED**', '**Verdict: LGTM**');
   const [finding] = checkReview({ text, file: 'specs/x/review.md' });
   assert.equal(finding.file, 'specs/x/review.md');
@@ -229,9 +241,13 @@ test('severity comes from the catalogue and the file argument is reported', () =
   assert.equal(severityOf('REVIEW_ROUND_NO_VERDICT'), 'critical');
   assert.equal(severityOf('REVIEW_ROUND_INCOMPLETE'), 'warn');
   assert.deepEqual([...REVIEW_VERDICTS], ['APPROVED', 'CHANGES REQUESTED', 'BLOCKED']);
+},
 });
 
-test('a closing round the author wrote under self-review is an info finding, and --strict escalates it', () => {
+
+
+cases("a closing round the author wrote under self-review is an info finding, and --strict escalates it (+2)", {
+  "a closing round the author wrote under self-review is an info finding, and --strict escalates it": () => {
   const text = replaced(
     CLOSING,
     '- reviewer: agent-3',
@@ -250,13 +266,11 @@ test('a closing round the author wrote under self-review is an info finding, and
   const [strict] = checkReview({ text, strict: true });
   assert.equal(strict.code, 'REVIEW_SELF_CLOSED');
   assert.equal(strict.severity, 'warn', '--strict escalates the observation to a warning');
-});
-
-test('a round without the self-review stamp produces no REVIEW_SELF_CLOSED', () => {
+},
+  "a round without the self-review stamp produces no REVIEW_SELF_CLOSED": () => {
   assert.deepEqual(checkReview({ text: CLOSING, strict: true }), []);
-});
-
-test('a round heading reads the same date and agent with an em dash, a double hyphen or a hyphen', () => {
+},
+  "a round heading reads the same date and agent with an em dash, a double hyphen or a hyphen": () => {
   const separators = ['\u2014', '--', '-'];
   for (const separator of separators) {
     const text = `# Review: demo\n\n## Round 1 ${separator} 2026-12-09 ${separator} spec-check on model\n\n**Verdict: APPROVED** \u00b7 0 blockers\n`;
@@ -265,4 +279,5 @@ test('a round heading reads the same date and agent with an em dash, a double hy
     assert.equal(round.agent, 'spec-check on model', `agent with ${JSON.stringify(separator)}`);
     assert.deepEqual(checkReview({ text }), [], `no finding with ${JSON.stringify(separator)}`);
   }
+},
 });

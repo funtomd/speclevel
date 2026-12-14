@@ -12,17 +12,18 @@
 //
 //   { "codes": [...], "lines": { "CODE": [line, ...] },
 //     "only": "tasks", "runner": "gate|discover|location|refs|assets|lifecycle|normform|ownership",
-//     "changed": [...] }
+//     "path": "docs", "changed": [...] }
 //
 //   - `only` narrows the run to one checker, the same way `check --only` does; the
 //     cases that name it hold one defect and no cross-checker echo;
 //   - `runner` picks a project-level entry point instead of `checkTree`: the merge
-//     gate, discovery, the outside-root scan, the source-reference scan, the
-//     installed assets (whose fixture is the project root alone), one
-//     specification's frontmatter (whose fixture carries `intent.md` at its root),
-//     the normal form's per-specification entry point or its ownership scan. A
-//     normal-form fixture holds the text that produces its one code and no
-//     project around it, so `only` names there the files the run reads;
+//     gate, discovery, the outside-root scan of the one named `path`, the
+//     source-reference scan, the installed assets (whose fixture is the project
+//     root alone), one specification's frontmatter (whose fixture carries
+//     `intent.md` at its root), the normal form's per-specification entry point or
+//     its ownership scan. A normal-form fixture holds the text that produces its
+//     one code and no project around it, so `only` names there the files the run
+//     reads;
 //   - without either key the fixture is checked by the whole pipeline.
 //
 // The last test walks the catalogue: a code no fixture produces fails the suite,
@@ -34,7 +35,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-import { CATALOGUE } from '../src/findings.js';
+import { CATALOGUE, severityOf } from '../src/findings.js';
 import { createMemoryTree } from '../src/tree.js';
 import { checkTree } from '../src/checker/index.js';
 import { checkAssets } from '../src/checker/assets.js';
@@ -87,7 +88,7 @@ function findingsFor(files, expected) {
     case 'discover':
       return discoverSpecs(tree, 'specs').findings;
     case 'location':
-      return scanLocations(tree, { specsDir: 'specs' });
+      return scanLocations(tree, { specsDir: 'specs', path: expected.path });
     case 'refs':
       return checkRefs({ tree, specs: discoverSpecs(tree, 'specs') });
     case 'assets':
@@ -139,6 +140,9 @@ const CASES = readdirSync(CORPUS)
 // The catalogue is carried ahead of its checkers by the plan's wave order, so a
 // code has no producing fixture until the task beside it lands its checker.
 const PENDING = {
+  // Retired: no checker emits it, because a specification without contracts is legal (the query is
+  // `contracts-empty`). The code stays in the catalogue, where the base contract's error table lists it.
+  CONTRACTS_EMPTY: 'retired',
   // task 6 - src/checker/schema.js
   SCHEMA_INVALID: 6,
   SCHEMA_VERSION: 6,
@@ -176,6 +180,10 @@ const PENDING = {
   // carries, so no fixture of this corpus can produce it. It stays in the ledger rather than in a
   // fixture.
   RUN_REDUNDANT_CHECK: 0,
+  // The register warning survives for a build whose shipped `principles.md` still carries a slot. This
+  // package ships six filled defaults, so no fixture tree can be "the shipped template with a slot" and
+  // no fixture produces the code; a project's own slot is `PRINCIPLE_PLACEHOLDER`, which has one.
+  PRINCIPLE_TEMPLATE_UNFILLED: 0,
 };
 
 function producedCodes() {
@@ -208,6 +216,19 @@ for (const name of CASES) {
         .filter((finding) => finding.code === code)
         .map((finding) => (finding.line === undefined ? null : finding.line));
       assert.deepEqual(sortLines(actual), sortLines(lines), `${name}: ${code} lines`);
+    }
+
+    for (const finding of findings) {
+      const softened = finding.code === 'INTENT_CHECK_FILE_MISSING'
+        || finding.code === 'INTENT_CHECK_TEST_MISSING';
+      assert.ok(
+        finding.severity === severityOf(finding.code) || (softened && finding.severity === 'warn'),
+        `${name}: ${finding.code} carries its catalogue severity`,
+      );
+      assert.ok(
+        typeof finding.message === 'string' && finding.message.trim() !== '',
+        `${name}: ${finding.code} carries its message`,
+      );
     }
   });
 }

@@ -3,6 +3,7 @@
 // contract at test time and are never typed here.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -185,8 +186,21 @@ function repositoryFiles() {
   return files;
 }
 
-test('a clean principles.md against a clean repository produces no finding', () => {
+cases("a clean principles.md against a clean repository produces no finding (+2)", {
+  "a clean principles.md against a clean repository produces no finding": () => {
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree: treeWith() }), []);
+},
+  "PRINCIPLES_MISSING: absent or empty text, at no line": () => {
+  for (const text of [undefined, null, '', '  \n\n']) {
+    assert.deepEqual(pairs(checkPrinciples({ text })), [['PRINCIPLES_MISSING', null]]);
+  }
+},
+  "PRINCIPLE_COUNT: fewer than five or more than nine rules": () => {
+  assert.deepEqual(pairs(checkPrinciples({ text: rulesText(4) })), [['PRINCIPLE_COUNT', null]]);
+  assert.deepEqual(pairs(checkPrinciples({ text: rulesText(10) })), [['PRINCIPLE_COUNT', null]]);
+  assert.deepEqual(checkPrinciples({ text: rulesText(5) }), []);
+  assert.deepEqual(checkPrinciples({ text: rulesText(9) }), []);
+},
 });
 
 test('the real principles.md and a tree of this repository produce no finding', { skip: SPEC_MISSING || false }, () => {
@@ -205,60 +219,50 @@ test('the real principles.md and a tree of this repository produce no finding', 
   assert.deepEqual(checkPrinciples({ text, tree }), []);
 });
 
-test('PRINCIPLES_MISSING: absent or empty text, at no line', () => {
-  for (const text of [undefined, null, '', '  \n\n']) {
-    assert.deepEqual(pairs(checkPrinciples({ text })), [['PRINCIPLES_MISSING', null]]);
-  }
-});
 
-test('PRINCIPLE_COUNT: fewer than five or more than nine rules', () => {
-  assert.deepEqual(pairs(checkPrinciples({ text: rulesText(4) })), [['PRINCIPLE_COUNT', null]]);
-  assert.deepEqual(pairs(checkPrinciples({ text: rulesText(10) })), [['PRINCIPLE_COUNT', null]]);
-  assert.deepEqual(checkPrinciples({ text: rulesText(5) }), []);
-  assert.deepEqual(checkPrinciples({ text: rulesText(9) }), []);
-});
 
 // Item F of the lifecycle cleanup: PowerShell and a plain keyboard write a hyphen, not the em dash.
 // The three write one grammar, and a register whose separator is the "wrong" one is not empty.
-test('a rule line accepts an em dash, a hyphen and a double hyphen as one separator', () => {
+cases("a rule line accepts an em dash, a hyphen and a double hyphen as one separator (+2)", {
+  "a rule line accepts an em dash, a hyphen and a double hyphen as one separator": () => {
   for (const separator of ['\u2014', '-', '--']) {
     const text = rulesText(9).replace(/ \u2014 /g, ` ${separator} `);
     assert.equal(parseRules(text).length, 9, `the ${JSON.stringify(separator)} separator reads nine rules`);
     assert.deepEqual(pairs(checkPrinciples({ text })), [], `and produces no finding`);
   }
-});
-
-test('PRINCIPLE_COUNT names the separator when it parsed no rule at all', () => {
+},
+  "PRINCIPLE_COUNT names the separator when it parsed no rule at all": () => {
   const text = rulesText(9).replace(/ \u2014 /g, ' : ');
   const finding = checkPrinciples({ text }).find((entry) => entry.code === 'PRINCIPLE_COUNT');
 
   assert.ok(finding, 'a register the grammar cannot read is still a count finding');
   assert.match(finding.message, /a rule line reads/);
   assert.match(finding.message, /em dash, a hyphen or a double hyphen/);
-});
-
-test('PRINCIPLE_NO_CHECK: a rule block without a Check line, at the rule line', () => {
+},
+  "PRINCIPLE_NO_CHECK: a rule block without a Check line, at the rule line": () => {
   const text = replaced(CLEAN, '   Check: mechanical no-dependencies\n', '');
   assert.deepEqual(pairs(checkPrinciples({ text })), [
     ['PRINCIPLE_NO_CHECK', lineOf(CLEAN, '1. **No runtime dependencies**')],
   ]);
+},
 });
 
-test('PRINCIPLE_UNKNOWN_CHECK: a mechanical id outside the registry', () => {
+
+
+cases("PRINCIPLE_UNKNOWN_CHECK: a mechanical id outside the registry (+2)", {
+  "PRINCIPLE_UNKNOWN_CHECK: a mechanical id outside the registry": () => {
   const text = replaced(CLEAN, 'mechanical no-dependencies', 'mechanical made-up-check');
   assert.deepEqual(pairs(checkPrinciples({ text })), [
     ['PRINCIPLE_UNKNOWN_CHECK', lineOf(CLEAN, 'Check: mechanical no-dependencies')],
   ]);
-});
-
-test('PRINCIPLE_UNKNOWN_CHECK: a review rule with no question', () => {
+},
+  "PRINCIPLE_UNKNOWN_CHECK: a review rule with no question": () => {
   const text = replaced(CLEAN, 'Check: mechanical language-boundaries', 'Check: review');
   assert.deepEqual(pairs(checkPrinciples({ text })), [
     ['PRINCIPLE_UNKNOWN_CHECK', lineOf(CLEAN, 'Check: mechanical language-boundaries')],
   ]);
-});
-
-test('the grammar is validated without a tree and the mechanical checks are skipped', () => {
+},
+  "the grammar is validated without a tree and the mechanical checks are skipped": () => {
   // The clean text names a missing package.json, a missing log and everything
   // else, yet without a tree only the grammar is judged.
   assert.deepEqual(checkPrinciples({ text: CLEAN }), []);
@@ -266,9 +270,13 @@ test('the grammar is validated without a tree and the mechanical checks are skip
   assert.deepEqual(pairs(checkPrinciples({ text: broken })), [
     ['PRINCIPLE_UNKNOWN_CHECK', lineOf(CLEAN, 'Check: mechanical no-dependencies')],
   ]);
+},
 });
 
-test('parseRules reads the real rules: numbers, titles, statements and checks', () => {
+
+
+cases("parseRules reads the real rules: numbers, titles, statements and checks (+2)", {
+  "parseRules reads the real rules: numbers, titles, statements and checks": () => {
   const rules = parseRules(readFileSync(REAL_PRINCIPLES, 'utf8'));
   assert.equal(rules.length, 9);
   assert.deepEqual(
@@ -291,6 +299,27 @@ test('parseRules reads the real rules: numbers, titles, statements and checks', 
     ['no-dependencies', 'no-provenance', 'grilled-log', 'error-conditions', 'spec-root', 'language-boundaries'],
   );
   assert.equal(rules.filter((rule) => rule.check?.kind === 'review').length, 3);
+},
+  "the six mechanical checks are exactly the closed registry": () => {
+  assert.deepEqual([...MECHANICAL_CHECKS], [
+    'no-dependencies',
+    'no-provenance',
+    'grilled-log',
+    'error-conditions',
+    'spec-root',
+    'language-boundaries',
+  ]);
+  assert.equal(new Set(MECHANICAL_CHECKS).size, 6);
+  assert.equal(Object.isFrozen(MECHANICAL_CHECKS), true);
+},
+  "no-dependencies: a declared dependency fires principle 1": () => {
+  const tree = treeWith({
+    'package.json': '{\n  "name": "demo",\n  "dependencies": { "left-pad": "1.0.0" }\n}\n',
+  });
+  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 1, 'no-dependencies');
+  assert.equal(violation.line, lineOf(CLEAN, '1. **No runtime dependencies**'));
+  assert.match(violation.message, /package\.json declares dependencies/);
+},
 });
 
 test('the forbidden-name list is data in the contract, read at call time', { skip: LIVE_CONTRACT.missing || false }, () => {
@@ -316,58 +345,40 @@ test('the forbidden-name list is data in the contract, read at call time', { ski
   assert.deepEqual(readForbiddenNames(undefined), []);
 });
 
-test('the six mechanical checks are exactly the closed registry', () => {
-  assert.deepEqual([...MECHANICAL_CHECKS], [
-    'no-dependencies',
-    'no-provenance',
-    'grilled-log',
-    'error-conditions',
-    'spec-root',
-    'language-boundaries',
-  ]);
-  assert.equal(new Set(MECHANICAL_CHECKS).size, 6);
-  assert.equal(Object.isFrozen(MECHANICAL_CHECKS), true);
-});
 
-test('no-dependencies: a declared dependency fires principle 1', () => {
-  const tree = treeWith({
-    'package.json': '{\n  "name": "demo",\n  "dependencies": { "left-pad": "1.0.0" }\n}\n',
-  });
-  const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 1, 'no-dependencies');
-  assert.equal(violation.line, lineOf(CLEAN, '1. **No runtime dependencies**'));
-  assert.match(violation.message, /package\.json declares dependencies/);
-});
 
-test('no-provenance: the scan follows the list the contract carries', () => {
+cases("no-provenance: the scan follows the list the contract carries (+2)", {
+  "no-provenance: the scan follows the list the contract carries": () => {
   const tree = treeWith({ 'src/tool.js': `// built on ${FIXTURE_NAME}\n` });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 2, 'no-provenance');
   assert.equal(violation.line, lineOf(CLEAN, '2. **No external toolkit is named**'));
   assert.ok(violation.message.includes('src/tool.js:1'));
-});
-
-test('no-provenance: the contract and the packaging test hold the names as data', () => {
+},
+  "no-provenance: the contract and the packaging test hold the names as data": () => {
   const tree = treeWith({
     // The contract file already carries the name; the packaging test asserts the
     // list. Neither may trip the scan.
     'test/packaging.test.js': `const name = "${FIXTURE_NAME}";\n`,
   });
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
-});
-
-test('grilled-log: a missing log fires principle 3', () => {
+},
+  "grilled-log: a missing log fires principle 3": () => {
   const tree = createMemoryTree(without('specs/demo/grill.md'));
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 3, 'grilled-log');
   assert.ok(violation.message.includes('specs/demo/grill.md does not exist'));
+},
 });
 
-test('grilled-log: fewer than three answered questions fires principle 3', () => {
+
+
+cases("grilled-log: fewer than three answered questions fires principle 3 (+2)", {
+  "grilled-log: fewer than three answered questions fires principle 3": () => {
   const short = GRILL.slice(0, GRILL.indexOf('### Q3.'));
   const tree = treeWith({ 'specs/demo/grill.md': short });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 3, 'grilled-log');
   assert.ok(violation.message.includes('fewer than three'));
-});
-
-test('error-conditions: an empty condition fires principle 4', () => {
+},
+  "error-conditions: an empty condition fires principle 4": () => {
   const bad = `# Bad contract
 
 ## Errors
@@ -380,9 +391,8 @@ test('error-conditions: an empty condition fires principle 4', () => {
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 4, 'error-conditions');
   assert.ok(violation.message.includes('specs/demo/contracts/bad.md:7'));
   assert.ok(violation.message.includes('BAD_CODE'));
-});
-
-test('spec-root: agent assets and the bundled template set are never artifacts', () => {
+},
+  "spec-root: agent assets and the bundled template set are never artifacts": () => {
   const tree = treeWith({
     '.opencode/agents/review.md': '# Review agent\n',
     '.claude/skills/speclevel/SKILL.md': '# Speclevel skill\n',
@@ -390,68 +400,74 @@ test('spec-root: agent assets and the bundled template set are never artifacts',
     'assets/templates/intent.md': '# Intent template\n',
   });
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
+},
 });
 
-test('spec-root: intent.md outside the roots fires principle 5', () => {
+
+
+cases("spec-root: intent.md outside the roots fires principle 5 (+2)", {
+  "spec-root: intent.md outside the roots fires principle 5": () => {
   const tree = treeWith({ 'docs/intent.md': '# Intent\n' });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
   assert.ok(violation.message.includes('docs/intent.md'));
-});
-
-test('spec-root: two artifacts outside the roots fire principle 5', () => {
+},
+  "spec-root: two artifacts outside the roots fire principle 5": () => {
   const tree = treeWith({
     'docs/tasks.md': '# Tasks\n',
     'docs/grill.md': '# Grill\n',
   });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
   assert.ok(violation.message.includes('docs/tasks.md'));
-});
-
-test('spec-root: a single artifact of any kind outside the roots fires principle 5', () => {
+},
+  "spec-root: a single artifact of any kind outside the roots fires principle 5": () => {
   for (const file of ['docs/tasks.md', 'docs/review.md']) {
     const tree = treeWith({ [file]: '# Doc\n' });
     const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
     assert.ok(violation.message.includes(file), violation.message);
   }
+},
 });
 
-test('spec-root: an artifact beside contracts/ outside the roots fires principle 5', () => {
+
+
+cases("spec-root: an artifact beside contracts/ outside the roots fires principle 5 (+2)", {
+  "spec-root: an artifact beside contracts/ outside the roots fires principle 5": () => {
   const tree = treeWith({
     'docs/architecture.md': '# Architecture\n',
     'docs/contracts/api.md': '# API contract\n',
   });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
   assert.ok(violation.message.includes('docs/architecture.md'));
-});
-
-test('spec-root: a non-empty contracts directory outside the roots fires principle 5', () => {
+},
+  "spec-root: a non-empty contracts directory outside the roots fires principle 5": () => {
   const tree = treeWith({ 'docs/contracts/api.md': '# API contract\n' });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
   assert.ok(violation.message.includes('docs/contracts/'));
-});
-
-test('spec-root: an artifact under a dot-directory outside the allowlist fires principle 5', () => {
+},
+  "spec-root: an artifact under a dot-directory outside the allowlist fires principle 5": () => {
   const tree = treeWith({ '.mystery/review.md': '# Review agent\n' });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
   assert.ok(violation.message.includes('.mystery/review.md'));
+},
 });
 
-test('spec-root: a specification under the test fixture tree is data, not a finding', () => {
+
+
+cases("spec-root: a specification under the test fixture tree is data, not a finding (+2)", {
+  "spec-root: a specification under the test fixture tree is data, not a finding": () => {
   const intent = `---\nstatus: draft\n---\n\n# Intent\n\n## Scope\n\nA fixture input, never a specification of this project.\n`;
   const tree = treeWith({ 'test/fixtures/one/specs/demo/intent.md': intent });
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
-});
-
-test('spec-root: the fixture exemption does not cover a directory outside the roots', () => {
+},
+  "spec-root: the fixture exemption does not cover a directory outside the roots": () => {
   const tree = treeWith({
     'test/fixtures/one/specs/demo/intent.md': '# Intent\n',
     'docs/tasks.md': '# Tasks\n',
   });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 5, 'spec-root');
   assert.ok(violation.message.includes('docs/tasks.md'), violation.message);
-});
-
-test('error-conditions: an empty condition in a fixture contract is data', () => {
+},
+  "error-conditions: an empty condition in a fixture contract is data": () => {
   const bad = `# Bad fixture contract
 
 ## Errors
@@ -462,16 +478,19 @@ test('error-conditions: an empty condition in a fixture contract is data', () =>
 `;
   const tree = treeWith({ 'test/fixtures/one/specs/demo/contracts/bad.md': bad });
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
+},
 });
 
-test('language-boundaries: Cyrillic outside the exemptions fires principle 6', () => {
+
+
+cases("language-boundaries: Cyrillic outside the exemptions fires principle 6 (+2)", {
+  "language-boundaries: Cyrillic outside the exemptions fires principle 6": () => {
   const char = String.fromCodePoint(0x0410);
   const tree = treeWith({ 'src/ru.js': `const greeting = "${char}";\n` });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 6, 'language-boundaries');
   assert.ok(violation.message.includes('src/ru.js:1'));
-});
-
-test('language-boundaries: the two localised files and the worked example are exempt', () => {
+},
+  "language-boundaries: the two localised files and the worked example are exempt": () => {
   const char = String.fromCodePoint(0x0410);
   const tree = treeWith({
     'README.ru.md': `${char}\n`,
@@ -479,15 +498,18 @@ test('language-boundaries: the two localised files and the worked example are ex
     'examples/todo-cli/README.md': `${char}\n`,
   });
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
-});
-
-test('language-boundaries: every Russian wish original under docs/ is exempt', () => {
+},
+  "language-boundaries: every Russian wish original under docs/ is exempt": () => {
   const char = String.fromCodePoint(0x0410);
   const tree = treeWith({ 'docs/idea-task-lanes.ru.md': `${char}\n` });
   assert.deepEqual(checkPrinciples({ text: CLEAN, tree }), []);
+},
 });
 
-test('language-boundaries: a Cyrillic file outside docs/*.ru.md is still reported', () => {
+
+
+cases("language-boundaries: a Cyrillic file outside docs/*.ru.md is still reported (+2)", {
+  "language-boundaries: a Cyrillic file outside docs/*.ru.md is still reported": () => {
   const char = String.fromCodePoint(0x0410);
   const inDocs = treeWith({ 'docs/notes.md': `${char}\n` });
   const outsideDocs = treeWith({ 'src/bad.ru.js': `${char}\n` });
@@ -495,24 +517,26 @@ test('language-boundaries: a Cyrillic file outside docs/*.ru.md is still reporte
   const outsideDocsViolation = onlyViolation(checkPrinciples({ text: CLEAN, tree: outsideDocs }), 6, 'language-boundaries');
   assert.ok(inDocsViolation.message.includes('docs/notes.md:1'), inDocsViolation.message);
   assert.ok(outsideDocsViolation.message.includes('src/bad.ru.js:1'), outsideDocsViolation.message);
-});
-
-test('language-boundaries: the fixture tree is not exempt from the language scan', () => {
+},
+  "language-boundaries: the fixture tree is not exempt from the language scan": () => {
   const char = String.fromCodePoint(0x0410);
   const tree = treeWith({ 'test/fixtures/x.md': `${char}\n` });
   const violation = onlyViolation(checkPrinciples({ text: CLEAN, tree }), 6, 'language-boundaries');
   assert.ok(violation.message.includes('test/fixtures/x.md:1'), violation.message);
-});
-
-test('findings come sorted by line (null first), then code', () => {
+},
+  "findings come sorted by line (null first), then code": () => {
   const text = replaced(rulesText(4), '   Check: mechanical no-dependencies\n', '');
   assert.deepEqual(pairs(checkPrinciples({ text })), [
     ['PRINCIPLE_COUNT', null],
     ['PRINCIPLE_NO_CHECK', lineOf(text, '1. **Rule 1**')],
   ]);
+},
 });
 
-test('severity comes from the catalogue and the file argument is reported', () => {
+
+
+cases("severity comes from the catalogue and the file argument is reported (+2)", {
+  "severity comes from the catalogue and the file argument is reported": () => {
   const [missing] = checkPrinciples({ text: '', file: 'docs/principles.md' });
   assert.equal(missing.file, 'docs/principles.md');
   assert.equal(missing.severity, severityOf('PRINCIPLES_MISSING'));
@@ -521,44 +545,16 @@ test('severity comes from the catalogue and the file argument is reported', () =
   assert.equal(severityOf('PRINCIPLE_NO_CHECK'), 'critical');
   assert.equal(severityOf('PRINCIPLE_UNKNOWN_CHECK'), 'critical');
   assert.equal(severityOf('PRINCIPLE_VIOLATED'), 'critical');
-});
-
-const TWO_RULES = `# Principles
-
-1. **One** — the first rule.
-   Check: review Is the first rule kept?
-
-2. **Two** — the second rule.
-   Check: review Is the second rule kept?
-`;
-
-function planWith(body) {
-  return `# Tasks
-
-- [ ] 1. One
-  - Files: \`a.js\`
-  - Outputs: \`a.js\`
-  - Inputs: none
-  - _Type: backend_
-  - _Requirements: 1.1_
-  - _Tests: yes_
-
-## Constitution Check
-
-${body}
-`;
-}
-
-test('PRINCIPLE_PLACEHOLDER names a rule whose statement is still an unfilled slot', () => {
+},
+  "PRINCIPLE_PLACEHOLDER names a rule whose statement is still an unfilled slot": () => {
   const text = TWO_RULES.replace('the second rule.', 'NEEDS CLARIFICATION: the second rule.');
   const [finding] = checkPrinciples({ text }).filter((item) => item.code === 'PRINCIPLE_PLACEHOLDER');
 
   assert.equal(finding.line, 6);
   assert.equal(severityOf('PRINCIPLE_PLACEHOLDER'), 'warn');
   assert.match(finding.message, /NEEDS CLARIFICATION/);
-});
-
-test('CONSTITUTION_UNANSWERED judges the plan against the rules it answers', () => {
+},
+  "CONSTITUTION_UNANSWERED judges the plan against the rules it answers": () => {
   assert.equal(severityOf('CONSTITUTION_UNANSWERED'), 'warn');
 
   const missing = checkConstitution({ tasks: '# Tasks\n', principles: TWO_RULES });
@@ -606,15 +602,58 @@ test('CONSTITUTION_UNANSWERED judges the plan against the rules it answers', () 
 
   // A project without principles.md keeps its behaviour.
   assert.deepEqual(checkConstitution({ tasks: planWith('- 1. pass'), principles: null }), []);
+},
 });
+
+const TWO_RULES = `# Principles
+
+1. **One** — the first rule.
+   Check: review Is the first rule kept?
+
+2. **Two** — the second rule.
+   Check: review Is the second rule kept?
+`;
+
+function planWith(body) {
+  return `# Tasks
+
+- [ ] 1. One
+  - Files: \`a.js\`
+  - Outputs: \`a.js\`
+  - Inputs: none
+  - _Type: backend_
+  - _Requirements: 1.1_
+  - _Tests: yes_
+
+## Constitution Check
+
+${body}
+`;
+}
+
+
 
 // A register that predates the six-rule template keeps working: the grammar accepts five to nine
 // rules, so a nine-rule project needs no change and a plan that answers all nine is complete.
-test('a nine-rule register and a nine-line Constitution Check still pass untouched', () => {
+cases("a nine-rule register and a nine-line Constitution Check still pass untouched (+2)", {
+  "a nine-rule register and a nine-line Constitution Check still pass untouched": () => {
   const nine = rulesText(9);
   assert.equal(parseRules(nine).length, 9, 'the grammar reads the nine-rule register');
   const answers = Array.from({ length: 9 }, (_, index) => `- ${index + 1}. pass`).join('\n');
   assert.deepEqual(checkConstitution({ tasks: planWith(answers), principles: nine }), []);
+},
+  "the (light) marker is read into the rule record, never into the title": () => {
+  const rules = parseRules(MARKED);
+  assert.equal(rules.length, 6);
+  assert.deepEqual(rules.map((rule) => rule.light), [true, false, true, true, false, false]);
+  assert.equal(rules[0].title, 'Dependencies');
+  assert.equal(rules[0].statement, 'the project keeps one dependency.');
+  assert.equal(rules[1].title, 'Permissions and roles');
+},
+  "the shipped register marks exactly three rules light": () => {
+  const rules = parseRules(readFileSync(path.join(ROOT, 'assets', 'templates', 'principles.md'), 'utf8'));
+  assert.deepEqual(rules.map((rule) => rule.light), [true, false, true, true, false, false]);
+},
 });
 
 // The shipped floor: rules 1, 3 and 4 carry `(light)`, the other three stay heavy-only.
@@ -639,21 +678,32 @@ const MARKED = `# Principles
    Check: review Can this change be rolled back?
 `;
 
-test('the (light) marker is read into the rule record, never into the title', () => {
-  const rules = parseRules(MARKED);
-  assert.equal(rules.length, 6);
-  assert.deepEqual(rules.map((rule) => rule.light), [true, false, true, true, false, false]);
-  assert.equal(rules[0].title, 'Dependencies');
-  assert.equal(rules[0].statement, 'the project keeps one dependency.');
-  assert.equal(rules[1].title, 'Permissions and roles');
+
+
+test('an unwritten Constitution Check is one finding naming the block, and the template ships no placeholder marker', () => {
+  const missing = checkConstitution({ tasks: planWith(''), principles: MARKED });
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].code, 'CONSTITUTION_UNANSWERED');
+  assert.match(missing[0].message, /Constitution Check/);
+  const template = readFileSync(path.join(ROOT, 'assets', 'templates', 'tasks.md'), 'utf8');
+  const section = template.slice(template.indexOf('## Constitution Check'));
+  const lines = section.split(/\r?\n/).filter((line) => /^\s*-\s*\d+\.\s/.test(line));
+  assert.ok(lines.length > 0, 'the template carries the rule answer lines');
+  for (const line of lines) {
+    assert.doesNotMatch(line, /<[^<>]+>/, 'a shipped answer line carries no placeholder marker');
+  }
+  const answers = checkConstitution({
+    tasks: template,
+    principles: readFileSync(path.join(ROOT, 'assets', 'templates', 'principles.md'), 'utf8'),
+  });
+  assert.ok(answers.length <= 1, `the fresh template reports at most one finding, got ${answers.length}`);
+  if (answers.length === 1) {
+    assert.match(answers[0].message, /Constitution Check/);
+  }
 });
 
-test('the shipped register marks exactly three rules light', () => {
-  const rules = parseRules(readFileSync(path.join(ROOT, 'assets', 'templates', 'principles.md'), 'utf8'));
-  assert.deepEqual(rules.map((rule) => rule.light), [true, false, true, true, false, false]);
-});
-
-test('a light lane answers only the marked rules, and a heavy lane answers all of them', () => {
+cases("a light lane answers only the marked rules, and a heavy lane answers all of them (+1)", {
+  "a light lane answers only the marked rules, and a heavy lane answers all of them": () => {
   const floor = '- 1. pass\n- 3. pass\n- 4. pass';
 
   // The light plan answering the three marked rules passes.
@@ -676,9 +726,8 @@ test('a light lane answers only the marked rules, and a heavy lane answers all o
     'rule 5 is not answered in the Constitution Check, which a heavy specification requires',
     'rule 6 is not answered in the Constitution Check, which a heavy specification requires',
   ]);
-});
-
-test('a light lane reports the marked rule it leaves out, naming the lane', () => {
+},
+  "a light lane reports the marked rule it leaves out, naming the lane": () => {
   const [finding] = checkConstitution({
     tasks: planWith('- 1. pass\n- 3. pass'),
     principles: MARKED,
@@ -690,4 +739,5 @@ test('a light lane reports the marked rule it leaves out, naming the lane', () =
     finding.message,
     'rule 4 is not answered in the Constitution Check, which a light specification requires',
   );
+},
 });

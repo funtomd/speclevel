@@ -1,0 +1,31 @@
+{
+  "codes": [
+    "CONSTITUTION_UNANSWERED",
+    "INTENT_CHECK_UNNAMED",
+    "KIND_ABSENT",
+    "LIFECYCLE_NO_ATTESTATION",
+    "STAGES_INCOMPLETE",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "CONSTITUTION_UNANSWERED": [
+      null
+    ],
+    "INTENT_CHECK_UNNAMED": [
+      21,
+      22
+    ],
+    "KIND_ABSENT": [
+      null
+    ],
+    "LIFECYCLE_NO_ATTESTATION": [
+      null
+    ],
+    "STAGES_INCOMPLETE": [
+      null
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

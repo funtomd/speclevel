@@ -14,8 +14,10 @@
 // state.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -192,7 +194,7 @@ function project({ markers = {}, blockedBy = {}, outputs = [], evidence = ['2'] 
 }
 
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+  return runCli([...args, '--dir', dir], { cwd: dir });
 }
 
 function inProject(options, body) {
@@ -283,7 +285,8 @@ function payloadOf(result) {
   return JSON.parse(result.stdout);
 }
 
-test('an open manual task in wave 0 blocks every later task and keeps next off them', () => {
+cases("an open manual task in wave 0 blocks every later task and keeps next off them (+2)", {
+  "an open manual task in wave 0 blocks every later task and keeps next off them": () => {
   // The manual task's own output exists, so this case also proves that it is not drift.
   inProject({ outputs: [OWNER_OUTPUT] }, (dir) => {
     const result = cli(dir, ['plan', 'demo']);
@@ -304,9 +307,8 @@ test('an open manual task in wave 0 blocks every later task and keeps next off t
       '',
     ].join('\n'));
   });
-});
-
-test('a manual task joins blockedBy, and drift is a done task whose evidence is missing', () => {
+},
+  "a manual task joins blockedBy, and drift is a done task whose evidence is missing": () => {
   inProject({ outputs: [OWNER_OUTPUT, ...DRIFTED_OUTPUTS] }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
 
@@ -339,23 +341,26 @@ test('a manual task joins blockedBy, and drift is a done task whose evidence is 
     assert.deepEqual(payload.frontier, []);
     assert.deepEqual(byNumber.get(3).blockedByOpen, [1]);
   });
-});
-
-// The defect this case exists for: a brand-new specification whose outputs already existed in the
-// repository was reported as `drifted: 1,2` before anyone claimed anything. With no evidence there
-// is nothing for a marker to disagree with, so the plan prints no `drifted:` line at all.
-test('a fresh plan with no claim and no evidence prints no drifted line', () => {
+},
+  "a fresh plan with no claim and no evidence prints no drifted line": () => {
   inProject({ markers: { 2: ' ' }, evidence: [], outputs: [OWNER_OUTPUT, ...DRIFTED_OUTPUTS] }, (dir) => {
     const result = cli(dir, ['plan', 'demo']);
     assert.equal(result.status, 0, result.stderr);
     assert.doesNotMatch(result.stdout, /^drifted:/m);
     assert.deepEqual(payloadOf(cli(dir, ['plan', 'demo', '--json'])).drifted, []);
   });
+},
 });
+
+
+// The defect this case exists for: a brand-new specification whose outputs already existed in the
+// repository was reported as `drifted: 1,2` before anyone claimed anything. With no evidence there
+// is nothing for a marker to disagree with, so the plan prints no `drifted:` line at all.
 
 // The other direction: the marker says finished and no record stands behind it, which is the one
 // disagreement drift names. Task 1 is manual and never carries a record, so it is never drift.
-test('a done task with no evidence file is named as drifted', () => {
+cases("a done task with no evidence file is named as drifted (+2)", {
+  "a done task with no evidence file is named as drifted": () => {
   inProject({ evidence: [] }, (dir) => {
     const result = cli(dir, ['plan', 'demo']);
     assert.equal(result.status, 0, result.stderr);
@@ -368,13 +373,8 @@ test('a done task with no evidence file is named as drifted', () => {
     const result = cli(dir, ['plan', 'demo']);
     assert.doesNotMatch(result.stdout, /^drifted:/m);
   });
-});
-
-// The defect this case exists for: a task whose outputs already exist was reported as
-// `already-implemented`, so `next` answered `none` for any task that changes existing code while
-// `claim` accepted the same task. A task with an open marker stays `ready` — the drift is a `check`
-// warning, `TASK_ALREADY_IMPLEMENTED`, and never finished work.
-test('an open task whose outputs already exist stays ready and is the next task', () => {
+},
+  "an open task whose outputs already exist stays ready and is the next task": () => {
   inProject({ markers: { 1: 'x' }, evidence: ['1', '2'], outputs: [...DRIFTED_OUTPUTS] }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
     const byNumber = new Map(payload.tasks.map((task) => [task.number, task]));
@@ -385,9 +385,8 @@ test('an open task whose outputs already exist stays ready and is the next task'
     assert.ok(payload.frontier.includes('3'));
     assert.equal(payload.next, '3');
   });
-});
-
-test('a declared edge inside a wave joins the union, names its open subset and holds its task out', () => {
+},
+  "a declared edge inside a wave joins the union, names its open subset and holds its task out": () => {
   // Tasks 3 and 4 share wave 1, so the wave order derives nothing between them; task 3 declares 4.
   const dir = project({ markers: { 1: 'x' }, blockedBy: { 3: '4' } });
   try {
@@ -416,9 +415,17 @@ test('a declared edge inside a wave joins the union, names its open subset and h
     assert.equal(byNumber.get(3).state, 'ready');
     assert.ok(payload.frontier.includes('3'), 'the finished declared blocker releases task 3');
   });
+},
 });
 
-test('a declared list is sorted numerically, so 2 precedes 10', () => {
+// The defect this case exists for: a task whose outputs already exist was reported as
+// `already-implemented`, so `next` answered `none` for any task that changes existing code while
+// `claim` accepted the same task. A task with an open marker stays `ready` — the drift is a `check`
+// warning, `TASK_ALREADY_IMPLEMENTED`, and never finished work.
+
+
+cases("a declared list is sorted numerically, so 2 precedes 10 (+2)", {
+  "a declared list is sorted numerically, so 2 precedes 10": () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-order-'));
   try {
     const spec = path.join(dir, 'specs', 'ordered');
@@ -464,9 +471,8 @@ test('a declared list is sorted numerically, so 2 precedes 10', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('next is null when every ready task is done or claimed', () => {
+},
+  "next is null when every ready task is done or claimed": () => {
   inProject({ markers: { 1: 'x', 3: 'x', 4: 'x', 5: '~' }, evidence: ['1', '2', '3', '4'] }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
 
@@ -484,11 +490,8 @@ test('next is null when every ready task is done or claimed', () => {
     assert.equal(payload.next, null);
     assert.deepEqual(payload.drifted, []);
   });
-});
-
-// Item 6 of the lifecycle cleanup: a finished task is never offered as ready, and a fully closed
-// plan hands out nothing.
-test('a done task is reported as done, never ready and never blocked', () => {
+},
+  "a done task is reported as done, never ready and never blocked": () => {
   inProject({ markers: { 1: 'x', 2: 'x', 3: 'x', 4: 'x', 5: 'x', 6: 'x' }, evidence: ['1', '2', '3', '4', '5', '6'] }, (dir) => {
     const result = cli(dir, ['plan', 'demo']);
 
@@ -501,9 +504,15 @@ test('a done task is reported as done, never ready and never blocked', () => {
     assert.deepEqual(payload.tasks.map((task) => task.state), Array(6).fill('done'));
     assert.equal(payload.next, null);
   });
+},
 });
 
-test('a claimed task whose outputs exist waits on its dependencies and is never drifted', () => {
+
+// Item 6 of the lifecycle cleanup: a finished task is never offered as ready, and a fully closed
+// plan hands out nothing.
+
+cases("a claimed task whose outputs exist waits on its dependencies and is never drifted (+2)", {
+  "a claimed task whose outputs exist waits on its dependencies and is never drifted": () => {
   // Both wave-0 tasks are done, so the writer's dependencies are met: the marker alone decides.
   inProject({ markers: { 1: 'x', 3: '~' }, evidence: ['1', '2'], outputs: DRIFTED_OUTPUTS }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'demo', '--json']));
@@ -518,9 +527,8 @@ test('a claimed task whose outputs exist waits on its dependencies and is never 
     assert.equal(byNumber.get(4).state, 'ready');
     assert.equal(payload.next, '4');
   });
-});
-
-test('an unknown specification is E_SPEC_NOT_FOUND and a missing name is E_USAGE', () => {
+},
+  "an unknown specification is E_SPEC_NOT_FOUND and a missing name is E_USAGE": () => {
   inProject({}, (dir) => {
     const missing = cli(dir, ['plan', 'absent']);
     assert.equal(missing.status, 2);
@@ -532,9 +540,8 @@ test('an unknown specification is E_SPEC_NOT_FOUND and a missing name is E_USAGE
     assert.match(unnamed.stderr, /^E_USAGE: /);
     assert.equal(unnamed.stdout, '');
   });
-});
-
-test('a scaffold directory is not a specification, even when it holds a tasks.md', () => {
+},
+  "a scaffold directory is not a specification, even when it holds a tasks.md": () => {
   inProject({}, (dir) => {
     // The bundled scaffold is copied, never planned: its placeholder task would reach the execution
     // skill as work. The underscore and the dot are the discovery rule, not a missing directory.
@@ -549,9 +556,13 @@ test('a scaffold directory is not a specification, even when it holds a tasks.md
       assert.equal(result.stdout, '');
     }
   });
+},
 });
 
-test('a directory that holds no artifact is not a specification', () => {
+
+
+cases("a directory that holds no artifact is not a specification (+2)", {
+  "a directory that holds no artifact is not a specification": () => {
   inProject({}, (dir) => {
     const empty = path.join(dir, 'specs', 'empty');
     mkdirSync(empty, { recursive: true });
@@ -562,9 +573,8 @@ test('a directory that holds no artifact is not a specification', () => {
     assert.match(result.stderr, /^E_SPEC_NOT_FOUND: /);
     assert.equal(result.stdout, '');
   });
-});
-
-test('the command writes nothing, on a success and on a refusal alike', () => {
+},
+  "the command writes nothing, on a success and on a refusal alike": () => {
   inProject({ outputs: [OWNER_OUTPUT, ...DRIFTED_OUTPUTS] }, (dir) => {
     const before = listing(dir);
 
@@ -574,11 +584,8 @@ test('the command writes nothing, on a success and on a refusal alike', () => {
 
     assert.deepEqual(listing(dir), before);
   });
-});
-
-// The light lane: one brief, one plan, and the heavy plan untouched beside it.
-
-test('a light plan is built from its two-task graph, not from the brief title', () => {
+},
+  "a light plan is built from its two-task graph, not from the brief title": () => {
   inBriefProject({}, (dir) => {
     const result = cli(dir, ['plan', 'briefed']);
     assert.equal(result.status, 0, result.stderr);
@@ -612,9 +619,15 @@ test('a light plan is built from its two-task graph, not from the brief title', 
     assert.deepEqual(payload.drifted, []);
     assert.deepEqual(validate('plan', payload), { ok: true });
   });
+},
 });
 
-test('a light plan carries its marker state and hands out the first open task in wave order', () => {
+
+// The light lane: one brief, one plan, and the heavy plan untouched beside it.
+
+
+cases("a light plan carries its marker state and hands out the first open task in wave order (+2)", {
+  "a light plan carries its marker state and hands out the first open task in wave order": () => {
   inBriefProject({ markers: { 1: 'x' } }, (dir) => {
     const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
     assert.deepEqual(payload.tasks.map((task) => task.state), ['done', 'open']);
@@ -625,9 +638,8 @@ test('a light plan carries its marker state and hands out the first open task in
     const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
     assert.equal(payload.next, null, 'a claimed task is never handed out again');
   });
-});
-
-test('a light task whose dependency is still open is never next', () => {
+},
+  "a light task whose dependency is still open is never next": () => {
   // Task 2 waits for task 1, so a claimed task 1 must never leave task 2 on offer while the row
   // itself carries `blockedBy: [1]`: the payload would contradict itself and a dispatcher would
   // start dependent work early.
@@ -655,9 +667,8 @@ test('a light task whose dependency is still open is never next', () => {
     const payload = payloadOf(cli(dir, ['plan', 'briefed', '--json']));
     assert.equal(payload.next, '2');
   });
-});
-
-test('a light task the graph assigns nowhere is still handed out', () => {
+},
+  "a light task the graph assigns nowhere is still handed out": () => {
   inBriefProject({
     markers: { 1: 'x', 2: 'x' },
     tasks: `${lightTasksText({ 1: 'x', 2: 'x' })}
@@ -678,9 +689,13 @@ test('a light task the graph assigns nowhere is still handed out', () => {
     assert.match(result.stdout, /^3 open wave none blocked-by none Unassigned work$/m);
     assert.match(result.stdout, /^next: 3$/m);
   });
+},
 });
 
-test('a light plan attaches the brief\'s declared set to the first block in wave order', () => {
+
+
+cases("a light plan attaches the brief's declared set to the first block in wave order (+2)", {
+  "a light plan attaches the brief's declared set to the first block in wave order": () => {
   const siblingTasks = `# Tasks: briefed
 
 - [ ] 1. Carry the query string
@@ -737,9 +752,8 @@ test('a light plan attaches the brief\'s declared set to the first block in wave
     assert.equal(payload.next, '1');
     assert.deepEqual(payload.frontier, ['1', '2']);
   });
-});
-
-test('the graph\'s listing order settles the carrier, and plan and check name the same block', () => {
+},
+  "the graph's listing order settles the carrier, and plan and check name the same block": () => {
   // Wave 0 lists 2 before 1 while the file writes 1 first: "the first block in wave order" is the
   // graph's own listing order, so the brief's declared set attaches to 2, not to the file's first.
   const reordered = `# Tasks: briefed
@@ -789,9 +803,8 @@ test('the graph\'s listing order settles the carrier, and plan and check name th
     findingsFor('briefed#2').map((finding) => finding.code),
     ['TASK_BLOCKED_BY_SELF'],
   );
-});
-
-test('a light task carries the same keys as a heavy task', () => {
+},
+  "a light task carries the same keys as a heavy task": () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-plan-both-'));
   try {
     mkdirSync(path.join(dir, SPEC), { recursive: true });
@@ -807,9 +820,13 @@ test('a light task carries the same keys as a heavy task', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a heavy specification keeps the waves, the order and next of the heavy plan', () => {
+
+
+cases("a heavy specification keeps the waves, the order and next of the heavy plan (+1)", {
+  "a heavy specification keeps the waves, the order and next of the heavy plan": () => {
   // The proof that the light branch left the heavy path byte-identical: the same fixture as the
   // first case, asserted against its whole text form.
   inProject({ outputs: [OWNER_OUTPUT] }, (dir) => {
@@ -829,9 +846,8 @@ test('a heavy specification keeps the waves, the order and next of the heavy pla
       '',
     ].join('\n'));
   });
-});
-
-test('a heavy specification keeps the waves, the order and next of the heavy plan', () => {
+},
+  "a heavy specification keeps the waves, the order and next of the heavy plan": () => {
   // The proof that the light branch left the heavy path byte-identical: the same fixture as the
   // first case, asserted against its whole text form.
   inProject({ outputs: [OWNER_OUTPUT] }, (dir) => {
@@ -851,5 +867,5 @@ test('a heavy specification keeps the waves, the order and next of the heavy pla
       '',
     ].join('\n'));
   });
+},
 });
-

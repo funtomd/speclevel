@@ -6,8 +6,10 @@
 // scanner must recognize and the trees it must skip.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,15 +21,12 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
 
 const SPEC = path.join('specs', 'app');
-// The four author-facing files and one contract file (Requirement 28.1, Q17). The contract is
-// asserted because the generated `architecture.md` names it: a missing file would make the
-// specification report its own reference as unknown.
+// The four author-facing files a baseline writes; like `new`, it writes no example contract.
 const ARTIFACTS = Object.freeze([
   'intent.md',
   'architecture.md',
   'tasks.md',
   'grill.md',
-  'contracts/example.md',
 ]);
 
 // The three inventories the fixture must measure. Anything from a skipped tree is absent.
@@ -93,7 +92,7 @@ function withProject(body, { build = true } = {}) {
 }
 
 function cli(cwd, args) {
-  return spawnSync(process.execPath, [CLI, 'baseline', ...args, '--dir', cwd], { cwd, encoding: 'utf8' });
+  return runCli(['baseline', ...args, '--dir', cwd], { cwd });
 }
 
 function read(dir, relative) {
@@ -102,10 +101,10 @@ function read(dir, relative) {
 
 // The findings a generated specification is expected to carry: the templates keep their placeholder
 // markers and `tasks.md` stays unstarted, because a baseline is the first draft an author fills. Every
-// other finding is a defect in the generator's own output. The pair that mattered here is
-// `CONTRACTS_EMPTY` (critical) and `ARCH_UNKNOWN_CONTRACT` (warn), produced by a missing contract file
-// that `architecture.md` references; `STRUCTURE_UNDECLARED` and `BLOCK_MALFORMED` guard the tables.
+// other finding is a defect in the generator's own output; `STRUCTURE_UNDECLARED` and
+// `BLOCK_MALFORMED` guard the tables.
 const EXPECTED_FINDINGS = new Set([
+  'CLARIFY_OPEN',
   'INTENT_PLACEHOLDER',
   'INTENT_CHECK_UNNAMED',
   'GRILL_TOO_FEW',
@@ -122,7 +121,8 @@ function unexpectedFindings(dir) {
     .map((finding) => `${finding.code} ${finding.file}:${finding.line ?? '-'}`);
 }
 
-test('baseline writes the artifacts and measures the tree into the components section', () => {
+cases("baseline writes the artifacts and measures the tree into the components section (+2)", {
+  "baseline writes the artifacts and measures the tree into the components section": () => {
   withProject((dir) => {
     const result = cli(dir, ['app']);
     assert.equal(result.status, 0, result.stderr);
@@ -198,9 +198,8 @@ test('baseline writes the artifacts and measures the tree into the components se
 
     assert.deepEqual(unexpectedFindings(dir), []);
   });
-});
-
-test('a second run without --force is E_SPEC_EXISTS and --force replaces every artifact', () => {
+},
+  "a second run without --force is E_SPEC_EXISTS and --force replaces every artifact": () => {
   withProject((dir) => {
     assert.equal(cli(dir, ['app']).status, 0);
     const before = read(dir, path.join(SPEC, 'intent.md'));
@@ -218,9 +217,8 @@ test('a second run without --force is E_SPEC_EXISTS and --force replaces every a
     assert.ok(forced.stdout.split('\n').every((line) => line === '' || line.startsWith('replaced specs/app/')));
     assert.equal(read(dir, path.join(SPEC, 'intent.md')), before);
   });
-});
-
-test('an empty project still writes every artifact and exits 0', () => {
+},
+  "an empty project still writes every artifact and exits 0": () => {
   withProject(
     (dir) => {
       const result = cli(dir, ['blank']);
@@ -234,9 +232,13 @@ test('an empty project still writes every artifact and exits 0', () => {
     },
     { build: false },
   );
+},
 });
 
-test('an invalid name is E_BAD_NAME and builds no path', () => {
+
+
+cases("an invalid name is E_BAD_NAME and builds no path (+1)", {
+  "an invalid name is E_BAD_NAME and builds no path": () => {
   withProject((dir) => {
     for (const name of ['../escape', 'Bad_Name', '']) {
       const result = cli(dir, [name]);
@@ -247,9 +249,8 @@ test('an invalid name is E_BAD_NAME and builds no path', () => {
     assert.equal(existsSync(path.join(dir, 'specs', 'app')), false, 'a refused name wrote the target');
     assert.equal(existsSync(path.resolve(dir, '..', 'escape')), false, 'a refused name escaped the project');
   });
-});
-
-test('--json prints the inventory as one result object', () => {
+},
+  "--json prints the inventory as one result object": () => {
   withProject((dir) => {
     const result = cli(dir, ['app', '--json']);
     assert.equal(result.status, 0, result.stderr);
@@ -266,4 +267,5 @@ test('--json prints the inventory as one result object', () => {
       assert.ok(existsSync(path.join(dir, SPEC, relative)), `${relative} is reported but absent`);
     }
   });
+},
 });

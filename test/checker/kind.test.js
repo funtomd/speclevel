@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { laneFacts } from '../../src/lanes.js';
@@ -16,7 +17,6 @@ const HEAVY_PRESENT = Object.freeze({
 const HEAVY_CODES = [
   'INTENT_MISSING',
   'ARCH_MISSING',
-  'CONTRACTS_EMPTY',
   'TASK_NO_TASKS',
   'GRILL_MISSING',
 ];
@@ -29,7 +29,8 @@ function codes(findings) {
 // the facts differ.
 const LIGHT = Object.freeze({ declared: 'light', file: 'brief.md' });
 
-test('a light declaration beside one contract file is understated', () => {
+cases("a light declaration beside one contract file is understated (+2)", {
+  "a light declaration beside one contract file is understated": () => {
   const findings = checkKind({
     ...LIGHT,
     present: { brief: true, tasks: true, contracts: 1 },
@@ -42,9 +43,8 @@ test('a light declaration beside one contract file is understated', () => {
   assert.equal(finding.file, 'brief.md');
   assert.equal(finding.line, null);
   assert.equal(finding.message, 'light declared while triggers fired: contract');
-});
-
-test('the same declaration passes once the contract file and the extra paths are gone', () => {
+},
+  "the same declaration passes once the contract file and the extra paths are gone": () => {
   const findings = checkKind({
     ...LIGHT,
     present: { brief: true, tasks: true, contracts: 0 },
@@ -55,9 +55,8 @@ test('the same declaration passes once the contract file and the extra paths are
   });
 
   assert.deepEqual(findings, []);
-});
-
-test('an absent kind is advice at info and reads the heavy lane', () => {
+},
+  "an absent kind is advice at info and reads the heavy lane": () => {
   const findings = checkKind({
     declared: null,
     present: HEAVY_PRESENT,
@@ -68,17 +67,20 @@ test('an absent kind is advice at info and reads the heavy lane', () => {
   assert.equal(findings[0].severity, 'info');
   assert.equal(findings[0].file, 'intent.md');
   assert.equal(findings[0].line, null);
+},
 });
 
-test('an unknown kind is critical and reads the heavy lane', () => {
+
+
+cases("an unknown kind is critical and reads the heavy lane (+2)", {
+  "an unknown kind is critical and reads the heavy lane": () => {
   const findings = checkKind({ declared: 'huge', present: HEAVY_PRESENT });
 
   assert.deepEqual(codes(findings), ['KIND_UNKNOWN']);
   assert.equal(findings[0].severity, 'critical');
   assert.match(findings[0].message, /huge/);
-});
-
-test('a heavy declaration beside six paths says nothing about its lane', () => {
+},
+  "a heavy declaration beside six paths says nothing about its lane": () => {
   const findings = checkKind({
     declared: 'heavy',
     present: HEAVY_PRESENT,
@@ -86,25 +88,26 @@ test('a heavy declaration beside six paths says nothing about its lane', () => {
   });
 
   assert.deepEqual(findings, []);
-});
-
-test('an escalation to heavy is accepted and demands the heavy artifacts', () => {
+},
+  "an escalation to heavy is accepted and demands the heavy artifacts": () => {
   const findings = checkKind({ declared: 'heavy', present: { intent: true } });
 
   assert.deepEqual(codes(findings), [
     'ARCH_MISSING',
-    'CONTRACTS_EMPTY',
     'GRILL_MISSING',
     'TASK_NO_TASKS',
   ]);
   assert.ok(!codes(findings).some((code) => code.startsWith('KIND_')));
+},
 });
 
-test('a light declaration with a clean brief and plan reports nothing', () => {
+
+
+cases("a light declaration with a clean brief and plan reports nothing (+2)", {
+  "a light declaration with a clean brief and plan reports nothing": () => {
   assert.deepEqual(checkKind({ declared: 'light', present: { brief: true, tasks: true } }), []);
-});
-
-test('a light lane with no brief and no plan reports both light absences and no heavy one', () => {
+},
+  "a light lane with no brief and no plan reports both light absences and no heavy one": () => {
   const findings = checkKind({ declared: 'light', present: {} });
 
   assert.deepEqual(codes(findings), ['BRIEF_MISSING', 'TASKS_MISSING']);
@@ -115,9 +118,8 @@ test('a light lane with no brief and no plan reports both light absences and no 
   for (const code of HEAVY_CODES) {
     assert.ok(!codes(findings).includes(code), `a light lane never asks for ${code}`);
   }
-});
-
-test('a light lane with a brief but no plan is TASKS_MISSING at critical', () => {
+},
+  "a light lane with a brief but no plan is TASKS_MISSING at critical": () => {
   const findings = checkKind({ declared: 'light', present: { brief: true } });
 
   assert.deepEqual(codes(findings), ['TASKS_MISSING']);
@@ -125,9 +127,13 @@ test('a light lane with a brief but no plan is TASKS_MISSING at critical', () =>
   assert.equal(findings[0].file, 'tasks.md');
   assert.equal(findings[0].line, null);
   assert.match(findings[0].message, /tasks\.md/);
+},
 });
 
-test('a unit named in the grandfather data is exempt while its own start is not later than the cut-off', () => {
+
+
+cases("a unit named in the grandfather data is exempt while its own start is not later than the cut-off (+2)", {
+  "a unit named in the grandfather data is exempt while its own start is not later than the cut-off": () => {
   const [row] = grandfatherTable().units;
   assert.deepEqual(
     checkKind({
@@ -138,9 +144,8 @@ test('a unit named in the grandfather data is exempt while its own start is not 
     }),
     [],
   );
-});
-
-test('a unit whose own start is later than the cut-off is not exempt', () => {
+},
+  "a unit whose own start is later than the cut-off is not exempt": () => {
   const [row] = grandfatherTable().units;
   const findings = checkKind({
     declared: 'light',
@@ -150,9 +155,8 @@ test('a unit whose own start is later than the cut-off is not exempt', () => {
   });
 
   assert.deepEqual(codes(findings), ['TASKS_MISSING']);
-});
-
-test('a heavy lane missing only the grill reports exactly the grill', () => {
+},
+  "a heavy lane missing only the grill reports exactly the grill": () => {
   const findings = checkKind({
     declared: 'heavy',
     present: { ...HEAVY_PRESENT, grill: false },
@@ -160,7 +164,10 @@ test('a heavy lane missing only the grill reports exactly the grill', () => {
 
   assert.deepEqual(codes(findings), ['GRILL_MISSING']);
   assert.equal(findings[0].file, 'grill.md');
+},
 });
+
+
 
 test('findings come in the report order: file, then line, then code', () => {
   const findings = checkKind();
@@ -169,7 +176,6 @@ test('findings come in the report order: file, then line, then code', () => {
     findings.map((finding) => [finding.file, finding.line, finding.code]),
     [
       ['architecture.md', null, 'ARCH_MISSING'],
-      ['contracts/', null, 'CONTRACTS_EMPTY'],
       ['grill.md', null, 'GRILL_MISSING'],
       ['intent.md', null, 'INTENT_MISSING'],
       ['intent.md', null, 'KIND_ABSENT'],

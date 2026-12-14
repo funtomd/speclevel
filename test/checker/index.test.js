@@ -3,6 +3,7 @@
 // disk and the whole pipeline is proven without a temporary directory.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 
@@ -67,6 +68,10 @@ No stored data.
 ## Error Model
 
 One error code.
+
+## Verification
+
+npm test proves the answer is printed.
 
 ## CLI Surface
 
@@ -189,7 +194,8 @@ function entryOf(report, spec) {
   return report.checked.find((entry) => entry.spec === spec);
 }
 
-test('CHECK_ORDER fixes the pipeline order and the subset names the contract allows', () => {
+cases("CHECK_ORDER fixes the pipeline order and the subset names the contract allows (+2)", {
+  "CHECK_ORDER fixes the pipeline order and the subset names the contract allows": () => {
   assert.equal(CHECK_ORDER[0], 'lifecycle');
   assert.equal(CHECK_ORDER[CHECK_ORDER.length - 1], 'refs');
   assert.equal(CHECK_ORDER[CHECK_ORDER.indexOf('prose') + 1], 'normform', 'the normal form runs after prose');
@@ -210,9 +216,8 @@ test('CHECK_ORDER fixes the pipeline order and the subset names the contract all
     'seams',
     'retro',
   ]);
-});
-
-test('the lane tables are the closed set of the lanes contract', () => {
+},
+  "the lane tables are the closed set of the lanes contract": () => {
   assert.deepEqual([...LANE_CHECKS.light], [
     'lifecycle',
     'tasks',
@@ -254,9 +259,8 @@ test('the lane tables are the closed set of the lanes contract', () => {
       `${name} runs in no lane`,
     );
   }
-});
-
-test('a wired report carries the declared-blocker and specification-order findings', () => {
+},
+  "a wired report carries the declared-blocker and specification-order findings": () => {
   const blocked = TASKS.replace('  - _Type: backend_', '  - _BlockedBy: 9_\n  - _Type: backend_');
   const declared = entryOf(check({ ...CLEAN, 'specs/demo/tasks.md': blocked }).report, 'specs/demo');
   const unknown = declared.findings.filter((finding) => finding.code === 'TASK_BLOCKED_BY_UNKNOWN');
@@ -273,9 +277,13 @@ test('a wired report carries the declared-blocker and specification-order findin
 
   assert.equal(deps.length, 1, 'the dispatcher runs the specification order');
   assert.equal(deps[0].severity, 'critical');
+},
 });
 
-test('a clean specification produces no warn and no critical finding', () => {
+
+
+cases("a clean specification produces no warn and no critical finding (+2)", {
+  "a clean specification produces no warn and no critical finding": () => {
   const { report, checked } = check(CLEAN);
   const entry = entryOf(report, 'specs/demo');
 
@@ -288,17 +296,15 @@ test('a clean specification produces no warn and no critical finding', () => {
   assert.equal(report.summary.critical, 0);
   assert.equal(report.ok, true);
   assert.equal(checked[0].validated, true);
-});
-
-test('a leading byte-order mark is read exactly like a clean artifact', () => {
+},
+  "a leading byte-order mark is read exactly like a clean artifact": () => {
   const plain = entryOf(check(CLEAN).report, 'specs/demo');
   const bom = entryOf(check({ ...CLEAN, 'specs/demo/intent.md': `\uFEFF${INTENT}` }).report, 'specs/demo');
 
   assert.deepEqual(bom.findings, plain.findings);
   assert.equal(bom.findings.some((finding) => finding.code === 'LIFECYCLE_NO_FRONTMATTER'), false);
-});
-
-test('a manual task declaring a check file does not defer it once the spec is done', () => {
+},
+  "a manual task declaring a check file does not defer it once the spec is done": () => {
   const constitution = ['- 1. pass', '- 2. pass', '- 3. pass', '- 4. pass', '- 5. pass'].join('\n');
   const tasks = [
     '# Tasks: demo',
@@ -369,7 +375,10 @@ Nothing.
     done.findings.some((finding) => finding.code === 'INTENT_CHECK_FILE_MISSING'),
     'a done specification judges the criterion, whichever task declares it',
   );
+},
 });
+
+
 
 // The declaration selects the section set: a specification that declares `kind: heavy` is asked for
 // `## Seams`, and every other declaration keeps the base five sections. The lane a run resolves is
@@ -388,7 +397,8 @@ const SEAM_SECTION = `
 - **Status.** confirmed
 `;
 
-test('the seam section is demanded of a heavy declaration and withheld from every other', () => {
+cases("the seam section is demanded of a heavy declaration and withheld from every other (+2)", {
+  "the seam section is demanded of a heavy declaration and withheld from every other": () => {
   const heavy = entryOf(check(HEAVY).report, 'specs/demo');
   assert.deepEqual(
     heavy.findings
@@ -425,9 +435,8 @@ test('the seam section is demanded of a heavy declaration and withheld from ever
       `${entry.lane}: ${JSON.stringify(entry.findings)}`,
     );
   }
-});
-
-test('a duplicate task number is a critical finding with the task line', () => {
+},
+  "a duplicate task number is a critical finding with the task line": () => {
   const { report } = check(CRITICAL);
   const entry = entryOf(report, 'specs/demo');
   const critical = entry.findings.filter((finding) => finding.code === 'TASK_DUP_NUMBER');
@@ -437,9 +446,8 @@ test('a duplicate task number is a critical finding with the task line', () => {
   assert.equal(critical[0].file, 'tasks.md');
   assert.equal(report.summary.critical, 1);
   assert.equal(report.ok, false);
-});
-
-test('a draft is skipped without --all and validated with it', () => {
+},
+  "a draft is skipped without --all and validated with it": () => {
   const skipped = check(DRAFT);
   const skippedEntry = entryOf(skipped.report, 'specs/demo');
 
@@ -456,7 +464,10 @@ test('a draft is skipped without --all and validated with it', () => {
   assert.equal(validatedEntry.validated, true);
   assert.equal(validatedEntry.findings.filter((finding) => finding.code === 'TASK_DUP_NUMBER').length, 1);
   assert.equal(validated.report.summary.specs, 1);
+},
 });
+
+
 
 function specFiles(dir, overrides = {}) {
   return {
@@ -469,7 +480,8 @@ function specFiles(dir, overrides = {}) {
   };
 }
 
-test('summary.specs counts only the validated specifications', () => {
+cases("summary.specs counts only the validated specifications (+2)", {
+  "summary.specs counts only the validated specifications": () => {
   const files = {
     'principles.md': PRINCIPLES,
     ...specFiles('specs/live'),
@@ -484,18 +496,16 @@ test('summary.specs counts only the validated specifications', () => {
   assert.equal(report.checked.length, 2);
   assert.equal(report.summary.specs, 1);
   assert.equal(entryOf(report, 'specs/wip').findings.length, 0);
-});
-
-test('the incremental mode runs one checker and reports nothing else', () => {
+},
+  "the incremental mode runs one checker and reports nothing else": () => {
   const { report } = check(CRITICAL, { artifact: 'tasks' });
   const codes = report.checked[0].findings.map((finding) => finding.code);
 
   assert.equal(report.subset, 'tasks');
   assert.ok(codes.includes('TASK_DUP_NUMBER'));
   assert.equal(codes.some((code) => code.startsWith('GRAPH_')), false);
-});
-
-test('the Constitution Check is judged on the full run, never in a --only=tasks subset', () => {
+},
+  "the Constitution Check is judged on the full run, never in a --only=tasks subset": () => {
   const withoutSection = TASKS.replace(/\n## Constitution Check[\s\S]*$/, '\n');
   const files = { ...CLEAN, 'specs/demo/tasks.md': withoutSection };
 
@@ -511,11 +521,15 @@ test('the Constitution Check is judged on the full run, never in a --only=tasks 
     false,
     'the incremental tasks run leaves the Constitution Check to the full run',
   );
+},
 });
+
+
 
 // The lane the primary artifact declares decides how many rules the plan must answer: a light unit
 // answers the rules marked `(light)` only, and a heavy unit answers the whole register.
-test('the Constitution Check follows the lane the kind declares', () => {
+cases("the Constitution Check follows the lane the kind declares (+2)", {
+  "the Constitution Check follows the lane the kind declares": () => {
   const register = `# Principles
 
 1. **One** (light) — the first rule.
@@ -579,9 +593,8 @@ npm test
   const unanswered = heavy.findings.filter((finding) => finding.code === 'CONSTITUTION_UNANSWERED');
   assert.equal(unanswered.length, 1);
   assert.match(unanswered[0].message, /rule 2 is not answered in the Constitution Check, which a heavy specification requires/);
-});
-
-test('a specification named as the target is the only one checked', () => {
+},
+  "a specification named as the target is the only one checked": () => {
   const files = {
     'principles.md': PRINCIPLES,
     ...specFiles('specs/demo'),
@@ -590,12 +603,8 @@ test('a specification named as the target is the only one checked', () => {
   const { report } = check(files, { target: 'specs/demo' });
 
   assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/demo']);
-});
-
-const SUPERSEDED = INTENT.replace('status: grilled', 'status: superseded\nsuperseded_by: b');
-const SUPERSEDED_MISSING = INTENT.replace('status: grilled', 'status: superseded\nsuperseded_by: missing');
-
-test('a superseded specification resolves superseded_by against the discovered names', () => {
+},
+  "a superseded specification resolves superseded_by against the discovered names": () => {
   const files = {
     'principles.md': PRINCIPLES,
     ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED }),
@@ -606,9 +615,16 @@ test('a superseded specification resolves superseded_by against the discovered n
   const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
 
   assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), false);
+},
 });
 
-test('a single-specification run resolves superseded_by against the whole root', () => {
+
+const SUPERSEDED = INTENT.replace('status: grilled', 'status: superseded\nsuperseded_by: b');
+const SUPERSEDED_MISSING = INTENT.replace('status: grilled', 'status: superseded\nsuperseded_by: missing');
+
+
+cases("a single-specification run resolves superseded_by against the whole root (+2)", {
+  "a single-specification run resolves superseded_by against the whole root": () => {
   const files = {
     'principles.md': PRINCIPLES,
     ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED }),
@@ -621,9 +637,8 @@ test('a single-specification run resolves superseded_by against the whole root',
   assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), false);
   assert.deepEqual(report.checked.map((entry) => entry.spec), ['specs/a']);
   assert.equal(report.summary.specs, 1);
-});
-
-test('a single-specification run still reports a superseded_by that resolves to nothing', () => {
+},
+  "a single-specification run still reports a superseded_by that resolves to nothing": () => {
   const files = {
     'principles.md': PRINCIPLES,
     ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED_MISSING }),
@@ -634,9 +649,8 @@ test('a single-specification run still reports a superseded_by that resolves to 
   const codes = entryOf(report, 'specs/a').findings.map((finding) => finding.code);
 
   assert.equal(codes.includes('LIFECYCLE_NO_SUPERSEDED_BY'), true);
-});
-
-test('superseded_by naming no specification is reported once, in its own specification', () => {
+},
+  "superseded_by naming no specification is reported once, in its own specification": () => {
   const files = {
     'principles.md': PRINCIPLES,
     ...specFiles('specs/a', { 'specs/a/intent.md': SUPERSEDED_MISSING }),
@@ -656,7 +670,10 @@ test('superseded_by naming no specification is reported once, in its own specifi
       .filter((finding) => finding.code === 'LIFECYCLE_NO_SUPERSEDED_BY'),
     [],
   );
+},
 });
+
+
 
 const BRIEF = `---
 kind: light
@@ -736,7 +753,8 @@ const HEAVY_MISSING_INTENT = {
   'specs/demo/grill.md': GRILL,
 };
 
-test('a light specification produces none of the heavy absence findings', () => {
+cases("a light specification produces none of the heavy absence findings (+2)", {
+  "a light specification produces none of the heavy absence findings": () => {
   const { report, checked } = check(LIGHT);
   const entry = entryOf(report, 'specs/demo');
   const codes = entry.findings.map((finding) => finding.code);
@@ -750,13 +768,8 @@ test('a light specification produces none of the heavy absence findings', () => 
   assert.equal(entry.lane, 'light');
   assert.equal(entry.status, 'in-progress');
   assert.equal(checked[0].lane, 'light');
-});
-
-// The defect the post-merge gate named: two functions read the primary artifact
-// with opposite priority, so a directory holding both an intent and a light brief
-// was gated by one file's lifecycle block while the report named the other's lane.
-// One reader decides both, so the status, the lane and the finding set agree.
-test('an intent beside a light brief is read through the brief alone', () => {
+},
+  "an intent beside a light brief is read through the brief alone": () => {
   const { report, checked } = check({
     'principles.md': PRINCIPLES,
     'specs/demo/intent.md': INTENT,
@@ -779,12 +792,8 @@ test('an intent beside a light brief is read through the brief alone', () => {
     "the light lane's checker set and no other judged the directory",
   );
   assert.deepEqual(codes, ['TASK_STATUS']);
-});
-
-// The second defect: two tokenizations split a hyphen, so `sign-in` raised a
-// trigger in the gate and none in the lane checker. Both read the brief grammar's
-// one tokenizer, which keeps `sign-in` whole.
-test('a light brief naming a hyphenated trigger is understated in the check', () => {
+},
+  "a light brief naming a hyphenated trigger is understated in the check": () => {
   const brief = BRIEF.replace(
     'The command prints the answer to the caller.',
     'The sign-in page keeps the query string.',
@@ -800,7 +809,17 @@ test('a light brief naming a hyphenated trigger is understated in the check', ()
     .map((finding) => finding.code);
 
   assert.deepEqual(codes, ['KIND_UNDERSTATED']);
+},
 });
+
+// The defect the post-merge gate named: two functions read the primary artifact
+// with opposite priority, so a directory holding both an intent and a light brief
+// was gated by one file's lifecycle block while the report named the other's lane.
+// One reader decides both, so the status, the lane and the finding set agree.
+
+// The second defect: two tokenizations split a hyphen, so `sign-in` raised a
+// trigger in the gate and none in the lane checker. Both read the brief grammar's
+// one tokenizer, which keeps `sign-in` whole.
 
 // The light lane runs the task-family checkers over its plan exactly as the heavy lane does: a
 // malformed checkbox and a graph cycle are found in a light unit too.
@@ -831,7 +850,8 @@ const BROKEN_LIGHT_TASKS = `# Tasks: demo
 \`\`\`
 `;
 
-test('the light lane runs the tasks and graph checkers over its plan', () => {
+cases("the light lane runs the tasks and graph checkers over its plan (+2)", {
+  "the light lane runs the tasks and graph checkers over its plan": () => {
   const { report } = check({
     'principles.md': PRINCIPLES,
     'specs/demo/brief.md': BRIEF,
@@ -842,18 +862,16 @@ test('the light lane runs the tasks and graph checkers over its plan', () => {
 
   assert.ok(codes.includes('TASK_MALFORMED_CHECKBOX'), JSON.stringify(codes));
   assert.ok(codes.includes('GRAPH_AFTER_CYCLE'), JSON.stringify(codes));
-});
-
-test('a heavy specification produces no BRIEF_MISSING and names the heavy lane', () => {
+},
+  "a heavy specification produces no BRIEF_MISSING and names the heavy lane": () => {
   const { report } = check(CLEAN);
   const entry = entryOf(report, 'specs/demo');
   const codes = entry.findings.map((finding) => finding.code);
 
   assert.equal(codes.includes('BRIEF_MISSING'), false);
   assert.equal(entry.lane, 'heavy');
-});
-
-test('the kind checker is the only owner of an absent heavy artifact', () => {
+},
+  "the kind checker is the only owner of an absent heavy artifact": () => {
   const { report } = check(HEAVY_MISSING_INTENT);
   const entry = entryOf(report, 'specs/demo');
   const missing = entry.findings.filter((finding) => finding.code === 'INTENT_MISSING');
@@ -861,9 +879,13 @@ test('the kind checker is the only owner of an absent heavy artifact', () => {
   assert.equal(missing.length, 1, 'the absence is reported once');
   assert.equal(missing[0].file, 'intent.md');
   assert.equal(entry.lane, 'heavy');
+},
 });
 
-test("the prose checker reads the lane's own text", () => {
+
+
+cases("the prose checker reads the lane's own text (+2)", {
+  "the prose checker reads the lane's own text": () => {
   const lightPath = check(LIGHT, { artifact: 'prose' });
   assert.deepEqual(lightPath.report.checked[0].findings, []);
 
@@ -879,6 +901,31 @@ test("the prose checker reads the lane's own text", () => {
   );
   const codes = dirty.report.checked[0].findings.map((finding) => finding.code);
   assert.deepEqual(codes, ['PROSE_PATH']);
+},
+  "the heavy lane reads a retro and the rejected register": () => {
+  const entry = entryOf(check(WITH_RECORDS).report, 'specs/demo');
+  const retro = entry.findings.filter((finding) => finding.code === 'RETRO_BAD_KIND');
+  const register = entry.findings.filter((finding) => finding.code === 'AMENDMENT_NO_REASON');
+
+  assert.equal(retro.length, 1, JSON.stringify(entry.findings));
+  assert.equal(retro[0].file, 'retro.md');
+  assert.equal(register.length, 1);
+  assert.equal(register[0].file, 'amendments/rejected/three-lanes.md');
+  // The record names no author and no reopen condition, which is a second code, not a second reason.
+  assert.equal(
+    entry.findings.filter((finding) => finding.code === 'AMENDMENT_NO_REOPEN').length,
+    1,
+  );
+},
+  "a specification with no retro and no rejected directory reports neither family": () => {
+  const codes = entryOf(check(CLEAN).report, 'specs/demo').findings.map((finding) => finding.code);
+
+  assert.equal(
+    codes.some((code) => code.startsWith('RETRO_') || code.startsWith('AMENDMENT_NO_')),
+    false,
+    JSON.stringify(codes),
+  );
+},
 });
 
 // The retro and the rejected register are the heavy lane's two newest grammars.
@@ -906,48 +953,38 @@ const WITH_RECORDS = {
   'specs/demo/amendments/rejected/three-lanes.md': REJECTED,
 };
 
-test('the heavy lane reads a retro and the rejected register', () => {
-  const entry = entryOf(check(WITH_RECORDS).report, 'specs/demo');
-  const retro = entry.findings.filter((finding) => finding.code === 'RETRO_BAD_KIND');
-  const register = entry.findings.filter((finding) => finding.code === 'AMENDMENT_NO_REASON');
 
-  assert.equal(retro.length, 1, JSON.stringify(entry.findings));
-  assert.equal(retro[0].file, 'retro.md');
-  assert.equal(register.length, 1);
-  assert.equal(register[0].file, 'amendments/rejected/three-lanes.md');
-  // The record names no author and no reopen condition, which is a second code, not a second reason.
-  assert.equal(
-    entry.findings.filter((finding) => finding.code === 'AMENDMENT_NO_REOPEN').length,
-    1,
-  );
-});
 
-test('a specification with no retro and no rejected directory reports neither family', () => {
-  const codes = entryOf(check(CLEAN).report, 'specs/demo').findings.map((finding) => finding.code);
-
-  assert.equal(
-    codes.some((code) => code.startsWith('RETRO_') || code.startsWith('AMENDMENT_NO_')),
-    false,
-    JSON.stringify(codes),
-  );
-});
-
-test('--only=amendments reads both grammars of the family', () => {
+cases("--only=amendments reads both grammars of the family (+2)", {
+  "--only=amendments reads both grammars of the family": () => {
   const { report } = check(WITH_RECORDS, { artifact: 'amendments' });
   const codes = entryOf(report, 'specs/demo').findings.map((finding) => finding.code);
 
   assert.equal(report.subset, 'amendments');
   assert.ok(codes.includes('AMENDMENT_NO_REASON'), JSON.stringify(codes));
   assert.ok(codes.includes('AMENDMENT_NO_REOPEN'), JSON.stringify(codes));
-});
-
-test('the retro subset runs one checker', () => {
+},
+  "the retro subset runs one checker": () => {
   const { report } = check(WITH_RECORDS, { artifact: 'retro' });
   const findings = entryOf(report, 'specs/demo').findings;
 
   assert.equal(report.subset, 'retro');
   assert.deepEqual(findings.map((finding) => finding.code), ['RETRO_BAD_KIND']);
+},
+  "a unit started before the constant reports none of the six, and the same text after it reports them": () => {
+  const early = check({ 'specs/alpha/intent.md': judgedIntent('alpha', '2026-12-10') });
+  assert.deepEqual(normformCodes(early.report, 'specs/alpha'), [], 'a unit before the cut-off owes nothing');
+
+  const late = check({ 'specs/alpha/intent.md': judgedIntent('alpha', '2026-12-11') });
+  const codes = normformCodes(late.report, 'specs/alpha');
+  assert.deepEqual(codes, ['CLAIM_UNBOUND'], 'the same text on the constant day is judged in full');
+  const finding = entryOf(late.report, 'specs/alpha').findings.find((item) => item.code === 'CLAIM_UNBOUND');
+  assert.equal(finding.severity, 'warn', "the severity is the catalogue's");
+  assert.equal(finding.file, 'intent.md');
+  assert.equal(finding.line, 13, 'the finding sits at the line the paragraph starts on');
+},
 });
+
 
 // The normal form, wired into the dispatch: the three text rules run per artifact inside the run
 // that walks it, the ownership relation runs once over the project, and only the catalogue decides
@@ -985,18 +1022,6 @@ The values are frozen: \`one\`, \`two\` and \`three\`.
 `;
 }
 
-test('a unit started before the constant reports none of the six, and the same text after it reports them', () => {
-  const early = check({ 'specs/alpha/intent.md': judgedIntent('alpha', '2026-12-10') });
-  assert.deepEqual(normformCodes(early.report, 'specs/alpha'), [], 'a unit before the cut-off owes nothing');
-
-  const late = check({ 'specs/alpha/intent.md': judgedIntent('alpha', '2026-12-11') });
-  const codes = normformCodes(late.report, 'specs/alpha');
-  assert.deepEqual(codes, ['CLAIM_UNBOUND'], 'the same text on the constant day is judged in full');
-  const finding = entryOf(late.report, 'specs/alpha').findings.find((item) => item.code === 'CLAIM_UNBOUND');
-  assert.equal(finding.severity, 'warn', "the severity is the catalogue's");
-  assert.equal(finding.file, 'intent.md');
-  assert.equal(finding.line, 13, 'the finding sits at the line the paragraph starts on');
-});
 
 // Two units whose plans share one output: the pair is reported once, in the global bucket, at the
 // consuming plan, and a targeted run compares only the consumer it names.
@@ -1033,7 +1058,8 @@ ${declaration}`;
   };
 }
 
-test('a target run reports the colliding pair in the global bucket at the consuming plan', () => {
+cases("a target run reports the colliding pair in the global bucket at the consuming plan (+1)", {
+  "a target run reports the colliding pair in the global bucket at the consuming plan": () => {
   const { report } = check(ownershipFiles(), { target: 'specs/alpha' });
   const pairs = report.global.filter((finding) => finding.code === 'OWNERSHIP_UNDECLARED');
 
@@ -1043,9 +1069,8 @@ test('a target run reports the colliding pair in the global bucket at the consum
   assert.equal(pairs[0].line, null, 'the pair belongs to the plan, not to a line');
   assert.equal(pairs[0].severity, 'critical');
   assert.match(pairs[0].message, /shared output/);
-});
-
-test('a declared pair is silent in its own target run while the sibling that owes its own is still reported', () => {
+},
+  "a declared pair is silent in its own target run while the sibling that owes its own is still reported": () => {
   const declared = check(ownershipFiles('\nSpec dependsOn: beta\n'), { target: 'specs/alpha' });
   assert.deepEqual(
     declared.report.global.filter((finding) => finding.code === 'OWNERSHIP_UNDECLARED'),
@@ -1057,7 +1082,9 @@ test('a declared pair is silent in its own target run while the sibling that owe
   const pairs = plain.report.global.filter((finding) => finding.code === 'OWNERSHIP_UNDECLARED');
   assert.equal(pairs.length, 1, JSON.stringify(plain.report.global));
   assert.equal(pairs[0].file, 'specs/beta/tasks.md', 'the pair lands at the plan that owes the declaration');
+},
 });
+
 
 // The report over the repository's own tree: this specification's own artifacts fit the normal
 // form, and a unit the cut-off does not admit carries no critical of the six. A checkout cut from

@@ -47,6 +47,7 @@ const VALUE_FLAGS = new Set([
   '--base', '--branch', '--commit', '--out', '--owner', '--kind', '--title',
   '--task', '--evidence', '--affects', '--as', '--wave', '--domain', '--code',
   '--amendment', '--slug', '--agreed-by', '--scope', '--reason', '--source',
+  '--note', '--stage',
 ]);
 
 const REQUIRED_NODE_MAJOR = 20;
@@ -162,7 +163,7 @@ function collectCommandArgs(tokens, row, globals) {
       index += value !== undefined ? 1 : 2;
       continue;
     }
-    if (VALUE_FLAGS.has(name) && value === undefined) {
+    if (VALUE_FLAGS.has(name) && value === undefined && !(name === '--agent' && row.command !== 'init')) {
       const next = tokens[index + 1];
       if (next === undefined) {
         throw usage(`missing value for '${name}'`);
@@ -193,7 +194,8 @@ function specArgument(command, tokens) {
       positional.push(tokens[index]);
       continue;
     }
-    if (name !== '--json' && VALUE_FLAGS.has(name) && value === undefined) {
+    if (name !== '--json' && VALUE_FLAGS.has(name) && value === undefined
+      && !(name === '--agent' && command !== 'init')) {
       index += 1;
     }
   }

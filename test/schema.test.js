@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -31,7 +32,8 @@ const INVALID = {
   amendment: { path: 'affects', says: 'must hold at least 1 item' },
 };
 
-test('SCHEMA_NAMES lists the ten payloads, the three verb-surface rows beside the plan', () => {
+cases("SCHEMA_NAMES lists the ten payloads, the three verb-surface rows beside the plan (+2)", {
+  "SCHEMA_NAMES lists the ten payloads, the three verb-surface rows beside the plan": () => {
   assert.deepEqual([...SCHEMA_NAMES], [
     'report', 'plan', 'start', 'list', 'show',
     'bundle', 'evidence', 'runstate', 'lifecycle', 'amendment',
@@ -41,9 +43,8 @@ test('SCHEMA_NAMES lists the ten payloads, the three verb-surface rows beside th
     assert.equal(SCHEMAS[name].type, 'object', name);
     assert.ok(Array.isArray(SCHEMAS[name].required), `${name} declares its required keys`);
   }
-});
-
-test('every base schema has a valid and an invalid fixture, and both are valid JSON', () => {
+},
+  "every base schema has a valid and an invalid fixture, and both are valid JSON": () => {
   const files = new Set(readdirSync(FIXTURES));
   for (const name of BASE_NAMES) {
     for (const kind of ['valid', 'invalid']) {
@@ -53,10 +54,21 @@ test('every base schema has a valid and an invalid fixture, and both are valid J
     }
   }
   assert.equal(files.size, BASE_NAMES.length * 2, 'no fixture outside the seven base payloads');
+},
+  "list: the object passes, and a tree with no specification is the empty array": () => {
+  assert.deepEqual(validate('list', LIST), { ok: true });
+  assert.deepEqual(validate('list', { ...LIST, specs: [] }), { ok: true });
+  assert.deepEqual(validate('list', {
+    ...LIST,
+    specs: [{ ...LIST.specs[0], next: null, branch: null }],
+  }), { ok: true });
+  assert.deepEqual(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], lane: 'light' }] }), { ok: true });
+},
 });
 
-for (const name of BASE_NAMES) {
-  test(`${name}: the valid fixture passes and the invalid one names its path`, () => {
+
+test('each base fixture: the valid one passes and the invalid one names its path', () => {
+  for (const name of BASE_NAMES) {
     assert.deepEqual(validate(name, fixture(`${name}.valid.json`)), { ok: true });
 
     const result = validate(name, fixture(`${name}.invalid.json`));
@@ -65,8 +77,8 @@ for (const name of BASE_NAMES) {
     assert.equal(typeof result.reason, 'string', 'the reason is a sentence');
     assert.ok(result.reason.startsWith(INVALID[name].path), `the reason names the path: ${result.reason}`);
     assert.ok(result.reason.includes(INVALID[name].says), result.reason);
-  });
-}
+  }
+});
 
 // The `start` payload of contracts/schemas.md: one thing per key, the batch in key order, and an
 // empty batch is the same object with a null wave and no rows.
@@ -129,17 +141,9 @@ const SHOW = {
   next: { number: '2', title: 'Store the admin flag' },
 };
 
-test('list: the object passes, and a tree with no specification is the empty array', () => {
-  assert.deepEqual(validate('list', LIST), { ok: true });
-  assert.deepEqual(validate('list', { ...LIST, specs: [] }), { ok: true });
-  assert.deepEqual(validate('list', {
-    ...LIST,
-    specs: [{ ...LIST.specs[0], next: null, branch: null }],
-  }), { ok: true });
-  assert.deepEqual(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], lane: 'light' }] }), { ok: true });
-});
 
-test('list: a lane, a status, a count and a next outside its declared type name their path', () => {
+cases("list: a lane, a status, a count and a next outside its declared type name their path (+2)", {
+  "list: a lane, a status, a count and a next outside its declared type name their path": () => {
   assert.equal(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], lane: 'medium' }] }).path, 'specs[0].lane');
   assert.equal(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], status: 'reviewed' }] }).path, 'specs[0].status');
   assert.equal(validate('list', { ...LIST, specs: [{ ...LIST.specs[0], done: '3' }] }).path, 'specs[0].done');
@@ -150,28 +154,29 @@ test('list: a lane, a status, a count and a next outside its declared type name 
   const numberNext = { ...LIST, specs: [{ ...LIST.specs[0], next: { number: 2, title: 'Store' } }] };
   assert.equal(validate('list', numberNext).path, 'specs[0].next.number');
   assert.equal(validate('list', { ...LIST, command: 'show' }).path, 'command');
-});
-
-test('show: the object passes, its contract list may be empty and its next may be null', () => {
+},
+  "show: the object passes, its contract list may be empty and its next may be null": () => {
   assert.deepEqual(validate('show', SHOW), { ok: true });
   assert.deepEqual(validate('show', { ...SHOW, contracts: [], next: null }), { ok: true });
-});
-
-test('show: a missing count, a non-string text and an unmapped command name their path', () => {
+},
+  "show: a missing count, a non-string text and an unmapped command name their path": () => {
   const { claimed, ...withoutClaimed } = SHOW.tasks;
   assert.equal(validate('show', { ...SHOW, tasks: withoutClaimed }).path, 'tasks.claimed');
   assert.equal(validate('show', { ...SHOW, text: 7 }).path, 'text');
   assert.equal(validate('show', { ...SHOW, contracts: ['contracts/cli.md', 7] }).path, 'contracts[1]');
   assert.equal(validate('show', { ...SHOW, event: 'progress' }).path, 'event');
   assert.equal(claimed, 1);
+},
 });
 
-test('start: the batch object and its empty form pass', () => {
+
+
+cases("start: the batch object and its empty form pass (+2)", {
+  "start: the batch object and its empty form pass": () => {
   assert.deepEqual(validate('start', START), { ok: true });
   assert.deepEqual(validate('start', { ...START, wave: null, tasks: [], next: null }), { ok: true });
-});
-
-test('start: a key outside its declared type names the indexed path', () => {
+},
+  "start: a key outside its declared type names the indexed path": () => {
   assert.equal(validate('start', { ...START, wave: 'one' }).path, 'wave');
   assert.equal(validate('start', { ...START, branch: 7 }).path, 'branch');
   assert.equal(validate('start', { ...START, next: 2 }).path, 'next');
@@ -186,16 +191,19 @@ test('start: a key outside its declared type names the indexed path', () => {
 
   const wrongBundle = { ...START, tasks: [{ ...START_TASK, bundle: { ...START_BUNDLE, verification: {} } }] };
   assert.equal(validate('start', wrongBundle).path, 'tasks[0].bundle.verification.commands');
-});
-
-test('start: an out-of-vocabulary event, command or status is refused', () => {
+},
+  "start: an out-of-vocabulary event, command or status is refused": () => {
   assert.equal(validate('start', { ...START, event: 'progress' }).path, 'event');
   assert.equal(validate('start', { ...START, command: 'plan' }).path, 'command');
   assert.equal(validate('start', { ...START, status: 'approved' }).path, 'status');
   assert.equal(validate('start', { ...START, event: 'progress' }).ok, false);
+},
 });
 
-test('start: a missing required key is a mismatch at that key', () => {
+
+
+cases("start: a missing required key is a mismatch at that key (+2)", {
+  "start: a missing required key is a mismatch at that key": () => {
   const { next, ...withoutNext } = START;
   const result = validate('start', withoutNext);
   assert.equal(result.ok, false);
@@ -208,10 +216,8 @@ test('start: a missing required key is a mismatch at that key', () => {
   const { bundle, ...withoutBundle } = START_TASK;
   assert.equal(validate('start', { ...START, tasks: [withoutBundle] }).path, 'tasks[0].bundle');
   assert.equal(bundle.task, '2');
-});
-
-
-test('validate never coerces: a string is not a boolean, a number is not a string, "1" is not 1', () => {
+},
+  "validate never coerces: a string is not a boolean, a number is not a string, \"1\" is not 1": () => {
   const report = fixture('report.valid.json');
   assert.equal(validate('report', { ...report, ok: 'false' }).ok, false);
   assert.equal(validate('report', { ...report, summary: { ...report.summary, warn: '3' } }).ok, false);
@@ -230,9 +236,8 @@ test('validate never coerces: a string is not a boolean, a number is not a strin
   const runstate = fixture('runstate.valid.json');
   assert.equal(validate('runstate', { ...runstate, args: [1] }).ok, false);
   assert.equal(validate('runstate', { ...runstate, pid: 12.5 }).ok, false);
-});
-
-test('a missing required key is a mismatch at that key, and an extra key is allowed', () => {
+},
+  "a missing required key is a mismatch at that key, and an extra key is allowed": () => {
   const plan = fixture('plan.valid.json');
   const { drifted, ...missing } = plan;
   const result = validate('plan', missing);
@@ -245,9 +250,14 @@ test('a missing required key is a mismatch at that key, and an extra key is allo
   const { checks, ...withoutChecks } = bundle.verification;
   assert.equal(validate('bundle', { ...bundle, verification: withoutChecks }).path, 'verification.checks');
   assert.equal(validate('bundle', { ...bundle, verification: { ...bundle.verification, extra: true } }).ok, true);
+},
 });
 
-test('a value outside its closed set is a mismatch, and every declared value is accepted', () => {
+
+
+
+cases("a value outside its closed set is a mismatch, and every declared value is accepted (+2)", {
+  "a value outside its closed set is a mismatch, and every declared value is accepted": () => {
   const lifecycle = fixture('lifecycle.valid.json');
   const result = validate('lifecycle', { ...lifecycle, status: 'shipping' });
   assert.equal(result.ok, false);
@@ -271,9 +281,8 @@ test('a value outside its closed set is a mismatch, and every declared value is 
   assert.equal(outside.ok, false);
   assert.equal(outside.path, 'tasks[0].state');
   assert.match(outside.reason, /is not one of ready, blocked, already-implemented, open, claimed, done/);
-});
-
-test('a closed set inside an array names the indexed path', () => {
+},
+  "a closed set inside an array names the indexed path": () => {
   const report = fixture('report.valid.json');
   const broken = { ...report, checked: [{ ...report.checked[0], status: 'reviewed' }] };
   const result = validate('report', broken);
@@ -284,9 +293,8 @@ test('a closed set inside an array names the indexed path', () => {
   const runstate = fixture('runstate.valid.json');
   const badEvent = { ...runstate, events: [{ ...runstate.events[0], state: 'paused' }] };
   assert.equal(validate('runstate', badEvent).path, 'events[0].state');
-});
-
-test('the union with null accepts both members and nothing else', () => {
+},
+  "the union with null accepts both members and nothing else": () => {
   const plan = fixture('plan.valid.json');
   assert.deepEqual(validate('plan', { ...plan, next: null }), { ok: true });
   assert.equal(validate('plan', { ...plan, next: 15 }).path, 'next');
@@ -294,26 +302,28 @@ test('the union with null accepts both members and nothing else', () => {
   const evidence = fixture('evidence.valid.json');
   assert.equal(validate('evidence', { ...evidence, doneAt: '2026-12-07T10:40:00.000Z' }).ok, true);
   assert.equal(validate('evidence', { ...evidence, claimCommit: 0 }).path, 'claimCommit');
+},
 });
 
-test('a payload that is not an object is a mismatch at the root', () => {
+
+
+cases("a payload that is not an object is a mismatch at the root (+2)", {
+  "a payload that is not an object is a mismatch at the root": () => {
   const result = validate('report', []);
   assert.equal(result.ok, false);
   assert.equal(result.path, '');
   assert.match(result.reason, /payload is declared object, found array/);
   assert.match(validate('report', null).reason, /payload is declared object, found null/);
-});
-
-test('an unknown schema name is a programmer error, not a refused payload', () => {
+},
+  "an unknown schema name is a programmer error, not a refused payload": () => {
   assert.throws(() => validate('nope', {}), (error) => {
     assert.equal(error instanceof CliError, false, 'a programmer error is not a CliError');
     assert.match(error.message, /unknown payload schema: nope/);
     return true;
   });
   assert.throws(() => validate('constructor', {}), /unknown payload schema: constructor/);
-});
-
-test('assertValid returns the payload, or throws E_INTERNAL naming the reason and the path', () => {
+},
+  "assertValid returns the payload, or throws E_INTERNAL naming the reason and the path": () => {
   const lifecycle = fixture('lifecycle.valid.json');
   assert.equal(assertValid('lifecycle', lifecycle), lifecycle);
 
@@ -324,7 +334,10 @@ test('assertValid returns the payload, or throws E_INTERNAL naming the reason an
     assert.match(error.description, /^revision is declared integer, found string at revision$/);
     return true;
   });
+},
 });
+
+
 
 // The lane section. A lane is text in, an object out: every case is a string built from these lines,
 // so the line each failure reports is the line number the reader sees.
@@ -369,7 +382,8 @@ const LANE = {
   ],
 };
 
-test('a valid lane parses to the documented shape: file, lane name and records in declared order', () => {
+cases("a valid lane parses to the documented shape: file, lane name and records in declared order (+2)", {
+  "a valid lane parses to the documented shape: file, lane name and records in declared order": () => {
   assert.deepEqual(parseLane(laneText(), 'heavy.yaml'), { ok: true, lane: LANE });
   assert.equal(parseLane(laneText(), './schema/heavy.yaml').lane.file, './schema/heavy.yaml');
 
@@ -377,9 +391,8 @@ test('a valid lane parses to the documented shape: file, lane name and records i
   const withoutSections = parseLane(laneWithout(8), 'heavy.yaml');
   assert.equal(withoutSections.ok, true);
   assert.deepEqual(withoutSections.lane.artifacts[0].sections, []);
-});
-
-test('a document the parser refuses becomes the loader error at the parser line, never a throw', () => {
+},
+  "a document the parser refuses becomes the loader error at the parser line, never a throw": () => {
   assert.doesNotThrow(() => parseLane(null, 'heavy.yaml'));
   const tab = parseLane(['version: 1', 'lane: heavy', '\tartifacts: []'].join('\n'), 'heavy.yaml');
   assert.equal(tab.ok, false);
@@ -388,9 +401,8 @@ test('a document the parser refuses becomes the loader error at the parser line,
 
   const notAString = parseLane(7, 'heavy.yaml');
   assert.deepEqual(notAString, { ok: false, error: { line: 1, message: 'expected a string', reason: null } });
-});
-
-test('version must be present and 1, and the finding names its line and the version reason', () => {
+},
+  "version must be present and 1, and the finding names its line and the version reason": () => {
   const wrong = parseLane(laneReplaced(0, 'version: 2'), 'heavy.yaml');
   assert.equal(wrong.ok, false);
   assert.equal(wrong.error.line, 1);
@@ -400,9 +412,13 @@ test('version must be present and 1, and the finding names its line and the vers
   assert.equal(missing.ok, false);
   assert.equal(missing.error.line, 1);
   assert.equal(missing.error.reason, 'version');
+},
 });
 
-test('the lane name must be a lane id and equal the file base name, named on its line', () => {
+
+
+cases("the lane name must be a lane id and equal the file base name, named on its line (+2)", {
+  "the lane name must be a lane id and equal the file base name, named on its line": () => {
   const patterned = parseLane(laneReplaced(1, 'lane: Heavy'), 'heavy.yaml');
   assert.equal(patterned.error.line, 2);
   assert.equal(patterned.error.reason, 'name');
@@ -416,9 +432,8 @@ test('the lane name must be a lane id and equal the file base name, named on its
   assert.equal(badBase.error.line, 2);
   assert.equal(badBase.error.reason, 'name');
   assert.match(badBase.error.message, /base name/);
-});
-
-test('the record set is closed: an unknown field and a missing one are refusals at their line', () => {
+},
+  "the record set is closed: an unknown field and a missing one are refusals at their line": () => {
   const unknown = parseLane(laneReplaced(8, '    colour: red'), 'heavy.yaml');
   assert.equal(unknown.ok, false);
   assert.equal(unknown.error.line, 9);
@@ -429,9 +444,8 @@ test('the record set is closed: an unknown field and a missing one are refusals 
   assert.equal(missing.ok, false);
   assert.equal(missing.error.line, 10);
   assert.match(missing.error.message, /missing kind/);
-});
-
-test('an id must be a lane id, unique in the lane, and a repeat names the second line', () => {
+},
+  "an id must be a lane id, unique in the lane, and a repeat names the second line": () => {
   const patterned = parseLane(laneReplaced(3, '  - id: Intent'), 'heavy.yaml');
   assert.equal(patterned.error.line, 4);
   assert.equal(patterned.error.reason, null);
@@ -440,9 +454,13 @@ test('an id must be a lane id, unique in the lane, and a repeat names the second
   assert.equal(repeated.error.line, 10);
   assert.equal(repeated.error.reason, 'duplicate');
   assert.match(repeated.error.message, /artifact intent twice/);
+},
 });
 
-test('a path must stay inside the specification directory and is unique in the lane', () => {
+
+
+cases("a path must stay inside the specification directory and is unique in the lane (+2)", {
+  "a path must stay inside the specification directory and is unique in the lane": () => {
   for (const [path, line] of [['/abs/x', 11], ['../x', 11], ['a\\b', 11]]) {
     const outside = parseLane(laneReplaced(10, `    path: ${path}`), 'heavy.yaml');
     assert.equal(outside.error.line, line, path);
@@ -453,9 +471,8 @@ test('a path must stay inside the specification directory and is unique in the l
   assert.equal(repeated.error.line, 11);
   assert.equal(repeated.error.reason, 'duplicate');
   assert.match(repeated.error.message, /path intent\.md twice/);
-});
-
-test('kind is file or dir, required is a boolean, requires is a list of ids', () => {
+},
+  "kind is file or dir, required is a boolean, requires is a list of ids": () => {
   const kind = parseLane(laneReplaced(11, '    kind: tree'), 'heavy.yaml');
   assert.equal(kind.error.line, 12);
   assert.equal(kind.error.reason, 'kind');
@@ -472,9 +489,8 @@ test('kind is file or dir, required is a boolean, requires is a list of ids', ()
   const sections = parseLane(laneReplaced(8, '    sections: 3'), 'heavy.yaml');
   assert.equal(sections.error.line, 9);
   assert.match(sections.error.message, /sections that is not a list of strings/);
-});
-
-test('a requires edge names a declared id, and a self-edge is reported once as requires-self', () => {
+},
+  "a requires edge names a declared id, and a self-edge is reported once as requires-self": () => {
   const unknown = parseLane(laneReplaced(14, '      - missing'), 'heavy.yaml');
   assert.equal(unknown.error.line, 14);
   assert.equal(unknown.error.reason, 'requires-unknown');
@@ -484,9 +500,13 @@ test('a requires edge names a declared id, and a self-edge is reported once as r
   assert.equal(self.error.line, 14);
   assert.equal(self.error.reason, 'requires-self');
   assert.doesNotMatch(self.error.message, /cycle/);
+},
 });
 
-test('a requires cycle is reported where the edge closes it, as requires-cycle', () => {
+
+
+cases("a requires cycle is reported where the edge closes it, as requires-cycle (+2)", {
+  "a requires cycle is reported where the edge closes it, as requires-cycle": () => {
   const cycle = [
     'version: 1',
     'lane: heavy',
@@ -511,9 +531,8 @@ test('a requires cycle is reported where the edge closes it, as requires-cycle',
   assert.equal(result.ok, false);
   assert.equal(result.error.reason, 'requires-cycle');
   assert.equal(result.error.line, 15, 'the contracts record closes the cycle');
-});
-
-test('FRAME is frozen, in declaration order, and never sourced from a data file', () => {
+},
+  "FRAME is frozen, in declaration order, and never sourced from a data file": () => {
   assert.deepEqual([...FRAME], ['intent', 'architecture', 'contracts', 'tasks', 'grill', 'review']);
   assert.ok(Object.isFrozen(FRAME));
   assert.throws(() => FRAME.push('extra'), TypeError);
@@ -531,9 +550,8 @@ test('FRAME is frozen, in declaration order, and never sourced from a data file'
   ].join('\n'), 'heavy.yaml');
   assert.equal(custom.ok, true);
   assert.deepEqual([...FRAME], ['intent', 'architecture', 'contracts', 'tasks', 'grill', 'review']);
-});
-
-test('resolveLane takes the frontmatter field, then the configuration, then heavy, and names the source', () => {
+},
+  "resolveLane takes the frontmatter field, then the configuration, then heavy, and names the source": () => {
   const heavy = parseLane(laneText(), 'heavy.yaml').lane;
   const lightText = laneText(LANE_LINES.map((line) => (line === 'lane: heavy' ? 'lane: light' : line)));
   const light = parseLane(lightText, 'light.yaml').lane;
@@ -547,7 +565,10 @@ test('resolveLane takes the frontmatter field, then the configuration, then heav
     lane: light,
   });
   assert.equal(resolveLane({ workflow: '', defaultWorkflow: '', files }).source, 'default');
+},
 });
+
+
 
 test('a lane name that matches no parsed file is unresolved, never created', () => {
   const files = { heavy: parseLane(laneText(), 'heavy.yaml').lane };

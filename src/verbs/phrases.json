@@ -85,7 +85,7 @@
   "keywords": [
     {
       "verb": "fix",
-      "words": ["bug", "broken", "regression", "fix"]
+      "words": ["bug", "broken", "regression", "fails", "crash", "fix"]
     },
     {
       "verb": "check",

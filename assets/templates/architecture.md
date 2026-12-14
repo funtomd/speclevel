@@ -1,8 +1,9 @@
 # Architecture: {{name}}
 
 How the behaviour in `intent.md` is built: the components that carry it, the data it keeps, the
-failures it reports, the command surface it exposes, what it does to existing data and how it is
-proven. Every section opens with one example line, so the shape is visible before it is filled.
+failures it reports, the checks that prove it (and, for a project that has one, the command surface
+it exposes), what it does to existing data. Every section opens with one example line, so the shape is
+visible before it is filled.
 
 ## Components
 
@@ -36,11 +37,23 @@ Every failure carries a code, a condition and an exit code: `0` success, `1` a c
 problem, `2` the input or the environment is wrong. Add one row per refusal; FIXME until every
 refusal in the code is listed here.
 
+## Verification
+
+| Command | Proves | When |
+| --- | --- | --- |
+| `npm test` | NEEDS CLARIFICATION: the behaviour the run proves | before every merge |
+
+One row per check the project runs: the command, what passing it proves, and the moment it runs.
+The test command belongs here, never in the command surface.
+
+<!-- Optional: keep this section only when this project has a command line of its own. A project
+that ships no CLI deletes this block and loses nothing; the checker requires no command surface.
 ## CLI Surface
 
 | Command | Meaning | Exit |
 | --- | --- | --- |
 | `{{name}} run` | NEEDS CLARIFICATION: one row per command and flag | 0 |
+-->
 
 ## Seams
 
@@ -76,8 +89,6 @@ files.
 
 ## Contracts
 
-Public interfaces live under `contracts/`, one file per domain. Every file is named here, and no
-file is named that does not exist:
-
-- `contracts/example.md` — the example interface: one operation, its inputs, its outputs and its
-  error table.
+Public interfaces live under `contracts/`, one file per domain. Every file there is named here, and no
+file is named that does not exist. A specification whose work touches no interface leaves the
+directory empty.

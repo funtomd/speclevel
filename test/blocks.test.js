@@ -347,11 +347,11 @@ function checkKind(kind) {
   if (kind.extra) kind.extra(filled);
 }
 
-for (const kind of [...KINDS, ...LIGHT, ...RECORDS]) {
-  test(`${kind.file} carries its required elements and is red until filled`, { skip: LIVE_PRINCIPLES.missing || false }, () => {
+test('every skeleton carries its required elements and is red until filled', { skip: LIVE_PRINCIPLES.missing || false }, () => {
+  for (const kind of [...KINDS, ...LIGHT, ...RECORDS]) {
     checkKind(kind);
-  });
-}
+  }
+});
 
 test('assets/blocks holds exactly the eight addable block kinds, the seven light-lane skeletons and the two record skeletons', () => {
   const entries = readdirSync(BLOCKS).sort();

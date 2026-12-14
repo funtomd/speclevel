@@ -6,8 +6,10 @@
 // cases the contract distinguishes — a file an older release wrote, and a file the user edited.
 
 import test, { after } from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { createHash } from 'node:crypto';
 import {
   appendFileSync,
@@ -57,7 +59,7 @@ function project() {
 }
 
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: 'utf8', env: ENV });
+  return runCli([...args], { cwd: dir, env: ENV });
 }
 
 // A project `init` laid out, which is the only state `update` is asked to work in.
@@ -93,7 +95,8 @@ function writtenByAnOlderRelease(dir, relative, text) {
   writeFileSync(file(dir, RECORD), `${JSON.stringify(current, null, 2)}\n`);
 }
 
-test('update reports the recorded version and the version the binary ships', () => {
+cases("update reports the recorded version and the version the binary ships (+2)", {
+  "update reports the recorded version and the version the binary ships": () => {
   const dir = installed();
   try {
     const current = record(dir);
@@ -115,9 +118,8 @@ test('update reports the recorded version and the version the binary ships', () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a file an older release wrote is replaced, and every line is a status and a path', () => {
+},
+  "a file an older release wrote is replaced, and every line is a status and a path": () => {
   const dir = installed();
   try {
     const older = '---\nname: speclevel-execute\ndescription: An older release.\n---\n\n# Older\n';
@@ -135,9 +137,8 @@ test('a file an older release wrote is replaced, and every line is a status and 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a second update reports every integration file unchanged', () => {
+},
+  "a second update reports every integration file unchanged": () => {
   const dir = installed();
   try {
     const first = cli(dir, ['update']);
@@ -153,9 +154,13 @@ test('a second update reports every integration file unchanged', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a file the user edited is refused until --force names it', () => {
+
+
+cases("a file the user edited is refused until --force names it (+2)", {
+  "a file the user edited is refused until --force names it": () => {
   const dir = installed();
   try {
     const target = file(dir, SKILL);
@@ -179,11 +184,8 @@ test('a file the user edited is refused until --force names it', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The instruction files are the project's: the run rewrites the block region and copies every other
-// byte, so a paragraph the person added is not an edit of ours to refuse.
-test('a paragraph the user added to an instruction file survives an update', () => {
+},
+  "a paragraph the user added to an instruction file survives an update": () => {
   const dir = installed();
   try {
     const target = file(dir, 'AGENTS.md');
@@ -199,9 +201,8 @@ test('a paragraph the user added to an instruction file survives an update', () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a project installed before the gate command and the subagent mode receives both', () => {
+},
+  "a project installed before the gate command and the subagent mode receives both": () => {
   const dir = installed();
   try {
     // The integration of the release before this change: the agent carried no mode and the gate
@@ -233,11 +234,17 @@ test('a project installed before the gate command and the subagent mode receives
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The instruction files are the project's: the run rewrites the block region and copies every other
+// byte, so a paragraph the person added is not an edit of ours to refuse.
+
 
 // The record of a project installed before this unit carries no `detected` list: it stays readable,
 // and `update` fills the list from the detection it observes on its own run.
-test('a record written before the field existed gains the detection on its next update', () => {
+cases("a record written before the field existed gains the detection on its next update (+2)", {
+  "a record written before the field existed gains the detection on its next update": () => {
   const dir = project();
   try {
     mkdirSync(path.join(dir, '.claude'), { recursive: true });
@@ -259,9 +266,8 @@ test('a record written before the field existed gains the detection on its next 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a project with no install this tool wrote is E_NOT_INSTALLED, even with --force', () => {  const dir = project();
+},
+  "a project with no install this tool wrote is E_NOT_INSTALLED, even with --force": () => {  const dir = project();
   try {
     for (const args of [['update'], ['update', '--force']]) {
       const result = cli(dir, args);
@@ -273,9 +279,8 @@ test('a project with no install this tool wrote is E_NOT_INSTALLED, even with --
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--json prints one result object with both versions and the plan', () => {
+},
+  "--json prints one result object with both versions and the plan": () => {
   const dir = installed();
   try {
     const current = record(dir);
@@ -299,7 +304,10 @@ test('--json prints one result object with both versions and the plan', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 test('a malformed record is E_IO rather than a silent reinstall', () => {
   const dir = installed();

@@ -2,6 +2,7 @@
 // sources, and never name a member of the closed forbidden-name list.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -98,15 +99,15 @@ function specifiers(source) {
   return IMPORT_PATTERNS.flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1]));
 }
 
-test('the manifest declares no dependencies and the licence it claims', () => {
+cases("the manifest declares no dependencies and the licence it claims (+2)", {
+  "the manifest declares no dependencies and the licence it claims": () => {
   assert.equal(manifest.dependencies, undefined);
   assert.equal(manifest.devDependencies, undefined);
   assert.equal(manifest.engines.node, '>=20');
   assert.equal(manifest.license, 'MIT');
   assert.ok(existsSync(path.join(ROOT, 'LICENSE')), 'LICENSE must exist at the root');
-});
-
-test('npm pack ships the entry point, the sources and the manifest only', () => {
+},
+  "npm pack ships the entry point, the sources and the manifest only": () => {
   const packed = spawnSync('npm pack --dry-run --json', {
     cwd: ROOT,
     encoding: 'utf8',
@@ -123,9 +124,8 @@ test('npm pack ships the entry point, the sources and the manifest only', () => 
   for (const file of shipped) {
     assert.doesNotMatch(file, /^(test|specs|examples)\//, `${file} must not ship`);
   }
-});
-
-test('the assets directory is declared, and once it exists the tarball carries it', () => {
+},
+  "the assets directory is declared, and once it exists the tarball carries it": () => {
   assert.ok(Array.isArray(manifest.files) && manifest.files.includes('assets'), 'package.json.files must list assets');
   const assets = path.join(ROOT, 'assets');
   if (!existsSync(assets)) {
@@ -142,9 +142,13 @@ test('the assets directory is declared, and once it exists the tarball carries i
   const entry = Array.isArray(parsed) ? parsed[0] : parsed;
   const shipped = entry.files.map((file) => file.path.split(path.sep).join('/'));
   assert.ok(shipped.some((file) => file.startsWith('assets/')), 'the tarball must carry assets/ once it exists');
+},
 });
 
-test('every import is a node: builtin or a relative path inside src/', () => {
+
+
+cases("every import is a node: builtin or a relative path inside src/ (+2)", {
+  "every import is a node: builtin or a relative path inside src/": () => {
   const srcRoot = path.join(ROOT, 'src');
   for (const file of sourceFiles()) {
     const source = readFileSync(file, 'utf8');
@@ -160,6 +164,27 @@ test('every import is a node: builtin or a relative path inside src/', () => {
       }
     }
   }
+},
+  "the manifest has no peer or optional dependencies": () => {
+  assert.equal(manifest.peerDependencies, undefined);
+  assert.equal(manifest.optionalDependencies, undefined);
+},
+  "the manifest declares the install hook and ships the script it runs": () => {
+  assert.equal(manifest.scripts.postinstall, 'node scripts/notice.js');
+  assert.ok(manifest.files.includes('scripts'), 'package.json.files must list the script directory');
+
+  const packed = spawnSync('npm pack --dry-run --json', {
+    cwd: ROOT,
+    encoding: 'utf8',
+    shell: true,
+    timeout: 120000,
+  });
+  assert.equal(packed.status, 0, packed.stderr);
+  const parsed = JSON.parse(packed.stdout);
+  const entry = Array.isArray(parsed) ? parsed[0] : parsed;
+  const shipped = entry.files.map((file) => file.path.split(path.sep).join('/'));
+  assert.ok(shipped.includes('scripts/notice.js'), 'the hook script must be inside the tarball');
+},
 });
 
 function forbiddenNames() {
@@ -200,32 +225,13 @@ test('no tracked file but the two data holders names a forbidden name', { skip: 
   assert.deepEqual(hits, []);
 });
 
-test('the manifest has no peer or optional dependencies', () => {
-  assert.equal(manifest.peerDependencies, undefined);
-  assert.equal(manifest.optionalDependencies, undefined);
-});
 
 // The install hook is the one thing a person sees without running a verb, and it must stay that
 // small: one line, no question, no file. Its script is in the package because a hook whose body is
 // missing fails for the person who installs the package.
-test('the manifest declares the install hook and ships the script it runs', () => {
-  assert.equal(manifest.scripts.postinstall, 'node scripts/notice.js');
-  assert.ok(manifest.files.includes('scripts'), 'package.json.files must list the script directory');
 
-  const packed = spawnSync('npm pack --dry-run --json', {
-    cwd: ROOT,
-    encoding: 'utf8',
-    shell: true,
-    timeout: 120000,
-  });
-  assert.equal(packed.status, 0, packed.stderr);
-  const parsed = JSON.parse(packed.stdout);
-  const entry = Array.isArray(parsed) ? parsed[0] : parsed;
-  const shipped = entry.files.map((file) => file.path.split(path.sep).join('/'));
-  assert.ok(shipped.includes('scripts/notice.js'), 'the hook script must be inside the tarball');
-});
-
-test('the install hook prints exactly one line, reads nothing and writes nothing', () => {
+cases("the install hook prints exactly one line, reads nothing and writes nothing (+1)", {
+  "the install hook prints exactly one line, reads nothing and writes nothing": () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-notice-'));
   try {
     const result = spawnSync(process.execPath, [NOTICE], {
@@ -241,9 +247,9 @@ test('the install hook prints exactly one line, reads nothing and writes nothing
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the bin entry point starts with the node shebang', () => {
+},
+  "the bin entry point starts with the node shebang": () => {
   const firstLine = readFileSync(path.join(ROOT, 'bin', 'speclevel.js'), 'utf8').split(/\r?\n/)[0];
   assert.equal(firstLine, '#!/usr/bin/env node');
+},
 });

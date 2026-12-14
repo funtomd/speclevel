@@ -7,6 +7,7 @@
 // refuses it rather than letting the exemption outlive its unit.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -39,7 +40,8 @@ function frontmatterValue(file, key) {
   return null;
 }
 
-test('the grandfather table states one cut-off and one row per unit, with exactly three keys', () => {
+cases("the grandfather table states one cut-off and one row per unit, with exactly three keys (+2)", {
+  "the grandfather table states one cut-off and one row per unit, with exactly three keys": () => {
   const table = grandfatherTable();
   assert.match(table.since, ISO, 'the table states an ISO cut-off date');
   assert.ok(Array.isArray(table.units) && table.units.length > 0, 'the table holds rows');
@@ -52,11 +54,23 @@ test('the grandfather table states one cut-off and one row per unit, with exactl
     assert.ok(row.reason.trim() !== '', `${row.unit} names its reason`);
     assert.ok(row.started <= table.since, `${row.unit} started no later than the cut-off`);
   }
+},
+  "a unit named in the table is exempt from TASKS_MISSING while its own start is in time": () => {
+  const [row] = grandfatherTable().units;
+  assert.equal(isGrandfathered({ unit: row.unit, started: row.started }), true);
+},
+  "a unit whose own start is absent is not exempt": () => {
+  const [row] = grandfatherTable().units;
+  assert.equal(isGrandfathered({ unit: row.unit, started: null }), false);
+  assert.equal(isGrandfathered({ unit: row.unit }), false);
+},
 });
 
-test('every row is live: the directory exists, the unit has no plan, and its own start agrees', {
+test("every row is live: the directory exists, the unit has no plan, and its own start agrees (+1)", {
   skip: SPECS_LIVE ? false : 'the live specification tree is absent',
-}, () => {
+}, async () => {
+  // every row is live: the directory exists, the unit has no plan, and its own start agrees
+  await (() => {
   const table = grandfatherTable();
   for (const row of table.units) {
     const dir = path.join(SPECS, row.unit);
@@ -71,40 +85,9 @@ test('every row is live: the directory exists, the unit has no plan, and its own
     assert.match(started, ISO, `${row.unit} has an ISO started value`);
     assert.ok(started <= table.since, `${row.unit} is not later than the cut-off`);
   }
-});
-
-test('a unit named in the table is exempt from TASKS_MISSING while its own start is in time', () => {
-  const [row] = grandfatherTable().units;
-  assert.equal(isGrandfathered({ unit: row.unit, started: row.started }), true);
-});
-
-test('a unit whose own start is absent is not exempt', () => {
-  const [row] = grandfatherTable().units;
-  assert.equal(isGrandfathered({ unit: row.unit, started: null }), false);
-  assert.equal(isGrandfathered({ unit: row.unit }), false);
-});
-
-test('a unit whose own start cannot be parsed is not exempt', () => {
-  const [row] = grandfatherTable().units;
-  for (const started of ['not-a-date', '2026-13-01', '08.12.2026', '']) {
-    assert.equal(isGrandfathered({ unit: row.unit, started }), false, `"${started}" is not a date`);
-  }
-});
-
-test('a unit whose own start is later than the cut-off is not exempt', () => {
-  const [row] = grandfatherTable().units;
-  assert.equal(isGrandfathered({ unit: row.unit, started: '2026-12-09' }), false);
-});
-
-test('a row stops excusing a unit that gains a plan, and an unnamed unit is never exempt', () => {
-  const [row] = grandfatherTable().units;
-  assert.equal(isGrandfathered({ unit: row.unit, started: row.started, hasTasks: true }), false);
-  assert.equal(isGrandfathered({ unit: 'a-unit-written-today', started: '2026-12-08' }), false);
-});
-
-test('both grandfathered units report no finding at all', {
-  skip: SPECS_LIVE ? false : 'the live specification tree is absent',
-}, () => {
+})();
+  // both grandfathered units report no finding at all
+  await (() => {
   for (const row of grandfatherTable().units) {
     const { report } = checkTree({
       rootDir: ROOT,
@@ -115,4 +98,25 @@ test('both grandfathered units report no finding at all', {
     assert.ok(entry, `${row.unit} appears in checked[]`);
     assert.deepEqual(entry.findings, [], `${row.unit} reports no finding: ${JSON.stringify(entry.findings)}`);
   }
+})();
+});
+
+
+
+cases("a unit whose own start cannot be parsed is not exempt (+2)", {
+  "a unit whose own start cannot be parsed is not exempt": () => {
+  const [row] = grandfatherTable().units;
+  for (const started of ['not-a-date', '2026-13-01', '08.12.2026', '']) {
+    assert.equal(isGrandfathered({ unit: row.unit, started }), false, `"${started}" is not a date`);
+  }
+},
+  "a unit whose own start is later than the cut-off is not exempt": () => {
+  const [row] = grandfatherTable().units;
+  assert.equal(isGrandfathered({ unit: row.unit, started: '2026-12-09' }), false);
+},
+  "a row stops excusing a unit that gains a plan, and an unnamed unit is never exempt": () => {
+  const [row] = grandfatherTable().units;
+  assert.equal(isGrandfathered({ unit: row.unit, started: row.started, hasTasks: true }), false);
+  assert.equal(isGrandfathered({ unit: 'a-unit-written-today', started: '2026-12-08' }), false);
+},
 });

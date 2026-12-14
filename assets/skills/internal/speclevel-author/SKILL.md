@@ -1,6 +1,6 @@
 ---
 name: speclevel-author
-description: The one authoring procedure of the library - `spec` opens it for the heavy suite and `task` or `fix` opens it for the light brief - writing every block and then one whole-specification check, with the subsets kept only for isolating a single finding.
+description: The one authoring procedure of the library - `spec` opens it for the heavy suite and `task` or `fix` opens it for the light brief - writing each stage and its check, then one whole-specification check as the gate before review.
 invocation: internal
 ---
 
@@ -22,27 +22,60 @@ lane, in order:
 
 ```text
 speclevel new <slug>
-speclevel spec <slug>                        # write every block of the artifact
-speclevel check specs/<slug> --all           # one whole-specification check
-speclevel review <slug>                      # the reviewing agent writes the round
-speclevel start <slug> --branch <branch>
-speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
-speclevel done <slug> <task>
-speclevel review <slug> --close --owner <name>  # the closing round, once every task is done
-speclevel close <slug>                       # after the last task
+speclevel spec <slug>                        # the guide: the lane's artifact order and marker names
+# write one block file with a marker line per block
+speclevel author <slug> --file <path>        # write every artifact of the lane from that one file
+speclevel check specs/<slug> --all           # repeat only if a critical remains
 ```
 
-The light lane runs the same loop at its own weight: `speclevel new <slug> --kind light`, then
-`speclevel task <slug>` or `speclevel fix <slug>` writes the brief and its plan, and the same
-`check --all`, `review`, `start`, per task `claim --next` then work then `done`, and `review --close`
-then `close <slug>` after the last task. When no second reviewer exists, `close <slug> --self-review
---reason "<why>"` closes the specification in one call and records the reason.
+The block file carries one marker line per block, in the lane's artifact order: `@@intent`,
+`@@architecture`, `@@contracts/<name>`, `@@tasks`, `@@grill` for the heavy lane and `@@brief`,
+`@@tasks`, `@@grill` for the light lane. The body under a marker becomes that artifact's body; the
+frontmatter the tool owns (status, source, stages, branch) is preserved. A missing marker, an
+unknown marker or an empty body is a refusal naming the block, and nothing is written.
 
-Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
-moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
-block and never as a substitute for reading a finding, and the same check runs again only after a
-finding it reported was fixed in the block that owns it. `record` is for a round written by hand. An
-extra `check` with nothing fixed in between is `RUN_REDUNDANT_CHECK`, a defect of the run, not a step.
+Three lines show the form:
+
+```text
+@@intent
+The request, the goal and the non-goals.
+@@tasks
+```
+
+`speclevel author <slug> --file <path>` writes the blocks, and `--file -` reads the block file from
+stdin.
+
+The stages are an authoring and gate order, not a model pass: author the blocks, run `check --all`,
+and a `check --stage <name>` run that reports no critical records the stage at `agent` in the same
+call. Wait for the human on `requirements` (or on every stage under `"stages": "walk"`), signed with
+`stage <slug> requirements --human --note "<why>"`, before the next stage opens. **The human signs
+`requirements` and that approval opens the next step.** The agent's semantic review is one walk over
+the complete specification before `start`, never one per stage: a stage round (`kind: stage:<name>`)
+is still accepted when a project writes one, but a stage needs no round of its own. The light lane
+walks its own four stages (`intent`, `requirements`, `clarify`, `tasks`) the same way.
+
+`review <slug>` opens the text gate itself when the specification is still a `draft`, under the same
+grill lock, so a loop that runs `review` first reaches `grilled` without a second call and changes no
+status by hand; a specification already at `grilled` or later answers `<slug>: already grilled` and
+writes nothing. The status changes only when a verb makes itself: `review` moves a draft to
+`grilled`, `review --scope` records the round, and `start` moves to `in-progress`.
+
+Only a critical reopens an edit round; a warn is recorded and read, not chased, unless `--strict`
+says otherwise.
+
+The light lane runs the same loop at its own weight: `speclevel new <slug> --kind light`, then
+`speclevel task <slug>` or `speclevel fix <slug>` opens the author, one block file is written and
+`author <slug> --file <path>` writes it, and the same `check --all`, `review`, `start`, per task
+`claim --next` then work then `done`, the optional closing round `review <slug> --close --owner
+<name>`, and `close <slug>` after the last task. The closing round is written by `close` itself from
+the last APPROVED text round; when no second reviewer exists,
+`close <slug> --self-review --reason "<why>"` records the reason in one call.
+
+Three verbs stand outside the loop. `plan` is read once at the start of execution for the wave
+picture. `record` is for a round written by hand. The per-stage check is the inner loop while a stage
+is written and records the stage itself when it reports no critical; the whole-specification
+`check --all` is the gate before review, and a second `--all` with nothing changed is the only redundant one
+(`RUN_REDUNDANT_CHECK`).
 
 ## Before the first block
 
@@ -68,13 +101,10 @@ values.
 
 ## The rule that outranks the rest
 
-**Write every block of the artifact, then run one whole-specification check, and fix what its
-grouped output reports.** The procedure never stops after each block to run that block's own subset:
-the checker reads the whole specification in one pass and groups its findings, so a single run
-finishes the loop instead of a turn per block.
-
-A finding a single block owns is fixed in that block, and the one check runs again. The whole check
-is the loop, not a second chance after it: a mechanical finding means a block was left unfinished, so
+**Write a stage, run its stage check, and fix what that check reports in the block that owns it; when
+the stage is written, one whole-specification `check --all` is the gate before review.**
+A finding a single block owns is fixed in that block, and the same check runs again. The whole check
+is the gate, not a second chance after it: a mechanical finding means a block was left unfinished, so
 the answer is to fix the block that owns it and run the same check again, never to patch the text
 where the run met it.
 
@@ -97,9 +127,30 @@ The subsets are a narrowing tool, not the loop: `--only=intent`, `--only=archite
 The heavy suite is written in the order the table lists it, because each block leans on the one before
 it: the requirements first, because a contract and a task resolve against them; the architecture next;
 then the contracts, the tasks and their waves; and the grill log as the record of the round that
-opened the work. The light lane writes the brief first and the plan second, and the brief names no
+opened the work. In the one block file that order is the marker order: `@@intent`, `@@architecture`,
+`@@contracts/<name>` (one per domain), `@@tasks`, `@@grill`. The light lane writes the brief first
+and the plan second, with the markers `@@brief`, `@@tasks`, `@@grill`, and the brief names no
 task of its own: the plan is `tasks.md`, written to the task grammar, and its acceptance items are the
 requirement set every task resolves against.
+
+`new` writes no example contract: the `contracts/` directory it creates is empty, and a specification
+whose work touches no interface leaves it that way. When the work does touch an interface, one file per
+domain carries the shape the checker reads:
+
+```markdown
+# Contract: <domain>
+
+## Interface
+...
+## Inputs
+...
+## Outputs
+...
+## Errors
+
+| Code | Condition | Exit |
+| --- | --- | --- |
+```
 
 `fix` differs from `task` by one block. It records the command that already fails, the exit code it
 returned and the output line it printed. A diagnosis whose command passes has proved nothing, so it
@@ -124,9 +175,9 @@ Every field a block leaves to the author carries a placeholder marker - `NEEDS C
 `TODO`, `FIXME` or `???` - and the fresh skeleton is deliberately red. A block is green only when
 every marker inside it holds a real answer; a marker kept as a reminder is a critical finding.
 
-A fresh specification is `draft`, and `check` skips a draft unless `--all` is given, so the loop's one
-check carries `--all` while the status is `draft` and the flag is dropped once the specification
-leaves it. The flag only widens what is validated; it never weakens a checker.
+A fresh specification is `draft`, and `check` skips a draft unless `--all` is given, so the gate's
+`check --all` carries the flag while the status is `draft` and the flag is dropped once the
+specification leaves it. The flag only widens what is validated; it never weakens a checker.
 
 ## A block and its line
 
@@ -175,8 +226,9 @@ counted.
 ## A worked loop
 
 The library's one loop is `new`, author every block, `check --all`, `review` (the agent writes the
-round), `start`, then per task `claim` (prints the bundle), work and `done`. This skill writes every
-block and runs the one check; the review and execution skills take it from there.
+round), `start`, then per task `claim` (prints the bundle), work and `done`. `start` prints the task
+list, the wave and the next command; `claim` prints the bundle once. This skill writes every block
+and runs the one check; the review and execution skills take it from there.
 
 The heavy lane: one command to open the skeleton, one to open the author, then one whole-specification
 check, run once, when all blocks are written:
@@ -184,7 +236,8 @@ check, run once, when all blocks are written:
 ```text
 speclevel new store-admin
 speclevel spec store-admin
-# write the requirements, the architecture, the contracts, the tasks and their graph, the grill log
+# write one block file with @@intent, @@architecture, @@contracts/<name>, @@tasks and @@grill
+speclevel author store-admin --file blocks.txt
 speclevel check specs/store-admin --all
 ```
 
@@ -193,7 +246,8 @@ The light lane, the same loop at the weight of one brief and one plan:
 ```text
 speclevel new fix-redirect --kind light
 speclevel fix fix-redirect
-# write the brief and its plan
+# write one block file with @@brief, @@tasks and @@grill
+speclevel author fix-redirect --file blocks.txt
 speclevel check specs/fix-redirect --all
 ```
 

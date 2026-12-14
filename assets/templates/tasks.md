@@ -52,9 +52,9 @@ author replaces each waiver with the project's own reason, or with `pass`. `- 4.
 with no caveat; `- 4. waived: <reason>` is a rule this project does not need, with the reason stated.
 A light specification answers only the rules marked `(light)` in `principles.md`; a heavy one answers every rule.
 
-- 1. waived: <reason why this project does not need rule 1>
-- 2. waived: <reason why this project does not need rule 2>
-- 3. waived: <reason why this project does not need rule 3>
-- 4. waived: <reason why this project does not need rule 4>
-- 5. waived: <reason why this project does not need rule 5>
-- 6. waived: <reason why this project does not need rule 6>
+- 1. waived:
+- 2. waived:
+- 3. waived:
+- 4. waived:
+- 5. waived:
+- 6. waived:

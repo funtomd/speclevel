@@ -118,13 +118,15 @@ is judged the same way by the author, the reviewer and CI.
 - `status` with no argument: one line per specification.
 - `status spec`: that one line: the directory, the lane, the status and the progress (`3/7 done`, or
   the brief's own state for a light unit with no plan).
-- `status spec state`: `spec: from -> to`.
+- `status spec state`: `spec: from -> to`, and `spec: already <state>` when the state already holds.
+  `status spec grilled` on a specification at `grilled` or later says `already grilled` and writes
+  nothing, so the step is safe to repeat after `review` opened the gate itself.
 - A refusal: one line with the code, the reason and the verb that fixes it, exit 1.
 
 The line is the state's evidence, not a claim that a review happened: `close` prints five lines, one
-per check it ran, and `start` prints the batch it opened. When no second reviewer exists,
-`close spec --self-review --reason "<why>"` closes and records the reason, and `check --strict` fails
-on that record.
+per check it ran, and `start` prints the batch it opened. `close` writes the closing round itself
+when none exists. When no second reviewer exists, `close spec --self-review --reason "<why>"` closes
+and records the reason, and `check --strict` fails on that record.
 
 ## 4.6 Measured notes
 

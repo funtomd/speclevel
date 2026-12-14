@@ -5,8 +5,10 @@
 // artifact - so a broken line and a verb the table does not carry are skipped, never a crash.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../test-support/cli.js';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -27,7 +29,7 @@ function project() {
 }
 
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+  return runCli([...args, '--dir', dir], { cwd: dir });
 }
 
 // The report of a `--json` run: the last non-empty line is the payload.
@@ -44,7 +46,8 @@ function redundantIn(report) {
     .filter((finding) => finding.code === 'RUN_REDUNDANT_CHECK');
 }
 
-test('a second check with no edit in between warns once, and a check after an edit does not', () => {
+cases("a second check with no edit in between warns once, and a check after an edit does not (+2)", {
+  "a second check with no edit in between warns once, and a check after an edit does not": () => {
   const dir = project();
   try {
     assert.equal(cli(dir, ['check', 'demo']).status, 1, 'an unfinished specification fails on its own findings');
@@ -84,9 +87,8 @@ test('a second check with no edit in between warns once, and a check after an ed
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('three checks where only the middle one changed nothing warn once, on the middle one', () => {
+},
+  "three checks where only the middle one changed nothing warn once, on the middle one": () => {
   const dir = project();
   try {
     cli(dir, ['check', 'demo']);
@@ -103,9 +105,8 @@ test('three checks where only the middle one changed nothing warn once, on the m
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a specification with no history produces nothing', () => {
+},
+  "a specification with no history produces nothing": () => {
   const dir = project();
   try {
     const run = cli(dir, ['check', 'demo', '--json']);
@@ -114,9 +115,13 @@ test('a specification with no history produces nothing', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a broken line and a verb the table does not carry are skipped, and a digestless line compares nothing', () => {
+
+
+cases("a broken line and a verb the table does not carry are skipped, and a digestless line compares nothing (+2)", {
+  "a broken line and a verb the table does not carry are skipped, and a digestless line compares nothing": () => {
   const dir = project();
   try {
     mkdirSync(path.join(dir, HISTORY_DIR), { recursive: true });
@@ -145,9 +150,8 @@ test('a broken line and a verb the table does not carry are skipped, and a diges
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a verb that writes nothing keeps its promise: no history line, no file', () => {
+},
+  "a verb that writes nothing keeps its promise: no history line, no file": () => {
   const dir = project();
   try {
     assert.equal(cli(dir, ['init', '--dry-run']).status, 0);
@@ -157,9 +161,8 @@ test('a verb that writes nothing keeps its promise: no history line, no file', (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('init adds the history file to the ignore block', () => {
+},
+  "init adds the history file to the ignore block": () => {
   const dir = project();
   try {
     assert.equal(cli(dir, ['init']).status, 0);
@@ -168,7 +171,10 @@ test('init adds the history file to the ignore block', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The digest covers what the pass had to read, not only the specification directory: the project's
 // rule register sits at the root, outside `specs/`, and the configuration decides which files the run
@@ -181,7 +187,8 @@ const PRINCIPLES = [
   '',
 ].join('\n');
 
-test('an edit to principles.md between two checks is a new pass, and the repeat after it warns', () => {
+cases("an edit to principles.md between two checks is a new pass, and the repeat after it warns (+2)", {
+  "an edit to principles.md between two checks is a new pass, and the repeat after it warns": () => {
   const dir = project();
   try {
     cli(dir, ['check', 'demo']);
@@ -198,9 +205,8 @@ test('an edit to principles.md between two checks is a new pass, and the repeat 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an edit to the project configuration between two checks is a new pass', () => {
+},
+  "an edit to the project configuration between two checks is a new pass": () => {
   const dir = project();
   try {
     cli(dir, ['check', 'demo']);
@@ -210,9 +216,8 @@ test('an edit to the project configuration between two checks is a new pass', ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a project carrying no principles.md and no configuration still records a digest', () => {
+},
+  "a project carrying no principles.md and no configuration still records a digest": () => {
   const dir = project();
   try {
     assert.equal(cli(dir, ['check', 'demo']).status, 1);
@@ -223,4 +228,5 @@ test('a project carrying no principles.md and no configuration still records a d
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

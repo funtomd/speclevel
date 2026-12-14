@@ -5,9 +5,11 @@
 // command boundary as well as the command module.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { runCli } from '../../test-support/cli.js';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,13 +17,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
 
-// The five artifacts a scaffold must produce, in the order the command writes them.
+// The four artifacts a scaffold must produce, in the order the command writes them. The contracts
+// directory is created empty and writes no example contract.
 const ARTIFACTS = Object.freeze([
   'intent.md',
   'architecture.md',
   'tasks.md',
   'grill.md',
-  path.join('contracts', 'example.md'),
 ]);
 
 function project() {
@@ -29,7 +31,7 @@ function project() {
 }
 
 function cli(cwd, args) {
-  return spawnSync(process.execPath, [CLI, 'new', ...args, '--dir', cwd], { cwd, encoding: 'utf8' });
+  return runCli(['new', ...args, '--dir', cwd], { cwd });
 }
 
 function read(dir, relative) {
@@ -50,7 +52,8 @@ function inProject(body) {
   }
 }
 
-test('new creates the five artifacts with the slug and today\'s ISO date substituted', () => {
+cases("new creates the four artifacts, an empty contracts directory and the slug and date substituted (+2)", {
+  "new creates the four artifacts, an empty contracts directory and the slug and date substituted": () => {
   inProject((dir) => {
     const result = cli(dir, ['store-admin']);
     assert.equal(result.status, 0, result.stderr);
@@ -61,6 +64,9 @@ test('new creates the five artifacts with the slug and today\'s ISO date substit
       assert.ok(existsSync(file), `${relative} was not created`);
       assert.doesNotMatch(readFileSync(file, 'utf8'), /\{\{(name|date)\}\}/, `${relative} kept a known token`);
     }
+    const contracts = path.join(dir, 'specs', 'store-admin', 'contracts');
+    assert.ok(existsSync(contracts), 'the contracts directory is created');
+    assert.deepEqual(readdirSync(contracts), [], 'the contracts directory is empty');
 
     const intent = read(dir, 'specs/store-admin/intent.md');
     assert.match(intent, /^# Intent: store-admin$/m);
@@ -73,9 +79,8 @@ test('new creates the five artifacts with the slug and today\'s ISO date substit
     assert.equal(lines.length, ARTIFACTS.length, result.stdout);
     assert.ok(lines.every((line) => /^created specs\/store-admin\//.test(line)), result.stdout);
   });
-});
-
-test('a fresh spec is clean apart from the placeholders the author must fill', () => {
+},
+  "a fresh spec is clean apart from the placeholders the author must fill": () => {
   inProject((dir) => {
     // `init` writes the project register; copy the shipped one so the Constitution Check is demanded.
     writeFileSync(
@@ -105,6 +110,7 @@ test('a fresh spec is clean apart from the placeholders the author must fill', (
     assert.deepEqual(
       codes,
       [
+        'CLARIFY_OPEN',
         'CONSTITUTION_UNANSWERED',
         'GRILL_TOO_FEW',
         'GRILL_UNANSWERED',
@@ -116,9 +122,8 @@ test('a fresh spec is clean apart from the placeholders the author must fill', (
       'only the template placeholders the author must fill remain, and the register warning waits for approval',
     );
   });
-});
-
-test('new writes an empty source field, and --source fills it in the same call', () => {
+},
+  "new writes an empty source field, and --source fills it in the same call": () => {
   inProject((dir) => {
     const request = 'When the filter matches nothing, the list shows "No tasks for <filter>".';
     assert.equal(cli(dir, ['heavy-admin']).status, 0);
@@ -161,9 +166,13 @@ test('new writes an empty source field, and --source fills it in the same call',
       new RegExp(`^---\\nsource: ${request.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nkind: heavy\\n`, 'm'),
     );
   });
+},
 });
 
-test('--source is refused when it is empty or would break the frontmatter line', () => {
+
+
+cases("--source is refused when it is empty or would break the frontmatter line (+2)", {
+  "--source is refused when it is empty or would break the frontmatter line": () => {
   inProject((dir) => {
     for (const value of ['', '   ', 'one line\nanother']) {
       const result = cli(dir, ['broken', '--source', value]);
@@ -172,9 +181,8 @@ test('--source is refused when it is empty or would break the frontmatter line',
     }
     assert.equal(existsSync(path.join(dir, 'specs')), false, 'a refused value wrote the specs root');
   });
-});
-
-test('a second run without --force is E_SPEC_EXISTS and changes nothing', () => {
+},
+  "a second run without --force is E_SPEC_EXISTS and changes nothing": () => {
   inProject((dir) => {
     assert.equal(cli(dir, ['store-admin']).status, 0);
     const before = read(dir, 'specs/store-admin/intent.md');
@@ -185,9 +193,8 @@ test('a second run without --force is E_SPEC_EXISTS and changes nothing', () => 
     assert.match(second.stderr, /^E_SPEC_EXISTS: /);
     assert.equal(read(dir, 'specs/store-admin/intent.md'), before);
   });
-});
-
-test('--force rewrites every artifact of an existing specification', () => {
+},
+  "--force rewrites every artifact of an existing specification": () => {
   inProject((dir) => {
     assert.equal(cli(dir, ['store-admin']).status, 0);
     writeFileSync(path.join(dir, 'specs', 'store-admin', 'intent.md'), 'local edit\n');
@@ -199,9 +206,13 @@ test('--force rewrites every artifact of an existing specification', () => {
     assert.doesNotMatch(intent, /local edit/);
     assert.match(forced.stdout, /^replaced specs\/store-admin\/intent\.md$/m);
   });
+},
 });
 
-test('an invalid name is E_BAD_NAME, exits 2 and builds no path', () => {
+
+
+cases("an invalid name is E_BAD_NAME, exits 2 and builds no path (+2)", {
+  "an invalid name is E_BAD_NAME, exits 2 and builds no path": () => {
   inProject((dir) => {
     for (const name of ['../escape', 'Bad_Name', '']) {
       const result = cli(dir, [name]);
@@ -212,9 +223,8 @@ test('an invalid name is E_BAD_NAME, exits 2 and builds no path', () => {
     assert.equal(existsSync(path.join(dir, 'specs')), false, 'a refused name wrote the specs root');
     assert.equal(existsSync(path.resolve(dir, '..', 'escape')), false, 'a refused name escaped the project');
   });
-});
-
-test('a project template wins file by file and an unknown token survives unchanged', () => {
+},
+  "a project template wins file by file and an unknown token survives unchanged": () => {
   inProject((dir) => {
     mkdirSync(path.join(dir, 'specs', '_template'), { recursive: true });
     writeFileSync(path.join(dir, 'specs', '_template', 'grill.md'), '# Grill: {{name}}\n\n{{other}}\n');
@@ -226,16 +236,15 @@ test('a project template wins file by file and an unknown token survives unchang
     assert.match(read(dir, 'specs/store-admin/intent.md'), /^# Intent: store-admin$/m);
     assert.match(read(dir, 'specs/store-admin/tasks.md'), /^# Tasks: store-admin$/m);
   });
-});
-
-test('a project copy written by init --templates wins over the package, and its absence falls back', () => {
+},
+  "a project copy written by init --templates wins over the package, and its absence falls back": () => {
   inProject((dir) => {
     // A project that never opted in is scaffolded from the package.
     const shipped = cli(dir, ['first-admin']);
     assert.equal(shipped.status, 0, shipped.stderr);
     assert.match(read(dir, 'specs/first-admin/intent.md'), /^# Intent: first-admin$/m);
 
-    const initialised = spawnSync(process.execPath, [CLI, 'init', '--templates'], { cwd: dir, encoding: 'utf8' });
+    const initialised = runCli(['--dir', dir, 'init', '--templates'], { cwd: dir });
     assert.equal(initialised.status, 0, initialised.stderr);
     assert.ok(existsSync(path.join(dir, 'specs', '_template', 'intent.md')), 'the opt-in wrote the copy');
 
@@ -244,9 +253,13 @@ test('a project copy written by init --templates wins over the package, and its 
     assert.equal(copied.status, 0, copied.stderr);
     assert.equal(read(dir, 'specs/second-admin/intent.md'), '# Intent: second-admin\n\nproject copy\n');
   });
+},
 });
 
-test('--json returns one result object with an action per created file', () => {
+
+
+cases("--json returns one result object with an action per created file (+2)", {
+  "--json returns one result object with an action per created file": () => {
   inProject((dir) => {
     const result = cli(dir, ['store-admin', '--json']);
     assert.equal(result.status, 0, result.stderr);
@@ -265,12 +278,8 @@ test('--json returns one result object with an action per created file', () => {
       assert.ok(existsSync(path.join(dir, action.path)), `${action.path} is reported but absent`);
     }
   });
-});
-
-// The lane flag: the light skeleton is one brief, the heavy skeleton is the five artifacts, and the
-// lane field of the heavy scaffold is written by the intent template itself.
-
-test('--kind light writes the brief and its plan, and no other artifact', () => {
+},
+  "--kind light writes the brief and its plan, and no other artifact": () => {
   inProject((dir) => {
     const result = cli(dir, ['store-admin', '--kind', 'light']);
     assert.equal(result.status, 0, result.stderr);
@@ -306,9 +315,8 @@ test('--kind light writes the brief and its plan, and no other artifact', () => 
       { path: 'specs/other-admin/tasks.md', status: 'created' },
     ]);
   });
-});
-
-test('--kind heavy and a bare run both write the five artifacts and the intent names the lane', () => {
+},
+  "--kind heavy and a bare run both write the four artifacts and leave contracts empty": () => {
   inProject((dir) => {
     for (const [slug, flags] of [['first-admin', ['--kind', 'heavy']], ['second-admin', []]]) {
       const result = cli(dir, [slug, ...flags]);
@@ -320,9 +328,16 @@ test('--kind heavy and a bare run both write the five artifacts and the intent n
       assert.equal(existsSync(path.join(dir, 'specs', slug, 'brief.md')), false, `${slug} wrote a brief`);
     }
   });
+},
 });
 
-test('an unknown --kind is E_USAGE, exits 2 and builds no path', () => {
+// The lane flag: the light skeleton is one brief, the heavy skeleton is the five artifacts, and the
+// lane field of the heavy scaffold is written by the intent template itself.
+
+
+
+cases("an unknown --kind is E_USAGE, exits 2 and builds no path (+2)", {
+  "an unknown --kind is E_USAGE, exits 2 and builds no path": () => {
   inProject((dir) => {
     for (const flags of [['--kind', 'huge'], ['--kind=huge']]) {
       const result = cli(dir, ['store-admin', ...flags]);
@@ -332,9 +347,8 @@ test('an unknown --kind is E_USAGE, exits 2 and builds no path', () => {
     }
     assert.equal(existsSync(path.join(dir, 'specs')), false, 'a refused kind wrote the specs root');
   });
-});
-
-test('the light form keeps the slug rule and the occupied-target refusal', () => {
+},
+  "the light form keeps the slug rule and the occupied-target refusal": () => {
   inProject((dir) => {
     const refused = cli(dir, ['../escape', '--kind', 'light']);
     assert.equal(refused.status, 2);
@@ -348,9 +362,8 @@ test('the light form keeps the slug rule and the occupied-target refusal', () =>
     assert.match(second.stderr, /^E_SPEC_EXISTS: /);
     assert.match(read(dir, 'specs/store-admin/brief.md'), /^# Brief: NEEDS CLARIFICATION$/m);
   });
-});
-
-test('a project brief template wins over the bundled one', () => {
+},
+  "a project brief template wins over the bundled one": () => {
   inProject((dir) => {
     mkdirSync(path.join(dir, 'specs', '_template'), { recursive: true });
     writeFileSync(path.join(dir, 'specs', '_template', 'brief.md'), '# Brief: {{name}}\n\n{{other}}\n');
@@ -359,4 +372,5 @@ test('a project brief template wins over the bundled one', () => {
     assert.equal(result.status, 0, result.stderr);
     assert.equal(read(dir, 'specs/store-admin/brief.md'), '# Brief: store-admin\n\n{{other}}\n');
   });
+},
 });

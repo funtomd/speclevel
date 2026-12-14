@@ -8,8 +8,10 @@
 // the alias, which is proved through the real binary because the alias is the dispatch's own word.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -82,7 +84,8 @@ function project(status, markers) {
   return dir;
 }
 
-test('an approved specification with a ready task prints the line that loads the executor skill', async () => {
+cases("an approved specification with a ready task prints the line that loads the executor skill (+2)", {
+  "an approved specification with a ready task prints the line that loads the executor skill": async () => {
   const dir = project('approved', [' ', ' ']);
   try {
     const { code, stdout } = await go(dir, ['demo']);
@@ -91,9 +94,8 @@ test('an approved specification with a ready task prints the line that loads the
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a specification that is not approved is R_APPROVED at exit 1, naming review', async () => {
+},
+  "a specification that is not approved is R_APPROVED at exit 1, naming review": async () => {
   const dir = project('grilled', [' ', ' ']);
   try {
     const sink = capture();
@@ -108,9 +110,8 @@ test('a specification that is not approved is R_APPROVED at exit 1, naming revie
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an approved specification whose plan hands out no task is R_NO_READY_TASK at exit 1', async () => {
+},
+  "an approved specification whose plan hands out no task is R_NO_READY_TASK at exit 1": async () => {
   const dir = project('approved', ['x', 'x']);
   try {
     const sink = capture();
@@ -124,12 +125,15 @@ test('an approved specification whose plan hands out no task is R_NO_READY_TASK 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 test('implement reaches the same door through the dispatch', () => {
   const dir = project('grilled', [' ', ' ']);
   try {
-    const result = spawnSync(process.execPath, [CLI, '--dir', dir, 'implement', 'demo'], { encoding: 'utf8' });
+    const result = runCli(['--dir', dir, 'implement', 'demo'], { cwd: dir });
     assert.equal(result.status, 1, 'the alias exits where the go door refuses');
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /^R_APPROVED: /);

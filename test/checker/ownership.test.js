@@ -2,6 +2,7 @@
 // "Shape 4", proved against memory trees.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { createMemoryTree } from '../../src/tree.js';
@@ -44,7 +45,8 @@ function check(files, options = {}) {
   return checkOwnership({ tree: createMemoryTree(files), specsDir: 'specs', ...options });
 }
 
-test('two plans outputting one path are one pair with the shared-output evidence', () => {
+cases("two plans outputting one path are one pair with the shared-output evidence (+2)", {
+  "two plans outputting one path are one pair with the shared-output evidence": () => {
   const files = {
     ...spec('one', { tasks: task(1, { files: ['src/shared.js'], outputs: ['src/shared.js'] }) }),
     ...spec('two', { tasks: task(1, { outputs: ['src/shared.js'] }) }),
@@ -69,9 +71,8 @@ test('two plans outputting one path are one pair with the shared-output evidence
     ['specs/one/tasks.md'],
   );
   assert.deepEqual(check(declared, { target: 'specs/two' }), []);
-});
-
-test('a plan listing a path another outputs is a pair with the consumed-path evidence', () => {
+},
+  "a plan listing a path another outputs is a pair with the consumed-path evidence": () => {
   const files = {
     ...spec('one', { tasks: task(1, { files: ['./src/api/service.js'] }) }),
     ...spec('two', { tasks: task(1, { outputs: ['src/api/service.js'] }) }),
@@ -86,9 +87,8 @@ test('a plan listing a path another outputs is a pair with the consumed-path evi
   assert.match(findings[0].message, /consumed path/);
   // The producer lists nothing another plan outputs, so a targeted run on it reports nothing.
   assert.deepEqual(check(files, { target: 'specs/two' }), []);
-});
-
-test('a declared pair is silent in either carrier, and both carriers declare the union', () => {
+},
+  "a declared pair is silent in either carrier, and both carriers declare the union": () => {
   const files = {
     ...spec('two', { tasks: task(1, { outputs: ['src/api/service.js'] }) }),
     ...spec('three', { tasks: task(1, { outputs: ['src/other.js'] }) }),
@@ -108,9 +108,13 @@ test('a declared pair is silent in either carrier, and both carriers declare the
     check({ ...files, ...spec('one', { tasks: collision, tail: `${graph(['two'])}Spec dependsOn: three` }) }),
     [],
   );
+},
 });
 
-test('a declaration written as a code span is read the same as a bare line', () => {
+
+
+cases("a declaration written as a code span is read the same as a bare line (+2)", {
+  "a declaration written as a code span is read the same as a bare line": () => {
   const files = {
     ...spec('one', {
       tasks: task(1, { files: ['src/api/service.js'] }),
@@ -119,9 +123,8 @@ test('a declaration written as a code span is read the same as a bare line', () 
     ...spec('two', { tasks: task(1, { outputs: ['src/api/service.js'] }) }),
   };
   assert.deepEqual(check(files), []);
-});
-
-test('a done producer, an archived producer and a repository path are each silent', () => {
+},
+  "a done producer, an archived producer and a repository path are each silent": () => {
   const consumer = task(1, { files: ['src/api/service.js', 'README.md'] });
 
   assert.deepEqual(
@@ -140,17 +143,20 @@ test('a done producer, an archived producer and a repository path are each silen
     }),
     [],
   );
-});
-
-test('a consumer whose tasks are all done yields no pair', () => {
+},
+  "a consumer whose tasks are all done yields no pair": () => {
   const files = {
     ...spec('one', { tasks: task(1, { marker: 'x', files: ['src/api/service.js'] }) }),
     ...spec('two', { tasks: task(1, { outputs: ['src/api/service.js'] }) }),
   };
   assert.deepEqual(check(files), []);
+},
 });
 
-test('a targeted run compares the named consumer alone', () => {
+
+
+cases("a targeted run compares the named consumer alone (+2)", {
+  "a targeted run compares the named consumer alone": () => {
   const files = {
     ...spec('one', { tasks: task(1, { files: ['src/api/service.js'] }) }),
     ...spec('three', { tasks: task(1, { files: ['src/api/service.js'] }) }),
@@ -163,17 +169,15 @@ test('a targeted run compares the named consumer alone', () => {
     ['specs/three/tasks.md'],
   );
   assert.deepEqual(check(files, { target: 'two' }), []);
-});
-
-test('two tasks of one plan sharing an output are not a pair here', () => {
+},
+  "two tasks of one plan sharing an output are not a pair here": () => {
   const tasks = [
     task(1, { files: ['src/x.js'], outputs: ['src/x.js'] }),
     task(2, { outputs: ['src/x.js'] }),
   ].join('\n');
   assert.deepEqual(check(spec('one', { tasks })), []);
-});
-
-test('a pair reports once over three paths and the message carries the count', () => {
+},
+  "a pair reports once over three paths and the message carries the count": () => {
   const paths = ['src/a.js', 'src/b.js', 'src/c.js'];
   const files = {
     ...spec('one', { tasks: task(1, { files: paths }) }),
@@ -183,9 +187,13 @@ test('a pair reports once over three paths and the message carries the count', (
   const findings = check(files);
   assert.equal(findings.length, 1);
   assert.match(findings[0].message, /3 paths/);
+},
 });
 
-test('identity is the forward checker\'s: a dot segment resolves and a directory covers its files', () => {
+
+
+cases("identity is the forward checker's: a dot segment resolves and a directory covers its files (+1)", {
+  "identity is the forward checker's: a dot segment resolves and a directory covers its files": () => {
   assert.equal(
     check({
       ...spec('one', { tasks: task(1, { inputs: ['src/api/'] }) }),
@@ -193,9 +201,8 @@ test('identity is the forward checker\'s: a dot segment resolves and a directory
     }).length,
     1,
   );
-});
-
-test('the cut-off admits the day it carries and excuses a row of EXEMPT', () => {
+},
+  "the cut-off admits the day it carries and excuses a row of EXEMPT": () => {
   const tasks = task(1, { files: ['src/api/service.js'] });
   const files = (started, name = 'one') => ({
     ...spec(name, { tasks, started }),
@@ -205,4 +212,5 @@ test('the cut-off admits the day it carries and excuses a row of EXEMPT', () => 
   assert.deepEqual(check(files('2026-12-10')), []);
   assert.equal(check(files('2026-12-11')).length, 1);
   assert.deepEqual(check(files(null, 'seams')), []);
+},
 });

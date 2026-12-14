@@ -15,10 +15,16 @@ import { fileURLToPath } from 'node:url';
 
 import { CliError, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
+import { clarifyScope } from '../clarify-scope.js';
+import { substitute, templateText } from '../templates.js';
 import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
-import { isSpecDir } from '../checker/discover.js';
+import { artifactOfStage, stageState, stagesOf } from '../stages.js';
+import { discoverSpecs, isSpecDir, primaryArtifact, readSpecFiles } from '../checker/discover.js';
+import { setFields } from '../frontmatter.js';
+import { readText, writeAtomic } from '../fs-utils.js';
+import { ALLOWED_PREFIXES, scanLocations } from '../checker/location.js';
 import { checkGate } from '../checker/gate.js';
-import { addSpecResult, createReport, makeFinding, sortReport, summarize } from '../findings.js';
+import { addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport, summarize } from '../findings.js';
 import { HISTORY_DIR, HISTORY_FILE, readHistory, specificationHash } from '../history.js';
 import { renderJson } from '../render/json.js';
 import { renderText } from '../render/text.js';
@@ -26,9 +32,10 @@ import { begin, end, readEvents, stage, watch } from '../runstate.js';
 import { parseLane, FRAME } from '../schema.js';
 import { createTree } from '../tree.js';
 import { version } from '../version.js';
+import { renderLine, specRow } from './list.js';
 
 const BOOLEAN_FLAGS = new Set(['--all', '--refs', '--gate', '--watch', '--no-color', '--strict']);
-const VALUE_FLAGS = new Set(['--specs-dir', '--fail-on', '--file', '--only', '--base']);
+const VALUE_FLAGS = new Set(['--specs-dir', '--fail-on', '--file', '--only', '--base', '--stage']);
 const FAIL_ON = Object.freeze(['critical', 'warn', 'none']);
 
 // The two data-file kinds, as the contract places them (`contracts/data-files.md`).
@@ -146,6 +153,28 @@ function directoryOf(absolute) {
   return path.dirname(absolute);
 }
 
+// A path the user names on purpose, judged against the one root a specification lives in. Discovery
+// never leaves that root (`checker/location.js`), but a path pointed at directly is reported rather
+// than ignored: another tool's `.opencode/specs`, `.kiro/specs` or `.claude/` tree holds
+// specifications that are not ours, and `check .opencode/specs/a` says exactly that. Three paths stay
+// legal outside the root: one under a root the format exempts — the worked example, the templates,
+// the agent asset directories and the test fixtures — an ancestor of the root itself, and any path
+// in a checkout that carries no root on disk at all, where the path is the only root a run has
+// (`contracts/cli.md`, "`check <path>`: the root the path supplies").
+function outsideRoot(rel, specsDir, projectRoot) {
+  const root = String(specsDir ?? '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (root === '' || rel === root || rel.startsWith(`${root}/`)) {
+    return false;
+  }
+  if (root.startsWith(`${rel}/`)) {
+    return false;
+  }
+  if (ALLOWED_PREFIXES.some((prefix) => rel === prefix || rel.startsWith(`${prefix}/`))) {
+    return false;
+  }
+  return isDirectory(path.resolve(projectRoot, root));
+}
+
 // The root a `<path>` supplies: an existing path is resolved first and decides where the run
 // searches, so a checkout that carries the example and no configured `specs/` root is still
 // checked (task 1's block: "`check <path>` resolves the root from an existing path instead of
@@ -180,9 +209,14 @@ function resolvePathRoot(projectRoot, userPath) {
   const tree = createTree(projectRoot);
 
   // 1. The path is one specification: it is the target, and the root configured by the project
-  // the command was given still names the siblings a `superseded_by` reference resolves against.
+  // the command was given still names the siblings a `superseded_by` reference resolves against. A
+  // specification outside that root is reported rather than checked: it belongs to another tool or
+  // to another project (`outsideRoot`).
   if (rel !== '' && rel !== '.' && isSpecDir(tree, rel)) {
     const specsDir = resolveSpecsDir({ config: readConfig(projectRoot) });
+    if (outsideRoot(rel, specsDir, projectRoot)) {
+      return { rootDir: projectRoot, specsDir, target: null, search: null, outside: rel };
+    }
     return { rootDir: projectRoot, specsDir, target: rel, search: null };
   }
 
@@ -213,7 +247,12 @@ function resolvePathRoot(projectRoot, userPath) {
     }
     return { rootDir: projectRoot, specsDir, target: null, search: specsDir };
   }
-  // A container run keeps the project root and searches under the path.
+  // A container run keeps the project root and searches under the path. A container outside the
+  // specification root is reported rather than searched: it is another directory of this project,
+  // not a place specifications live (`outsideRoot`).
+  if (outsideRoot(rel, specsDir, projectRoot)) {
+    return { rootDir: projectRoot, specsDir, target: null, search: null, outside: rel };
+  }
   return { rootDir: projectRoot, specsDir, target: null, search: rel };
 }
 
@@ -302,6 +341,28 @@ function printReport(report, json, out) {
   out(json ? `${renderJson(report)}\n` : `${renderText(report)}\n`);
 }
 
+// The one line `status <spec>` prints, so a `check` of one specification answers the state question
+// itself instead of sending a caller back to the status verb.
+function statusLineOf(rootDir, specsDir, tree, target) {
+  if (target === null || target === undefined) {
+    return null;
+  }
+  const wanted = path.resolve(rootDir, target);
+  const spec = discoverSpecs(tree, specsDir).specs
+    .find((entry) => entry.empty !== true && path.resolve(rootDir, entry.dir) === wanted);
+  return spec === undefined ? null : renderLine(specRow(spec, rootDir));
+}
+
+function printStatusLine(rootDir, specsDir, tree, target, json, out) {
+  if (json) {
+    return;
+  }
+  const line = statusLineOf(rootDir, specsDir, tree, target);
+  if (line !== null) {
+    out(`${line}\n`);
+  }
+}
+
 // One data file's text, or the empty text a grammar finding rests on: an unreadable file is a
 // finding the run reports, never a reason for the run to stop.
 function readDataFile(tree, file) {
@@ -385,11 +446,13 @@ function bundledLanes() {
  */
 export function projectDataFor(rootDir, tree = createTree(rootDir)) {
   const data = projectData(tree);
+  const config = readConfig(rootDir);
   return {
     lanes: data.lanes,
     profiles: data.profiles,
     bundledLanes: bundledLanes(),
-    defaultWorkflow: readConfig(rootDir).defaultWorkflow,
+    defaultWorkflow: config.defaultWorkflow,
+    stages: config.stages,
   };
 }
 
@@ -425,10 +488,30 @@ export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, cod
   );
 }
 
+// The clarify gate's scope for one project: the scaffold text `new` would write is the baseline the
+// scope compares against, so a template nobody has opened is silent and an artifact the author has
+// edited is judged. A missing template counts as touched (`src/clarify-scope.js`).
+export function clarifyScopeFor(rootDir, specsDir) {
+  return ({ lane, primaryText, files, contracts, unit }) => clarifyScope({
+    lane,
+    primaryText,
+    files,
+    contracts,
+    unit,
+    scaffold: (relative, slug) => {
+      try {
+        return substitute(templateText(rootDir, relative, specsDir), slug, new Date().toISOString().slice(0, 10));
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
 // The incremental mode: one checker over one file or one artifact. It validates no data file, but
 // the project's lane files still name the artifact vocabulary, so a custom id its lane declares runs
 // the one section checker that owns it.
-async function runSubset({ rootDir, specsDir, tree, only, file, positional, resolved, json, out, failOn, lanes, strict }) {
+async function runSubset({ rootDir, specsDir, tree, only, file, positional, resolved, json, out, failOn, lanes, strict, stageName }) {
   let artifact = only;
   let target = null;
   let search = specsDir;
@@ -489,9 +572,31 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
     specPathOf: (dir) => path.resolve(rootDir, dir),
     lanes,
     strict,
+    clarifyScope: clarifyScopeFor(rootDir, specsDir),
   };
   const { report } = checkTree({ rootDir, specsDir, options });
+  printStatusLine(rootDir, specsDir, tree, target, json, out);
   printReport(report, json, out);
+  if (stageName !== undefined && target !== null) {
+    const critical = report.checked
+      .flatMap((entry) => entry.findings)
+      .concat(report.global)
+      .filter((finding) => finding.severity === 'critical');
+    if (critical.length === 0) {
+      const primary = primaryArtifact(readSpecFiles(tree, target));
+      const primaryPath = path.resolve(rootDir, target, primary.file);
+      if (existsSync(primaryPath)) {
+        const text = readText(primaryPath);
+        if (stageState(text, stageName) !== 'human') {
+          const date = new Date().toISOString().slice(0, 10);
+          writeAtomic(primaryPath, setFields(text, { [`stage-${stageName}`]: 'agent', updated: date }));
+          if (!json) {
+            out(`stage ${stageName}: agent\n`);
+          }
+        }
+      }
+    }
+  }
   return exitForFindings(report, failOn);
 }
 
@@ -563,13 +668,15 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
           profiles: data.profiles,
           bundledLanes: bundle,
           defaultWorkflow,
+          stages: data.stages,
           strict,
         },
       });
-      const findings = [
-        ...result.report.checked.flatMap((entry) => entry.findings),
-        ...result.report.global,
-      ];
+      const findings = result.report.checked.flatMap((entry) => entry.findings);
+      // A specification-scoped run reports findings about that specification only; project-level
+      // findings stay on a project-scoped run (`check specs`).
+      result.report.global = [];
+      summarize(result.report);
       return { ...result, findings };
     });
     if (json) {
@@ -588,6 +695,7 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
         summarize(report);
       }
     }
+    printStatusLine(rootDir, specsDir, tree, target, json, out);
     printReport(report, json, out);
     code = exitForFindings(report, failOn);
     return code;
@@ -626,7 +734,11 @@ export async function run(name, argv, globals = {}) {
   const strict = flags['--strict'] === true;
   const failOn = strict ? 'warn' : (failOnFlag === undefined ? 'critical' : failOnFlag);
 
-  const only = flags['--only'];
+  let only = flags['--only'];
+  const stageFlag = flags['--stage'];
+  if (stageFlag !== undefined && only !== undefined) {
+    throw usage('--stage and --only cannot be combined');
+  }
   // `--only` is the frozen set plus any artifact id a declared lane defines; the lane files live in
   // the project root, so the vocabulary is judged after the root is resolved. The gate and the watcher
   // name no lane, so they keep the frozen set alone.
@@ -680,10 +792,36 @@ export async function run(name, argv, globals = {}) {
   const data = projectDataFor(effectiveRoot, tree);
   const { bundledLanes: bundle, defaultWorkflow } = data;
 
+  // `--stage <name>` narrows the run to the stage's own material by reusing the `--only=` machinery.
+  if (stageFlag !== undefined) {
+    if (flags['--gate'] === true || flags['--watch'] === true) {
+      throw usage('--stage cannot be combined with --gate or --watch');
+    }
+    if (!pathRun || resolvedPath === null || resolvedPath.target === null) {
+      throw usage('--stage needs exactly one specification');
+    }
+    const lane = specLane({ dir: resolvedPath.target, tree });
+    const stages = stagesOf(lane);
+    if (!stages.includes(stageFlag)) {
+      throw usage(`unknown stage '${stageFlag}' for the ${lane} lane; expected ${stages.join(', ')}`);
+    }
+    only = artifactOfStage(lane, stageFlag);
+  }
+
   // Any artifact id a *declared* lane defines: the bundled lanes are declared lanes too, so
   // `--only=review` is accepted in a tree that declares no lane file of its own.
   if (only !== undefined && !SUBSET_ARTIFACTS.includes(only) && !laneArtifactIds([...bundle, ...data.lanes]).has(only)) {
     throw usage(`--only accepts ${SUBSET_ARTIFACTS.join(', ')} or an artifact id a declared lane defines`);
+  }
+
+  // A path pointed at outside the specification root is reported, never checked and never ignored:
+  // every artifact it holds is `SPEC_OUTSIDE_ROOT`, which is the same refusal the whole-tree sweep
+  // used to produce — now only where a person asked for it (`outsideRoot`).
+  if (resolvedPath !== null && typeof resolvedPath.outside === 'string') {
+    const report = createReport(version());
+    addGlobalFindings(report, scanLocations(tree, { specsDir, path: resolvedPath.outside }));
+    printReport(report, json, out);
+    return exitForFindings(report, failOn);
   }
 
   if (only !== undefined || flags['--file'] !== undefined) {
@@ -700,6 +838,7 @@ export async function run(name, argv, globals = {}) {
       failOn,
       lanes: data.lanes,
       strict,
+      stageName: stageFlag,
     });
   }
 
@@ -741,6 +880,7 @@ export async function run(name, argv, globals = {}) {
       profiles: data.profiles,
       bundledLanes: bundle,
       defaultWorkflow,
+      stages: data.stages,
       strict,
     },
   });

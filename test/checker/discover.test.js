@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { severityOf } from '../../src/findings.js';
@@ -35,7 +36,8 @@ function specByName(specs, name) {
   return specs.find((spec) => spec.name === name);
 }
 
-test('discoverSpecs returns every specification with its status and files', () => {
+cases("discoverSpecs returns every specification with its status and files (+2)", {
+  "discoverSpecs returns every specification with its status and files": () => {
   const tree = createMemoryTree(FILES);
   const { specs, ignored } = discoverSpecs(tree, 'specs');
 
@@ -86,9 +88,8 @@ test('discoverSpecs returns every specification with its status and files', () =
     { name: '.hidden', dir: 'specs/.hidden' },
     { name: '_template', dir: 'specs/_template' },
   ]);
-});
-
-test('discoverSpecs reports SPEC_NAME_IGNORED and SPEC_EMPTY, sorted by file then code', () => {
+},
+  "discoverSpecs reports SPEC_NAME_IGNORED and SPEC_EMPTY, sorted by file then code": () => {
   const { findings } = discoverSpecs(createMemoryTree(FILES), 'specs');
 
   assert.deepEqual(
@@ -105,15 +106,18 @@ test('discoverSpecs reports SPEC_NAME_IGNORED and SPEC_EMPTY, sorted by file the
     assert.equal(typeof finding.message, 'string');
     assert.ok(finding.message.length > 0, 'every finding explains itself');
   }
-});
-
-test('discoverSpecs considers only direct directory children and ignores stray files', () => {
+},
+  "discoverSpecs considers only direct directory children and ignores stray files": () => {
   const { specs, ignored } = discoverSpecs(createMemoryTree(FILES), 'specs');
   assert.equal(specs.some((spec) => spec.name === 'README.md'), false);
   assert.equal(ignored.some((entry) => entry.name === 'README.md'), false);
+},
 });
 
-test('readSpecFiles returns null for absent artifacts and a sorted contracts list', () => {
+
+
+cases("readSpecFiles returns null for absent artifacts and a sorted contracts list (+2)", {
+  "readSpecFiles returns null for absent artifacts and a sorted contracts list": () => {
   const tree = createMemoryTree(FILES);
 
   const alpha = readSpecFiles(tree, 'specs/alpha');
@@ -134,9 +138,8 @@ test('readSpecFiles returns null for absent artifacts and a sorted contracts lis
   assert.equal(empty.intent, null);
   assert.equal(empty.brief, null);
   assert.deepEqual(empty.contracts, []);
-});
-
-test('isSpecDir requires at least one artifact kind', () => {
+},
+  "isSpecDir requires at least one artifact kind": () => {
   const tree = createMemoryTree(FILES);
   assert.equal(isSpecDir(tree, 'specs/empty'), false);
   assert.equal(isSpecDir(tree, 'specs/alpha'), true);
@@ -150,9 +153,8 @@ test('isSpecDir requires at least one artifact kind', () => {
     'review.md',
     'brief.md',
   ]);
-});
-
-test('a directory holding only a brief is a specification', () => {
+},
+  "a directory holding only a brief is a specification": () => {
   const tree = createMemoryTree({
     'specs/light': null,
     'specs/light/brief.md': '---\nkind: light\n---\n\n# Brief: demo\n',
@@ -165,9 +167,13 @@ test('a directory holding only a brief is a specification', () => {
   assert.equal(isSpecDir(tree, 'specs/light'), true);
   assert.equal(light.files.brief.startsWith('---'), true);
   assert.deepEqual(findings.filter((finding) => finding.file === 'specs/light'), []);
+},
 });
 
-test('a brief beside a stray file stays one specification', () => {
+
+
+cases("a brief beside a stray file stays one specification (+1)", {
+  "a brief beside a stray file stays one specification": () => {
   const tree = createMemoryTree({
     'specs/light': null,
     'specs/light/brief.md': '---\nkind: light\n---\n\n# Brief: demo\n',
@@ -179,9 +185,9 @@ test('a brief beside a stray file stays one specification', () => {
   assert.ok(light, 'the directory is one specification');
   assert.equal(light.files.brief.startsWith('---'), true);
   assert.deepEqual(findings.filter((finding) => finding.file === 'specs/light'), []);
-});
-
-test('discoverSpecs returns empty arrays when the specs directory is absent', () => {
+},
+  "discoverSpecs returns empty arrays when the specs directory is absent": () => {
   const tree = createMemoryTree({ 'src/thing.js': 'export const x = 1;\n' });
   assert.deepEqual(discoverSpecs(tree, 'specs'), { specs: [], ignored: [], findings: [] });
+},
 });

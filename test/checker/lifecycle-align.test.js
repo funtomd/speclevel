@@ -3,6 +3,7 @@
 // (`contracts/lifecycle.md`, "The attestation" and "The grandfather"; Requirement 12.2 and 12.14).
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -56,7 +57,8 @@ function fieldsOf(text) {
   return fields;
 }
 
-test('an approved specification without the two fields is LIFECYCLE_NO_ATTESTATION at critical', () => {
+cases("an approved specification without the two fields is LIFECYCLE_NO_ATTESTATION at critical (+2)", {
+  "an approved specification without the two fields is LIFECYCLE_NO_ATTESTATION at critical": () => {
   const findings = checkAttestation({ text: doc('status: approved', 'updated: 2026-12-08') });
 
   assert.deepEqual(codes(findings), ['LIFECYCLE_NO_ATTESTATION']);
@@ -65,16 +67,14 @@ test('an approved specification without the two fields is LIFECYCLE_NO_ATTESTATI
   assert.equal(findings[0].line, null);
   assert.match(findings[0].message, /agreed_by/);
   assert.match(findings[0].message, /agreed_at/);
-});
-
-test('an approved specification with both fields is clean', () => {
+},
+  "an approved specification with both fields is clean": () => {
   const findings = checkAttestation({
     text: doc('status: approved', 'updated: 2026-12-08', ...ATTESTED),
   });
   assert.deepEqual(findings, []);
-});
-
-test('a legacy agreed_words key is unknown and is not a finding', () => {
+},
+  "a legacy agreed_words key is unknown and is not a finding": () => {
   const findings = checkAttestation({
     text: doc(
       'status: approved',
@@ -84,9 +84,13 @@ test('a legacy agreed_words key is unknown and is not a finding', () => {
     ),
   });
   assert.deepEqual(findings, []);
+},
 });
 
-test('an approved specification missing agreed_at is LIFECYCLE_NO_ATTESTATION at critical', () => {
+
+
+cases("an approved specification missing agreed_at is LIFECYCLE_NO_ATTESTATION at critical (+2)", {
+  "an approved specification missing agreed_at is LIFECYCLE_NO_ATTESTATION at critical": () => {
   const findings = checkAttestation({
     text: doc('status: approved', 'updated: 2026-12-08', 'agreed_by: alex'),
   });
@@ -94,9 +98,8 @@ test('an approved specification missing agreed_at is LIFECYCLE_NO_ATTESTATION at
   assert.deepEqual(codes(findings), ['LIFECYCLE_NO_ATTESTATION']);
   assert.equal(findings[0].severity, 'critical');
   assert.match(findings[0].message, /agreed_at/);
-});
-
-test('half an attestation is no attestation', () => {
+},
+  "half an attestation is no attestation": () => {
   for (const key of ATTESTATION_FIELDS) {
     const kept = ATTESTED.filter((line) => !line.startsWith(`${key}:`));
     assert.deepEqual(
@@ -111,9 +114,8 @@ test('half an attestation is no attestation', () => {
     codes(checkAttestation({ text: doc('status: approved', 'updated: 2026-12-08', ...empty) })),
     ['LIFECYCLE_NO_ATTESTATION'],
   );
-});
-
-test('every state later than approved is judged, and the two before it are not', () => {
+},
+  "every state later than approved is judged, and the two before it are not": () => {
   for (const status of ['in-progress', 'shipped', 'archived', 'superseded']) {
     assert.deepEqual(
       codes(checkAttestation({ text: doc(`status: ${status}`, 'updated: 2026-12-08') })),
@@ -124,14 +126,17 @@ test('every state later than approved is judged, and the two before it are not',
   for (const status of ['draft', 'grilled']) {
     assert.deepEqual(checkAttestation({ text: doc(`status: ${status}`, 'updated: 2026-12-08') }), [], status);
   }
+},
 });
 
-test('a file without a closed block is the frontmatter checker’s finding alone', () => {
+
+
+cases("a file without a closed block is the frontmatter checker’s finding alone (+2)", {
+  "a file without a closed block is the frontmatter checker’s finding alone": () => {
   assert.deepEqual(checkAttestation({ text: '# no block\n' }), []);
   assert.deepEqual(checkAttestation({ text: undefined }), []);
-});
-
-test('a grandfathered unit is passed over while its row is valid', () => {
+},
+  "a grandfathered unit is passed over while its row is valid": () => {
   assert.deepEqual(
     checkAttestation({
       text: doc('status: shipped', 'started: 2026-12-08', 'updated: 2026-12-08'),
@@ -140,9 +145,8 @@ test('a grandfathered unit is passed over while its row is valid', () => {
     }),
     [],
   );
-});
-
-test('a row excuses nothing when the unit’s own start disagrees, is absent or is later than the cut-off', () => {
+},
+  "a row excuses nothing when the unit’s own start disagrees, is absent or is later than the cut-off": () => {
   const text = doc('status: shipped', 'started: 2026-12-09', 'updated: 2026-12-09');
   for (const started of ['2026-12-09', null, '', 'not-a-date', '2026-12-01']) {
     assert.deepEqual(
@@ -151,22 +155,24 @@ test('a row excuses nothing when the unit’s own start disagrees, is absent or 
       String(started),
     );
   }
+},
 });
 
-test('a row dies when its unit gained an attestation field', () => {
+
+
+cases("a row dies when its unit gained an attestation field (+2)", {
+  "a row dies when its unit gained an attestation field": () => {
   assert.equal(
     isAttestationGrandfathered({ unit: 'light-lane', started: '2026-12-08', attested: true }),
     false,
   );
-});
-
-test('a unit the list does not name is judged', () => {
+},
+  "a unit the list does not name is judged": () => {
   assert.equal(isAttestationGrandfathered({ unit: 'verb-surface', started: '2026-12-08' }), false);
   assert.equal(isAttestationGrandfathered({ unit: '', started: '2026-12-08' }), false);
   assert.equal(isAttestationGrandfathered({}), false);
-});
-
-test('check reads the specification: the finding lands on the spec, the grandfather passes it over', () => {
+},
+  "check reads the specification: the finding lands on the spec, the grandfather passes it over": () => {
   const project = (unit, started) => ({
     'principles.md': '# Principles\n',
     [`specs/${unit}/intent.md`]: doc(`status: shipped`, `started: ${started}`, 'updated: 2026-12-08'),
@@ -194,7 +200,10 @@ test('check reads the specification: the finding lands on the spec, the grandfat
       .filter((finding) => finding.code === 'LIFECYCLE_NO_ATTESTATION'),
     [],
   );
+},
 });
+
+
 
 test('the shipped list is the four units, with one cut-off date', () => {
   const table = attestationGrandfather();

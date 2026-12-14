@@ -7,8 +7,8 @@
 // --blockers 0` against a round that reports three blockers is a record nobody could have produced
 // by reading, so the command accepts no such flag and refuses a round it cannot copy faithfully.
 //
-// The write is one `setFields` call: `verdict`, `reviewed`, `blockers` and `scope` join the
-// frontmatter, `updated` moves to today, `status` moves to `approved` only from `grilled` — never
+// The write is one `setFields` call: `verdict`, `reviewed`, `reviewer`, `blockers` and `scope` join
+// the frontmatter, `updated` moves to today, `status` moves to `approved` only from `grilled` — never
 // from a state the work has already left behind — and every other byte of the primary artifact stays
 // where it was. The checker's own comparison (`missingScopePaths`) runs after the state refusals and
 // before that single write: the state a round is recorded from is the first fact the caller must
@@ -53,12 +53,16 @@ function refusal(code, description) {
 // honest spelling of the same set; `scopePaths` flattens each entry on commas and spaces.
 // Returns the raw entries and the index of the last token consumed. Exported so `review` reads its
 // scope by the same rule.
-export function consumeScope(tokens, index) {
+export function consumeScope(tokens, index, options = {}) {
+  const allowEmpty = options !== null && typeof options === 'object' && options.allowEmpty === true;
   const token = String(tokens[index] ?? '');
   const equals = token.indexOf('=');
   if (equals !== -1) {
     const inline = token.slice(equals + 1);
     if (inline === '') {
+      if (allowEmpty) {
+        return { entries: [], last: index };
+      }
       throw usage("missing value for '--scope'");
     }
     return { entries: [inline], last: index };
@@ -70,6 +74,9 @@ export function consumeScope(tokens, index) {
     cursor += 1;
   }
   if (entries.length === 0) {
+    if (allowEmpty) {
+      return { entries: [], last: index };
+    }
     throw usage("missing value for '--scope'");
   }
   return { entries, last: cursor - 1 };
@@ -234,14 +241,16 @@ function blockerCount(tail) {
 }
 
 // The last round of the ledger, read out of the ledger's own parser so the command and the checker
-// cannot disagree about where a round starts or what its verdict is.
-function lastRound(text) {
-  const rounds = parseRounds(text);
-  if (rounds.length === 0) {
+// cannot disagree about where a round starts or what its verdict is. `reviewer` is the agent the
+// round's heading names, so the recorded fields can say who judged the text. Exported: `review --scope`
+// asks the same question first, so a log it cannot copy is refused instead of printed over as a door.
+export function lastRound(text) {
+  const all = parseRounds(text);
+  if (all.length === 0) {
     throw refusal('E_RECORD_NO_ROUND', `${LEDGER} carries no round to record`);
   }
   let previous = null;
-  for (const round of rounds) {
+  for (const round of all) {
     if (previous !== null && round.number <= previous.number) {
       throw refusal(
         'E_RECORD_NOT_LAST',
@@ -249,6 +258,13 @@ function lastRound(text) {
       );
     }
     previous = round;
+  }
+  // Stage-walk rounds (`stage:`, `human:`, `reopen:`) live in the same ledger but carry no
+  // specification verdict; the text gate copies the last ordinary review round.
+  const rounds = all.filter((round) =>
+    !(typeof round.kind === 'string' && /^(stage|human|reopen):/.test(round.kind)));
+  if (rounds.length === 0) {
+    throw refusal('E_RECORD_NO_ROUND', `${LEDGER} carries no round to record`);
   }
   const round = rounds[rounds.length - 1];
   if (round.date === null) {
@@ -265,21 +281,10 @@ function lastRound(text) {
       `round ${round.number} says APPROVED while its own verdict line reports ${blockers} blocker(s)`,
     );
   }
-  return { number: round.number, date: round.date, verdict: round.verdict, blockers };
-}
-
-// True when the ledger's last round is an approval with zero blockers to copy: the one round the
-// `review` verb records on its own, so the normal flow reaches `approved` without a separate
-// `record`. Every other ledger — no round, a round that is not `APPROVED`, a malformed or
-// out-of-order one — answers false and leaves the caller's own behaviour unchanged.
-export function approvingRound(text) {
-  let round;
-  try {
-    round = lastRound(typeof text === 'string' ? text : '');
-  } catch {
-    return false;
-  }
-  return round.verdict === 'APPROVED' && round.blockers === 0;
+  // The reviewer is the agent the round's own heading names. A heading without one is a round the
+  // review checker reports `REVIEW_ROUND_INCOMPLETE` for, so the field is copied when it is there and
+  // left out when it is not.
+  return { number: round.number, date: round.date, verdict: round.verdict, blockers, reviewer: round.agent };
 }
 
 // The status the primary artifact carries, or null when its block cannot be read. The approval move
@@ -341,9 +346,11 @@ export function recordRound({ projectRoot, tree, spec, specName, scope, agreedBy
 
   const approved = round.verdict === 'APPROVED' && round.blockers === 0;
   const status = currentStatus(primary.text);
+  const hasReviewer = typeof round.reviewer === 'string' && round.reviewer !== '';
   const patch = {
     verdict: round.verdict,
     reviewed: round.date,
+    ...(hasReviewer ? { reviewer: round.reviewer } : {}),
     blockers: round.blockers,
     scope: normalised.join(', '),
     updated: new Date().toISOString().slice(0, 10),

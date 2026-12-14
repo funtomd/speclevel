@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { checkBrief, parseBrief } from '../../src/checker/brief.js';
@@ -72,7 +73,8 @@ function mutate(text, from, to) {
   return next;
 }
 
-test('a clean brief yields no finding and a fully populated model', () => {
+cases("a clean brief yields no finding and a fully populated model (+2)", {
+  "a clean brief yields no finding and a fully populated model": () => {
   const { model, findings } = parseBrief(CLEAN);
 
   assert.deepEqual(findings, []);
@@ -113,9 +115,8 @@ test('a clean brief yields no finding and a fully populated model', () => {
     diagnosis: null,
   });
   assert.deepEqual(checkBrief({ text: CLEAN }), []);
-});
-
-test('BRIEF_MISSING: null, empty and whitespace-only text, at no line', () => {
+},
+  "BRIEF_MISSING: null, empty and whitespace-only text, at no line": () => {
   for (const text of [undefined, null, '', '  \n\n']) {
     const { model, findings } = parseBrief(text);
     assert.deepEqual(outline(findings), [['BRIEF_MISSING', null]]);
@@ -124,9 +125,8 @@ test('BRIEF_MISSING: null, empty and whitespace-only text, at no line', () => {
     assert.deepEqual(model.acceptance, []);
     assert.equal(model.type, 'change');
   }
-});
-
-test('BRIEF_NO_TITLE: the body does not open with "# Brief:"', () => {
+},
+  "BRIEF_NO_TITLE: the body does not open with \"# Brief:\"": () => {
   const text = mutate(
     CLEAN,
     '# Brief: keep the query string across a redirect',
@@ -137,9 +137,13 @@ test('BRIEF_NO_TITLE: the body does not open with "# Brief:"', () => {
   assert.deepEqual(outline(findings), [['BRIEF_NO_TITLE', null]]);
   assert.equal(findings[0].severity, 'critical');
   assert.equal(model.title, null);
+},
 });
 
-test('BRIEF_NO_STATE: an absent line, or a value outside the closed vocabulary', () => {
+
+
+cases("BRIEF_NO_STATE: an absent line, or a value outside the closed vocabulary (+2)", {
+  "BRIEF_NO_STATE: an absent line, or a value outside the closed vocabulary": () => {
   const absent = CLEAN.replace('State: open\n', '');
   assert.deepEqual(outline(checkBrief({ text: absent })), [['BRIEF_NO_STATE', null]]);
 
@@ -148,9 +152,8 @@ test('BRIEF_NO_STATE: an absent line, or a value outside the closed vocabulary',
   assert.deepEqual(outline(findings), [['BRIEF_NO_STATE', lineOf(unknown, 'State: pending')]]);
   assert.match(findings[0].message, /pending/);
   assert.equal(parseBrief(unknown).model.state, 'pending');
-});
-
-test('BRIEF_MISSING_SECTION: an absent heading at no line, an empty one at its heading', () => {
+},
+  "BRIEF_MISSING_SECTION: an absent heading at no line, an empty one at its heading": () => {
   const absent = mutate(CLEAN, '## Out of Scope', '## Boundaries');
   const missing = checkBrief({ text: absent });
   assert.deepEqual(outline(missing), [['BRIEF_MISSING_SECTION', null]]);
@@ -160,17 +163,20 @@ test('BRIEF_MISSING_SECTION: an absent heading at no line, an empty one at its h
   const findings = checkBrief({ text: empty });
   assert.deepEqual(outline(findings), [['BRIEF_MISSING_SECTION', lineOf(CLEAN, '## Behaviour')]]);
   assert.match(findings[0].message, /Behaviour/);
-});
-
-test('BRIEF_NO_AC: the acceptance section holds no numbered item', () => {
+},
+  "BRIEF_NO_AC: the acceptance section holds no numbered item": () => {
   const findings = checkBrief({ text: NO_AC });
 
   assert.deepEqual(outline(findings), [['BRIEF_NO_AC', lineOf(CLEAN, '## Acceptance')]]);
   assert.equal(findings[0].severity, 'critical');
   assert.deepEqual(parseBrief(NO_AC).model.acceptance, []);
+},
 });
 
-test('BRIEF_AC_UNTESTABLE: an item with no "(check: ...)" reference, at its line', () => {
+
+
+cases("BRIEF_AC_UNTESTABLE: an item with no \"(check: ...)\" reference, at its line (+2)", {
+  "BRIEF_AC_UNTESTABLE: an item with no \"(check: ...)\" reference, at its line": () => {
   const text = mutate(CLEAN, 'same query string (check: `test/link.test.js`).', 'same query string.');
   const findings = checkBrief({ text });
   const { model } = parseBrief(text);
@@ -179,9 +185,8 @@ test('BRIEF_AC_UNTESTABLE: an item with no "(check: ...)" reference, at its line
   assert.equal(findings[0].severity, 'critical');
   assert.equal(model.acceptance[0].check, null);
   assert.equal(model.acceptance[1].check, 'test/link.test.js');
-});
-
-test('BRIEF_TYPE_UNKNOWN: a type outside change and bug, at its frontmatter line', () => {
+},
+  "BRIEF_TYPE_UNKNOWN: a type outside change and bug, at its frontmatter line": () => {
   const text = mutate(CLEAN, 'type: change', 'type: chore');
   const findings = checkBrief({ text });
 
@@ -191,9 +196,8 @@ test('BRIEF_TYPE_UNKNOWN: a type outside change and bug, at its frontmatter line
   const absent = CLEAN.replace('type: change\n', '');
   assert.deepEqual(checkBrief({ text: absent }), []);
   assert.equal(parseBrief(absent).model.type, 'change');
-});
-
-test('BRIEF_STATE_MISMATCH: claimed needs in-progress, done needs shipped', () => {
+},
+  "BRIEF_STATE_MISMATCH: claimed needs in-progress, done needs shipped": () => {
   const claimed = mutate(CLEAN, 'State: open', 'State: claimed <!-- owner: agent-3 -->');
   const done = mutate(CLEAN, 'State: open', 'State: done');
   const stateLine = lineOf(CLEAN, 'State: open');
@@ -210,9 +214,13 @@ test('BRIEF_STATE_MISMATCH: claimed needs in-progress, done needs shipped', () =
     [['BRIEF_STATE_MISMATCH', stateLine]],
   );
   assert.deepEqual(checkBrief({ text: claimed, status: null }), []);
+},
 });
 
-test('a bug brief with a failing command, its exit and its output is clean', () => {
+
+
+cases("a bug brief with a failing command, its exit and its output is clean (+2)", {
+  "a bug brief with a failing command, its exit and its output is clean": () => {
   const { model, findings } = parseBrief(BUG);
 
   assert.deepEqual(findings, []);
@@ -221,9 +229,8 @@ test('a bug brief with a failing command, its exit and its output is clean', () 
     exit: 1,
     observed: 'not ok 1 - a redirect keeps the query string',
   });
-});
-
-test('BRIEF_DIAGNOSIS_MISSING: a bug with no block, or a block with no command', () => {
+},
+  "BRIEF_DIAGNOSIS_MISSING: a bug with no block, or a block with no command": () => {
   const noBlock = mutate(CLEAN, 'type: change', 'type: bug');
   assert.deepEqual(outline(checkBrief({ text: noBlock })), [['BRIEF_DIAGNOSIS_MISSING', null]]);
 
@@ -231,26 +238,28 @@ test('BRIEF_DIAGNOSIS_MISSING: a bug with no block, or a block with no command',
   const findings = checkBrief({ text: noCommand });
   assert.deepEqual(outline(findings), [['BRIEF_DIAGNOSIS_MISSING', lineOf(noCommand, '## Diagnosis')]]);
   assert.equal(findings[0].severity, 'critical');
-});
-
-test('BRIEF_DIAGNOSIS_PASSES: a recorded exit of 0, at the Exit line', () => {
+},
+  "BRIEF_DIAGNOSIS_PASSES: a recorded exit of 0, at the Exit line": () => {
   const text = mutate(BUG, '- Exit: 1', '- Exit: 0');
   const findings = checkBrief({ text });
 
   assert.deepEqual(outline(findings), [['BRIEF_DIAGNOSIS_PASSES', lineOf(text, '- Exit: 0')]]);
   assert.equal(findings[0].severity, 'critical');
   assert.equal(parseBrief(text).model.diagnosis.exit, 0);
+},
 });
 
-test('BRIEF_DIAGNOSIS_NO_OUTPUT: no Observed line, a warning at the heading', () => {
+
+
+cases("BRIEF_DIAGNOSIS_NO_OUTPUT: no Observed line, a warning at the heading (+2)", {
+  "BRIEF_DIAGNOSIS_NO_OUTPUT: no Observed line, a warning at the heading": () => {
   const text = BUG.replace('- Observed: `not ok 1 - a redirect keeps the query string`\n', '');
   const findings = checkBrief({ text });
 
   assert.deepEqual(outline(findings), [['BRIEF_DIAGNOSIS_NO_OUTPUT', lineOf(text, '## Diagnosis')]]);
   assert.equal(findings[0].severity, 'warn');
-});
-
-test('a malformed file reports every defect in one parse and keeps a partial model', () => {
+},
+  "a malformed file reports every defect in one parse and keeps a partial model": () => {
   const text = `---
 kind: light
 type: change
@@ -282,15 +291,17 @@ Nothing is numbered here.
   assert.deepEqual(model.acceptance, []);
   assert.deepEqual(model.sections.outOfScope, []);
   assert.deepEqual(model.sections.verification, []);
-});
-
-test('the file option names the file in the model and in every finding', () => {
+},
+  "the file option names the file in the model and in every finding": () => {
   const text = mutate(CLEAN, 'State: open', 'State: pending');
   const { model, findings } = parseBrief(text, { file: 'specs/demo/brief.md' });
 
   assert.equal(model.file, 'specs/demo/brief.md');
   assert.equal(findings[0].file, 'specs/demo/brief.md');
+},
 });
+
+
 
 // The no-questions line and the plan-derived state: the light lane's second way to record its
 // grilling, and the state line as the summary of the plan rather than the lifecycle.
@@ -303,25 +314,28 @@ function withQuestions(text, line = NO_QUESTIONS) {
   return next;
 }
 
-test('GRILL_MISSING: neither grill.md nor the no-questions line, at the state line', () => {
+cases("GRILL_MISSING: neither grill.md nor the no-questions line, at the state line (+2)", {
+  "GRILL_MISSING: neither grill.md nor the no-questions line, at the state line": () => {
   const findings = checkBrief({ text: CLEAN, grill: false });
 
   assert.deepEqual(outline(findings), [['GRILL_MISSING', lineOf(CLEAN, 'State: open')]]);
   assert.equal(findings[0].severity, 'critical');
   assert.match(findings[0].message, /grill\.md/);
   assert.match(findings[0].message, /Questions: none/);
-});
-
-test('the no-questions line satisfies the rule even without grill.md', () => {
+},
+  "the no-questions line satisfies the rule even without grill.md": () => {
   assert.deepEqual(checkBrief({ text: withQuestions(CLEAN), grill: false }), []);
-});
-
-test('grill.md alone satisfies the rule, with or without the line', () => {
+},
+  "grill.md alone satisfies the rule, with or without the line": () => {
   assert.deepEqual(checkBrief({ text: CLEAN, grill: true }), []);
   assert.deepEqual(checkBrief({ text: withQuestions(CLEAN), grill: true }), []);
+},
 });
 
-test('the no-questions line is positional, case-sensitive, em-dashed and stopped', () => {
+
+
+cases("the no-questions line is positional, case-sensitive, em-dashed and stopped (+1)", {
+  "the no-questions line is positional, case-sensitive, em-dashed and stopped": () => {
   const at = lineOf(CLEAN, 'State: open');
   const spellings = [
     'Questions: none - one command, one branch, nothing to ask.',
@@ -338,9 +352,8 @@ test('the no-questions line is positional, case-sensitive, em-dashed and stopped
   // A blank line between the state line and a correct line is not the form either.
   const detached = CLEAN.replace('State: open\n', `State: open\n\n${NO_QUESTIONS}\n`);
   assert.deepEqual(outline(checkBrief({ text: detached, grill: false })), [['GRILL_MISSING', at]]);
-});
-
-test('a written state that disagrees with the plan is BRIEF_STATE_MISMATCH at warn', () => {
+},
+  "a written state that disagrees with the plan is BRIEF_STATE_MISMATCH at warn": () => {
   const stateLine = lineOf(CLEAN, 'State: open');
 
   const findings = checkBrief({ text: CLEAN, planState: 'claimed' });
@@ -349,4 +362,5 @@ test('a written state that disagrees with the plan is BRIEF_STATE_MISMATCH at wa
 
   assert.deepEqual(checkBrief({ text: CLEAN, planState: 'open' }), []);
   assert.deepEqual(checkBrief({ text: CLEAN }), [], 'no measured plan judges nothing');
+},
 });

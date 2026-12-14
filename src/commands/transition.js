@@ -20,7 +20,7 @@ import { AMENDMENT_DIR, parseAmendment } from '../amend.js';
 import { discoverSpecs } from '../checker/discover.js';
 import { checkGrill } from '../checker/grill.js';
 import { checkTree, specLane } from '../checker/index.js';
-import { SHA_PATTERN } from '../checker/lifecycle.js';
+import { SHA_PATTERN, stateOrdinal } from '../checker/lifecycle.js';
 import { parseRounds } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { buildBundle, renderBundle, taskContractRefs } from '../context.js';
@@ -30,6 +30,7 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { configValue, resolveRef } from '../git.js';
 import { hasBlockers, transition } from '../lifecycle.js';
+import { firstIncomplete, stageCommand, stageMode, stateLabel } from '../stages.js';
 import { parseStateLine, parseTasks } from '../markers.js';
 import { RUN_FILE, isLocked } from '../runstate.js';
 import { assertValid } from '../schema.js';
@@ -452,6 +453,16 @@ function bundleFor({ specAbsolute, specDirRelative, slug, task, taskText }) {
     }
   }
 
+  // The contracts the specification holds, so the contract section of a task that names none names
+  // them instead of reading as a heading over nothing: the files inside its own `contracts/`.
+  const contractsDirectory = path.join(specAbsolute, 'contracts');
+  const heldContracts = isDirectory(contractsDirectory)
+    ? readdirSync(contractsDirectory, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => `contracts/${entry.name}`)
+        .sort()
+    : [];
+
   let evidence = null;
   try {
     const record = readEvidence(specAbsolute, task.number);
@@ -466,10 +477,12 @@ function bundleFor({ specAbsolute, specDirRelative, slug, task, taskText }) {
     specName: slug,
     specDir: specDirRelative,
     intentText: readIfExists(path.join(specAbsolute, INTENT_FILE)),
+    briefText: readIfExists(path.join(specAbsolute, BRIEF_FILE)),
     architectureText: readIfExists(path.join(specAbsolute, 'architecture.md')),
     taskText,
     task,
     contractTexts,
+    heldContracts,
     evidence,
   });
 }
@@ -505,23 +518,22 @@ function joinList(values) {
   return values.length === 0 ? 'none' : values.join(', ');
 }
 
-// One row of the text batch: the title at column 0, the three lines at two spaces, the bundle
-// marker, the bundle verbatim and the claim line that ends the row (contracts/cli.md).
-function renderRow({ slug, row, task, bundleText }) {
+// One row of the text batch: the title at column 0, the three lines at two spaces and the claim
+// line that ends the row and names the next command. The bundle is `claim`'s to print once, so the
+// batch carries the task list, the wave and the next command without repeating it.
+function renderRow({ slug, row, task }) {
   return [
     `${row.number}. ${row.title}`,
     `  Files: ${joinList(task.files)}`,
     `  Outputs: ${joinList(task.outputs)}`,
     `  Inputs: ${joinList(task.inputs)}`,
-    '  bundle:',
-    bundleText,
     `  claim: speclevel claim ${slug} ${row.number}`,
   ].join('\n');
 }
 
 // The whole batch after the transition line: the header, one blank line and the rows separated by
 // blank lines, or the one line that says nothing is ready.
-function renderBatch({ slug, from, wave, rows, tasks, bundles }) {
+function renderBatch({ slug, from, wave, rows, tasks }) {
   const lines = [`${slug}: ${from} -> in-progress`];
   if (rows.length === 0) {
     lines.push('no task is ready to claim');
@@ -532,7 +544,6 @@ function renderBatch({ slug, from, wave, rows, tasks, bundles }) {
     slug,
     row,
     task: tasks.get(row.number),
-    bundleText: bundles.get(row.number),
   }));
   lines.push(rendered.join('\n\n'));
   return `${lines.join('\n')}\n`;
@@ -644,7 +655,7 @@ function assertApprovalLocks({ spec, primary, slug }) {
 // output at all. On an `approved` specification the in-process check runs next and a critical
 // finding refuses with `R_CHECK` before the write; a same-state no-op skips it, because a gate
 // never turns the repeat into a refusal (contracts/lifecycle.md, "The start lock").
-function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out }) {
+function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, config }) {
   const tasksFile = path.join(spec.absolute, 'tasks.md');
   const plan = readPlan(spec.absolute, path.resolve(rootDir));
   if (plan.items.size === 0) {
@@ -674,6 +685,18 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out }) {
         `"in-progress" is current and the recorded branch differs: "${wanted.branch}"`);
     }
   } else if (status === 'approved') {
+    // The stage walk gates the start: every stage of the lane must reach its required level first.
+    const lane = primary.light ? 'light' : 'heavy';
+    const mode = stageMode(primary.text, config?.stages);
+    const missing = firstIncomplete({ text: primary.text ?? '', lane, mode });
+    if (missing !== null) {
+      throw refusal(
+        'E_STAGES_INCOMPLETE',
+        `start ${wanted.specName}: stage "${missing.name}" is ${stateLabel(missing.state)},`
+          + ` below its required level "${missing.required}"`,
+        stageCommand(wanted.specName, missing.name, missing.state, missing.required, mode),
+      );
+    }
     // `start` opens the work, so a red specification hands out no task (contracts/cli.md, `R_CHECK`).
     assertCheckIsGreen({ rootDir, specsDir, spec, slug: wanted.specName, command: 'start', code: 'R_CHECK' });
   }
@@ -687,18 +710,18 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out }) {
 
   const taskText = readIfExists(tasksFile);
   const { wave, rows } = batchRows(plan);
-  const bundles = new Map();
-  for (const row of rows) {
-    bundles.set(row.number, bundleFor({
-      specAbsolute: spec.absolute,
-      specDirRelative: spec.relative,
-      slug: wanted.specName,
-      task: plan.items.get(row.number),
-      taskText,
-    }));
-  }
 
   if (json) {
+    const bundles = new Map();
+    for (const row of rows) {
+      bundles.set(row.number, bundleFor({
+        specAbsolute: spec.absolute,
+        specDirRelative: spec.relative,
+        slug: wanted.specName,
+        task: plan.items.get(row.number),
+        taskText,
+      }));
+    }
     const payload = startPayload({
       slug: wanted.specName,
       branch: wanted.branch,
@@ -713,19 +736,12 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out }) {
     return EXIT_OK;
   }
 
-  const rendered = new Map();
-  for (const [number, payload] of bundles) {
-    const text = renderBundle(payload);
-    rendered.set(number, text.endsWith('\n') ? text.slice(0, -1) : text);
-  }
-
   out(renderBatch({
     slug: wanted.specName,
     from: result.from,
     wave,
     rows,
     tasks: plan.items,
-    bundles: rendered,
   }));
   return EXIT_OK;
 }
@@ -771,6 +787,23 @@ export async function run(name, argv, globals = {}) {
       STATE_OWNER[wanted.target](wanted.specName),
     );
   }
+  // `grilled` is the state that opens the text gate, so a specification already at or past it has
+  // nothing to move: the call is a no-op that says so, instead of the backward-move refusal the guard
+  // would report for a step the loop documents (`review` reaches the same state on its own path).
+  if (name === 'status' && wanted.target === 'grilled') {
+    const current = statusOf(primary.text);
+    const at = current === null ? null : stateOrdinal(current);
+    if (at !== null && at >= stateOrdinal('grilled')) {
+      if (json) {
+        out(`${JSON.stringify({
+          event: 'result', command: 'status', name: wanted.specName, from: current, to: current, already: true,
+        })}\n`);
+      } else {
+        out(`${wanted.specName}: already grilled\n`);
+      }
+      return EXIT_OK;
+    }
+  }
   let agreedBy;
   if (wanted.target === 'approved') {
     agreedBy = attestorOf(wanted.agreedBy, rootDir);
@@ -790,7 +823,7 @@ export async function run(name, argv, globals = {}) {
 
   // `start` opens the work and answers with the batch it opened.
   if (name === 'start') {
-    return startBatch({ rootDir, specsDir, spec, primary, wanted, json, out });
+    return startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, config });
   }
 
   // `ship` records the commit of a specification that was closed, never of one that merely ran

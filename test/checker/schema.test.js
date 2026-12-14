@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { createMemoryTree } from '../../src/tree.js';
@@ -66,7 +67,8 @@ function only(findings) {
   return findings[0];
 }
 
-test('SCHEMA_INVALID: a file the subset cannot parse is one finding and no throw', () => {
+cases("SCHEMA_INVALID: a file the subset cannot parse is one finding and no throw (+2)", {
+  "SCHEMA_INVALID: a file the subset cannot parse is one finding and no throw": () => {
   // A tab on line 2 is outside the restricted subset; the loader reports line 2.
   const text = 'version: 1\n\tlane: heavy\n';
   let findings;
@@ -77,33 +79,34 @@ test('SCHEMA_INVALID: a file the subset cannot parse is one finding and no throw
   assert.equal(finding.code, 'SCHEMA_INVALID');
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.line, 2);
-});
-
-test('SCHEMA_VERSION: a version other than 1 is critical at the version line', () => {
+},
+  "SCHEMA_VERSION: a version other than 1 is critical at the version line": () => {
   const text = 'version: 2\nlane: heavy\nartifacts:\n  - id: intent\n    path: intent.md\n    kind: file\n    required: true\n    requires: []\n';
   const finding = only(checkSchema({ lanes: [{ file: 'heavy.yaml', text }] }));
   assert.equal(finding.code, 'SCHEMA_VERSION');
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.line, 1);
-});
-
-test('SCHEMA_BAD_NAME: the lane value differing from the file base name is critical', () => {
+},
+  "SCHEMA_BAD_NAME: the lane value differing from the file base name is critical": () => {
   const { text, lines } = laneText('other', [{ id: 'intent', path: 'intent.md', kind: 'file', required: true }]);
   const finding = only(checkSchema({ lanes: [{ file: 'heavy.yaml', text }] }));
   assert.equal(finding.code, 'SCHEMA_BAD_NAME');
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.line, lineOf(lines, 'lane: other'));
+},
 });
 
-test('SCHEMA_UNKNOWN_KIND: a kind that is neither file nor dir is critical at its line', () => {
+
+
+cases("SCHEMA_UNKNOWN_KIND: a kind that is neither file nor dir is critical at its line (+2)", {
+  "SCHEMA_UNKNOWN_KIND: a kind that is neither file nor dir is critical at its line": () => {
   const { text, lines } = laneText('custom', [{ id: 'research', path: 'research.md', kind: 'blob', required: true }]);
   const finding = only(checkSchema({ lanes: [{ file: 'custom.yaml', text }] }));
   assert.equal(finding.code, 'SCHEMA_UNKNOWN_KIND');
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.line, lineOf(lines, 'kind: blob'));
-});
-
-test('SCHEMA_DUP_ARTIFACT: a repeated id names both lines', () => {
+},
+  "SCHEMA_DUP_ARTIFACT: a repeated id names both lines": () => {
   const { text, lines } = laneText('custom', [
     { id: 'a', path: 'a.md', kind: 'file', required: true },
     { id: 'a', path: 'b.md', kind: 'file', required: true },
@@ -115,27 +118,29 @@ test('SCHEMA_DUP_ARTIFACT: a repeated id names both lines', () => {
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.line, second);
   assert.ok(finding.message.includes(`lines ${first} and ${second}`), finding.message);
-});
-
-test('SCHEMA_REQUIRES_UNKNOWN: an edge to an undeclared id is critical', () => {
+},
+  "SCHEMA_REQUIRES_UNKNOWN: an edge to an undeclared id is critical": () => {
   const { text, lines } = laneText('custom', [{ id: 'a', path: 'a.md', kind: 'file', required: true, requires: ['zzz'] }]);
   const finding = only(checkSchema({ lanes: [{ file: 'custom.yaml', text }] }));
   assert.equal(finding.code, 'SCHEMA_REQUIRES_UNKNOWN');
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.line, lineOf(lines, 'requires:'));
   assert.ok(finding.message.includes('zzz'), finding.message);
+},
 });
 
-test('SCHEMA_REQUIRES_SELF: a self-edge is reported once, not as a cycle', () => {
+
+
+cases("SCHEMA_REQUIRES_SELF: a self-edge is reported once, not as a cycle (+2)", {
+  "SCHEMA_REQUIRES_SELF: a self-edge is reported once, not as a cycle": () => {
   const { text, lines } = laneText('custom', [{ id: 'a', path: 'a.md', kind: 'file', required: true, requires: ['a'] }]);
   const findings = checkSchema({ lanes: [{ file: 'custom.yaml', text }] });
   const finding = only(findings);
   assert.equal(finding.code, 'SCHEMA_REQUIRES_SELF');
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.line, lineOf(lines, 'requires:'));
-});
-
-test('SCHEMA_REQUIRES_CYCLE: a cycle of three names all three', () => {
+},
+  "SCHEMA_REQUIRES_CYCLE: a cycle of three names all three": () => {
   const { text, lines } = laneText('custom', [
     { id: 'a', path: 'a.md', kind: 'file', required: true, requires: ['b'] },
     { id: 'b', path: 'b.md', kind: 'file', required: true, requires: ['c'] },
@@ -148,35 +153,36 @@ test('SCHEMA_REQUIRES_CYCLE: a cycle of three names all three', () => {
   assert.ok(finding.line >= 1, `line should be a real line, got ${finding.line}`);
   // The reported line is the edge that closes the cycle: c's requires field.
   assert.equal(finding.line, lineOf(lines, 'requires:', 2));
-});
-
-test('SCHEMA_PATH_OUTSIDE: a path that ascends names the segment', () => {
+},
+  "SCHEMA_PATH_OUTSIDE: a path that ascends names the segment": () => {
   const { text, lines } = laneText('custom', [{ id: 'a', path: '../a.md', kind: 'file', required: true }]);
   const finding = only(checkSchema({ lanes: [{ file: 'custom.yaml', text }] }));
   assert.equal(finding.code, 'SCHEMA_PATH_OUTSIDE');
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.line, lineOf(lines, 'path: ../a.md'));
   assert.ok(finding.message.includes('.. segment'), finding.message);
+},
 });
 
-test('SCHEMA_HEAVY_INCOMPLETE: a heavy lane with one optional frame record is critical', () => {
+
+
+cases("SCHEMA_HEAVY_INCOMPLETE: a heavy lane with one optional frame record is critical (+2)", {
+  "SCHEMA_HEAVY_INCOMPLETE: a heavy lane with one optional frame record is critical": () => {
   const { text, lines } = laneText('heavy', heavyRecords({ review: { required: false } }));
   const finding = only(checkSchema({ lanes: [{ file: 'heavy.yaml', text }] }));
   assert.equal(finding.code, 'SCHEMA_HEAVY_INCOMPLETE');
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.line, lineOf(lines, 'required: false'));
   assert.ok(finding.message.includes('review'), finding.message);
-});
-
-test('SCHEMA_NO_SECTIONS: a custom file artifact with no sections is a warn', () => {
+},
+  "SCHEMA_NO_SECTIONS: a custom file artifact with no sections is a warn": () => {
   const { text, lines } = laneText('custom', [{ id: 'research', path: 'research.md', kind: 'file', required: true }]);
   const finding = only(checkSchema({ lanes: [{ file: 'custom.yaml', text }] }));
   assert.equal(finding.code, 'SCHEMA_NO_SECTIONS');
   assert.equal(finding.severity, 'warn');
   assert.equal(finding.line, lineOf(lines, '- id: research'));
-});
-
-test('SCHEMA_UNKNOWN_LANE: a workflow naming no declared lane is critical', () => {
+},
+  "SCHEMA_UNKNOWN_LANE: a workflow naming no declared lane is critical": () => {
   const heavy = laneText('heavy', heavyRecords());
   const light = laneText('light', [
     { id: 'intent', path: 'intent.md', kind: 'file', required: true },
@@ -195,9 +201,13 @@ test('SCHEMA_UNKNOWN_LANE: a workflow naming no declared lane is critical', () =
   assert.equal(finding.file, 'intent.md');
   assert.equal(finding.line, null);
   assert.ok(finding.message.includes('nope'), finding.message);
+},
 });
 
-test('SCHEMA_ARTIFACT_MISSING: a required custom artifact that is absent is critical', () => {
+
+
+cases("SCHEMA_ARTIFACT_MISSING: a required custom artifact that is absent is critical (+2)", {
+  "SCHEMA_ARTIFACT_MISSING: a required custom artifact that is absent is critical": () => {
   const records = heavyRecords();
   records.push({ id: 'research', path: 'research.md', kind: 'file', required: true, requires: [], sections: ['Overview'] });
   const { text } = laneText('heavy', records);
@@ -219,9 +229,8 @@ test('SCHEMA_ARTIFACT_MISSING: a required custom artifact that is absent is crit
   assert.equal(finding.severity, 'critical');
   assert.equal(finding.file, 'research.md');
   assert.equal(finding.line, null);
-});
-
-test('SCHEMA_ARTIFACT_MISSING: the review ledger is required at approved and not at draft', () => {
+},
+  "SCHEMA_ARTIFACT_MISSING: the review ledger is required at approved and not at draft": () => {
   const { text } = laneText('heavy', heavyRecords());
   const tree = createMemoryTree({});
 
@@ -232,9 +241,8 @@ test('SCHEMA_ARTIFACT_MISSING: the review ledger is required at approved and not
 
   const draft = checkSchema({ lanes: [{ file: 'heavy.yaml', text }], state: 'draft', tree });
   assert.equal(draft.length, 0, JSON.stringify(draft));
-});
-
-test('a clean lane yields no finding', () => {
+},
+  "a clean lane yields no finding": () => {
   const { text } = laneText('heavy', heavyRecords());
   const tree = createMemoryTree({
     'specs/demo/intent.md': 'x',
@@ -246,4 +254,5 @@ test('a clean lane yields no finding', () => {
   });
   const findings = checkSchema({ lanes: [{ file: 'heavy.yaml', text }], state: 'approved', tree, dir: 'specs/demo' });
   assert.deepEqual(findings, []);
+},
 });

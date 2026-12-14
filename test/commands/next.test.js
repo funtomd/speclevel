@@ -7,6 +7,7 @@
 // test proves against the sources rather than by inspection.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -175,7 +176,8 @@ function lightProject() {
   return dir;
 }
 
-test('status with no state prints one line per specification with its lane, status and done tasks', async () => {
+cases("status with no state prints one line per specification with its lane, status and done tasks (+2)", {
+  "status with no state prints one line per specification with its lane, status and done tasks": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-next-'));
   try {
     write(dir, 'specs/light-lane/intent.md', intent('shipped'));
@@ -194,9 +196,8 @@ test('status with no state prints one line per specification with its lane, stat
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('status with no state over an empty tree prints nothing and exits 0', async () => {
+},
+  "status with no state over an empty tree prints nothing and exits 0": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-next-'));
   try {
     const { code, stdout } = await command(statusRun, dir, 'status', []);
@@ -205,9 +206,8 @@ test('status with no state over an empty tree prints nothing and exits 0', async
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('next prints the plan\'s task with its wave and its open blockers', async () => {
+},
+  "next prints the plan's task with its wave and its open blockers": async () => {
   const dir = heavyProject();
   try {
     const { code, stdout } = await command(nextRun, dir, 'next', ['demo']);
@@ -223,9 +223,13 @@ test('next prints the plan\'s task with its wave and its open blockers', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('next answers the same task the plan hands out', async () => {
+
+
+cases("next answers the same task the plan hands out (+2)", {
+  "next answers the same task the plan hands out": async () => {
   for (const markers of [[' ', ' ', ' '], ['x', ' ', ' '], ['~', ' ', ' '], ['x', 'x', ' ']]) {
     const dir = heavyProject({ markers });
     try {
@@ -253,9 +257,8 @@ test('next answers the same task the plan hands out', async () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }
-});
-
-test('next prints one line and no task when nothing is ready', async () => {
+},
+  "next prints one line and no task when nothing is ready": async () => {
   const dir = heavyProject({ markers: ['x', 'x', ' '] });
   try {
     const { code, stdout } = await command(nextRun, dir, 'next', ['demo']);
@@ -277,9 +280,8 @@ test('next prints one line and no task when nothing is ready', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('next reads the light lane by its markers', async () => {
+},
+  "next reads the light lane by its markers": async () => {
   const dir = lightProject();
   try {
     const { code, stdout } = await command(nextRun, dir, 'next', ['demo']);
@@ -288,11 +290,15 @@ test('next reads the light lane by its markers', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The plan's own task and open subset, answered by `next` for a light brief whose first block
 // carries an open declared blocker: the union is read once and the two commands agree on it.
-test('next answers the plan\'s task and open subset when a declared blocker holds the first block', async () => {
+cases("next answers the plan's task and open subset when a declared blocker holds the first block (+2)", {
+  "next answers the plan's task and open subset when a declared blocker holds the first block": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-next-'));
   try {
     write(dir, 'specs/demo/brief.md', lightBrief('approved', 'open', 'demo#2'));
@@ -342,9 +348,8 @@ test('next answers the plan\'s task and open subset when a declared blocker hold
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('next on an unknown specification is E_SPEC_NOT_FOUND and exits 2', async () => {
+},
+  "next on an unknown specification is E_SPEC_NOT_FOUND and exits 2": async () => {
   const dir = heavyProject();
   try {
     await assert.rejects(command(nextRun, dir, 'next', ['ghost']), (error) => {
@@ -356,9 +361,8 @@ test('next on an unknown specification is E_SPEC_NOT_FOUND and exits 2', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('next takes one specification and a known flag, and nothing else', async () => {
+},
+  "next takes one specification and a known flag, and nothing else": async () => {
   const dir = heavyProject();
   try {
     await assert.rejects(command(nextRun, dir, 'next', ['demo', 'extra']), (error) => {
@@ -372,11 +376,15 @@ test('next takes one specification and a known flag, and nothing else', async ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The defect this case exists for: `next` demanded a name in a project that held exactly one
 // specification, so the only answer it could give was already the only candidate.
-test('next without a name uses the one specification the project holds', async () => {
+cases("next without a name uses the one specification the project holds (+2)", {
+  "next without a name uses the one specification the project holds": async () => {
   const dir = heavyProject();
   try {
     const { code, stdout } = await command(nextRun, dir, 'next', []);
@@ -385,9 +393,8 @@ test('next without a name uses the one specification the project holds', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('next without a name refuses for two specifications and lists them', async () => {
+},
+  "next without a name refuses for two specifications and lists them": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-next-'));
   try {
     write(dir, 'specs/demo/intent.md', intent());
@@ -406,16 +413,18 @@ test('next without a name refuses for two specifications and lists them', async 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// Requirement 6.3: neither command may call a model or open a network connection. The proof is the
-// module's own import graph, read from the sources: no HTTP client, no socket, no child process that
-// could host one.
-test('neither command can reach a model or a network', () => {
+},
+  "neither command can reach a model or a network": () => {
   for (const file of ['commands/next.js', 'commands/transition.js', 'lifecycle.js']) {
     const text = readFileSync(path.join(SRC, file), 'utf8');
     for (const forbidden of ['node:http', 'node:https', 'node:net', 'node:dgram', 'fetch(', 'child_process']) {
       assert.equal(text.includes(forbidden), false, `${file} imports ${forbidden}`);
     }
   }
+},
 });
+
+
+// Requirement 6.3: neither command may call a model or open a network connection. The proof is the
+// module's own import graph, read from the sources: no HTTP client, no socket, no child process that
+// could host one.

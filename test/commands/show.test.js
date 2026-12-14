@@ -4,6 +4,7 @@
 // the `show` object of contracts/schemas.md, whose `text` is the file on disk byte for byte.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -99,7 +100,8 @@ State: open
   return dir;
 }
 
-test('the four blocks: the artifact path and text, the contracts and the task state', async () => {
+cases("the four blocks: the artifact path and text, the contracts and the task state (+2)", {
+  "the four blocks: the artifact path and text, the contracts and the task state": async () => {
   const dir = project();
   try {
     const { code, stdout } = await show(dir, ['demo']);
@@ -113,9 +115,8 @@ test('the four blocks: the artifact path and text, the contracts and the task st
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a light specification shows its brief, and a lane with no contract says so', async () => {
+},
+  "a light specification shows its brief, and a lane with no contract says so": async () => {
   const dir = project();
   try {
     const { code, stdout } = await show(dir, ['fix-redirect']);
@@ -125,9 +126,8 @@ test('a light specification shows its brief, and a lane with no contract says so
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an unknown name answers E_SPEC_NOT_FOUND at exit 2 and prints nothing', async () => {
+},
+  "an unknown name answers E_SPEC_NOT_FOUND at exit 2 and prints nothing": async () => {
   const dir = project();
   try {
     const sink = capture();
@@ -140,9 +140,13 @@ test('an unknown name answers E_SPEC_NOT_FOUND at exit 2 and prints nothing', as
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--json prints the show object: the text byte for byte, the contracts, the counts and next', async () => {
+
+
+cases("--json prints the show object: the text byte for byte, the contracts, the counts and next (+1)", {
+  "--json prints the show object: the text byte for byte, the contracts, the counts and next": async () => {
   const dir = project();
   try {
     const { code, stdout } = await show(dir, ['demo', '--json']);
@@ -161,9 +165,8 @@ test('--json prints the show object: the text byte for byte, the contracts, the 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--json on a specification with nothing to hand out and no contract', async () => {
+},
+  "--json on a specification with nothing to hand out and no contract": async () => {
   const dir = project();
   try {
     const { code, stdout } = await show(dir, ['fix-redirect', '--json']);
@@ -176,4 +179,5 @@ test('--json on a specification with nothing to hand out and no contract', async
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

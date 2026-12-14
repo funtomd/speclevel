@@ -8,6 +8,7 @@
 // Every case builds a throwaway project in an OS temp directory and calls the command module.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,7 +72,8 @@ function project() {
   return dir;
 }
 
-test('the closing round is appended once, after the earlier rounds, with its kind and reviewer', async () => {
+cases("the closing round is appended once, after the earlier rounds, with its kind and reviewer (+2)", {
+  "the closing round is appended once, after the earlier rounds, with its kind and reviewer": async () => {
   const dir = project();
   try {
     const textRound = [
@@ -99,9 +101,8 @@ test('the closing round is appended once, after the earlier rounds, with its kin
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the first closing round is round 1 when the specification carries no review file yet', async () => {
+},
+  "the first closing round is round 1 when the specification carries no review file yet": async () => {
   const dir = project();
   try {
     const { code } = await review(dir, ['demo', '--close'], { SPECLEVEL_OWNER: 'agent-3' });
@@ -112,9 +113,8 @@ test('the first closing round is round 1 when the specification carries no revie
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the reviewer comes from SPECLEVEL_OWNER when the flag is absent, and the identifier is trimmed', async () => {
+},
+  "the reviewer comes from SPECLEVEL_OWNER when the flag is absent, and the identifier is trimmed": async () => {
   const dir = project();
   try {
     const { code } = await review(dir, ['demo', '--close'], { SPECLEVEL_OWNER: '  agent-3  ' });
@@ -123,9 +123,13 @@ test('the reviewer comes from SPECLEVEL_OWNER when the flag is absent, and the i
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('no reviewer at all is E_NO_OWNER and writes nothing', async () => {
+
+
+cases("no reviewer at all is E_NO_OWNER and writes nothing (+2)", {
+  "no reviewer at all is E_NO_OWNER and writes nothing": async () => {
   const dir = project();
   try {
     const sink = capture();
@@ -140,9 +144,8 @@ test('no reviewer at all is E_NO_OWNER and writes nothing', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a reviewer spanning two lines is a usage error, so the round keeps one field per line', async () => {
+},
+  "a reviewer spanning two lines is a usage error, so the round keeps one field per line": async () => {
   const dir = project();
   try {
     const sink = capture();
@@ -157,9 +160,8 @@ test('a reviewer spanning two lines is a usage error, so the round keeps one fie
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a second closing round is refused and the file is untouched', async () => {
+},
+  "a second closing round is refused and the file is untouched": async () => {
   const dir = project();
   try {
     const closing = [
@@ -191,9 +193,13 @@ test('a second closing round is refused and the file is untouched', async () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--self-review writes the closing round with its reason and keeps the reviewer', async () => {
+
+
+cases("--self-review writes the closing round with its reason and keeps the reviewer (+2)", {
+  "--self-review writes the closing round with its reason and keeps the reviewer": async () => {
   const dir = project();
   try {
     const { code, stdout } = await review(dir, [
@@ -209,9 +215,8 @@ test('--self-review writes the closing round with its reason and keeps the revie
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--self-review without a reason is a usage error and writes nothing', async () => {
+},
+  "--self-review without a reason is a usage error and writes nothing": async () => {
   const dir = project();
   try {
     for (const argv of [
@@ -230,9 +235,8 @@ test('--self-review without a reason is a usage error and writes nothing', async
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--reason belongs to the closing round alone', async () => {
+},
+  "--reason belongs to the closing round alone": async () => {
   const dir = project();
   try {
     const sink = capture();
@@ -247,4 +251,5 @@ test('--reason belongs to the closing round alone', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

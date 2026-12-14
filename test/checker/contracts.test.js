@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { severityOf } from '../../src/findings.js';
@@ -87,12 +88,12 @@ function outline(findings) {
   return findings.map((finding) => [finding.file, finding.code, finding.line]);
 }
 
-test('REQUIRED_SECTIONS is the fixed four-section list', () => {
+cases("REQUIRED_SECTIONS is the fixed four-section list (+2)", {
+  "REQUIRED_SECTIONS is the fixed four-section list": () => {
   assert.deepEqual(REQUIRED_SECTIONS, ['Interface', 'Inputs', 'Outputs', 'Errors']);
   assert.equal(Object.isFrozen(REQUIRED_SECTIONS), true);
-});
-
-test('parseSections returns title, heading line and body per level-two heading', () => {
+},
+  "parseSections returns title, heading line and body per level-two heading": () => {
   const sections = parseSections(CLEAN);
 
   assert.deepEqual(
@@ -100,16 +101,19 @@ test('parseSections returns title, heading line and body per level-two heading',
     [['Interface', 1], ['Inputs', 5], ['Outputs', 9], ['Errors', 13]],
   );
   assert.equal(sections[3].body, '\n| Code | Condition |\n| --- | --- |\n| `E_ONE` | The file is missing |');
-});
-
-test('parseErrorRows reads rows with code, condition, line and header line', () => {
+},
+  "parseErrorRows reads rows with code, condition, line and header line": () => {
   assert.deepEqual(parseErrorRows(CLEAN), [
     { code: '`E_ONE`', condition: 'The file is missing', line: 17, tableHeaderLine: 15 },
   ]);
   assert.deepEqual(parseErrorRows(INTERFACE_ONLY), [], 'no Errors section means no rows');
+},
 });
 
-test('parseErrorRows reads several tables, and ## Notes ends the Errors section', () => {
+
+
+cases("parseErrorRows reads several tables, and ## Notes ends the Errors section (+2)", {
+  "parseErrorRows reads several tables, and ## Notes ends the Errors section": () => {
   assert.deepEqual(parseErrorRows(MULTI_TABLE), [
     { code: '`E_A`', condition: 'First', line: 17, tableHeaderLine: 15 },
     { code: '`E_B`', condition: 'Second', line: 23, tableHeaderLine: 21 },
@@ -119,24 +123,25 @@ test('parseErrorRows reads several tables, and ## Notes ends the Errors section'
     [17],
     'the table under ## Notes is not part of ## Errors',
   );
-});
-
-test('parseErrorRows nulls both cells when a header lacks Code or Condition', () => {
+},
+  "parseErrorRows nulls both cells when a header lacks Code or Condition": () => {
   assert.deepEqual(parseErrorRows(HEADER_NO_CONDITION), [
     { code: null, condition: null, line: 17, tableHeaderLine: 15 },
   ]);
-});
-
-test('parseErrorRows keeps an escaped pipe and inline code inside a condition', () => {
+},
+  "parseErrorRows keeps an escaped pipe and inline code inside a condition": () => {
   assert.deepEqual(
     parseErrorRows(CLEAN_PIPE).map((row) => row.condition),
     ['A value with | a pipe', '`a|b`'],
   );
+},
 });
+
+
 
 // [name, files, expected outline] — one row per behaviour.
 const CASES = [
-  ['an empty file list is CONTRACTS_EMPTY', [], [['contracts/', 'CONTRACTS_EMPTY', null]]],
+  ['an empty file list is not a finding', [], []],
   [
     'a missing Errors section is CONTRACT_MISSING_SECTION, not NO_ERROR_TABLE',
     [file('contracts/a.md', MISSING_ERRORS)],

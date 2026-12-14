@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -76,43 +77,55 @@ function questionsText(count) {
   return `${lines.join('\n')}\n`;
 }
 
-test('a clean grill.md with five questions produces no finding', () => {
+cases("a clean grill.md with five questions produces no finding (+2)", {
+  "a clean grill.md with five questions produces no finding": () => {
   assert.deepEqual(checkGrill({ text: CLEAN }), []);
-});
-
-test('GRILL_MISSING: absent or empty text, at no line', () => {
+},
+  "GRILL_MISSING: absent or empty text, at no line": () => {
   for (const text of [undefined, null, '', '  \n\n']) {
     assert.deepEqual(pairs(checkGrill({ text })), [['GRILL_MISSING', null]]);
   }
-});
-
-test('GRILL_TOO_FEW: two answered questions and nothing else', () => {
+},
+  "GRILL_TOO_FEW: two answered questions and nothing else": () => {
   assert.deepEqual(pairs(checkGrill({ text: questionsText(2) })), [['GRILL_TOO_FEW', null]]);
+},
 });
 
-test('GRILL_UNANSWERED: a placeholder marker or an empty answer', () => {
+
+
+cases("GRILL_UNANSWERED: a placeholder marker or an empty answer (+2)", {
+  "GRILL_UNANSWERED: a placeholder marker or an empty answer": () => {
   const placeholder = replaced(
     CLEAN,
     '**Answer.** As a numbered block with one answer and one change.',
     '**Answer.** TBD',
   );
-  assert.deepEqual(pairs(checkGrill({ text: placeholder })), [['GRILL_UNANSWERED', 17]]);
+  assert.deepEqual(
+    pairs(checkGrill({ text: placeholder })),
+    [['CLARIFY_OPEN', 17], ['GRILL_UNANSWERED', 17]],
+  );
 
   const empty = replaced(
     CLEAN,
     '**Answer.** As a numbered block with one answer and one change.',
     '**Answer.**',
   );
-  assert.deepEqual(pairs(checkGrill({ text: empty })), [['GRILL_UNANSWERED', 17]]);
-});
-
-test('GRILL_NO_CHANGE: an empty Change paragraph or none at all', () => {
+  assert.deepEqual(pairs(checkGrill({ text: empty })), [['CLARIFY_OPEN', 17], ['GRILL_UNANSWERED', 17]]);
+},
+  "GRILL_NO_CHANGE: an empty Change paragraph or none at all": () => {
   const empty = replaced(CLEAN, '**Change.** The check validates the file itself.', '**Change.**');
   assert.deepEqual(pairs(checkGrill({ text: empty })), [['GRILL_NO_CHANGE', 17]]);
 
   const absent = replaced(CLEAN, '**Change.** The check validates the file itself.\n', '');
   assert.deepEqual(pairs(checkGrill({ text: absent })), [['GRILL_NO_CHANGE', 17]]);
+},
+  "GRILL_ANSWER_IS_RECOMMENDATION: an answer that repeats the recommendation, once": () => {
+  const findings = checkGrill({ text: REPEATED_RECOMMENDATION });
+  assert.deepEqual(pairs(findings), [['GRILL_ANSWER_IS_RECOMMENDATION', 2]]);
+  assert.equal(severityOf('GRILL_ANSWER_IS_RECOMMENDATION'), 'warn');
+},
 });
+
 
 // The real case: a grill whose recommendation listed the three empty-state sentences, and whose
 // answer recorded that list as if the owner had said it. The property the request fixed - a message
@@ -134,13 +147,9 @@ const REPEATED_RECOMMENDATION = [
   '',
 ].join('\n');
 
-test('GRILL_ANSWER_IS_RECOMMENDATION: an answer that repeats the recommendation, once', () => {
-  const findings = checkGrill({ text: REPEATED_RECOMMENDATION });
-  assert.deepEqual(pairs(findings), [['GRILL_ANSWER_IS_RECOMMENDATION', 2]]);
-  assert.equal(severityOf('GRILL_ANSWER_IS_RECOMMENDATION'), 'warn');
-});
 
-test('an answer is judged by its words, not by its punctuation, and a prefix repeats', () => {
+cases("an answer is judged by its words, not by its punctuation, and a prefix repeats (+2)", {
+  "an answer is judged by its words, not by its punctuation, and a prefix repeats": () => {
   const shouted = REPEATED_RECOMMENDATION.replace(
     '**Answer.** No tasks yet. No active filter. No archived tasks.',
     '**Answer.** no tasks yet, no active filter, no archived tasks!',
@@ -157,6 +166,25 @@ test('an answer is judged by its words, not by its punctuation, and a prefix rep
     pairs(checkGrill({ text: opening })),
     [['GRILL_ANSWER_IS_RECOMMENDATION', 2], ['GRILL_ANSWER_IS_RECOMMENDATION', 10]],
   );
+},
+  "a paraphrased or differently worded answer produces nothing, however short": () => {
+  const clean = grillOf([
+    { recommended: 'No tasks yet, and no filter is active.', answer: 'The empty state names whichever filter is active.' },
+    { recommended: 'The answer line, because the command prints nothing else.', answer: 'One line.' },
+    { recommended: 'Under the contracts directory, beside the artifact that names it.', answer: 'The contracts directory.' },
+  ]);
+  assert.deepEqual(checkGrill({ text: clean }), []);
+},
+  "a question with no recommendation is unaffected, and an unanswered one is not judged": () => {
+  assert.deepEqual(checkGrill({ text: CLEAN }), []);
+  const unanswered = grillOf([
+    { recommended: 'No tasks yet.', answer: 'No tasks yet, and the filter is named.' },
+    { recommended: 'The answer line.', answer: 'TBD' },
+    { answer: 'A question the round asked with no proposal.' },
+    { recommended: 'Under the contracts directory.', answer: 'Under contracts, one file per domain.' },
+  ]);
+  assert.deepEqual(pairs(checkGrill({ text: unanswered })), [['CLARIFY_OPEN', 6], ['GRILL_UNANSWERED', 6]]);
+},
 });
 
 // A grill of the blocks a case names, each written the way the round writes one, so a case states
@@ -174,27 +202,10 @@ function grillOf(blocks) {
   return `${lines.join('\n')}\n`;
 }
 
-test('a paraphrased or differently worded answer produces nothing, however short', () => {
-  const clean = grillOf([
-    { recommended: 'No tasks yet, and no filter is active.', answer: 'The empty state names whichever filter is active.' },
-    { recommended: 'The answer line, because the command prints nothing else.', answer: 'One line.' },
-    { recommended: 'Under the contracts directory, beside the artifact that names it.', answer: 'The contracts directory.' },
-  ]);
-  assert.deepEqual(checkGrill({ text: clean }), []);
-});
 
-test('a question with no recommendation is unaffected, and an unanswered one is not judged', () => {
-  assert.deepEqual(checkGrill({ text: CLEAN }), []);
-  const unanswered = grillOf([
-    { recommended: 'No tasks yet.', answer: 'No tasks yet, and the filter is named.' },
-    { recommended: 'The answer line.', answer: 'TBD' },
-    { answer: 'A question the round asked with no proposal.' },
-    { recommended: 'Under the contracts directory.', answer: 'Under contracts, one file per domain.' },
-  ]);
-  assert.deepEqual(pairs(checkGrill({ text: unanswered })), [['GRILL_UNANSWERED', 6]]);
-});
 
-test('a heading without the "Q<n>." shape is not a question', () => {
+cases("a heading without the \"Q<n>.\" shape is not a question (+2)", {
+  "a heading without the \"Q<n>.\" shape is not a question": () => {
   const text = [
     '### Q1. First?',
     '**Answer.** One.',
@@ -214,23 +225,22 @@ test('a heading without the "Q<n>." shape is not a question', () => {
   );
   assert.equal(QUESTION_HEADING.test('### Q2. Any text'), true);
   assert.equal(QUESTION_HEADING.test('### Q2 No period'), false);
-});
-
-test('parseQuestions reads ids, 1-based lines, heading text and the two paragraphs', () => {
+},
+  "parseQuestions reads ids, 1-based lines, heading text and the two paragraphs": () => {
   const [first] = parseQuestions(CLEAN);
   assert.deepEqual(first, {
     id: '1',
     line: 5,
     text: 'How is the tool split?',
     answer: 'Into a checker and a report, so each can be judged on its own.',
+    answerRecommended: false,
     recommended: '',
     change: 'The report became a first-class object.',
     answered: true,
     hasChange: true,
   });
-});
-
-test('findings come sorted by file, then line (null first), then code', () => {
+},
+  "findings come sorted by file, then line (null first), then code": () => {
   const text = [
     '# Grill: demo',
     '### Q1. First?',
@@ -246,17 +256,21 @@ test('findings come sorted by file, then line (null first), then code', () => {
   ].join('\n');
   assert.deepEqual(pairs(checkGrill({ text, file: 'specs/x/grill.md' })), [
     ['GRILL_TOO_FEW', null],
+    ['CLARIFY_OPEN', 8],
     ['GRILL_NO_CHANGE', 8],
     ['GRILL_UNANSWERED', 8],
   ]);
+},
 });
 
-test('the placeholder list is the intent checker list, not a copy', () => {
+
+
+cases("the placeholder list is the intent checker list, not a copy (+1)", {
+  "the placeholder list is the intent checker list, not a copy": () => {
   assert.equal(PLACEHOLDER_MARKERS, INTENT_MARKERS);
   assert.deepEqual([...PLACEHOLDER_MARKERS], ['NEEDS CLARIFICATION', 'TBD', 'TODO', 'FIXME', '???']);
-});
-
-test('severity comes from the catalogue and the file argument is reported', () => {
+},
+  "severity comes from the catalogue and the file argument is reported": () => {
   const [missing] = checkGrill({ text: '', file: 'specs/x/grill.md' });
   assert.equal(missing.file, 'specs/x/grill.md');
   assert.equal(missing.severity, severityOf('GRILL_MISSING'));
@@ -264,7 +278,9 @@ test('severity comes from the catalogue and the file argument is reported', () =
   assert.equal(severityOf('GRILL_TOO_FEW'), 'critical');
   assert.equal(severityOf('GRILL_UNANSWERED'), 'critical');
   assert.equal(severityOf('GRILL_NO_CHANGE'), 'warn');
+},
 });
+
 
 test('the real grill.md of this specification produces no finding', { skip: LIVE_GRILL.missing || false }, () => {
   const text = LIVE_GRILL.text;

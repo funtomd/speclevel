@@ -4,6 +4,7 @@
 // same command entry so their exit codes are proven where they are decided.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -93,7 +94,8 @@ async function usageError(argv, dir) {
   );
 }
 
-test('--only=tasks runs one checker, sets subset and reports no graph finding', async () => {
+cases("--only=tasks runs one checker, sets subset and reports no graph finding (+2)", {
+  "--only=tasks runs one checker, sets subset and reports no graph finding": async () => {
   const dir = project();
   try {
     const { code, report } = await check(dir, ['--only=tasks', 'specs/demo']);
@@ -110,9 +112,8 @@ test('--only=tasks runs one checker, sets subset and reports no graph finding', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--file infers the artifact from the path', async () => {
+},
+  "--file infers the artifact from the path": async () => {
   const dir = project();
   try {
     const { code, report } = await check(dir, ['--file', 'specs/demo/tasks.md']);
@@ -123,18 +124,21 @@ test('--file infers the artifact from the path', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--file plus a contradicting --only is E_USAGE', async () => {
+},
+  "--file plus a contradicting --only is E_USAGE": async () => {
   const dir = project();
   try {
     await usageError(['--file', 'specs/demo/tasks.md', '--only=graph'], dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--only refuses a value that is neither frozen nor a lane artifact id', async () => {
+
+
+cases("--only refuses a value that is neither frozen nor a lane artifact id (+2)", {
+  "--only refuses a value that is neither frozen nor a lane artifact id": async () => {
   const dir = project();
   try {
     // `review` is not frozen, but the bundled `heavy` lane declares it, so it is accepted; a value no
@@ -143,9 +147,8 @@ test('--only refuses a value that is neither frozen nor a lane artifact id', asy
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--only=amendments runs the amendment checker over the family', async () => {
+},
+  "--only=amendments runs the amendment checker over the family": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/amendments/001-fix.md', '---\nstatus: draft\nrevision: 1\naffects: 1\n---\n');
@@ -158,9 +161,8 @@ test('--only=amendments runs the amendment checker over the family', async () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--only=deviations runs the deviation checker over the file', async () => {
+},
+  "--only=deviations runs the deviation checker over the file": async () => {
   const dir = project();
   try {
     write(
@@ -177,9 +179,13 @@ test('--only=deviations runs the deviation checker over the file', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--file must name a specification artifact', async () => {
+
+
+cases("--file must name a specification artifact (+2)", {
+  "--file must name a specification artifact": async () => {
   const dir = project();
   try {
     writeFileSync(path.join(dir, 'README.md'), '# Demo\n');
@@ -187,9 +193,8 @@ test('--file must name a specification artifact', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the incremental mode takes no lock', async () => {
+},
+  "the incremental mode takes no lock": async () => {
   const dir = project();
   try {
     await check(dir, ['--only=tasks', 'specs/demo']);
@@ -200,9 +205,8 @@ test('the incremental mode takes no lock', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--fail-on raises and lowers the exit code for one warn finding', async () => {
+},
+  "--fail-on raises and lowers the exit code for one warn finding": async () => {
   const dir = project();
   try {
     // The fixture tasks.md declares no _Type, so the tasks checker owns exactly one
@@ -220,7 +224,10 @@ test('--fail-on raises and lowers the exit code for one warn finding', async () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The network-capable builtins a checker must never import, and the walk over the
 // static module graph that proves none of them is reachable from the command.
@@ -277,7 +284,8 @@ function moduleGraph(entry) {
   return { files, network, bare };
 }
 
-test('the subset path finishes a 2000-line file under a second and imports no network client', async () => {
+cases("the subset path finishes a 2000-line file under a second and imports no network client (+2)", {
+  "the subset path finishes a 2000-line file under a second and imports no network client": async () => {
   const dir = project();
   try {
     const head = ['---', 'status: draft', 'updated: 2026-12-07', 'revision: 1', '---', '', '# Intent: demo', '', '## Scope', ''];
@@ -316,9 +324,8 @@ test('the subset path finishes a 2000-line file under a second and imports no ne
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the ordinary check <spec> path runs begin, stage, end, --refs and --all', async () => {
+},
+  "the ordinary check <spec> path runs begin, stage, end, --refs and --all": async () => {
   const dir = project();
   const spec = path.join(dir, 'specs', 'demo');
   const runFile = path.join(spec, '.run.json');
@@ -353,33 +360,57 @@ test('the ordinary check <spec> path runs begin, stage, end, --refs and --all', 
     assert.equal(events.slice(0, -1).some((event) => event.event === 'report'), false);
     assert.equal(events[events.length - 1].event, 'report');
 
-    // --refs files the marker that names no specification in global[].
+    // A specification-scoped run reports findings about that specification only; the project-level
+    // reference scan stays on the project-scoped run.
     assert.equal(
       report.global.some((finding) => finding.code === 'REF_UNKNOWN_SPEC' && finding.file === 'src/app.js'),
-      true,
+      false,
     );
 
     // Without --all the draft is skipped: it stays in checked[] with no finding.
     assert.equal(report.summary.specs, 0);
     assert.deepEqual(report.checked[0].findings, []);
-    assert.equal(code, 1, 'the critical reference decides the exit code');
+    assert.equal(code, 0, 'no specification finding decides the exit code');
 
     // end: the run event is the log's last line and the lock is gone.
     const logged = readFileSync(logFile, 'utf8')
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line));
-    assert.deepEqual(logged[logged.length - 1], { event: 'run', state: 'finished', exitCode: 1 });
+    assert.deepEqual(logged[logged.length - 1], { event: 'run', state: 'finished', exitCode: 0 });
     assert.equal(existsSync(runFile), false);
 
     // --all validates the draft and reports its findings.
     const all = await check(dir, ['specs/demo', '--all']);
     assert.equal(all.report.summary.specs, 1);
     assert.ok(all.report.checked[0].findings.length > 0);
+
+    // The project-scoped run keeps the global reference finding.
+    const project = await check(dir, ['specs', '--refs']);
+    assert.equal(
+      project.report.global.some((finding) => finding.code === 'REF_UNKNOWN_SPEC' && finding.file === 'src/app.js'),
+      true,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "--only=brief runs the brief checker and nothing else": async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/brief.md', BRIEF);
+    const { code, report } = await check(dir, ['--only=brief', 'specs/demo']);
+    const codes = report.checked[0].findings.map((finding) => finding.code);
+
+    assert.equal(report.subset, 'brief');
+    assert.deepEqual(codes, ['BRIEF_NO_STATE']);
+    assert.equal(code, 1, 'a critical brief finding decides the exit code');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
+
 
 const BRIEF = `---
 status: in-progress
@@ -406,22 +437,9 @@ Nothing else.
 - node --test test/demo.test.js
 `;
 
-test('--only=brief runs the brief checker and nothing else', async () => {
-  const dir = project();
-  try {
-    write(dir, 'specs/demo/brief.md', BRIEF);
-    const { code, report } = await check(dir, ['--only=brief', 'specs/demo']);
-    const codes = report.checked[0].findings.map((finding) => finding.code);
 
-    assert.equal(report.subset, 'brief');
-    assert.deepEqual(codes, ['BRIEF_NO_STATE']);
-    assert.equal(code, 1, 'a critical brief finding decides the exit code');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('--only=kind runs the kind checker alone', async () => {
+cases("--only=kind runs the kind checker alone (+2)", {
+  "--only=kind runs the kind checker alone": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/architecture.md', '# Architecture: demo\n');
@@ -436,9 +454,8 @@ test('--only=kind runs the kind checker alone', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--only=prose runs the prose checker alone', async () => {
+},
+  "--only=prose runs the prose checker alone": async () => {
   const dir = project();
   try {
     write(
@@ -455,18 +472,21 @@ test('--only=prose runs the prose checker alone', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an unknown --only name is E_USAGE', async () => {
+},
+  "an unknown --only name is E_USAGE": async () => {
   const dir = project();
   try {
     await usageError(['--only=prose-and-more', 'specs/demo'], dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--file resolves a brief to the brief artifact', async () => {
+
+
+cases("--file resolves a brief to the brief artifact (+2)", {
+  "--file resolves a brief to the brief artifact": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/brief.md', BRIEF);
@@ -479,21 +499,8 @@ test('--file resolves a brief to the brief artifact', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-async function refused(argv, dir, code) {
-  await assert.rejects(
-    () => run('check', argv, { dir, json: true, out: () => {} }),
-    (error) => {
-      assert.ok(error instanceof CliError);
-      assert.equal(error.code, code);
-      assert.equal(error.exit, 2);
-      return true;
-    },
-  );
-}
-
-test('--only=seams runs the seam checker alone', async () => {
+},
+  "--only=seams runs the seam checker alone": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/architecture.md', [
@@ -520,9 +527,8 @@ test('--only=seams runs the seam checker alone', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a bare positional is retried as a specification name under the root', async () => {
+},
+  "a bare positional is retried as a specification name under the root": async () => {
   const dir = project();
   try {
     const { code, report } = await check(dir, ['demo', '--only=tasks']);
@@ -532,38 +538,56 @@ test('a bare positional is retried as a specification name under the root', asyn
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a bare positional that matches no directory is E_SPEC_NOT_FOUND at exit 2', async () => {
+async function refused(argv, dir, code) {
+  await assert.rejects(
+    () => run('check', argv, { dir, json: true, out: () => {} }),
+    (error) => {
+      assert.ok(error instanceof CliError);
+      assert.equal(error.code, code);
+      assert.equal(error.exit, 2);
+      return true;
+    },
+  );
+}
+
+
+
+cases("a bare positional that matches no directory is E_SPEC_NOT_FOUND at exit 2 (+2)", {
+  "a bare positional that matches no directory is E_SPEC_NOT_FOUND at exit 2": async () => {
   const dir = project();
   try {
     await refused(['ghost'], dir, 'E_SPEC_NOT_FOUND');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a positional with a path separator keeps the base E_NOT_FOUND', async () => {
+},
+  "a positional with a path separator keeps the base E_NOT_FOUND": async () => {
   const dir = project();
   try {
     await refused(['ghost/demo'], dir, 'E_NOT_FOUND');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a bare positional keeps the base E_NOT_FOUND when the root is absent', async () => {
+},
+  "a bare positional keeps the base E_NOT_FOUND when the root is absent": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-seams-'));
   try {
     await refused(['ghost'], dir, 'E_NOT_FOUND');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The retro and the rejected register, through the same command entry: the retro
 // is its own subset name, the register has none and rides the amendment family's.
-test('--only=retro runs the retro checker alone', async () => {
+cases("--only=retro runs the retro checker alone (+2)", {
+  "--only=retro runs the retro checker alone": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/retro.md', [
@@ -585,9 +609,8 @@ test('--only=retro runs the retro checker alone', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--file resolves a retro to the retro artifact', async () => {
+},
+  "--file resolves a retro to the retro artifact": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/retro.md', [
@@ -608,9 +631,8 @@ test('--file resolves a retro to the retro artifact', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--only=amendments reads the rejected register beside the amendments', async () => {
+},
+  "--only=amendments reads the rejected register beside the amendments": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/amendments/rejected/three-lanes.md', [
@@ -630,9 +652,13 @@ test('--only=amendments reads the rejected register beside the amendments', asyn
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a register record is attributed to no artifact name of its own', async () => {
+
+
+cases("a register record is attributed to no artifact name of its own (+1)", {
+  "a register record is attributed to no artifact name of its own": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/amendments/rejected/three-lanes.md', '# Rejected: three-lanes\n');
@@ -641,22 +667,30 @@ test('a register record is attributed to no artifact name of its own', async () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a retro and a register record outside the root are specification artifacts', async () => {
+},
+  "a retro and a register record outside the root are specification artifacts": async () => {
   const dir = project();
   try {
     write(dir, 'docs/retro.md', '# Retro: demo\n');
     write(dir, 'docs/amendments/rejected/three-lanes.md', '# Rejected: three-lanes\n');
 
-    const { report } = await check(dir, ['specs/demo']);
+    // The finding is reported for the path the user names on purpose, never for the whole tree.
+    const { report } = await check(dir, ['docs']);
     assert.deepEqual(
       report.global
         .filter((finding) => finding.code === 'SPEC_OUTSIDE_ROOT')
         .map((finding) => finding.file),
       ['docs/amendments/rejected/three-lanes.md', 'docs/retro.md'],
     );
+
+    const plain = await check(dir, ['specs/demo']);
+    assert.deepEqual(
+      plain.report.global.filter((finding) => finding.code === 'SPEC_OUTSIDE_ROOT'),
+      [],
+      'a specification run scans no other directory of the project',
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

@@ -4,6 +4,7 @@
 // them what they need (the plan's task set, the specification's status and intent).
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { severityOf } from '../../src/findings.js';
@@ -81,12 +82,12 @@ function lineOf(text, needle) {
   return index + 1;
 }
 
-test('a rule scoped to a path a task names produces nothing', () => {
+cases("a rule scoped to a path a task names produces nothing (+2)", {
+  "a rule scoped to a path a task names produces nothing": () => {
   const text = scoped('app/src/app/**');
   assert.deepEqual(scopedFindings(text, plan(TASKS)), []);
-});
-
-test('a rule scoped to a path no task names is PRINCIPLE_SCOPE_UNUSED at its Scope: line', () => {
+},
+  "a rule scoped to a path no task names is PRINCIPLE_SCOPE_UNUSED at its Scope: line": () => {
   const text = scoped('app/src/app/**');
   const findings = scopedFindings(text, plan(TASKS_WITHOUT_THE_PATH));
 
@@ -97,26 +98,27 @@ test('a rule scoped to a path no task names is PRINCIPLE_SCOPE_UNUSED at its Sco
   assert.equal(findings[0].line, lineOf(text, 'Scope: app/src/app/**'));
   assert.match(findings[0].message, /^principle 5 \(One language\)/);
   assert.match(findings[0].message, /app\/src\/app\/\*\*/);
-});
-
-test('a rule with no Scope: line is project-wide and produces nothing', () => {
+},
+  "a rule with no Scope: line is project-wide and produces nothing": () => {
   assert.deepEqual(scopedFindings(REGISTER, plan(TASKS_WITHOUT_THE_PATH)), []);
   assert.deepEqual(scopedFindings(REGISTER, plan(TASKS)), []);
+},
 });
 
-test('a scope list passes when any one of its globs matches', () => {
+
+
+cases("a scope list passes when any one of its globs matches (+2)", {
+  "a scope list passes when any one of its globs matches": () => {
   assert.deepEqual(scopedFindings(scoped('db/**/*.sql, app/src/app/**'), plan(TASKS)), []);
   assert.deepEqual(scopedFindings(scoped('app/src/app/page.js'), plan(TASKS)), []);
   assert.deepEqual(scopedFindings(scoped('app/src/**'), plan(TASKS)), []);
-});
-
-test('a ** inside a path matches zero or more directories', () => {
+},
+  "a ** inside a path matches zero or more directories": () => {
   assert.deepEqual(scopedFindings(scoped('app/**/page.js'), plan(TASKS)), []);
   assert.deepEqual(scopedFindings(scoped('app/src/app/**'), plan(TASKS)), []);
   assert.equal(scopedFindings(scoped('app/**/other.js'), plan(TASKS)).length, 1);
-});
-
-test('a malformed glob is a finding, not a crash', () => {
+},
+  "a malformed glob is a finding, not a crash": () => {
   for (const glob of ['app**/src/app.js', '/app/src/**', 'app/src/app/', 'app\\src\\**']) {
     const text = scoped(glob);
     let findings;
@@ -133,16 +135,19 @@ test('a malformed glob is a finding, not a crash', () => {
   const [finding] = scopedFindings(empty, plan(TASKS));
   assert.equal(finding.code, 'PRINCIPLE_SCOPE_UNUSED');
   assert.match(finding.message, /names no glob/);
+},
 });
 
-test('a specification with no tasks reports nothing', () => {
+
+
+cases("a specification with no tasks reports nothing (+2)", {
+  "a specification with no tasks reports nothing": () => {
   const text = scoped('app/src/app/**');
   assert.deepEqual(checkPrincipleScopes({ principles: text, tasks: new Map() }), []);
   assert.deepEqual(checkPrincipleScopes({ principles: text, tasks: undefined }), []);
   assert.deepEqual(checkPrincipleScopes({ principles: null, tasks: plan(TASKS) }), []);
-});
-
-test('parseRules reads the Scope: line and keeps it out of the statement', () => {
+},
+  "parseRules reads the Scope: line and keeps it out of the statement": () => {
   const text = scoped('app/src/app/**, docs/*.md');
   const rule = parseRules(text).find((entry) => entry.number === 5);
 
@@ -151,7 +156,17 @@ test('parseRules reads the Scope: line and keeps it out of the statement', () =>
   assert.equal(rule.statement, 'the repository is written in English.');
   assert.deepEqual(rule.check, { kind: 'review', value: 'Is the artifact in English?' });
   assert.deepEqual(parseRules(REGISTER)[4].scope, null);
+},
+  "an amendment that repeats a shipped heading verbatim passes": () => {
+  const heading = '### Requirement 1: A visible answer';
+  const text = amendment(...fragment(
+    `${heading}\n\n#### Acceptance Criteria\n\n1. WHEN the command runs THE TOOL SHALL print the answer.`,
+    `${heading}\n\n#### Acceptance Criteria\n\n1. WHEN the command runs THE TOOL SHALL print the answer.\n2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY.`,
+  ));
+  assert.deepEqual(drift(text), []);
+},
 });
+
 
 // ---------------------------------------------------------------------------------------------
 // AMEND_HEADER_DRIFT
@@ -212,16 +227,9 @@ function drift(text, { status = 'shipped', intent = INTENT } = {}) {
   });
 }
 
-test('an amendment that repeats a shipped heading verbatim passes', () => {
-  const heading = '### Requirement 1: A visible answer';
-  const text = amendment(...fragment(
-    `${heading}\n\n#### Acceptance Criteria\n\n1. WHEN the command runs THE TOOL SHALL print the answer.`,
-    `${heading}\n\n#### Acceptance Criteria\n\n1. WHEN the command runs THE TOOL SHALL print the answer.\n2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY.`,
-  ));
-  assert.deepEqual(drift(text), []);
-});
 
-test('a paraphrased heading of a shipped requirement is AMEND_HEADER_DRIFT naming both headings', () => {
+cases("a paraphrased heading of a shipped requirement is AMEND_HEADER_DRIFT naming both headings (+2)", {
+  "a paraphrased heading of a shipped requirement is AMEND_HEADER_DRIFT naming both headings": () => {
   const text = amendment(...fragment(
     '### Requirement 1: A visible answer\n\n#### Acceptance Criteria\n\n1. WHEN the command runs THE TOOL SHALL print the answer.',
     '### Requirement 1: The answer is visible\n\n#### Acceptance Criteria\n\n1. WHEN the command runs THE TOOL SHALL print the answer.',
@@ -235,30 +243,32 @@ test('a paraphrased heading of a shipped requirement is AMEND_HEADER_DRIFT namin
   assert.equal(findings[0].line, lineOf(text, '### Requirement 1: The answer is visible'));
   assert.match(findings[0].message, /"### Requirement 1: The answer is visible"/);
   assert.match(findings[0].message, /"### Requirement 1: A visible answer"/);
-});
-
-test('an amendment to a requirement that has not shipped passes either way', () => {
+},
+  "an amendment to a requirement that has not shipped passes either way": () => {
   const text = amendment(...fragment(
     '### Requirement 1: A visible answer',
     '### Requirement 1: The answer is visible',
   ));
   assert.deepEqual(drift(text, { status: 'grilled' }), []);
   assert.deepEqual(drift(text, { status: 'draft' }), []);
-});
-
-test('a new requirement an amendment adds passes', () => {
+},
+  "a new requirement an amendment adds passes": () => {
   const text = amendment(...fragment(
     '### Requirement 1: A visible answer',
     '### Requirement 1: A visible answer\n\n### Requirement 2: The command exits cleanly',
   ));
   assert.deepEqual(drift(text), []);
+},
 });
+
+
 
 // ---------------------------------------------------------------------------------------------
 // The orchestrator hands each checker what it needs.
 // ---------------------------------------------------------------------------------------------
 
-test('a full check reports the scope no task names', () => {
+cases("a full check reports the scope no task names (+1)", {
+  "a full check reports the scope no task names": () => {
   const principles = scoped('app/src/app/**');
   const tree = createMemoryTree({
     'principles.md': principles,
@@ -271,9 +281,8 @@ test('a full check reports the scope no task names', () => {
   assert.equal(findings.length, 1);
   assert.equal(findings[0].file, 'principles.md');
   assert.equal(findings[0].line, lineOf(principles, 'Scope: app/src/app/**'));
-});
-
-test('a full check reports a paraphrased shipped heading', () => {
+},
+  "a full check reports a paraphrased shipped heading": () => {
   const text = amendment(...fragment(
     '### Requirement 1: A visible answer',
     '### Requirement 1: The answer is visible',
@@ -291,4 +300,5 @@ test('a full check reports a paraphrased shipped heading', () => {
   assert.equal(findings.length, 1);
   assert.equal(findings[0].file, 'amendments/001-answer-criterion.md');
   assert.equal(findings[0].line, lineOf(text, '### Requirement 1: The answer is visible'));
+},
 });

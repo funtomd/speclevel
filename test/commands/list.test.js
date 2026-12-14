@@ -7,6 +7,7 @@
 // the resolution, the reading and the exit codes are exercised without spawning a second process.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,6 +16,7 @@ import path from 'node:path';
 import { run as listRun } from '../../src/commands/list.js';
 import { run as showRun } from '../../src/commands/show.js';
 import { validate } from '../../src/schema.js';
+import { runCli } from '../../test-support/cli.js';
 
 function write(dir, file, text) {
   const full = path.join(dir, file);
@@ -123,7 +125,8 @@ function project() {
   return dir;
 }
 
-test('one line per specification, in name order, with lane, status, progress, next and branch', async () => {
+cases("one line per specification, in name order, with lane, status, progress, next and branch (+2)", {
+  "one line per specification, in name order, with lane, status, progress, next and branch": async () => {
   const dir = project();
   try {
     const { code, stdout } = await list(dir);
@@ -143,9 +146,8 @@ test('one line per specification, in name order, with lane, status, progress, ne
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a tree with no specification prints nothing and exits 0', async () => {
+},
+  "a tree with no specification prints nothing and exits 0": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-list-empty-'));
   try {
     const { code, stdout } = await list(dir);
@@ -154,9 +156,8 @@ test('a tree with no specification prints nothing and exits 0', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--json prints the list object, one element per specification, and it validates', async () => {
+},
+  "--json prints the list object, one element per specification, and it validates": async () => {
   const dir = project();
   try {
     const { code, stdout } = await list(dir, ['--json']);
@@ -187,9 +188,13 @@ test('--json prints the list object, one element per specification, and it valid
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('an empty tree prints the empty list object, not an error', async () => {
+
+
+cases("an empty tree prints the empty list object, not an error (+1)", {
+  "an empty tree prints the empty list object, not an error": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-list-empty-json-'));
   try {
     const { code, stdout } = await list(dir, ['--json']);
@@ -198,12 +203,8 @@ test('an empty tree prints the empty list object, not an error', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// A directory under the specs root that holds no artifact is a finding, not a specification: `list`
-// skips it exactly as `show` and `review` refuse it, so no row and no payload carries the empty
-// entry's null status, which the closed status set of `src/schema.js` rejects.
-test('an empty directory is not a specification: list omits it, list --json stays valid, show refuses it', async () => {
+},
+  "an empty directory is not a specification: list omits it, list --json stays valid, show refuses it": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-list-emptydir-'));
   try {
     heavy(dir);
@@ -230,6 +231,30 @@ test('an empty directory is not a specification: list omits it, list --json stay
       return true;
     });
     assert.equal(sink.lines.join(''), '', 'a refused show has no partial output');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+});
+
+// A directory under the specs root that holds no artifact is a finding, not a specification: `list`
+// skips it exactly as `show` and `review` refuse it, so no row and no payload carries the empty
+// entry's null status, which the closed status set of `src/schema.js` rejects.
+
+// The boundary refusal: a positional argument or an unknown flag is a usage error, never a
+// silent list of the tree.
+test('list refuses an unexpected argument and an unknown flag with E_USAGE at exit 2', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-list-usage-'));
+  try {
+    const extra = runCli(['--dir', dir, 'list', 'bogus'], { cwd: dir });
+    assert.equal(extra.status, 2);
+    assert.equal(extra.stdout, '');
+    assert.match(extra.stderr, /^E_USAGE: unexpected argument 'bogus'$/m);
+
+    const flag = runCli(['--dir', dir, 'list', '--bogus'], { cwd: dir });
+    assert.equal(flag.status, 2);
+    assert.equal(flag.stdout, '');
+    assert.match(flag.stderr, /^E_USAGE: unknown flag '--bogus'$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

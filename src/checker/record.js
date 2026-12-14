@@ -20,6 +20,7 @@
 
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
+import { parseTasks } from '../markers.js';
 
 import { primaryArtifact, readSpecFiles } from './discover.js';
 
@@ -128,6 +129,37 @@ function requiredPaths(files, tree, dir) {
     add(path);
   }
   return required;
+}
+
+/**
+ * The specification's own scope, for a `review --scope` call that names no paths: the artifacts, the
+ * contracts, the amendment fragments and the outputs of the tasks the round read. This is the
+ * default the verb records; an explicit path list still wins when the caller gives one.
+ */
+export function specificationScopePaths({ dir = '', files = null, tree = null } = {}) {
+  const specDir = String(dir ?? '');
+  const discovered = files !== null && files !== undefined && typeof files === 'object'
+    ? files
+    : readSpecFiles(tree, specDir);
+  const paths = requiredPaths(discovered, tree, specDir);
+  const add = (raw) => {
+    const path = clean(raw);
+    if (path !== '' && !paths.includes(path)) {
+      paths.push(path);
+    }
+  };
+  const text = typeof discovered.tasks === 'string' ? discovered.tasks : '';
+  const taskSet = parseTasks(text);
+  for (const number of taskSet.order) {
+    const task = taskSet.items.get(number);
+    if (task === null || task === undefined) {
+      continue;
+    }
+    for (const output of Array.isArray(task.outputs) ? task.outputs : []) {
+      add(output);
+    }
+  }
+  return paths;
 }
 
 // The recorded scope: the frontmatter field the recording verb writes as comma-separated paths.

@@ -1,16 +1,53 @@
 ---
 name: speclevel-grill
-description: Ask the bounded round of specification questions before the work starts - read the files first, carry a recommended answer into every question, and write the round where the lane keeps it.
+description: Run the clarify loop - scan the whole specification for ambiguity, ask a bounded round of questions with a recommended answer, apply every answer to the text, and repeat until a full scan finds nothing.
 invocation: internal
 ---
 
 # Grill a specification
 
 The grill is the author's first step: before a specification or a brief is written, it asks the owner
-the questions the files cannot answer, and it writes the answers down as decisions. It is an internal
-reference, reached only through a verb: the author loads it when it opens a block, and a person never
-loads it by name. It writes no specification of its own, because the answers go to the artifact the
-lane keeps and the author writes the rest.
+the questions the files cannot answer, and it writes the answers down as decisions. Ambiguity is a
+loop, not a one-time question: the clarify pass runs as many rounds as it takes until no ambiguity is
+left. It is an internal reference, reached only through a verb: the author loads it when it opens a
+block, and a person never loads it by name. It writes no specification of its own, because the
+answers go to the artifact the lane keeps and the author writes the rest.
+
+## The clarify loop
+
+Five steps, repeated until one full scan finds nothing:
+
+1. **Scan** the whole specification for ambiguity: undefined or overloaded terms; a behaviour that
+   promises "the right thing" without saying what right means; a boundary (empty, one, many, unknown
+   id, a wrong type) that is not named; an error that has no code; an order that is not stated; a
+   user-visible string whose content is left open; two criteria that could be read differently. The
+   eight ambiguity classes are:
+   1. an undefined term;
+   2. an overloaded term;
+   3. a behaviour that promises "the right thing" without saying what right means;
+   4. an unnamed boundary: empty, one, many, unknown id, a wrong type;
+   5. an error with no code;
+   6. an order that is not stated;
+   7. a user-visible string whose content is left open;
+   8. two criteria that could be read differently.
+2. **Ask** at most four questions per round, each with a `**Recommended.**` answer and the reason it
+   is recommended. A round is one `speclevel add <spec> question` per question, so a second round is
+   simply more questions.
+3. **Answer**: the answer is the human's; in an autonomous run the recommended answer stands and is
+   marked as such (`Answer (recommended).`), never passed off as the owner's word, and the existing
+   `GRILL_ANSWER_IS_RECOMMENDATION` finding stays as a guard against a copy-pasted recommendation
+   pretending to be an answer.
+4. **Apply**: every answer that moves a requirement, a criterion, a contract or a task edits the text
+   in the same round; `**Change.**` names the line it moved.
+5. **Repeat**: scan again. The loop ends when one full scan finds nothing.
+
+Why the loop repeats: ambiguity found before the task plan costs a question; the same word found during implementation costs a round and a wrong test.
+
+The mechanical rule: a question whose answer is empty, still carries a template placeholder, or
+still holds the clarification marker is `CLARIFY_OPEN`, a critical finding at its line; the same
+marker anywhere in the four specification artifacts is the same finding at its line. The `clarify`
+stage cannot be recorded as `agent` while a `CLARIFY_OPEN` remains, and the refusal prints the next
+command, `speclevel add <spec> question`, or the line with the marker.
 
 ## The loop, as commands
 
@@ -24,14 +61,14 @@ speclevel review <slug>                      # the reviewing agent writes the ro
 speclevel start <slug> --branch <branch>
 speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
 speclevel done <slug> <task>
-speclevel review <slug> --close --owner <name>  # the closing round, once every task is done
-speclevel close <slug>                       # the last step, once every task is done
+speclevel review <slug> --close --owner <name>  # optional closing round, once every task is done
+speclevel close <slug>                       # the last step, which writes the closing round if absent
 ```
 
-The light lane runs the same loop at its own weight, and `close` is the last step there too. The
-closing round is written by an agent other than the last task's owner, and `close` reads it; when no
-second reviewer exists, `close <slug> --self-review --reason "<why>"` closes the specification in one
-call and records the reason.
+The light lane runs the same loop at its own weight, and `close` is the last step there too. `close`
+writes the closing round itself from the last APPROVED text round; an explicit closing round is
+optional. When no second reviewer exists, `close <slug> --self-review --reason "<why>"` closes the
+specification in one call and records the reason.
 
 Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
 moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
@@ -60,18 +97,21 @@ A round asks at most four questions, and every question carries a recommended an
 
 - The recommended answer comes first, marked `**Recommended.**`, with the one-line reason it is
   proposed; the owner accepts it or names another, and the recommended answer is never recorded as
-  his.
+  his. In an autonomous run the recommendation stands and is recorded with the
+  `**Answer (recommended).**` marker.
 - A recommended answer introduces no user-visible string, error code, number or threshold the request
   does not contain. When the request fixes a property, the question is not asked and the property is
   restated as it stands; copy the request does not fix is a question for the owner, never a
-  recommendation. An answer that repeats the recommendation, word for word or in its opening words,
-  decided nothing, and `check` reports it as `GRILL_ANSWER_IS_RECOMMENDATION`.
+  recommendation. An unmarked answer that repeats the recommendation, word for word or in its
+  opening words, decided nothing, and `check` reports it as `GRILL_ANSWER_IS_RECOMMENDATION`. An
+  answer explicitly marked `**Answer (recommended).**` is the recommendation standing as the
+  autonomous decision, not a copy pretending to be the owner's.
 - The heavy lane asks at least three questions in its first round, because the log's own check needs
   three answered questions in the file, and no round asks a fifth.
 - The light lane asks only what the change leaves open, and a round of none is legal: the brief's
   no-questions line is that outcome, written below.
-- A round is asked once, before the work of the block it opens. An answer already recorded is never
-  asked again, and a later round carries new questions only.
+- A round is bounded; a later round is asked only when a fresh scan still finds ambiguity, and an
+  answer already recorded is never asked again. A later round carries new questions only.
 
 A round that exceeds four questions stops and reports `G_UNBOUNDED_ROUND`, naming the question that
 exceeded the bound. Split the round, or drop the question it names, and ask again.
@@ -81,11 +121,11 @@ exceeded the bound. Split the round, or drop the question it names, and ask agai
 The round is written where the lane keeps it, and one record per round is written.
 
 **The heavy lane writes `grill.md`.** Each question is one block: the heading `### Q<N>. <text>`, a
-`**Recommended.**` paragraph, the owner's `**Answer.**` paragraph and a `**Change.**` paragraph
-naming the file and the line the answer changed. Numbering continues from the highest number the file
-already holds, and an existing question is never renumbered or rewritten. The answer carries no
-placeholder marker: a marker left in an answer is an unanswered question, and the checker reads it as
-one.
+`**Recommended.**` paragraph, the owner's `**Answer.**` paragraph (or `**Answer (recommended).**`
+for a recommendation standing in an autonomous run) and a `**Change.**` paragraph naming the file and
+the line the answer changed. Numbering continues from the highest number the file already holds, and
+an existing question is never renumbered or rewritten. The answer carries no placeholder marker: a
+marker left in an answer is an unanswered question, and the checker reads it as one.
 
 **The light lane writes changed brief lines.** Each answer edits at least one line of the brief - a
 `## Behaviour` or `## Acceptance` line, an `## Out of Scope` boundary, a `## Verification` command -
