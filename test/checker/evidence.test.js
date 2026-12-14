@@ -346,3 +346,124 @@ test('a contract symbol for a task that is not closed yet is not CONTRACT_SYMBOL
   });
   assert.deepEqual(findings, []);
 });
+
+test('a contract symbol called with call syntax in a closed task file produces no CONTRACT_SYMBOL_UNUSED', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({ 'src/demo.js': 'const total = count(state);\n' }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/demo.js'] } }),
+    contracts: [{ file: 'contracts/core.md', text: SYMBOL_CONTRACT }],
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('a contract symbol whose name is only mentioned, never called, is CONTRACT_SYMBOL_UNUSED', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({ 'src/demo.js': 'const ref = count;\n' }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/demo.js'] } }),
+    contracts: [{ file: 'contracts/core.md', text: SYMBOL_CONTRACT }],
+  });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.file, finding.line, finding.severity]),
+    [['CONTRACT_SYMBOL_UNUSED', 'contracts/core.md', 6, 'warn']],
+  );
+});
+
+test('a contract symbol called only as a property, obj.count(, is used', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({ 'src/demo.js': 'obj.count(state);\n' }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/demo.js'] } }),
+    contracts: [{ file: 'contracts/core.md', text: SYMBOL_CONTRACT }],
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('a contract declaration line in the contract file does not count as a call', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({ 'contracts/core.md': SYMBOL_CONTRACT }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['contracts/core.md'] } }),
+    contracts: [{ file: 'contracts/core.md', text: SYMBOL_CONTRACT }],
+  });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.file, finding.line, finding.severity]),
+    [['CONTRACT_SYMBOL_UNUSED', 'contracts/core.md', 6, 'warn']],
+  );
+});
+
+test('the same three-literal set in two source files is one DUPLICATE_LITERAL_SET warning', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({
+      'src/a.js': "const PRIORITIES = ['high', 'medium', 'low'];\n",
+      'src/b.js': "const PRIORITIES = ['low', 'high', 'medium'];\n",
+    }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/a.js', 'src/b.js'] } }),
+  });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.file, finding.line, finding.severity]),
+    [['DUPLICATE_LITERAL_SET', 'src/b.js', 1, 'warn']],
+  );
+});
+
+test('a literal set repeated between a source file and a spec file produces nothing', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({
+      'src/a.js': "const PRIORITIES = ['high', 'medium', 'low'];\n",
+      'src/a.spec.js': "const PRIORITIES = ['high', 'medium', 'low'];\n",
+    }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/a.js', 'src/a.spec.js'] } }),
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('a two-literal set shared by two source files produces nothing', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({
+      'src/a.js': "const PAIR = ['high', 'low'];\n",
+      'src/b.js': "const PAIR = ['high', 'low'];\n",
+    }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/a.js', 'src/b.js'] } }),
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('the same error code in two source files is one DUPLICATE_ERROR_CODE warning', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({
+      'src/a.js': "export const A = 'E_DUPLICATE';\n",
+      'src/b.js': "export const B = 'E_DUPLICATE';\n",
+    }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/a.js', 'src/b.js'] } }),
+  });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.file, finding.line, finding.severity]),
+    [['DUPLICATE_ERROR_CODE', 'src/b.js', 1, 'warn']],
+  );
+});
+
+test('an error code repeated between a source file and a spec file produces nothing', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({
+      'src/a.js': "export const A = 'E_DUPLICATE';\n",
+      'src/a.spec.js': "export const B = 'E_DUPLICATE';\n",
+    }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/a.js', 'src/a.spec.js'] } }),
+  });
+  assert.deepEqual(findings, []);
+});

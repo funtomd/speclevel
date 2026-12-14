@@ -163,10 +163,36 @@ function contractPending(tasks, contractFile) {
   return false;
 }
 
-// A public function or method a contract declares has to appear by name in a file a closed task
-// delivered. This is a name scan only: a declaration inside a touched file counts as a match, so a
-// method that is declared and never called is not caught. Only a run that has proof of the touched
-// files can report it, never the specification text alone.
+function uniqueFiles(files) {
+  const unique = [];
+  const seen = new Set();
+  for (const file of files) {
+    const normalized = String(file).replace(/\\/g, '/');
+    if (seen.has(normalized)) {
+      continue;
+    }
+    seen.add(normalized);
+    unique.push(file);
+  }
+  return unique;
+}
+
+function readTexts(tree, files) {
+  const texts = new Map();
+  for (const file of files) {
+    if (!texts.has(file)) {
+      texts.set(file, readFileText(tree, file) ?? '');
+    }
+  }
+  return texts;
+}
+
+// A public function or method a contract declares has to be called with call syntax in a file a
+// closed task delivered. A bare mention of the name is not a call; the declaration lines the
+// contract's own parser classifies in the contract file are subtracted from the count. Known false
+// negatives: a name mentioned only in a test string masks it, a name colliding with a DOM or array
+// word (`add`, `filter`, `count`) is masked by any other file, and a dead method inside its own
+// declaring file is not caught. Only a run that has proof of the touched files can report it.
 function unusedSymbols({ tasks, tree, readEvidence, contracts }) {
   const findings = [];
   const list = Array.isArray(contracts) ? contracts : [];
@@ -177,12 +203,8 @@ function unusedSymbols({ tasks, tree, readEvidence, contracts }) {
   if (files === null || files.length === 0) {
     return findings;
   }
-  const texts = new Map();
-  for (const file of files) {
-    if (!texts.has(file)) {
-      texts.set(file, readFileText(tree, file) ?? '');
-    }
-  }
+  const unique = uniqueFiles(files);
+  const texts = readTexts(tree, unique);
   for (const contract of list) {
     if (contract === null || typeof contract !== 'object' || typeof contract.text !== 'string') {
       continue;
@@ -190,17 +212,182 @@ function unusedSymbols({ tasks, tree, readEvidence, contracts }) {
     if (contractPending(tasks, contract.file)) {
       continue;
     }
-    for (const symbol of parseInterfaceSymbols(contract.text)) {
-      const used = files.some((file) => {
+    const symbols = parseInterfaceSymbols(contract.text);
+    const declarations = new Set(symbols.map((symbol) => symbol.line));
+    const contractFile = String(contract.file ?? '').replace(/\\/g, '/');
+    for (const symbol of symbols) {
+      const call = new RegExp(`(?<![\\w$])${escapes(symbol.name)}\\s*\\(`);
+      let used = false;
+      for (const file of unique) {
         const text = texts.get(file) ?? '';
-        return new RegExp(`(?<![A-Za-z0-9_$])${escapes(symbol.name)}(?![A-Za-z0-9_$])`).test(text);
-      });
+        const lines = text.split(/\r?\n/);
+        const normalized = String(file).replace(/\\/g, '/');
+        for (let index = 0; index < lines.length; index += 1) {
+          if (normalized === contractFile && declarations.has(index + 1)) {
+            continue;
+          }
+          if (call.test(lines[index])) {
+            used = true;
+            break;
+          }
+        }
+        if (used) {
+          break;
+        }
+      }
       if (!used) {
         findings.push(makeFinding(
           'CONTRACT_SYMBOL_UNUSED',
           contract.file,
           symbol.line,
-          `contract declares "${symbol.name}" but the name appears in no file a closed task touched`,
+          `contract declares "${symbol.name}" but no file a closed task touched calls "${symbol.name}()"`,
+        ));
+      }
+    }
+  }
+  return findings;
+}
+
+// Touched files of the duplicate scans: test files (`*.spec.*`, `*.test.*`) and Markdown artifacts
+// are never source files, so a literal repeated in a spec document cannot fire the check.
+function isSourceFile(file) {
+  return !/\.(?:spec|test)\.[^/\\]+$/i.test(file) && !/\.md$/i.test(file);
+}
+
+function sourceFiles(tasks, readEvidence) {
+  const files = closedTaskFiles(tasks, readEvidence);
+  if (files === null) {
+    return [];
+  }
+  return uniqueFiles(files)
+    .filter((file) => isSourceFile(String(file).replace(/\\/g, '/')))
+    .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+// Every quoted or backticked string literal of a source file with its value, line and span.
+function stringLiterals(text) {
+  const literals = [];
+  let line = 1;
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === '\n') {
+      line += 1;
+      index += 1;
+      continue;
+    }
+    if (char !== '\'' && char !== '"' && char !== '`') {
+      index += 1;
+      continue;
+    }
+    const quote = char;
+    const start = index;
+    const startLine = line;
+    let at = index + 1;
+    let value = '';
+    let closed = false;
+    while (at < text.length) {
+      const next = text[at];
+      if (next === '\n') {
+        break;
+      }
+      if (next === '\\') {
+        if (at + 1 < text.length) {
+          value += text[at + 1];
+          at += 2;
+          continue;
+        }
+        break;
+      }
+      if (next === quote) {
+        closed = true;
+        at += 1;
+        break;
+      }
+      value += next;
+      at += 1;
+    }
+    if (closed) {
+      literals.push({ quote, value, start, end: at, line: startLine });
+      index = at;
+    } else {
+      index += 1;
+    }
+  }
+  return literals;
+}
+
+function literalGroups(text, literals) {
+  const groups = [];
+  let run = [];
+  let lastEnd = -1;
+  const flush = () => {
+    if (run.length > 0) {
+      const values = [...new Set(run.map((literal) => literal.value))];
+      if (values.length >= 3) {
+        values.sort();
+        groups.push({ key: values.join('\u0000'), values, line: run[0].line });
+      }
+      run = [];
+    }
+  };
+  for (const literal of literals) {
+    if (literal.quote === '`' && literal.value.includes('${')) {
+      flush();
+      continue;
+    }
+    if (run.length > 0 && !/^[\s,|]*$/.test(text.slice(lastEnd, literal.start))) {
+      flush();
+    }
+    run.push(literal);
+    lastEnd = literal.end;
+  }
+  flush();
+  return groups;
+}
+
+// Two mechanical warnings over the touched source files: the same closed literal set (three or more
+// distinct quoted or backticked strings) in two files, and the same E_ error-code literal in two
+// files. Neither proves duplicated logic; both catch a duplicated declaration cheaply.
+function duplicateSourceFindings({ tasks, tree, readEvidence }) {
+  const findings = [];
+  const files = sourceFiles(tasks, readEvidence);
+  if (files.length === 0) {
+    return findings;
+  }
+  const setFirst = new Map();
+  const codeFirst = new Map();
+  for (const file of files) {
+    const text = readFileText(tree, file) ?? '';
+    const literals = stringLiterals(text);
+    for (const group of literalGroups(text, literals)) {
+      const first = setFirst.get(group.key);
+      if (first === undefined) {
+        setFirst.set(group.key, { file, line: group.line });
+      } else if (first.file !== file) {
+        findings.push(makeFinding(
+          'DUPLICATE_LITERAL_SET',
+          file,
+          group.line,
+          `literal set {${group.values.join(', ')}} already appears in ${first.file}:${first.line}`,
+        ));
+      }
+    }
+    const seenCodes = new Set();
+    for (const literal of literals) {
+      if (!/^E_[A-Z][A-Z0-9_]*$/.test(literal.value) || seenCodes.has(literal.value)) {
+        continue;
+      }
+      seenCodes.add(literal.value);
+      const first = codeFirst.get(literal.value);
+      if (first === undefined) {
+        codeFirst.set(literal.value, { file, line: literal.line });
+      } else if (first.file !== file) {
+        findings.push(makeFinding(
+          'DUPLICATE_ERROR_CODE',
+          file,
+          literal.line,
+          `error code ${literal.value} already appears in ${first.file}:${first.line}`,
         ));
       }
     }
@@ -279,6 +466,7 @@ export function checkEvidence({ tasks, tree, readEvidence, specDir, contracts } 
   }
 
   findings.push(...unusedSymbols({ tasks, tree, readEvidence, contracts }));
+  findings.push(...duplicateSourceFindings({ tasks, tree, readEvidence }));
 
   findings.sort(compareFindings);
   return findings;

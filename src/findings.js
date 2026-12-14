@@ -276,6 +276,10 @@ const ERROR_TABLE = [
   // From the flow/specfix branch, appended last for the same reason: a grill answer whose Change
   // names no requirement, criterion or contract is never selected into any task bundle.
   ['GRILL_CHANGE_UNLINKED', 'warn'],
+  // From the flow/codeside branch, appended last for the same reason: a closed literal set or an
+  // E_ error code repeated across two touched source files, a proxy for duplicated declarations.
+  ['DUPLICATE_LITERAL_SET', 'warn'],
+  ['DUPLICATE_ERROR_CODE', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(
