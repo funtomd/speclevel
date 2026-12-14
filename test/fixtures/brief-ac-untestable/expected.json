@@ -1,11 +1,15 @@
 {
   "only": "brief",
   "codes": [
-    "BRIEF_AC_UNTESTABLE"
+    "BRIEF_AC_UNTESTABLE",
+    "EDGE_MATRIX_UNSTATED"
   ],
   "lines": {
     "BRIEF_AC_UNTESTABLE": [
       25
+    ],
+    "EDGE_MATRIX_UNSTATED": [
+      23
     ]
   }
 }

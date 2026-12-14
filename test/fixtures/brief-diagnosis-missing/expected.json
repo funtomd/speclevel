@@ -1,11 +1,15 @@
 {
   "only": "brief",
   "codes": [
-    "BRIEF_DIAGNOSIS_MISSING"
+    "BRIEF_DIAGNOSIS_MISSING",
+    "EDGE_MATRIX_UNSTATED"
   ],
   "lines": {
     "BRIEF_DIAGNOSIS_MISSING": [
       null
+    ],
+    "EDGE_MATRIX_UNSTATED": [
+      23
     ]
   }
 }

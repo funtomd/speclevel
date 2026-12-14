@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 
 import { severityOf } from '../../src/findings.js';
 import { checkIntent } from '../../src/checker/intent.js';
-import { checkBoundaries, checkCriterionCodes, contractInfo } from '../../src/checker/boundaries.js';
+import {
+  checkBoundaries,
+  checkContractErrorCodes,
+  checkCriterionCodes,
+  contractInfo,
+} from '../../src/checker/boundaries.js';
 
 const CONTRACT = [
   '# Contract: core',
@@ -142,7 +147,11 @@ test('a refusal order that disagrees with the contract Order column is a finding
 
 test('CRITERION_CODE_UNKNOWN is critical and known contract codes pass', () => {
   const known = intentWith(VALID_TABLE);
-  assert.deepEqual(checkIntent({ text: known, contracts: CONTRACTS }), []);
+  const oneCode = [{
+    file: 'contracts/core.md',
+    text: CONTRACT.replace('| `E_EMPTY` | empty | 2 | 2 |\n', ''),
+  }];
+  assert.deepEqual(checkIntent({ text: known, contracts: oneCode }), []);
 
   const unknown = known.replace('E_INVALID_PRIORITY (check', 'E_GHOST (check');
   const findings = checkIntent({ text: unknown, contracts: CONTRACTS }).filter((f) => f.code === 'CRITERION_CODE_UNKNOWN');
@@ -166,6 +175,40 @@ test('checkBoundaries and checkCriterionCodes skip contract checks with no contr
     file: 'intent.md',
     contracts: [],
   }).map((f) => f.code), ['BOUNDARY_UNSTATED']);
+});
+
+test('a contract error code named by no acceptance criterion is CONTRACT_ERROR_NO_CRITERION at warn', () => {
+  const text = intentWith(VALID_TABLE);
+  const findings = checkIntent({ text, contracts: CONTRACTS })
+    .filter((finding) => finding.code === 'CONTRACT_ERROR_NO_CRITERION');
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].severity, 'warn');
+  assert.equal(severityOf('CONTRACT_ERROR_NO_CRITERION'), 'warn');
+  assert.equal(findings[0].line, 16);
+  assert.equal(findings[0].message, 'contract code E_EMPTY is named by no acceptance criterion');
+
+  const named = text.replace('print E_INVALID_PRIORITY', 'print E_EMPTY');
+  assert.deepEqual(
+    checkIntent({ text: named, contracts: CONTRACTS })
+      .filter((finding) => finding.code === 'CONTRACT_ERROR_NO_CRITERION' && finding.message.includes('E_EMPTY')),
+    [],
+  );
+});
+
+test('CONTRACT_ERROR_NO_CRITERION reports nothing without contracts and starts at the requirement line', () => {
+  const criteria = [{ line: 1, text: 'WHEN bad THEN print E_X (check: cmd: npm test).' }];
+  assert.deepEqual(checkContractErrorCodes({ criteria, file: 'intent.md', contracts: [] }), []);
+  assert.deepEqual(checkContractErrorCodes({ criteria, file: 'intent.md', contracts: null }), []);
+
+  const text = intentWith(VALID_TABLE);
+  const none = checkIntent({ text }).filter((finding) => finding.code === 'CONTRACT_ERROR_NO_CRITERION');
+  assert.deepEqual(none, []);
+
+  const noRequirement = '## Scope\n\nx\n\n## Non-Goals\n\ny\n';
+  const lone = checkIntent({ text: noRequirement, contracts: CONTRACTS })
+    .filter((finding) => finding.code === 'CONTRACT_ERROR_NO_CRITERION');
+  assert.equal(lone.length, 2);
+  assert.ok(lone.every((finding) => finding.line === null));
 });
 
 test('a table without all four boundary columns is not a boundaries table', () => {

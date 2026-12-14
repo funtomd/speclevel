@@ -1,9 +1,13 @@
 {
   "only": "intent",
   "codes": [
+    "CONTRACT_ERROR_NO_CRITERION",
     "CRITERION_CODE_UNKNOWN"
   ],
   "lines": {
+    "CONTRACT_ERROR_NO_CRITERION": [
+      17
+    ],
     "CRITERION_CODE_UNKNOWN": [
       21
     ]

@@ -105,6 +105,7 @@ function read(dir, relative) {
 // `BLOCK_MALFORMED` guard the tables.
 const EXPECTED_FINDINGS = new Set([
   'CLARIFY_OPEN',
+  'EDGE_MATRIX_UNSTATED',
   'INTENT_PLACEHOLDER',
   'INTENT_CHECK_UNNAMED',
   'GRILL_TOO_FEW',

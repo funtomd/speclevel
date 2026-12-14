@@ -175,6 +175,22 @@ Every field a block leaves to the author carries a placeholder marker - `NEEDS C
 `TODO`, `FIXME` or `???` - and the fresh skeleton is deliberately red. A block is green only when
 every marker inside it holds a real answer; a marker kept as a reminder is a critical finding.
 
+Write the `## Source Clauses` table before the first criterion: one row per verbatim clause of
+`source:`, and every clause ends as a criterion id (`1.1`), an `out of scope: "<quote>"` whose words
+appear in the clause and are mirrored in `## Out of Scope`, or a `grill: Q<n>` from `grill.md`. A
+sentence of `source:` no row answers is `SOURCE_CLAUSE_UNCOVERED` at warn.
+
+Write one edge matrix for every requirement whose acceptance criteria mutate state, with the header
+`| operation | empty | exhausted | position | repeat | interleave | failure |`: one row per
+`operation`, and every edge cell either `n/a`, `-` or an em dash or a short behaviour with its proof
+`(check: ...)` or `(observable: ...)`. A mutating requirement without a complete matrix is
+`EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's `## Errors` table declares must be named
+by a criterion, or `CONTRACT_ERROR_NO_CRITERION` reports it.
+
+Derived state has one owning pure function or selector named in the contract: one `count(items, done)`
+used by the view and by `remaining()`, never a per-value special case and never a value computed
+twice.
+
 A fresh specification is `draft`, and `check` skips a draft unless `--all` is given, so the gate's
 `check --all` carries the flag while the status is `draft` and the flag is dropped once the
 specification leaves it. The flag only widens what is validated; it never weakens a checker.

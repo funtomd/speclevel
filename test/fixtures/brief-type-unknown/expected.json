@@ -1,11 +1,15 @@
 {
   "only": "brief",
   "codes": [
-    "BRIEF_TYPE_UNKNOWN"
+    "BRIEF_TYPE_UNKNOWN",
+    "EDGE_MATRIX_UNSTATED"
   ],
   "lines": {
     "BRIEF_TYPE_UNKNOWN": [
       3
+    ],
+    "EDGE_MATRIX_UNSTATED": [
+      23
     ]
   }
 }

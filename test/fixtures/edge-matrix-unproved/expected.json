@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "EDGE_MATRIX_UNSTATED"
+  ],
+  "lines": {
+    "EDGE_MATRIX_UNSTATED": [
+      27
+    ]
+  }
+}

@@ -102,6 +102,18 @@ critical, and the `## Testing` and `## Seams` sections of `architecture.md` are 
 `--strict` fails on any warning of either mode, so a project that wants the strict reading has one
 switch for the whole run.
 
+The heavy lane carries two structured tables beside the criteria. The `## Source Clauses` table in
+`intent.md` answers every sentence of the verbatim `source:` request with a criterion id, an
+`out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or a
+`grill: Q<n>` from `grill.md`; an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED`
+at warn. Every requirement whose acceptance criteria mutate state carries an edge matrix
+(`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
+are `n/a` or a behaviour with a named `(check: ...)` or `(observable: ...)` proof; a missing table or
+column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's
+`## Errors` table declares must be named by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the
+requirement section. Derived state has one owning pure function or selector named in the contract,
+never a per-value special case and never a value computed twice.
+
 ## 3.4 Review: the semantic half
 
 `review spec` opens the reviewing skill. Towards the artifacts it is a door: the skill appends one

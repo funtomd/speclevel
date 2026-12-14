@@ -2,6 +2,7 @@
   "codes": [
     "BOUNDARY_UNSTATED",
     "CONSTITUTION_UNANSWERED",
+    "CONTRACT_ERROR_NO_CRITERION",
     "GRILL_CHANGE_UNLINKED",
     "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
@@ -16,6 +17,9 @@
     "CONSTITUTION_UNANSWERED": [
       null,
       null
+    ],
+    "CONTRACT_ERROR_NO_CRITERION": [
+      17
     ],
     "GRILL_CHANGE_UNLINKED": [
       3,

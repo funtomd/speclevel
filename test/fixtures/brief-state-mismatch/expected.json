@@ -1,11 +1,15 @@
 {
   "only": "brief",
   "codes": [
-    "BRIEF_STATE_MISMATCH"
+    "BRIEF_STATE_MISMATCH",
+    "EDGE_MATRIX_UNSTATED"
   ],
   "lines": {
     "BRIEF_STATE_MISMATCH": [
       16
+    ],
+    "EDGE_MATRIX_UNSTATED": [
+      23
     ]
   }
 }

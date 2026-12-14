@@ -9,7 +9,9 @@
 
 import { evidenceFinding, makeFinding } from '../findings.js';
 import { resolvePath } from './forward.js';
-import { checkBoundaries, checkCriterionCodes, contractInfo } from './boundaries.js';
+import { checkBoundaries, checkContractErrorCodes, checkCriterionCodes, contractInfo } from './boundaries.js';
+import { checkEdgeMatrix } from './edge-matrix.js';
+import { checkSourceClauses } from './source-clauses.js';
 
 export const PLACEHOLDER_MARKERS = Object.freeze([
   'NEEDS CLARIFICATION',
@@ -325,6 +327,7 @@ export function checkIntent(options = {}) {
   const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'intent.md';
   const tree = input.tree ?? null;
   const tasks = input.tasks ?? null;
+  const grill = input.grill ?? null;
   // The evidence mode the specification declares (src/frontmatter.js). Absent here means the strict
   // reading, so a caller that names no mode keeps today's severities; `checkSpec` passes the mode it
   // read from the primary artifact.
@@ -501,11 +504,26 @@ export function checkIntent(options = {}) {
       criteria: requirement.criteria.map((criterion) => ({ line: criterion.line, text: criterion.block })),
     };
   });
+  const criteria = blocks.flatMap((block) => block.criteria);
+  const criterionIds = requirements.flatMap((requirement) => requirement.criteria
+    .map((criterion) => {
+      const match = /^\s*(\d+)\./.exec(criterion.text);
+      return match === null ? null : `${requirement.number}.${match[1]}`;
+    })
+    .filter((id) => id !== null));
   findings.push(...checkBoundaries({ blocks, file, contracts: contractFacts }));
+  findings.push(...checkEdgeMatrix({ blocks, file }));
+  findings.push(...checkSourceClauses({ text, file, criterionIds, grill }));
   findings.push(...checkCriterionCodes({
-    criteria: blocks.flatMap((block) => block.criteria),
+    criteria,
     file,
     contracts: hasContracts ? contractFacts : null,
+  }));
+  findings.push(...checkContractErrorCodes({
+    criteria,
+    file,
+    contracts: hasContracts ? contractFacts : null,
+    line: requirements.length > 0 ? requirements[0].line : null,
   }));
 
   findings.sort(compareFindings);

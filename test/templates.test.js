@@ -157,7 +157,7 @@ function filledBrief(text) {
     ],
     [
       '1. NEEDS CLARIFICATION',
-      '1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the same query string (check: test/example.test.js).',
+      '1. WHEN a request carrying a query string reaches a redirected page THE REDIRECT SHALL carry the same query string (check: test/example.test.js).',
     ],
     [
       '2. NEEDS CLARIFICATION',

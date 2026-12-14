@@ -1,0 +1,13 @@
+{
+  "only": "intent",
+  "codes": [
+    "SOURCE_CLAUSE_UNCOVERED"
+  ],
+  "lines": {
+    "SOURCE_CLAUSE_UNCOVERED": [
+      5,
+      15,
+      16
+    ]
+  }
+}
