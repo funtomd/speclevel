@@ -12,10 +12,15 @@ entry: a person never loads it by name, and it resolves no request of its own.
 
 Target: the light loop fits in at most ten model turns from `task` or `fix` to `close`.
 
+`speclevel task <slug>` or `speclevel fix <slug>` is a door: it opens this skill only and creates no
+directory. Create the pair first with `speclevel new <slug> --kind light --source-file <req>` (or
+`--source "<text>"`). For a bug, `fix` opens the same skill and the brief's `@@brief` carries
+`type: bug` and the `## Diagnosis` block.
+
 ## The loop, in order
 
 ```text
-speclevel task <slug>                 # or: speclevel fix <slug> for a bug
+speclevel new <slug> --kind light --source-file <req>
 # write one block file: @@brief, @@tasks, optional @@grill
 speclevel author <slug> --file <path>
 speclevel check specs/<slug> --all    # one pass; only a critical reopens an edit round
@@ -75,8 +80,20 @@ its target. A criterion that names an `E_` code with no table is `BOUNDARY_UNSTA
 
 ## Task grammar
 
-`tasks.md` holds numbered blocks (`- [ ] N. <imperative title>`) and ends with `## Task Dependency
-Graph` carrying one JSON object `{"waves":[...]}` with optional `dependsOn` and `after` edges.
+`tasks.md` holds numbered blocks (`- [ ] N. <imperative title>`), then `## Task Dependency Graph`
+with one JSON object `{"waves":[...]}` and optional `dependsOn` and `after` edges, and ends with
+`## Constitution Check` answering only the light rules 1, 3 and 4 as bare lines:
+
+```text
+## Constitution Check
+
+- 1. pass
+- 3. pass
+- 4. pass
+```
+
+No text follows `pass`; change one line to `waived: <reason>` only when that rule truly does not
+apply. Without this section `check` warns `CONSTITUTION_UNANSWERED` on every run.
 
 Each block carries:
 
@@ -85,7 +102,9 @@ Each block carries:
 - `Inputs:` every path it reads beyond its outputs, or `none`
 - `Modifies:` optional, an existing `Outputs:` path it changes
 - `_Type:` `backend`, `ui` or `docs`
-- `_Requirements:` comma-separated acceptance ids (for example `1, 2`)
+- `_Requirements:` comma-separated acceptance ids from the brief's `## Acceptance`: its numbered
+  items are requirements `1..N`, so `1, 2` names items 1 and 2 and `1.1` names criterion 1 of
+  item 1 (for example `- _Requirements: 1, 2_`)
 - `_Tests:` `yes`, `no` or `mvp`
 
 A block states one observable result, at most five paths, and never splits one file across two
@@ -95,9 +114,10 @@ blocks' `Outputs:`.
 
 One block file carries `@@brief`, `@@tasks` and optional `@@grill`; `author <slug> --file <path>`
 writes them (use `--file -` for stdin) and preserves the frontmatter the tool owns. A missing
-marker or an empty body is refused and nothing is written. Start from `speclevel new <slug> --kind
-light`, or rely on `task`/`fix` to open the directory. Every placeholder marker (`NEEDS
-CLARIFICATION`, `TBD`, `TODO`, `FIXME`, `???`) must be replaced.
+marker or an empty body is refused and nothing is written. Create the pair with `speclevel new
+<slug> --kind light --source-file <req>` first; `task`/`fix` only open this skill and create
+nothing. Every placeholder marker (`NEEDS CLARIFICATION`, `TBD`, `TODO`, `FIXME`, `???`) must be
+replaced.
 
 ## What it never does
 

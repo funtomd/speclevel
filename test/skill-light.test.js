@@ -33,7 +33,7 @@ cases("the light skill is compact, internal and names the light loop (+2)", {
 
     const bytes = statSync(SKILL).size;
     assert.ok(bytes >= 4000, `the skill is ${bytes} bytes`);
-    assert.ok(bytes <= 6144, `the skill stays at or below 6 KB, got ${bytes} bytes`);
+    assert.ok(bytes <= 7168, `the skill stays at or below 7 KB, got ${bytes} bytes`);
   },
   "the loop runs task or fix through author, check, review, stage, start, claim, done and close": () => {
     for (const step of [
@@ -86,5 +86,29 @@ cases("the light skill names the brief format and leaves the heavy and reading v
     assert.equal(findVerb('task').skill, 'speclevel-light');
     assert.equal(findVerb('fix').skill, 'speclevel-light');
     assert.equal(findVerb('spec').skill, 'speclevel-author');
+  },
+});
+
+cases("the light skill opens with new, ends tasks.md with the Constitution Check and ties _Requirements to the brief (+3)", {
+  "the task grammar carries the light Constitution Check lines": () => {
+    assert.ok(skill.includes('## Constitution Check'), 'the task grammar names the Constitution Check');
+    for (const line of ['- 1. pass', '- 3. pass', '- 4. pass']) {
+      assert.ok(skill.includes(line), `the Constitution Check example carries ${line}`);
+    }
+    assert.match(skill, /only when that rule truly does not\s+apply/i);
+  },
+  "the loop starts with new and task/fix only open the skill": () => {
+    assert.ok(skill.includes('speclevel new <slug> --kind light'), 'the skill names the new command');
+    assert.ok(skill.includes('speclevel new <slug> --kind light --source-file <req>'));
+    assert.ok(skill.includes('--source "<text>"'));
+    assert.equal(skill.includes('rely on `task`/`fix` to open the directory'), false);
+    assert.equal(skill.includes('open the directory'), false);
+    assert.match(skill, /opens this skill only and creates no\s+directory/i);
+    assert.match(skill, /`task`\/`fix` only open this skill and create\s+nothing/i);
+  },
+  "_Requirements names acceptance items by number with a criterion-level form": () => {
+    assert.match(skill, /numbered\s+items are requirements `1\.\.N`/);
+    assert.match(skill, /`1\.1` names criterion 1 of\s+item 1/);
+    assert.ok(skill.includes('- _Requirements: 1, 2_'));
   },
 });
