@@ -76,8 +76,18 @@ cases("the plan chooses the task and the skill says it never chooses one itself 
   "the plan chooses the task and the skill says it never chooses one itself": () => {
   const source = skill();
   assert.match(source, /never chooses a task itself/);
-  assert.match(source, /`next` from `speclevel plan` is the\s+only source of work/);
+  assert.match(source, /The plan's `next`, claimed by\s+`claim --next`, is the only source of work/);
   assert.match(source, /next: null/i);
+},
+  "the execute loop names claim --next and no bare next": () => {
+  const source = skill();
+  const loop = source.slice(source.indexOf('## The loop, as commands'), source.indexOf('## The rule that outranks'));
+  assert.ok(loop.includes('speclevel claim <slug> --next --owner <id>'), 'the loop claims with --next');
+  assert.doesNotMatch(loop, /speclevel next\b/, 'the loop calls no bare next verb');
+  assert.match(source, /`plan` is read once at the start/);
+  assert.match(source, /`status` is not called in the loop/);
+  assert.equal(source.includes('speclevel next '), false, 'the skill calls no bare next verb anywhere');
+  assert.equal(source.includes('speclevel status '), false, 'the skill calls no status verb in the loop');
 },
   "a light unit is walked task by task and its brief is never one task": () => {
   const source = skill();

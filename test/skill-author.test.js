@@ -125,12 +125,27 @@ cases("the subsets are documented as a narrowing tool, and each mode shows one w
   assert.match(skill, /a subset re-runs just that check and nothing else/);
   assert.match(skill, /a tool for\s+reading a single finding, never a step of the loop/);
 },
-  "the loop block names the explicit grilled step and the review path beside it": () => {
+  "the loop block authors one block file and leaves status to the verbs": () => {
   const loop = fencedBlocks(skill).find((fence) => fence.includes('speclevel new <slug>'));
   assert.ok(loop, 'the heavy loop is the one the procedure opens with');
-  assert.match(loop, /^speclevel status <slug> grilled/m, 'the loop names status <slug> grilled');
-  assert.match(flatten(skill), /`review` opens the same state itself/, 'the loop says review opens it too');
+  assert.match(loop, /^speclevel spec <slug>/m);
+  assert.ok(loop.includes('speclevel author <slug> --file <path>'), 'the loop authors every artifact from one file');
+  assert.doesNotMatch(loop, /^speclevel status/m, 'the loop calls no status verb');
+  assert.doesNotMatch(skill, /stage <slug> [a-z]+ --agent/, 'the author skill drops the separate --agent call');
+  assert.match(flatten(skill), /`review <slug>` opens the text gate itself/, 'the loop says review opens it too');
   assert.match(flatten(skill), /already grilled/, 'a repeated step says already grilled');
+},
+  "the author skill carries the one-file authoring step and its markers": () => {
+  const text = flatten(skill);
+  assert.match(text, /one block file with a marker line per block/);
+  for (const marker of [
+    '@@intent', '@@architecture', '@@contracts/<name>', '@@tasks', '@@grill', '@@brief',
+  ]) {
+    assert.ok(skill.includes(marker), `the skill names the ${marker} marker`);
+  }
+  assert.match(text, /speclevel author <slug> --file <path>/);
+  assert.match(text, /check --stage <name> .* records the stage at `agent` in the same call|check --stage <name>` run that reports no critical records the stage at `agent` in the same\s+call/);
+  assert.match(text, /repeat only if a critical remains/);
 },
 });
 

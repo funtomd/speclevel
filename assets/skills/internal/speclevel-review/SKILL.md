@@ -175,8 +175,8 @@ Missing context: `contracts/review.md` cites a table that does not exist in the 
 
 ### A stage round
 
-A stage round is optional: `speclevel stage <name> <stage> --agent` is recorded when
-`check --stage <stage>` reports no critical, the mechanical gate, and needs no `stage:<name>`
+A stage round is optional: `speclevel check --stage <stage> <name>` records the stage at `agent`
+itself when it reports no critical, the mechanical gate, and needs no `stage:<name>`
 round. A project that writes one anyway still has it accepted. A round reviewing one stage of the
 walk carries `- kind: stage:<name>` under its heading (for example `- kind: stage:requirements`)
 and a verdict line with `0 blockers` when it approves. Every blocker is cited with `file:line`, and

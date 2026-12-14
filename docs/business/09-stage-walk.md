@@ -23,7 +23,7 @@ stage-requirements: agent
 ```
 
 The value is the furthest approval reached: `agent` when `check --stage <name>` reports no critical
-and the stage is recorded with `--agent`, `human` when the human read the stage and approved it with
+and records the stage itself, `human` when the human read the stage and approved it with
 `--note "<why>"`. The stages are an authoring and gate order; the agent's semantic review is one walk
 over the complete specification before `start`, and a `stage:<name>` round is optional. An absent
 line means the stage is not started.
@@ -34,7 +34,7 @@ line means the stage is not started.
 flowchart TD
   N["Next stage not started"] --> AUTH["Author the stage material"]
   AUTH --> CHK["speclevel check --stage <stage> <spec>"]
-  CHK -->|"no critical"| AG["speclevel stage <spec> <stage> --agent"]
+  CHK -->|"no critical"| AG["stage <name>: agent recorded in the same call"]
   AG --> ASK{"Does this stage require the human?"}
   ASK -->|"no: every stage except requirements"| NEXT["The next stage opens"]
   ASK -->|"yes: requirements, or every stage under walk"| HU["speclevel stage <spec> <stage> --human --note \"<why>\""]
@@ -50,8 +50,8 @@ design, tasks, code and tests. A project that wants the human on every stage set
 that did not require the human is accepted and recorded; the human is simply not asked.
 
 A human approval of a stage that is already `human` is refused, `--human` without `--note` is
-refused, and `--agent` refuses when the stage is already at `human` or when an earlier stage has not
-reached its level. A reopen returns the stage and every later stage to not started, records the
+refused, and the explicit `stage <spec> <name> --agent` remains legal while `check --stage` records
+the stage itself. A reopen returns the stage and every later stage to not started, records the
 reason as a round of kind `reopen:<name>`, and names what has to be re-authored.
 
 ## 9.3 The gate at start

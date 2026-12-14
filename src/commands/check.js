@@ -18,8 +18,10 @@ import { readConfig, resolveSpecsDir } from '../config.js';
 import { clarifyScope } from '../clarify-scope.js';
 import { substitute, templateText } from '../templates.js';
 import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
-import { artifactOfStage, stagesOf } from '../stages.js';
-import { isSpecDir } from '../checker/discover.js';
+import { artifactOfStage, stageState, stagesOf } from '../stages.js';
+import { isSpecDir, primaryArtifact, readSpecFiles } from '../checker/discover.js';
+import { setFields } from '../frontmatter.js';
+import { readText, writeAtomic } from '../fs-utils.js';
 import { ALLOWED_PREFIXES, scanLocations } from '../checker/location.js';
 import { checkGate } from '../checker/gate.js';
 import { addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport, summarize } from '../findings.js';
@@ -486,7 +488,7 @@ export function clarifyScopeFor(rootDir, specsDir) {
 // The incremental mode: one checker over one file or one artifact. It validates no data file, but
 // the project's lane files still name the artifact vocabulary, so a custom id its lane declares runs
 // the one section checker that owns it.
-async function runSubset({ rootDir, specsDir, tree, only, file, positional, resolved, json, out, failOn, lanes, strict }) {
+async function runSubset({ rootDir, specsDir, tree, only, file, positional, resolved, json, out, failOn, lanes, strict, stageName }) {
   let artifact = only;
   let target = null;
   let search = specsDir;
@@ -551,6 +553,26 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
   };
   const { report } = checkTree({ rootDir, specsDir, options });
   printReport(report, json, out);
+  if (stageName !== undefined && target !== null) {
+    const critical = report.checked
+      .flatMap((entry) => entry.findings)
+      .concat(report.global)
+      .filter((finding) => finding.severity === 'critical');
+    if (critical.length === 0) {
+      const primary = primaryArtifact(readSpecFiles(tree, target));
+      const primaryPath = path.resolve(rootDir, target, primary.file);
+      if (existsSync(primaryPath)) {
+        const text = readText(primaryPath);
+        if (stageState(text, stageName) !== 'human') {
+          const date = new Date().toISOString().slice(0, 10);
+          writeAtomic(primaryPath, setFields(text, { [`stage-${stageName}`]: 'agent', updated: date }));
+          if (!json) {
+            out(`stage ${stageName}: agent\n`);
+          }
+        }
+      }
+    }
+  }
   return exitForFindings(report, failOn);
 }
 
@@ -791,6 +813,7 @@ export async function run(name, argv, globals = {}) {
       failOn,
       lanes: data.lanes,
       strict,
+      stageName: stageFlag,
     });
   }
 

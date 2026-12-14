@@ -26,7 +26,9 @@ The heavy lane, in order:
 
 ```text
 speclevel new <slug>
-speclevel spec <slug>                        # the author writes every block
+speclevel spec <slug>                        # the author's guide
+# write one block file, then author every artifact from it
+speclevel author <slug> --file <path>
 speclevel check specs/<slug> --all           # one whole-specification check
 speclevel review <slug>                      # the reviewing agent writes the round
 speclevel start <slug> --branch <branch>
@@ -38,17 +40,20 @@ speclevel close <slug>                       # the last step; writes the closing
 
 The light lane runs the same loop at its own weight, and `close` is the last step there too.
 
-Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
-moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
-block and never as a substitute for reading a finding. `record` is for a round written by hand. A
-re-check after a fix is expected and is the loop working; only a re-check of a specification no file
-changed since the last one is waste, and `check` reports that as `RUN_REDUNDANT_CHECK`.
+Three verbs stand outside the loop. `plan` is read once at the start for the wave picture. `check`
+runs only as `check --all`, never per block and never as a substitute for reading a finding. `record`
+is for a round written by hand. `status` is not called in the loop: the only status changes are the
+ones a verb makes itself (`review` moves a draft to `grilled`, `review --scope` records the round,
+`start` moves to `in-progress`). A re-check after a fix is expected and is the loop working; only a
+re-check of a specification no file changed since the last one is waste, and `check` reports that as
+`RUN_REDUNDANT_CHECK`.
 
 ## The rule that outranks the rest
 
 The plan chooses the task. The skill never chooses a task itself: not by number, not by the one
-that looks smallest, not by the one that was mentioned last. `next` from `speclevel plan` is the
-only source of work. When the plan returns `next: null` the run stops and says so.
+that looks smallest, not by the one that was mentioned last. The plan's `next`, claimed by
+`claim --next`, is the only source of work. When the plan returns `next: null` the run stops and
+says so.
 
 ## 1. Ask the plan, once
 
@@ -57,17 +62,12 @@ speclevel plan <spec> --json
 ```
 
 The plan carries `waves`, with every task's number, state and `blockedBy`, and one `next`. Read it
-once at the start, for the wave picture. It is never asked again after a `done`: `next` carries the
-same task with its wave and its open blockers, for a seventh of the payload.
-
-```
-speclevel next <spec> --json
-```
-
-`next` answers the same `next` field, its wave and its open blockers.
+once at the start, for the wave picture. It is never asked again after a `done`, and no separate
+step command is called: `claim <spec> --next --owner <id>` takes the task the plan names with its
+wave and its open blockers, and refuses `D_NOT_READY` with the open ids when nothing is ready.
 
 A task whose `blockedBy` holds an open manual task is reported with that
-dependency and is never `next`: report the blocking task number and stop.
+dependency and is never claimed: report the blocking task number and stop.
 
 A light specification is planned the same way: its brief is the description and its `tasks.md` is
 the work, so the skill walks that plan one task at a time. It claims one open task, names that
@@ -109,7 +109,7 @@ repeating the number:
 speclevel claim <spec> --next --owner <id>
 ```
 
-`--next` claims the task `next` reported, prints the same bundle, and refuses `D_NOT_READY` with the
+`--next` claims the task the plan reported, prints the same bundle, and refuses `D_NOT_READY` with the
 open ids when nothing is ready. It takes no number: a `--next` and a `<task>` together are a usage
 error, because one fact decides which task a run takes.
 
@@ -177,8 +177,8 @@ output. A task closes only when every command exited zero:
 speclevel done <spec> <task>
 ```
 
-`done` records the files the task touched; the next task comes from `speclevel next <spec> --json`,
-or from the next `claim --next`, never from a fresh `plan`.
+`done` records the files the task touched; the next task comes from the next
+`speclevel claim <spec> --next --owner <id>`, never from a bare `next` or a fresh `plan`.
 
 When a verification command fails, do not close the task:
 
@@ -264,7 +264,7 @@ first; code is written against a clear task and never against a guess.
 | The excuse | Why it is wrong | Do this instead |
 | --- | --- | --- |
 | "It is one file, the claim can wait." | The claim is what stops a second agent from taking the same task; an unclaimed edit is work that may be thrown away. | `speclevel claim` before the first read. |
-| "The plan already said 7, so 7 is confirmed." | The plan was true when it was read; `done` changes it, and a stale number can already be claimed. | Ask `next` for the current task again, not `plan`. |
+| "The plan already said 7, so 7 is confirmed." | The plan was true when it was read; `done` changes it, and a stale number can already be claimed. | Claim the current task with `claim --next`, not `plan`. |
 | "Preflight passed yesterday." | Files move, branches merge, and yesterday's tree is not today's. | Run preflight and print its lines. |
 | "I know what the code looks like, the bundle can wait." | The bundle is the specification's own reading of the task; memory of the code is not a requirement. | Build the bundle before reading code. |
-| "I will just start the next task I can see." | A task picked by hand ignores `blockedBy`, the waves, and the manual marker. | Use only `next` from the plan. |
+| "I will just start the next task I can see." | A task picked by hand ignores `blockedBy`, the waves, and the manual marker. | Use only `claim --next` in the loop. |

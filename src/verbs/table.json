@@ -77,6 +77,21 @@
       "door": "red-command"
     },
     {
+      "verb": "author",
+      "command": "author",
+      "aliases": [],
+      "argument": "slug, --file",
+      "preconditions": "the specification exists and the block file names every block of its lane",
+      "artifact": "every artifact of the lane from one marker file",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "author <spec> --file <path>",
+      "summary": "Write every artifact of a specification from one marker file",
+      "flags": ["--file", "--specs-dir"],
+      "module": "./commands/author.js",
+      "door": null
+    },
+    {
       "verb": "check",
       "command": "check",
       "aliases": [],

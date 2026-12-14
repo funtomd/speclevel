@@ -648,9 +648,6 @@ cases("the clarify gate ignores template markers in stages nobody has opened (+2
         false,
         'a template marker in a closed stage is silent to the per-stage check too',
       );
-
-      const { code, stdout } = await stage(dir, ['demo', 'clarify', '--agent']);
-      assert.equal(code, 0, stdout);
       assert.match(read(dir, 'specs/demo/intent.md'), /^stage-clarify: agent$/m);
     } finally {
       rmSync(dir, { recursive: true, force: true });

@@ -121,8 +121,8 @@ checker describes, that same final `check --all` carries `--strict` — the last
 never an extra pass. `record` and `context` stay as the explicit verbs for a round written by hand
 and for re-reading a task's bundle later.
 
-The stage walk is an authoring and gate order: `speclevel stage <name>` prints the stage table, the
-agent records a stage with `--agent` when `check --stage <name>` reports no critical (the mechanical
+The stage walk is an authoring and gate order: `speclevel stage <name>` prints the stage table,
+`check --stage <name>` records the stage at `agent` when it reports no critical (the mechanical
 gate; a stage round is optional), and the human approves the stage with `--human --note "<why>"`
 before the next stage opens. `requirements` is the one stage the human signs by default; every
 other stage needs the agent alone, and a project that wants the full walk sets `"stages": "walk"` in
@@ -146,6 +146,7 @@ speclevel new demo --kind heavy
 speclevel spec billing
 speclevel task billing
 speclevel fix billing
+speclevel author billing --file blocks.txt
 speclevel check
 speclevel schema heavy
 speclevel list
