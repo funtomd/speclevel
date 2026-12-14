@@ -49,7 +49,7 @@ export const INSTALL_FILE = INSTALL_PATH.join('/');
 
 const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all', 'none']);
 
-// The skills a convention receives: the entry under the product name, and the five internal skills
+// The skills a convention receives: the entry under the product name, and the six internal skills
 // at their namespaced directories (`contracts/skills.md`, "The installed layout"). The set is
 // declared here rather than discovered, because a skill the library ships and no convention installs
 // is a skill nobody gets: a verb that names it would print a line whose skill is absent, and
@@ -57,6 +57,7 @@ const AGENT_VALUES = Object.freeze(['auto', 'opencode', 'claude', 'codex', 'all'
 const INTERNAL_SKILLS = Object.freeze([
   'speclevel-format',
   'speclevel-author',
+  'speclevel-light',
   'speclevel-grill',
   'speclevel-execute',
   'speclevel-review',

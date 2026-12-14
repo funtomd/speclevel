@@ -29,6 +29,11 @@ NEEDS CLARIFICATION
 1. NEEDS CLARIFICATION
 2. NEEDS CLARIFICATION
 
+## Boundaries
+
+| input | normalize | refusals (in order) | after |
+| --- | --- | --- | --- |
+
 ## Out of Scope
 
 - NEEDS CLARIFICATION

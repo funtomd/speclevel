@@ -61,6 +61,7 @@ const OPENCODE_INTEGRATION = [
   '.opencode/skills/speclevel/SKILL.md',
   '.opencode/skills/speclevel-format/SKILL.md',
   '.opencode/skills/speclevel-author/SKILL.md',
+  '.opencode/skills/speclevel-light/SKILL.md',
   '.opencode/skills/speclevel-grill/SKILL.md',
   '.opencode/skills/speclevel-execute/SKILL.md',
   '.opencode/skills/speclevel-review/SKILL.md',
@@ -819,6 +820,7 @@ cases("--dry-run leaves an existing ignore file byte-identical (+2)", {
       '.claude/skills/speclevel/SKILL.md',
       '.claude/skills/speclevel-format/SKILL.md',
       '.claude/skills/speclevel-author/SKILL.md',
+      '.claude/skills/speclevel-light/SKILL.md',
       '.claude/skills/speclevel-grill/SKILL.md',
       '.claude/skills/speclevel-execute/SKILL.md',
       '.claude/skills/speclevel-review/SKILL.md',
@@ -1208,7 +1210,7 @@ cases("init writes LF skill files that name themselves for every convention (+2)
       assert.ok(written.length > 0, `${id} writes files`);
 
       const skills = written.filter((relative) => relative.endsWith('/SKILL.md'));
-      assert.equal(skills.length, 7, `${id} installs the entry, the five internal skills and the exploration skill`);
+      assert.equal(skills.length, 8, `${id} installs the entry, the six internal skills and the exploration skill`);
       for (const relative of skills) {
         const text = readFileSync(path.join(dir, ...relative.split('/')), 'utf8');
         assert.equal(text.includes('\r'), false, `${id}: ${relative} carries a carriage return`);

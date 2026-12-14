@@ -49,8 +49,9 @@ export const LIGHT_TEMPLATE_FILES = Object.freeze(['brief.md', 'tasks.md']);
 const DEFAULT_KIND = 'heavy';
 
 // The primary artifact of each lane: the file whose frontmatter carries the lifecycle fields, and
-// therefore the one `--source` writes the request into.
-const PRIMARY_FILE = Object.freeze({ heavy: 'intent.md', light: 'brief.md' });
+// therefore the one `--source` writes the request into. `raise` reads the same table, so the two
+// lanes never hold two copies of the artifact set.
+export const PRIMARY_FILE = Object.freeze({ heavy: 'intent.md', light: 'brief.md' });
 
 // A directory holds a specification artifact when one of these files or a non-empty `contracts/`
 // or `amendments/` exists — the discovery rule of contracts/spec-format.md. `brief.md` is an

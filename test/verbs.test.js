@@ -309,7 +309,8 @@ cases("the command tokens are unique and an alias resolves to its own row (+2)",
   for (const command of ['spec', 'task', 'fix']) {
     const row = findVerb(command);
     assert.ok(row, `the table carries the ${command} row`);
-    assert.equal(row.skill, 'speclevel-author', `${command} names the author`);
+    const expected = command === 'spec' ? 'speclevel-author' : 'speclevel-light';
+    assert.equal(row.skill, expected, `${command} names its skill`);
     assert.equal(row.module, `./commands/${command}.js`, `${command} ships its own module`);
     assert.deepEqual(row.exit, [0, 1, 2], `${command} exits 0, 1 or 2`);
   }
@@ -375,7 +376,7 @@ cases("the authoring commands read --specs-dir instead of ignoring it (+2)", {
 
     const fresh = cli(dir, ['fix', 'fresh-slug']);
     assert.equal(fresh.status, 0, fresh.stderr);
-    assert.equal(fresh.stdout, 'fix fresh-slug \u00b7 load speclevel-author\n');
+    assert.equal(fresh.stdout, 'fix fresh-slug \u00b7 load speclevel-light\n');
     assert.equal(fresh.stderr, '');
     const unused = cli(dir, ['fix', 'fresh-slug', '--specs-dir', 'docs/specs']);
     assert.equal(unused.status, 2, '--specs-dir is a usage error on fix');
@@ -477,7 +478,7 @@ cases("spec refuses an approved or a shipped specification and dispatches for a 
   try {
     const printed = cli(dir, ['task', 'small change to the copy']);
     assert.equal(printed.status, 0);
-    assert.equal(printed.stdout, 'task small change to the copy \u00b7 load speclevel-author\n');
+    assert.equal(printed.stdout, 'task small change to the copy \u00b7 load speclevel-light\n');
     assert.equal(printed.stderr, '');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -503,7 +504,7 @@ cases("fix opens a fresh slug and a bug brief with no diagnosis still fails chec
   try {
     const fresh = cli(dir, ['fix', 'fresh-slug']);
     assert.equal(fresh.status, 0, fresh.stderr);
-    assert.equal(fresh.stdout, 'fix fresh-slug \u00b7 load speclevel-author\n');
+    assert.equal(fresh.stdout, 'fix fresh-slug \u00b7 load speclevel-light\n');
     assert.equal(fresh.stderr, '');
     assert.equal(existsSync(path.join(dir, 'specs', 'fresh-slug')), false, 'the door writes nothing');
 
@@ -513,7 +514,7 @@ cases("fix opens a fresh slug and a bug brief with no diagnosis still fails chec
       event: 'result',
       command: 'fix',
       argument: 'fresh-slug',
-      skill: 'speclevel-author',
+      skill: 'speclevel-light',
     });
 
     const heavy = cli(dir, ['fix', 'add a migration']);
@@ -585,7 +586,7 @@ cases("fix opens a fresh slug and a bug brief with no diagnosis still fails chec
       event: 'result',
       command: 'task',
       argument: 'small change to the copy',
-      skill: 'speclevel-author',
+      skill: 'speclevel-light',
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -594,17 +595,18 @@ cases("fix opens a fresh slug and a bug brief with no diagnosis still fails chec
 });
 
 // `--json` replaces the whole output of a dispatching verb (`contracts/cli.md`: "A verb that
-// dispatches carries `"skill": "speclevel-author"` in its result object, so a caller reads the same
+// dispatches carries `"skill": "<name>"` in its result object, so a caller reads the same
 // fact from either form"). The object is the only thing printed and its keys are the contract's,
 // in the contract's order; the argument is the one the caller gave, not a normalised copy.
 function authoringJson(dir, command, argument) {
+  const skill = command === 'spec' ? 'speclevel-author' : 'speclevel-light';
   const printed = cli(dir, [command, argument, '--json']);
   assert.equal(printed.status, 0, `${command} --json dispatches at exit 0`);
   assert.equal(printed.stderr, '');
-  assert.equal(printed.stdout, `${JSON.stringify({ event: 'result', command, argument, skill: 'speclevel-author' })}\n`);
+  assert.equal(printed.stdout, `${JSON.stringify({ event: 'result', command, argument, skill })}\n`);
   const payload = JSON.parse(printed.stdout);
   assert.deepEqual(Object.keys(payload), ['event', 'command', 'argument', 'skill']);
-  assert.equal(payload.skill, 'speclevel-author', `${command} names the skill it dispatches to`);
+  assert.equal(payload.skill, skill, `${command} names the skill it dispatches to`);
   return payload;
 }
 
@@ -618,7 +620,7 @@ cases("fix answers --json with the result object and nothing else (+2)", {
       event: 'result',
       command: 'fix',
       argument: 'redirect-bug',
-      skill: 'speclevel-author',
+      skill: 'speclevel-light',
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

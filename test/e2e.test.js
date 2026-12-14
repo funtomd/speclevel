@@ -279,6 +279,7 @@ cases("init --templates writes the workspace, the template copy and the managed 
     '.opencode/skills/speclevel/SKILL.md',
     '.opencode/skills/speclevel-format/SKILL.md',
     '.opencode/skills/speclevel-author/SKILL.md',
+    '.opencode/skills/speclevel-light/SKILL.md',
     '.opencode/skills/speclevel-grill/SKILL.md',
     '.opencode/skills/speclevel-execute/SKILL.md',
     '.opencode/skills/speclevel-review/SKILL.md',
@@ -314,6 +315,7 @@ cases("init --templates writes the workspace, the template copy and the managed 
         '.opencode/skills/speclevel-execute/SKILL.md',
         '.opencode/skills/speclevel-format/SKILL.md',
         '.opencode/skills/speclevel-grill/SKILL.md',
+        '.opencode/skills/speclevel-light/SKILL.md',
         '.opencode/skills/speclevel-review/SKILL.md',
         '.opencode/skills/speclevel/SKILL.md',
         '.speclevel/config.json',
@@ -1707,7 +1709,7 @@ cases("the door refusals exit 1, write nothing and name the fixing command; fix 
     const specsBefore = treeBytes(path.join(project, 'specs'));
     const fixed = cli(project, ['fix', 'leg']);
     assert.equal(fixed.status, 0, fixed.stderr);
-    assert.equal(fixed.stdout, 'fix leg \u00b7 load speclevel-author\n');
+    assert.equal(fixed.stdout, 'fix leg \u00b7 load speclevel-light\n');
     assert.equal(fixed.stderr, '');
     assert.deepEqual(treeBytes(path.join(project, 'specs')), specsBefore, 'fix opens a slug without writing a specification file');
 

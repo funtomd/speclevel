@@ -18,11 +18,12 @@ import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { chatCommandFile, chatCommandRows } from '../verbs.js';
 
-// The six skills of the installed layout, the entry first (`contracts/skills.md`, "## Outputs").
+// The seven skills of the installed layout, the entry first (`contracts/skills.md`, "## Outputs").
 export const INSTALLED_SKILLS = Object.freeze([
   'speclevel',
   'speclevel-format',
   'speclevel-author',
+  'speclevel-light',
   'speclevel-grill',
   'speclevel-execute',
   'speclevel-review',

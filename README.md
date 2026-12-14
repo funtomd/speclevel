@@ -129,9 +129,9 @@ prints one block per specification and closes with the summary line
 the grill is answered and `status demo grilled` (or `review demo`) moves it forward, and the process
 exits 0 when no finding is critical.
 
-The agent integration `init` writes is the managed block, seven skills per agent (the entry
-`speclevel`, the five internal `speclevel-format`, `speclevel-author`, `speclevel-grill`,
-`speclevel-execute` and `speclevel-review`, and `explore-spec`), the `speclevel-review` subagent and,
+The agent integration `init` writes is the managed block, eight skills per agent (the entry
+`speclevel`, the six internal `speclevel-format`, `speclevel-author`, `speclevel-light`,
+`speclevel-grill`, `speclevel-execute` and `speclevel-review`, and `explore-spec`), the `speclevel-review` subagent and,
 where the convention lists a command directory, the `/speclevel` and `/speclevel-review` commands
 plus one slash command per verb, `speclevel-<verb>` (e.g. `/speclevel-status`,
 `/speclevel-amend-apply`), whose description is the verb's summary. `/speclevel` stays the free-text

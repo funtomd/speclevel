@@ -12,7 +12,7 @@
 
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
-import { laneTable, matchesWord } from '../lanes.js';
+import { isDeletionTriggerAt, laneTable, matchesWord } from '../lanes.js';
 import { BRIEF_STATES, parseStateLine } from '../markers.js';
 import { checkBoundaries, checkCriterionCodes, contractInfo } from './boundaries.js';
 
@@ -118,6 +118,7 @@ function splitBody(text, bodyStart) {
 // `State:` line or an acceptance item inside one is not read.
 function scanBody(lines, startLine) {
   const sections = new Map();
+  const bodyLines = [];
   let current = null;
   let fence = null;
   let title = null;
@@ -129,6 +130,7 @@ function scanBody(lines, startLine) {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     const lineNumber = startLine + index;
+    bodyLines.push({ line: lineNumber, text: line });
     const fenceMatch = FENCE.exec(line);
 
     if (fence !== null) {
@@ -181,7 +183,7 @@ function scanBody(lines, startLine) {
     }
   }
 
-  return { title, state, owner, stateLine, sections };
+  return { title, state, owner, stateLine, sections, bodyLines };
 }
 
 function sectionOf(sections, name) {
@@ -550,10 +552,12 @@ export function parseBrief(text, options = {}) {
       line: item.line,
       text: `${item.text}${item.check === null ? '' : ` (check: ${item.check})`}`,
     }));
+    // The boundaries table is read anywhere in the brief body, so `## Boundaries` and the older
+    // `## Acceptance` placement both satisfy the rule.
     const blocks = [{
       id: null,
       line: acceptanceSection.line,
-      lines: acceptanceSection.lines,
+      lines: scanned.bodyLines,
       criteria,
     }];
     findings.push(...checkBoundaries({ blocks, file, contracts: contractFacts }));
@@ -590,23 +594,11 @@ export function checkBrief(options = {}) {
  * `## Out of Scope` is never read, because a boundary stated there is the
  * opposite of a trigger (contracts/lanes.md, "The trigger table, as data").
  */
-// The deletion row's words and objects come from the shipped trigger table, so the tokenizer and
-// the verdict never hold two copies of either list.
-function deletionRule() {
+// The deletion row comes from the shipped trigger table, so the tokenizer and the verdict never
+// hold two copies of its word list.
+function deletionRow() {
   const table = laneTable();
-  const row = table.triggers.find((entry) => entry.id === 'deletion') ?? {};
-  return {
-    patterns: (Array.isArray(row.patterns) ? row.patterns : []).map((pattern) => String(pattern).toLowerCase()),
-    objects: (Array.isArray(row.objects) ? row.objects : []).map((object) => String(object).toLowerCase()),
-  };
-}
-
-// Word forms the data-object rule accepts: the noun itself, its -s plural and the -ies plural.
-function isObjectForm(token, objects) {
-  return objects.some((object) => {
-    if (token === object || token === `${object}s`) return true;
-    return object.endsWith('y') && token === `${object.slice(0, -1)}ies`;
-  });
+  return table.triggers.find((entry) => entry.id === 'deletion') ?? {};
 }
 
 // Code does not name a behaviour word: a backticked span, a call (`remove()`) or an identifier
@@ -627,17 +619,19 @@ function tokensOf(text) {
   return String(text).toLowerCase().split(/[^a-z0-9-]+/).filter((token) => token !== '');
 }
 
-// The one tokenizer every word fact reads: non-deletion words are kept as written, and a deletion
-// word is kept only when its clause names a data object, so "remove the `remove()` method" is a
-// refactor while "delete the item record" is a deletion.
+// The one tokenizer every word fact reads: ordinary words are kept as written, and a deletion word
+// is kept only when the shared deletion rule accepts it in its clause - a strong verb always, or
+// `remove` as a verb with a data object. "remove the method" is a refactor, "removes the completed
+// tasks" is a deletion, and "delete the item record" is a deletion.
 export function wordsOf(text) {
-  const { patterns, objects } = deletionRule();
+  const row = deletionRow();
+  const patterns = (Array.isArray(row.patterns) ? row.patterns : []).map((pattern) => String(pattern).toLowerCase());
   const words = new Set();
   for (const clause of stripCode(text).split(/[.!?;:,\n]+/)) {
     const tokens = tokensOf(clause);
-    const objectPresent = tokens.some((token) => isObjectForm(token, objects));
-    for (const token of tokens) {
-      if (!objectPresent && matchesWord(patterns, token)) {
+    for (let index = 0; index < tokens.length; index += 1) {
+      const token = tokens[index];
+      if (matchesWord(patterns, token) && !isDeletionTriggerAt(row, tokens, index)) {
         continue;
       }
       words.add(token);

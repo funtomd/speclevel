@@ -239,6 +239,17 @@ cases("the light lane declares a template and a skeleton for every new kind (+2)
     'a fresh brief is red on the acceptance placeholders and the open question, never on its state line',
   );
 },
+  "the brief template carries the Boundaries section with the empty skeleton": () => {
+    const text = read(path.join(TEMPLATES, 'brief.md'));
+    assert.match(text, /^## Boundaries$/m, 'the template carries the Boundaries heading');
+    assert.ok(
+      text.includes([
+        '| input | normalize | refusals (in order) | after |',
+        '| --- | --- | --- | --- |',
+      ].join('\n')),
+      'the template carries the empty boundary table skeleton',
+    );
+  },
   "the architecture template carries the seam section between the command surface and the data impact": () => {
   const text = read(path.join(TEMPLATES, 'architecture.md'));
 

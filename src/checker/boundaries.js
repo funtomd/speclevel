@@ -287,6 +287,11 @@ export function checkBoundaries({ blocks = [], file = 'intent.md', contracts = n
       ));
     }
     for (const table of tables) {
+      // An empty skeleton (the template's header and separator, no row) says nothing until a
+      // criterion next to it refuses a value; a block with no input carries only the skeleton.
+      if (!hasInput && table.rows.length === 0) {
+        continue;
+      }
       validateTable(table, file, info, findings);
     }
   }
