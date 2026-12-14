@@ -816,6 +816,41 @@ cases("a light specification produces none of the heavy absence findings (+2)", 
 
   assert.deepEqual(codes, ['KIND_UNDERSTATED']);
 },
+  "a light brief refactoring remove() stays light with no KIND_UNDERSTATED": () => {
+  const brief = BRIEF.replace(
+    'The command prints the answer to the caller.',
+    'Remove the `remove()` method, same API unchanged.',
+  );
+  const { report } = check({
+    'principles.md': PRINCIPLES,
+    'specs/demo/brief.md': brief,
+    'specs/demo/tasks.md': LIGHT_TASKS,
+    'specs/demo/grill.md': LIGHT_GRILL,
+  });
+  const codes = entryOf(report, 'specs/demo').findings.map((finding) => finding.code);
+
+  assert.equal(codes.includes('KIND_UNDERSTATED'), false);
+  assert.deepEqual(codes, ['TASK_STATUS']);
+},
+  "a light brief deleting completed tasks or an item record is understated": () => {
+  for (const behaviour of [
+    'The clearCompleted action deletes the completed tasks from stored data.',
+    'Delete the item record when asked.',
+  ]) {
+    const brief = BRIEF.replace('The command prints the answer to the caller.', behaviour);
+    const { report } = check({
+      'principles.md': PRINCIPLES,
+      'specs/demo/brief.md': brief,
+      'specs/demo/tasks.md': LIGHT_TASKS,
+      'specs/demo/grill.md': LIGHT_GRILL,
+    });
+    const codes = entryOf(report, 'specs/demo').findings
+      .filter((finding) => finding.severity !== 'info')
+      .map((finding) => finding.code);
+
+    assert.deepEqual(codes, ['KIND_UNDERSTATED'], behaviour);
+  }
+},
 });
 
 // The defect the post-merge gate named: two functions read the primary artifact

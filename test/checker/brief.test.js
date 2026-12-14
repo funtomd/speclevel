@@ -2,7 +2,7 @@ import test from 'node:test';
 import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
-import { checkBrief, parseBrief } from '../../src/checker/brief.js';
+import { briefWords, checkBrief, parseBrief, wordsOf } from '../../src/checker/brief.js';
 
 const CLEAN = `---
 kind: light
@@ -366,5 +366,37 @@ cases("the no-questions line is positional, case-sensitive, em-dashed and stoppe
 
   assert.deepEqual(checkBrief({ text: CLEAN, planState: 'open' }), []);
   assert.deepEqual(checkBrief({ text: CLEAN }), [], 'no measured plan judges nothing');
+},
+});
+
+cases("word facts strip code and require a data object beside a deletion word (+2)", {
+  "word facts strip code and require a data object beside a deletion word": () => {
+  const refactor = wordsOf('Remove the `remove()` method, same API unchanged.');
+  assert.equal(refactor.includes('remove'), false, 'the refactor does not produce a deletion word');
+  assert.equal(refactor.includes('unchanged'), true, 'ordinary words stay');
+
+  assert.equal(wordsOf('Remove the remove() method.').includes('remove'), false);
+  assert.equal(wordsOf('Rename clearCompleted to completeItem.').includes('clearcompleted'), false);
+  assert.equal(wordsOf('Remove the method.').includes('remove'), false, 'no data object in the clause');
+
+  assert.equal(wordsOf('Delete the item record.').includes('delete'), true);
+  assert.equal(wordsOf('Wipe the entries before import.').includes('wipe'), true, 'plural -ies form');
+  assert.equal(wordsOf('Purge the data files.').includes('purge'), true);
+},
+  "the brief words are the tokenizer over behaviour and acceptance, without code spans": () => {
+  const refactor = CLEAN.replace(
+    'A request to a moved page keeps its query string.',
+    'Remove the `remove()` method, same API unchanged.',
+  );
+  assert.equal(briefWords(refactor).includes('remove'), false);
+
+  const risky = CLEAN.replace(
+    'A request to a moved page keeps its query string.',
+    'The clearCompleted action deletes the completed tasks from stored data.',
+  );
+  const words = briefWords(risky);
+  assert.equal(words.includes('deletes'), true);
+  assert.equal(words.includes('tasks'), true);
+  assert.equal(words.includes('clearcompleted'), false, 'the identifier is stripped');
 },
 });

@@ -93,7 +93,7 @@ function matchesPath(patterns, path) {
 }
 
 // A token equals the lowercased pattern or starts with it.
-function matchesWord(patterns, word) {
+export function matchesWord(patterns, word) {
   const token = String(word).toLowerCase();
   return patterns.some((pattern) => token === pattern || token.startsWith(pattern));
 }
