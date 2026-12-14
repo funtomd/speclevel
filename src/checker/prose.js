@@ -33,12 +33,21 @@ const TRAILING = /[`"')\]>,;.]+$/;
 
 const PROSE_CODE_MESSAGE = 'a fenced block appears outside the verification and diagnosis blocks';
 
+// A declaration span: `(check: ...)` or `(bound: ...)`, the two forms a criterion uses to name what
+// compares it. The span is a declaration, not prose, so the path inside it is never a `PROSE_PATH`
+// subject - the tool's own advice to write `(bound: <path>)` must not be reported as a path in prose.
+const DECLARATION = /\(\s*(?:check|bound):[^)]*\)/g;
+
+function withoutDeclarations(line) {
+  return line.replace(DECLARATION, '');
+}
+
 function taskPathMessage(token) {
   return `path \`${token}\` appears outside a file, output or input line`;
 }
 
 function briefPathMessage(token) {
-  return `path \`${token}\` appears outside the verification, diagnosis or check reference`;
+  return `path \`${token}\` appears outside the verification, diagnosis or check declaration`;
 }
 
 // Strip the wrapping characters the contract names, then the trailing full
@@ -146,7 +155,7 @@ export function checkTaskBlock(text, options = {}) {
     defaultFile: 'tasks.md',
     scanned: (line) => !TASK_CARRIER.test(line),
     observe: (line) => !TASK_CARRIER.test(line),
-    strip: (line) => line,
+    strip: withoutDeclarations,
     pathMessage: taskPathMessage,
   });
 }
@@ -155,8 +164,8 @@ export function checkTaskBlock(text, options = {}) {
  * Check a brief body, the text after its frontmatter.
  *
  * Only `## Behaviour` and `## Acceptance` are scanned. The `## Verification`
- * and `## Diagnosis` blocks are carriers, as is the `(check: ...)` span of an
- * acceptance item, which is removed before the line is read as prose.
+ * and `## Diagnosis` blocks are carriers, as is the `(check: ...)` or `(bound: ...)`
+ * span of an acceptance item, which is removed before the line is read as prose.
  */
 export function checkBriefBody(text, options = {}) {
   let section = null;
@@ -173,7 +182,7 @@ export function checkBriefBody(text, options = {}) {
       }
       return scanned();
     },
-    strip: (line) => line.replace(/\(\s*check:[^)]*\)/g, ''),
+    strip: withoutDeclarations,
     pathMessage: briefPathMessage,
   });
 }

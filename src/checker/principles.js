@@ -1,10 +1,13 @@
 // `principles.md` checker: the rule grammar and the six mechanical checks.
 //
-// Pure by contract: text in, findings out. The repository is read through the
-// Tree port, so this module imports neither `node:fs` nor `node:child_process`.
+// Pure by contract: text in, findings out, and the repository read only through the Tree port. The
+// one file read outside that port is the register template the package ships (`assets/templates/`),
+// which no project copy can stand in for: it is what tells an untouched register from a filled one.
 // The forbidden-name list is data in the principles contract and is read from it
 // on every call; no name is typed in this module (see
 // specs/speclevel-mvp/contracts/principles.md, "### Forbidden names, as data").
+
+import { readFileSync } from 'node:fs';
 
 import { makeFinding } from '../findings.js';
 import { ARTIFACTS, isSpecDir } from './discover.js';
@@ -60,6 +63,23 @@ const PASSED = /^pass\s*:\s*(.*)$/;
 // `<state this project's dependency rule>`. A statement or a waived reason that still holds one is
 // the template text, not an answer.
 const TEMPLATE_PLACEHOLDER = /<[^<>\n]+>/;
+
+// The register `speclevel init` copies into a project, read from the package itself and once, like
+// the version: an untouched register is recognised by holding the shipped statements, and a project's
+// own copy is never the comparison. A package without the asset compares nothing.
+const SHIPPED_TEMPLATE_URL = new URL('../../assets/templates/principles.md', import.meta.url);
+let shippedStatements;
+
+function shippedTemplateStatements() {
+  if (shippedStatements === undefined) {
+    try {
+      shippedStatements = readRules(readFileSync(SHIPPED_TEMPLATE_URL, 'utf8')).map((rule) => rule.statement);
+    } catch {
+      shippedStatements = [];
+    }
+  }
+  return shippedStatements;
+}
 
 const CYRILLIC = /[\u0400-\u04FF]/;
 // A localised artefact: the Russian README beside the English one, and the
@@ -588,6 +608,15 @@ function compareFindings(a, b) {
   return 0;
 }
 
+// Whether a register is still the one the package ships: every rule carries the shipped statement for
+// its slot, so nothing has been replaced yet. A package without the asset compares nothing.
+function isShippedTemplate(rules) {
+  const statements = shippedTemplateStatements();
+  return statements.length > 0
+    && rules.length === statements.length
+    && rules.every((rule, index) => rule.statement === statements[index]);
+}
+
 /**
  * Check one `principles.md` text and return its findings, sorted by file, then
  * line (null first), then code.
@@ -631,15 +660,29 @@ export function checkPrinciples(options = {}) {
     );
   }
 
+  // The register `init` just wrote is reported once, as a register: six per-rule placeholders on a file
+  // the tool itself created are noise an author cannot see their own findings through. One rule edited
+  // and the per-rule findings below apply exactly as before, so no boilerplate is waived silently.
+  const shippedTemplate = isShippedTemplate(rules);
+  if (shippedTemplate) {
+    push(
+      'PRINCIPLE_TEMPLATE_UNFILLED',
+      null,
+      `${file} is still the shipped template; replace each rule's statement with this project's own`,
+    );
+  }
+
   for (const rule of rules) {
     const statementPlaceholder = /<[^<>\n]+>/.exec(rule.statement);
-    if (rule.statement.includes('NEEDS CLARIFICATION')) {
+    // A register that is still the template names itself once, above; every other register keeps the
+    // per-rule placeholder, so an edited slot can never hide behind the boilerplate around it.
+    if (!shippedTemplate && rule.statement.includes('NEEDS CLARIFICATION')) {
       push(
         'PRINCIPLE_PLACEHOLDER',
         rule.line,
         `principle ${rule.number} (${rule.title}) still holds the placeholder "NEEDS CLARIFICATION"`,
       );
-    } else if (statementPlaceholder !== null) {
+    } else if (!shippedTemplate && statementPlaceholder !== null) {
       push(
         'PRINCIPLE_PLACEHOLDER',
         rule.line,

@@ -12,7 +12,9 @@
 // frontmatter and moves a `grilled` specification to `approved` — the behaviour `record` has, so the
 // normal flow needs no separate `record`. The command never writes the round itself; the agent wrote
 // it, and `review` copies it. A ledger with no round, or a round that is not `APPROVED`, falls through
-// to the door exactly as before, and `record` stays the explicit verb for a hand-written round.
+// to the door exactly as before, and `record` stays the explicit verb for a hand-written round. The
+// state is judged on every path before anything is written: a recording round on a `draft` is
+// `E_REVIEW_STATE`, because recording approves text and only the door may open a draft.
 //
 // The command names the agent rather than the skill on purpose: the gate is a separate agent in a
 // child session, with no context of the author it judges, and that isolation is the whole point of
@@ -195,6 +197,17 @@ function ordinalOf(state) {
   return index === -1 ? null : index;
 }
 
+// The refusal a recording round raises for a specification the review gate has not opened: a draft is
+// not a reviewable text yet, and a round recorded on one would approve what no round could have read.
+// Same code and shape as the closing kind's, so one state rule covers both acts.
+function draftRefusal(slug) {
+  return refusal(
+    'E_REVIEW_STATE',
+    `review ${slug}: the status is "draft", earlier than "grilled"`,
+    `speclevel review ${slug}`,
+  );
+}
+
 // The refusal the closing kind raises: the fixed verbs of contracts/lifecycle.md, with the one that
 // can still move a specification forward when there is one.
 function closingRefusal(slug, status) {
@@ -314,6 +327,18 @@ export async function run(name, argv, globals = {}) {
     ? parsed.fields.status.trim()
     : null;
 
+  // The state is judged before anything is written, whichever kind and flags were given: an artifact
+  // whose block does not parse is refused on both paths, and a recording round needs a state the gate
+  // has opened. The order is the point - the recording path used to run before this check and could
+  // approve a draft no round had read.
+  if (!parsed.ok) {
+    throw refusal(
+      'E_REVIEW_STATE',
+      `review ${specName}: the primary artifact does not parse`,
+      `speclevel check ${spec.dir}`,
+    );
+  }
+
   if (kind === KIND_CLOSE) {
     if (status !== 'in-progress') {
       throw closingRefusal(specName, status);
@@ -333,26 +358,22 @@ export async function run(name, argv, globals = {}) {
     const reviewFile = path.resolve(projectRoot, spec.dir, REVIEW_FILE);
     writeAtomic(reviewFile, appendRound(spec.files.review, closingRoundText(number, date, reviewer, selfReviewText)));
   } else {
+    if (ordinalOf(status) === null) {
+      throw textRefusal(specName, status);
+    }
     // `review` records its own round: when the ledger already carries an `APPROVED` round with zero
     // blockers and the caller passes the scope, the same verb copies the round into the fields the
     // merge gate reads and moves a `grilled` specification to `approved`. The command never writes
     // the round itself — the agent wrote it — and a ledger with no round or no approval falls through
-    // to the door exactly as before. `record` stays the explicit verb for a hand-written round.
+    // to the door exactly as before. `record` stays the explicit verb for a hand-written round. A
+    // draft is refused here rather than moved: recording approves text a round has not been run on.
     if (scopeFlag !== undefined && approvingRound(typeof spec.files.review === 'string' ? spec.files.review : '')) {
+      if (status === 'draft') {
+        throw draftRefusal(specName);
+      }
       const scope = scopePaths(scopeFlag);
       out(recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' }));
       return EXIT_OK;
-    }
-    if (!parsed.ok) {
-      throw refusal(
-        'E_REVIEW_STATE',
-        `review ${specName}: the primary artifact does not parse`,
-        `speclevel check ${spec.dir}`,
-      );
-    }
-    const at = ordinalOf(status);
-    if (at === null) {
-      throw textRefusal(specName, status);
     }
     // The text gate opens at `grilled`, and review is the verb that opens it: a draft moves forward
     // here instead of being refused with a step the caller would only run to come back. The move is

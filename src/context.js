@@ -44,6 +44,35 @@ function isContractRef(target) {
   return name !== '.' && name !== '..';
 }
 
+// A contract one of the task's lines names, as the specification-relative path the bundle reads:
+// `contracts/<name>.md` as written, or rooted at the project (`specs/<spec>/contracts/<name>.md`), the
+// same two spellings the scope comparison accepts. Anything else names no contract of this unit.
+export function contractRefOf(target, specDir) {
+  const raw = asText(target).replace(/\\/g, '/').replace(/^\.\//, '');
+  const dir = normalizeDir(specDir);
+  const at = dir === '' ? -1 : raw.indexOf(`${dir}/`);
+  const path = at === -1 ? raw : raw.slice(at + dir.length + 1);
+  return isContractRef(path) ? path : null;
+}
+
+// The contracts a task names, on its `Files:` line and on its `Inputs:` line - both are paths it
+// reads, so both count - in the order it names them and without duplicates. The one rule the bundle
+// builders of `context`, `claim` and `start` all read a task's contracts by.
+export function taskContractRefs(task, specDir) {
+  const named = [
+    ...(task && Array.isArray(task.files) ? task.files : []),
+    ...(task && Array.isArray(task.inputs) ? task.inputs : []),
+  ];
+  const refs = [];
+  for (const target of named) {
+    const ref = contractRefOf(target, specDir);
+    if (ref !== null && !refs.includes(ref)) {
+      refs.push(ref);
+    }
+  }
+  return refs;
+}
+
 // The task's own lines `block.start..block.end`, 1-based and inclusive, as one
 // LF-normalised string.
 function taskBlockText(taskText, task) {
@@ -252,23 +281,27 @@ function selectCommands(architectureText, title) {
 // The contracts the task names: existing ones verbatim, and the names of those
 // that are absent so the section can say so instead of refusing. A task names a contract on its
 // `Files:` line or on its `Inputs:` line, and both are paths it reads, so both count.
-function selectContracts(files, contractTexts) {
+function selectContracts(files, contractTexts, specDir) {
   const byPath = new Map();
   for (const entry of contractTexts) {
     if (entry && typeof entry.path === 'string') {
-      byPath.set(entry.path, asText(entry.text));
+      const ref = contractRefOf(entry.path, specDir);
+      if (ref !== null) {
+        byPath.set(ref, asText(entry.text));
+      }
     }
   }
   const included = [];
   const absent = [];
   for (const target of files) {
-    if (!isContractRef(target)) {
+    const ref = contractRefOf(target, specDir);
+    if (ref === null) {
       continue;
     }
-    if (byPath.has(target)) {
-      included.push({ path: target, text: byPath.get(target) });
+    if (byPath.has(ref)) {
+      included.push({ path: ref, text: byPath.get(ref) });
     } else {
-      absent.push(target);
+      absent.push(ref);
     }
   }
   return { included, absent };
@@ -401,7 +434,7 @@ export function buildBundle(options = {}) {
   const selection = requirementSelection(blockText, task);
   const requirementBlocks = selectRequirements(intentText, selection);
   const architecture = selectArchitecture(architectureText, taskFiles);
-  const contracts = selectContracts(dedupe([...taskFiles, ...taskInputs]), contractTexts);
+  const contracts = selectContracts(dedupe([...taskFiles, ...taskInputs]), contractTexts, specDir);
   // The task's own `## Verification` section is the one that proves it, so its commands come first;
   // the architecture's section follows as the specification-wide fallback, and the heading names the
   // document the commands came from.

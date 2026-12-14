@@ -110,7 +110,7 @@ test('a fresh spec is clean apart from the placeholders the author must fill', (
         'GRILL_UNANSWERED',
         'INTENT_CHECK_UNNAMED',
         'INTENT_PLACEHOLDER',
-        'PRINCIPLE_PLACEHOLDER',
+        'PRINCIPLE_TEMPLATE_UNFILLED',
         'TASK_STATUS',
       ],
       'only the template placeholders the author must fill remain',

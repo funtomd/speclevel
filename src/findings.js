@@ -238,6 +238,10 @@ const ERROR_TABLE = [
   // changes after that requirement shipped.
   ['PRINCIPLE_SCOPE_UNUSED', 'warn'],
   ['AMEND_HEADER_DRIFT', 'critical'],
+  // From the flow/selfcheck unit, appended last because it is the newest code: a register whose every
+  // rule still carries the statement the shipped template gives it is one warning about the register,
+  // not six about its rules, so an author sees their own findings through the boilerplate.
+  ['PRINCIPLE_TEMPLATE_UNFILLED', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(

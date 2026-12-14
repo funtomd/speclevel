@@ -136,7 +136,7 @@ test('a fenced block in a criterion is one PROSE_CODE and its interior is not sc
   assert.match(findings[0].message, /fenced block/);
 });
 
-test('a brief reports a path in Behaviour and in an acceptance item, not in Out of Scope, Verification or a check reference', () => {
+test('a brief reports a path in Behaviour and in an acceptance item, not in Out of Scope, Verification or a check declaration', () => {
   const lines = [
     '# Brief: keep the query string',
     '',
@@ -167,7 +167,7 @@ test('a brief reports a path in Behaviour and in an acceptance item, not in Out 
     ['PROSE_PATH', 7],
     ['PROSE_PATH', 12],
   ]);
-  assert.match(findings[0].message, /outside the verification, diagnosis or check reference/);
+  assert.match(findings[0].message, /outside the verification, diagnosis or check declaration/);
   assert.match(findings[0].message, /src\/link\.js/);
   assert.match(findings[1].message, /src\/value\.js/);
 });

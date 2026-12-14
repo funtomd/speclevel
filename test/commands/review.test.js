@@ -441,9 +441,9 @@ test('review still refuses a scope that genuinely omits a path', async () => {
 });
 
 // The recording path judges the state: an APPROVED round copied onto a `draft` would approve a
-// specification that was never grilled, so the same refusal `record` raises stops it before a byte
-// is written. The code path was right but unpinned; this pins it.
-test('review --scope on a draft refuses R_NOT_GRILLED and writes nothing', async () => {
+// specification that was never grilled, so the verb's own state refusal stops it before a byte is
+// written - the same code and shape every other state refusal of this verb uses.
+test('review --scope on a draft refuses E_REVIEW_STATE and writes nothing', async () => {
   const dir = project();
   try {
     write(dir, 'specs/draft/review.md', APPROVED_ROUND);
@@ -452,8 +452,9 @@ test('review --scope on a draft refuses R_NOT_GRILLED and writes nothing', async
     await assert.rejects(
       reviewRun('review', ['draft', '--scope', 'intent.md', '--agreed-by', 'alex'], { dir, out: sink.out }),
       (error) => {
-        assert.equal(error.code, 'R_NOT_GRILLED');
-        assert.equal(error.exit, 2);
+        assert.equal(error.code, 'E_REVIEW_STATE');
+        assert.equal(error.exit, 1);
+        assert.match(error.description, /^review draft: the status is "draft", earlier than "grilled"/);
         return true;
       },
     );
