@@ -21,6 +21,8 @@ const ALL_SECTIONS = [
   'model body',
   '## Error Model',
   'errors body',
+  '## Verification',
+  'verification body',
   '## CLI Surface',
   'cli body',
   '## Testing Strategy',
@@ -110,10 +112,41 @@ test('required sections match by heading prefix and are case sensitive', () => {
     'Components',
     'Data Model',
     'Error Model',
-    'CLI Surface',
     'Testing',
   ]);
-  assert.deepEqual(HEAVY_SECTIONS, [...REQUIRED_SECTIONS, 'Seams']);
+  assert.deepEqual(HEAVY_SECTIONS, [...REQUIRED_SECTIONS, 'Verification', 'Seams']);
+});
+
+test('the command surface is optional and the verification section is demanded of a heavy one', () => {
+  const tree = createMemoryTree({});
+  const noCli = [
+    '## Components',
+    '## Data Model',
+    '## Error Model',
+    '## Verification',
+    '## Testing',
+    '## Seams',
+  ].join('\n');
+  assert.deepEqual(
+    checkArchitecture({ text: noCli, tree, dir: 'specs/x', declared: 'heavy' }),
+    [],
+    'a heavy architecture with Verification and no CLI Surface passes',
+  );
+
+  const cliNoVerification = [
+    '## Components',
+    '## Data Model',
+    '## Error Model',
+    '## CLI Surface',
+    '## Testing',
+    '## Seams',
+  ].join('\n');
+  assert.deepEqual(
+    checkArchitecture({ text: cliNoVerification, tree, dir: 'specs/x', declared: 'heavy' })
+      .map((finding) => [finding.code, finding.message]),
+    [['ARCH_MISSING_SECTION', 'architecture.md has no "Verification" section']],
+    'a command surface does not stand in for the section that proves the work',
+  );
 });
 
 test('the seam section is demanded only when the primary artifact declares kind: heavy', () => {
@@ -200,13 +233,12 @@ test('findings are ordered by line (null first) then code', () => {
     'ARCH_MISSING_SECTION',
     'ARCH_MISSING_SECTION',
     'ARCH_MISSING_SECTION',
-    'ARCH_MISSING_SECTION',
     'ARCH_UNREFERENCED_CONTRACT',
     'ARCH_UNKNOWN_CONTRACT',
   ]);
   assert.deepEqual(
     findings.map((finding) => finding.line),
-    [null, null, null, null, null, 2],
+    [null, null, null, null, 2],
   );
   for (const finding of findings) {
     assert.equal(finding.severity, severityOf(finding.code));

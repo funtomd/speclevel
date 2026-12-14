@@ -700,12 +700,16 @@ export function checkPrinciples(options = {}) {
     );
   }
 
-  // The register `init` just wrote is reported once, as a register: six per-rule placeholders on a file
-  // the tool itself created are noise an author cannot see their own findings through. One rule edited
-  // and the per-rule findings below apply exactly as before, so no boilerplate is waived silently.
-  // The warning waits for approval: before that the project's own rules are not known yet.
+  // The register `init` writes ships six filled defaults, so an untouched copy is the project's own
+  // register, not an unfinished one: the warning belongs to a build whose shipped template still holds
+  // an angle-bracket slot for the author to replace. A project that edits a rule keeps the per-rule
+  // placeholder finding below exactly as it was, so a slot it writes itself is still a finding.
   const shippedTemplate = isShippedTemplate(rules);
-  if (shippedTemplate && registerMatters(input.statuses)) {
+  const shippedUnfilled = shippedTemplate
+    && shippedTemplateStatements().some(
+      (statement) => TEMPLATE_PLACEHOLDER.test(statement) || statement.includes('NEEDS CLARIFICATION'),
+    );
+  if (shippedUnfilled && registerMatters(input.statuses)) {
     push(
       'PRINCIPLE_TEMPLATE_UNFILLED',
       null,
@@ -716,8 +720,15 @@ export function checkPrinciples(options = {}) {
   for (const rule of rules) {
     const statementPlaceholder = /<[^<>\n]+>/.exec(rule.statement);
     // A register that is still the template names itself once, above; every other register keeps the
-    // per-rule placeholder, so an edited slot can never hide behind the boilerplate around it.
-    if (!shippedTemplate && rule.statement.includes('NEEDS CLARIFICATION')) {
+    // per-rule placeholder, so an edited slot can never hide behind the boilerplate around it. An
+    // empty statement is the same defect at its far end: a rule with no sentence states nothing.
+    if (!shippedTemplate && rule.statement.trim() === '') {
+      push(
+        'PRINCIPLE_PLACEHOLDER',
+        rule.line,
+        `principle ${rule.number} (${rule.title}) has no statement; write the one sentence this project keeps`,
+      );
+    } else if (!shippedTemplate && rule.statement.includes('NEEDS CLARIFICATION')) {
       push(
         'PRINCIPLE_PLACEHOLDER',
         rule.line,

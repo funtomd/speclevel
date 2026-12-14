@@ -193,8 +193,9 @@ semantic round. `amendments/` and `deviations.md` record a change to a specifica
 approved.
 
 The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
-rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
-rollout and rollback — and the grammar accepts five to nine. A project adds the rules its own work
+filled rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
+rollout and rollback — and the grammar accepts five to nine. They are defaults a project can keep as
+they stand, and a project replaces the ones it decides differently or adds the rules its own work
 needs after the sixth, each with its own `review` question: observability, data and migrations, and
 language are the three the shipped register leaves out, because they did not earn their cost in the
 measurement rather than because they do not matter.
@@ -252,8 +253,10 @@ integration files for the version the binary ships, prints both versions and lea
 changed alone until `--force` names it, and `close <name>`, which marks a finished specification
 `done`. `status <name> <state>`
 is still the transition. The normal flow reaches `approved` through `review <name> --scope <paths>
---agreed-by <id>`, which copies the round the reviewing agent wrote and, on `APPROVED` with zero
-blockers, moves a `grilled` specification to `approved` under that attestor and the round's date.
+--agreed-by <id>`, which copies the round the reviewing agent wrote — its verdict, blockers, reviewer
+and date, approved or not — and, on `APPROVED` with zero blockers, moves a `grilled` specification to
+`approved` under that attestor and the round's date. A round that is not an approval is recorded the
+same way and leaves the status where the review found it, so no round lives only in the ledger.
 `record <name> --scope <paths> --agreed-by <id>` copies the last review round into the frontmatter and
 does the same for a round written by hand or by another agent, so the state it produces passes `check`
 and is accepted by `start`; a specification already past `approved`

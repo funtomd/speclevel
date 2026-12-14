@@ -177,6 +177,10 @@ const PENDING = {
   // carries, so no fixture of this corpus can produce it. It stays in the ledger rather than in a
   // fixture.
   RUN_REDUNDANT_CHECK: 0,
+  // The register warning survives for a build whose shipped `principles.md` still carries a slot. This
+  // package ships six filled defaults, so no fixture tree can be "the shipped template with a slot" and
+  // no fixture produces the code; a project's own slot is `PRINCIPLE_PLACEHOLDER`, which has one.
+  PRINCIPLE_TEMPLATE_UNFILLED: 0,
 };
 
 function producedCodes() {

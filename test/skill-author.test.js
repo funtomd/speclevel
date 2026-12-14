@@ -123,6 +123,14 @@ test('the loop is a rule: every block, then one whole-specification check, then 
   assert.match(skill, /a tool for\s+reading a single finding, never a step of the loop/);
 });
 
+test('the loop block names the explicit grilled step and the review path beside it', () => {
+  const loop = fencedBlocks(skill).find((fence) => fence.includes('speclevel new <slug>'));
+  assert.ok(loop, 'the heavy loop is the one the procedure opens with');
+  assert.match(loop, /^speclevel status <slug> grilled/m, 'the loop names status <slug> grilled');
+  assert.match(flatten(skill), /`review` opens the same state itself/, 'the loop says review opens it too');
+  assert.match(flatten(skill), /already grilled/, 'a repeated step says already grilled');
+});
+
 test('the prose rule keeps every path to the file and output lines', () => {
   assert.match(skill, /`Files:`, `Outputs:` and `Inputs:`/, 'the carriers of a path are named');
   assert.ok(skill.includes('`PROSE_PATH`'), 'the path rule names its finding');

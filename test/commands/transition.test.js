@@ -414,15 +414,49 @@ test('start without --branch is E_NO_BRANCH and exits 2', async () => {
   }
 });
 
-test('a backward status is E_TRANSITION and exits 1 without touching the file', async () => {
+test('a state earlier than the current one is E_TRANSITION and exits 1 without touching the file', async () => {
   const dir = project('approved');
   try {
     const before = read(dir, 'specs/demo/intent.md');
-    await assert.rejects(command(dir, 'status', ['demo', 'grilled']), (error) => {
+    await assert.rejects(command(dir, 'status', ['demo', 'draft']), (error) => {
       assert.equal(error.code, 'E_TRANSITION');
       assert.equal(error.exit, 1);
       return true;
     });
+    assert.equal(read(dir, 'specs/demo/intent.md'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// `status <spec> grilled` is the explicit step that opens the text gate, so a draft moves and a
+// specification already at that state answers "already" without a write - the one shape a caller
+// after `review` sees, since `review` opens the same state on its own path.
+test('status moves a draft to grilled, and the same call again says "already" and writes nothing', async () => {
+  const dir = project('draft');
+  try {
+    const first = await command(dir, 'status', ['demo', 'grilled']);
+    assert.equal(first.code, 0);
+    assert.equal(first.stdout, 'demo: draft -> grilled\n');
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: grilled$/m);
+
+    const before = read(dir, 'specs/demo/intent.md');
+    const second = await command(dir, 'status', ['demo', 'grilled']);
+    assert.equal(second.code, 0);
+    assert.equal(second.stdout, 'demo: already grilled\n');
+    assert.equal(read(dir, 'specs/demo/intent.md'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('status grilled on a specification past grilled is the same no-op, and writes nothing', async () => {
+  const dir = project('approved');
+  try {
+    const before = read(dir, 'specs/demo/intent.md');
+    const { code, stdout } = await command(dir, 'status', ['demo', 'grilled']);
+    assert.equal(code, 0, stdout);
+    assert.equal(stdout, 'demo: already grilled\n');
     assert.equal(read(dir, 'specs/demo/intent.md'), before);
   } finally {
     rmSync(dir, { recursive: true, force: true });

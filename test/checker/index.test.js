@@ -68,6 +68,10 @@ No stored data.
 
 One error code.
 
+## Verification
+
+npm test proves the answer is printed.
+
 ## CLI Surface
 
 One command.

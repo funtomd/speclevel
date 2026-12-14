@@ -72,7 +72,8 @@ function lineOf(text, needle) {
   return index + 1;
 }
 
-// The architecture file with four sections: no `Testing` and no `Seams`.
+// The architecture file with four sections: no `Testing` and no `Seams`. `Verification` is present,
+// because a heavy architecture owes it in either evidence mode.
 const ARCHITECTURE = `# Architecture: demo
 
 ## Components
@@ -86,6 +87,10 @@ No stored data.
 ## Error Model
 
 One code.
+
+## Verification
+
+npm test proves the answer is printed before every merge.
 
 ## CLI Surface
 

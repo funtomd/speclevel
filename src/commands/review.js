@@ -7,17 +7,19 @@
 // the only thing that may call a model. A verdict is a judgement, so the deterministic layer never
 // invents one.
 //
-// The same verb records the round it judged: when the ledger already carries an `APPROVED` round
-// with zero blockers and the caller passes `--scope`, `review` copies that round's fields into the
-// frontmatter and moves a `grilled` specification to `approved` — the behaviour `record` has, so the
-// normal flow needs no separate `record`. The command never writes the round itself; the agent wrote
-// it, and `review` copies it. A ledger it cannot copy — no round, an out-of-order ledger, a round with
-// no verdict or no date, a log no reader can make a round out of — is `E_REVIEW_NOT_RECORDED` and a
-// non-zero exit, because a door line printed over an empty frontmatter reads as a recorded round. A
-// round that exists but is not an approval keeps the door: a rejected round is copied by nobody, and
-// the gate is what the caller needs next. `record` stays the explicit verb for a hand-written round.
-// The state is judged on every path before anything is written: a recording round on a `draft` is
-// `E_REVIEW_STATE`, because recording approves text and only the door may open a draft.
+// The same verb records the round it judged: when the caller passes `--scope`, `review` copies the
+// last round's fields into the frontmatter the merge gate reads — its verdict, its blockers, its
+// reviewer and its date — and moves a `grilled` specification to `approved` only when that round is
+// an approval with zero blockers. The command never writes the round itself; the agent wrote it, and
+// `review` copies it, whether the verdict opened the gate or sent the work back. A ledger it cannot
+// copy — no round, an out-of-order ledger, a round with no verdict or no date, a log no reader can
+// make a round out of — is `E_REVIEW_NOT_RECORDED` and a non-zero exit, because a door line printed
+// over an empty frontmatter reads as a recorded round. Without `--scope` the door keeps its one line
+// when the ledger holds no round yet, and names `review <spec> --scope` when one exists that is not
+// an approval, so the step that writes the frontmatter is never left to guesswork. `record` stays the
+// explicit verb for a hand-written round. The state is judged on every path before anything is
+// written: a recording round on a `draft` is `E_REVIEW_STATE`, because recording approves text and
+// only the door may open a draft.
 //
 // The command names the agent rather than the skill on purpose: the gate is a separate agent in a
 // child session, with no context of the author it judges, and that isolation is the whole point of
@@ -47,6 +49,7 @@
 import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
+import { parseRounds } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
@@ -288,6 +291,26 @@ function closingRoundText(number, date, reviewer, selfReview) {
   return lines.join('\n');
 }
 
+// The last round of the ledger when it carries a judgement that is not an approval, or null: a door
+// with no round prints its line, and a door over a round that asks for another pass names the verb
+// that records it. `parseRounds` never throws, so a log this cannot read as a round keeps the door
+// instead of turning it into the refusal `--scope` raises.
+function unapprovedRound(reviewText) {
+  const rounds = parseRounds(typeof reviewText === 'string' ? reviewText : '');
+  const round = rounds.length === 0 ? null : rounds[rounds.length - 1];
+  if (round === null || round.verdict === null || round.verdict === 'APPROVED') {
+    return null;
+  }
+  return round;
+}
+
+// The line the door prints over a round it did not record: the round it sees, and the command that
+// writes it. The `--scope` verb names the paths the round read, so the caller supplies them.
+function unapprovedLine(slug, round) {
+  return `review ${slug} \u00b7 round ${round.number} \u00b7 verdict ${round.verdict}`
+    + ` \u00b7 record it with speclevel review ${slug} --scope <paths>\n`;
+}
+
 // The reason `--self-review` carries: mandatory, non-empty, and on one line, because it lands on one
 // field line of `review.md` and `close` compares it with its own `--reason`.
 function selfReviewReason(reason) {
@@ -379,33 +402,29 @@ export async function run(name, argv, globals = {}) {
     if (ordinalOf(status) === null) {
       throw textRefusal(specName, status);
     }
-    // `review` records its own round: when the ledger already carries an `APPROVED` round with zero
-    // blockers and the caller passes the scope, the same verb copies the round into the fields the
-    // merge gate reads and moves a `grilled` specification to `approved`. The command never writes
-    // the round itself — the agent wrote it — and a round it cannot copy is a refusal, never a door
-    // line: the frontmatter stays empty, so an exit 0 would report a recording that did not happen. A
-    // round that exists and is not an approval keeps the door, because a rejection is copied by
-    // nobody and the gate is what the caller needs next. A draft is refused here rather than moved:
-    // recording approves text a round has not been run on.
+    // `review` records its own round: when the caller passes the scope, the same verb copies the last
+    // round into the fields the merge gate reads — the verdict, the blockers, the reviewer and the
+    // date, approved or not — and moves a `grilled` specification to `approved` only when that round
+    // is an approval with zero blockers. The command never writes the round itself — the agent wrote
+    // it — and a round it cannot copy is a refusal, never a door line: the frontmatter stays empty, so
+    // an exit 0 would report a recording that did not happen. A draft is refused here rather than
+    // moved: a recorded round on a draft would open a gate no round was let through.
     if (scopeFlag !== undefined) {
       if (status === 'draft') {
         throw draftRefusal(specName);
       }
-      let round;
       try {
-        round = lastRound(typeof spec.files.review === 'string' ? spec.files.review : '');
+        lastRound(typeof spec.files.review === 'string' ? spec.files.review : '');
       } catch (error) {
         if (error instanceof CliError) {
           throw notRecorded(specName, error.description);
         }
         throw error;
       }
-      if (round.verdict === 'APPROVED' && round.blockers === 0) {
-        const scope = scopePaths(scopeFlag);
-        const line = recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' });
-        emitResult(out, json, { ...resultPayload(specName, kind, artifact), record: line.trim() }, line);
-        return EXIT_OK;
-      }
+      const scope = scopePaths(scopeFlag);
+      const line = recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' });
+      emitResult(out, json, { ...resultPayload(specName, kind, artifact), record: line.trim() }, line);
+      return EXIT_OK;
     }
     // The text gate opens at `grilled`, and review is the verb that opens it: a draft moves forward
     // here instead of being refused with a step the caller would only run to come back. The move is
@@ -425,6 +444,25 @@ export async function run(name, argv, globals = {}) {
       if (moved.changed) {
         writeAtomic(path.resolve(projectRoot, spec.dir, primary.file), moved.text);
       }
+    }
+    // A round the ledger already carries and the caller did not record is named in one line, with
+    // the verb that writes it: a verdict of CHANGES REQUESTED is a step of the loop, not a closed
+    // door, and the merge gate reads the fields only once they are copied.
+    const pending = unapprovedRound(spec.files.review);
+    if (pending !== null) {
+      const fix = `speclevel review ${specName} --scope <paths>`;
+      emitResult(
+        out,
+        json,
+        {
+          ...resultPayload(specName, kind, artifact),
+          round: pending.number,
+          verdict: pending.verdict,
+          record: fix,
+        },
+        unapprovedLine(specName, pending),
+      );
+      return EXIT_OK;
     }
   }
 

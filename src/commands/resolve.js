@@ -16,9 +16,12 @@
 //     first row of the file;
 //   * a text that matches no row is read by the keyword rule the same file holds (`keywords`), which
 //     maps the first intent word it finds to one verb and says which word matched; the rows are
-//     checked in the file's order, so a text carrying two intents takes the earlier row;
-//   * a text that matches neither a phrase nor a keyword is not guessed: the result is the verb list
-//     with one question.
+//     checked in the file's order, so a text carrying two intents takes the earlier row, and the
+//     defect row sits first so a defect is never read as a feature;
+//   * a text carrying no intent word is a feature request unless a defect word named it above: it
+//     resolves to `new` with a slug built from its object, and a text made only of filler words -
+//     the articles, `to`, `every`, `each`, `becomes` - names no object and keeps the verb list with
+//     one question rather than inventing a slug.
 //
 // The command writes nothing and creates nothing. A lane whose verb acts on a named specification
 // is read from that specification's own kind, the same fact the `lane` verb reads, through
@@ -38,11 +41,12 @@ import { NAME_PATTERN } from './new.js';
 
 const PHRASES_URL = new URL('../verbs/phrases.json', import.meta.url);
 
-// The healing words of the slug derivation, spelled out by the contract: a word in this set never
-// reaches a derived slug.
+// The healing words of the slug derivation: a word in this set never reaches a derived slug. The
+// contract names the articles and the filler beside them - `every`, `each` and `becomes` name no
+// object on their own, so a request keeps its verb and its object and nothing else.
 const STOP_WORDS = new Set([
   'a', 'an', 'the', 'this', 'that', 'it', 'for', 'from', 'our', 'and', 'to', 'of', 'in', 'on',
-  'please', 'let', 'us',
+  'please', 'let', 'us', 'every', 'each', 'becomes',
 ]);
 
 // A slug is cut to four words and to this many characters, both stated by the contract.
@@ -142,10 +146,11 @@ export function deriveSlug(text) {
   return slug === '' ? null : slug;
 }
 
-// The slug of a keyword inference: the words that name the subject, without the words that named the
-// intent (`fix the broken undo` is the `fix` verb and the `undo` subject) and without the healing
-// words. A text made only of its own intent words falls back to the plain derivation, so `fix the bug`
-// still names a slug the verb can be run with.
+// The slug of a request: the words that name its object, without the words that named the intent
+// (`fix the broken undo` is the `fix` verb and the `undo` object), without the healing words and
+// without a leading gerund, because "Removing a task" is a request about the task. A text made only
+// of its own intent words falls back to the plain derivation, so `fix the bug` still names a slug the
+// verb can be run with.
 export function deriveSubjectSlug(text, words) {
   const intent = new Set(
     (Array.isArray(words) ? words : [])
@@ -154,12 +159,15 @@ export function deriveSubjectSlug(text, words) {
   );
   const kept = normalise(text)
     .split(' ')
-    .filter((word) => word !== '' && !STOP_WORDS.has(word) && !intent.has(word))
-    .slice(0, SLUG_WORDS);
-  if (kept.length === 0) {
+    .filter((word) => word !== '' && !STOP_WORDS.has(word) && !intent.has(word));
+  const object = kept.length > 1 && kept[0].endsWith('ing') && kept[0].length > 4
+    ? kept.slice(1)
+    : kept;
+  const chosen = object.slice(0, SLUG_WORDS);
+  if (chosen.length === 0) {
     return deriveSlug(text);
   }
-  const slug = kept.join('-').slice(0, SLUG_MAX).replace(/-+$/, '');
+  const slug = chosen.join('-').slice(0, SLUG_MAX).replace(/-+$/, '');
   return slug === '' ? deriveSlug(text) : slug;
 }
 
@@ -207,27 +215,44 @@ export function resolveText(rawText, options = {}) {
   const hits = bestHits(normalisedText, families);
   if (hits.length === 0) {
     // No stored phrase carries the text, so the keyword rule reads it: the verb it names, the slug
-    // the text derives once its own intent words are set aside, and one line saying which word
-    // matched. A text the rule does not read keeps today's answer.
+    // the request's object derives, and one line saying which word matched. A text carrying no intent
+    // word is still a request: the defect row above catches a defect, and everything else is a `new`
+    // feature. A text whose every word is filler names no object, so it keeps today's answer.
     const rows = Array.isArray(settings.keywords) ? settings.keywords : keywordRows();
     const hit = keywordHit(normalisedText, rows);
-    if (hit === null) {
-      const verbs = verbCommands();
-      return {
-        verb: null,
-        slug: null,
-        lane: null,
-        line: null,
-        matched: null,
-        inferred: true,
-        question: `no verb matches "${text}"; name one of: ${verbs.join(', ')}`,
-        verbs,
-        note: null,
-      };
-    }
     const given = typeof settings.slug === 'string' && NAME_PATTERN.test(settings.slug)
       ? settings.slug
       : null;
+    if (hit === null) {
+      const slug = given ?? deriveSubjectSlug(text, []);
+      if (slug === null) {
+        const verbs = verbCommands();
+        return {
+          verb: null,
+          slug: null,
+          lane: null,
+          line: null,
+          matched: null,
+          inferred: true,
+          question: `no verb matches "${text}"; name one of: ${verbs.join(', ')}`,
+          verbs,
+          note: null,
+        };
+      }
+      return {
+        verb: 'new',
+        slug,
+        // A keyword row names a verb, not a lane: the lane is read from the specification the verb
+        // acts on, which this rule does not know yet.
+        lane: null,
+        line: makeLine('new', slug, null),
+        matched: null,
+        inferred: true,
+        question: null,
+        verbs: [],
+        note: 'no stored phrase matched; no defect word, so new',
+      };
+    }
     const slug = given ?? deriveSubjectSlug(text, hit.words);
     const question = slug === null
       ? `"${text}" resolves to ${hit.verb}, but no slug could be derived; name a slug`

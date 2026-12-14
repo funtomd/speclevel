@@ -24,6 +24,7 @@ lane, in order:
 speclevel new <slug>
 speclevel spec <slug>                        # write every block of the artifact
 speclevel check specs/<slug> --all           # one whole-specification check
+speclevel status <slug> grilled              # or `review` below, which opens the same gate itself
 speclevel review <slug>                      # the reviewing agent writes the round
 speclevel start <slug> --branch <branch>
 speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
@@ -32,17 +33,24 @@ speclevel review <slug> --close --owner <name>  # the closing round, once every 
 speclevel close <slug>                       # after the last task
 ```
 
+`status <slug> grilled` is the explicit step that opens the text gate; `review` opens the same state
+itself when the specification is still a `draft`, under the same grill lock, so a loop that runs
+`review` first reaches `grilled` without a second call, and a specification already at `grilled` or
+later answers `<slug>: already grilled` and writes nothing. The two paths reach one state; they differ
+only in whether the author names the move.
+
 The light lane runs the same loop at its own weight: `speclevel new <slug> --kind light`, then
 `speclevel task <slug>` or `speclevel fix <slug>` writes the brief and its plan, and the same
-`check --all`, `review`, `start`, per task `claim --next` then work then `done`, and `review --close`
-then `close <slug>` after the last task. When no second reviewer exists, `close <slug> --self-review
---reason "<why>"` closes the specification in one call and records the reason.
+`check --all`, `status <slug> grilled` or `review`, `start`, per task `claim --next` then work then
+`done`, and `review --close` then `close <slug>` after the last task. When no second reviewer exists,
+`close <slug> --self-review --reason "<why>"` closes the specification in one call and records the
+reason.
 
-Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
-moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
-block and never as a substitute for reading a finding, and the same check runs again only after a
-finding it reported was fixed in the block that owns it. `record` is for a round written by hand. An
-extra `check` with nothing fixed in between is `RUN_REDUNDANT_CHECK`, a defect of the run, not a step.
+Three verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `check`
+runs only as `check --all`, never per block and never as a substitute for reading a finding, and the
+same check runs again only after a finding it reported was fixed in the block that owns it. `record`
+is for a round written by hand. An extra `check` with nothing fixed in between is `RUN_REDUNDANT_CHECK`
+- a defect of the run, not a step.
 
 ## Before the first block
 

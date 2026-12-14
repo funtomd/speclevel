@@ -127,9 +127,10 @@ test('the alias `implement` resolves to `go`', () => {
   assert.equal(resolution.matched, 'implement');
 });
 
-// Requirement 2.4: no row means the verb list and one question, and never a guess.
+// Requirement 2.4: a text made only of filler words names no object, so it keeps the verb list and
+// one question, and never a guessed verb.
 test('a text that matches no row returns the verb list with one question and no verb', () => {
-  const resolution = resolveText('\u0434\u043e\u0431\u0430\u0432\u044c \u043c\u0438\u0433\u0440\u0430\u0446\u0438\u044e \u0442\u043e\u043a\u0435\u043d\u043e\u0432', { families: phraseFamilies(PHRASES) });
+  const resolution = resolveText('a an the to every each becomes', { families: phraseFamilies(PHRASES) });
   assert.equal(resolution.verb, null);
   assert.equal(resolution.slug, null);
   assert.equal(resolution.line, null);
@@ -299,11 +300,47 @@ test('the keyword slug is derived from the text, not a constant', () => {
   );
 });
 
-test('a text no phrase and no keyword carries keeps the verb list and one question', () => {
-  const resolution = resolveText('a sentence no row carries', { families: phraseFamilies(PHRASES) });
+// A request made only of filler words names no object: it is the one text that still asks, because a
+// slug derived from `the` or `to` would be a guess with nothing behind it.
+const FILLER_ONLY = 'the a an to every each becomes';
+
+test('a text no phrase and no keyword carries keeps the verb list and one question when it names no object', () => {
+  const resolution = resolveText(FILLER_ONLY, { families: phraseFamilies(PHRASES) });
   assert.equal(resolution.verb, null);
   assert.equal(resolution.note, null);
   assert.match(resolution.question, /no verb matches/);
+});
+
+// The two measured requests of the flow/reliability unit: a feature with no intent word resolves to
+// `new` with a slug built from its object, and the leading verb or gerund never reaches the slug.
+test('a request with no intent word resolves to new with a slug built from its object', () => {
+  const priority = resolveText('add a priority to every task', { families: phraseFamilies(PHRASES) });
+  assert.equal(priority.verb, 'new');
+  assert.equal(priority.slug, 'priority-task', 'the leading verb, articles and filler are dropped');
+
+  const gerund = resolveText('Removing a task becomes undoable', { families: phraseFamilies(PHRASES) });
+  assert.equal(gerund.verb, 'new');
+  assert.equal(gerund.slug, 'task-undoable', 'a leading gerund names the act, not the object');
+
+  for (const resolution of [priority, gerund]) {
+    assert.match(resolution.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, 'a sentence shape never reaches a slug');
+    assert.equal(resolution.line, `new ${resolution.slug}`);
+    assert.equal(resolution.question, null);
+  }
+  assert.equal(priority.note, 'no stored phrase matched; the keyword "add" picked new');
+  assert.equal(gerund.note, 'no stored phrase matched; no defect word, so new');
+
+  // A single noun is the whole request, and a defect word still wins over the default.
+  assert.equal(resolveText('priority', { families: phraseFamilies(PHRASES) }).slug, 'priority');
+  assert.equal(
+    resolveText('priority', { families: phraseFamilies(PHRASES) }).note,
+    'no stored phrase matched; no defect word, so new',
+  );
+  const defect = resolveText('the export fails', { families: phraseFamilies(PHRASES) });
+  assert.equal(defect.verb, 'fix');
+  assert.equal(defect.slug, 'export');
+  assert.equal(defect.matched, 'fails');
+  assert.equal(resolveText('a crash in the export', { families: phraseFamilies(PHRASES) }).verb, 'fix');
 });
 
 test('every keyword row names a verb the table carries and at least one word', () => {

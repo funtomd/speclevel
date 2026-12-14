@@ -256,6 +256,22 @@ test('the architecture template carries the seam section between the command sur
   assert.match(section, /none \u2014 <reason>/, 'the template states the none form with its reason');
 });
 
+// Item 5 of the flow/reliability unit: the test command has its own section, and the command surface
+// is optional, so neither has to stand in for the other.
+test('the architecture template carries a Verification table and an optional command surface', () => {
+  const text = read(path.join(TEMPLATES, 'architecture.md'));
+
+  const verification = text.slice(text.indexOf('## Verification'), text.indexOf('## Seams'));
+  assert.match(verification, /^\| Command \| Proves \| When \|$/m, 'the table names its three columns');
+  assert.match(verification, /^\| `npm test` \| /m, 'the test command has its row');
+
+  const cli = text.indexOf('## CLI Surface');
+  const open = text.lastIndexOf('<!--', cli);
+  const close = text.indexOf('-->', cli);
+  assert.ok(open !== -1 && close > cli, 'the command surface sits inside an HTML comment');
+  assert.match(text.slice(open, cli), /Optional/, 'the comment says the section is optional');
+});
+
 test('the intent template names the heavy lane from birth', () => {
   const text = read(path.join(TEMPLATES, 'intent.md'));
   assert.match(text, /^kind: heavy$/m, 'the intent template declares the heavy lane');

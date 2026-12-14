@@ -83,7 +83,7 @@ function frontmatter(text) {
   }));
 }
 
-test('an approved round writes the four fields, records the scope and moves the status to approved', async () => {
+test('an approved round writes the five fields, records the scope and moves the status to approved', async () => {
   const dir = project(ledgerOf(round(1, '2026-12-08', 'CHANGES REQUESTED', 1), round(2, '2026-12-09', 'APPROVED', 0)));
   try {
     const result = await record(dir, ['demo', '--scope', 'intent.md, tasks.md, contracts/cli.md, review.md', '--agreed-by', 'alex']);
@@ -104,13 +104,14 @@ test('an approved round writes the four fields, records the scope and moves the 
         'revision: 1',
         'verdict: APPROVED',
         'reviewed: 2026-12-09',
+        'reviewer: speclevel-review on `model`',
         'blockers: 0',
         'scope: intent.md, tasks.md, contracts/cli.md, review.md',
         'agreed_by: alex',
         'agreed_at: 2026-12-09',
         '---',
       ].join('\n'),
-      'every other field survives byte for byte, the four joined the block and the approval carries its attestation',
+      'every other field survives byte for byte, the five joined the block and the approval carries its attestation',
     );
     assert.equal(text.slice(block(text).length), '\n\n# Intent: demo\n\nThe demo specification.\n');
   } finally {

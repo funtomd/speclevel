@@ -20,7 +20,7 @@ import { AMENDMENT_DIR, parseAmendment } from '../amend.js';
 import { discoverSpecs } from '../checker/discover.js';
 import { checkGrill } from '../checker/grill.js';
 import { checkTree, specLane } from '../checker/index.js';
-import { SHA_PATTERN } from '../checker/lifecycle.js';
+import { SHA_PATTERN, stateOrdinal } from '../checker/lifecycle.js';
 import { parseRounds } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { buildBundle, renderBundle, taskContractRefs } from '../context.js';
@@ -781,6 +781,23 @@ export async function run(name, argv, globals = {}) {
       `status ${wanted.specName}: "${wanted.target}" is written by its own verb, not by a transition`,
       STATE_OWNER[wanted.target](wanted.specName),
     );
+  }
+  // `grilled` is the state that opens the text gate, so a specification already at or past it has
+  // nothing to move: the call is a no-op that says so, instead of the backward-move refusal the guard
+  // would report for a step the loop documents (`review` reaches the same state on its own path).
+  if (name === 'status' && wanted.target === 'grilled') {
+    const current = statusOf(primary.text);
+    const at = current === null ? null : stateOrdinal(current);
+    if (at !== null && at >= stateOrdinal('grilled')) {
+      if (json) {
+        out(`${JSON.stringify({
+          event: 'result', command: 'status', name: wanted.specName, from: current, to: current, already: true,
+        })}\n`);
+      } else {
+        out(`${wanted.specName}: already grilled\n`);
+      }
+      return EXIT_OK;
+    }
   }
   let agreedBy;
   if (wanted.target === 'approved') {

@@ -16,6 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { run as reviewRun } from '../../src/commands/review.js';
+import { checkGate } from '../../src/checker/gate.js';
+import { createTree } from '../../src/tree.js';
 import { findVerb, verbHelp } from '../../src/verbs.js';
 
 const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
@@ -367,9 +369,10 @@ test('review copies an APPROVED round into the fields and moves a grilled specif
   }
 });
 
-// A round that exists and is not APPROVED keeps the door as it always did: a rejection is recorded by
-// nobody, so the call names the gate that must judge the work again instead of copying the rejection.
-test('review stays the door when the ledger carries a round that is not an approval', async () => {
+// A round that exists and is not an approval is recorded too: the frontmatter is what the merge gate
+// reads, so a `CHANGES REQUESTED` round left only in the ledger would make the next `review` start
+// from fields that describe a round nobody recorded. Its status stays where it was.
+test('review --scope records a CHANGES REQUESTED round and leaves the status alone', async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', [
@@ -378,10 +381,69 @@ test('review stays the door when the ledger carries a round that is not an appro
       '**Verdict: CHANGES REQUESTED** \u00b7 1 blockers',
       '',
     ].join('\n'));
-    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
     const { code, stdout } = await review(dir, ['demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex']);
     assert.equal(code, 0);
-    assert.equal(stdout, 'review demo \u00b7 specs/demo/intent.md \u00b7 run /speclevel-review demo\n');
+    assert.equal(
+      stdout,
+      'review demo \u00b7 round 1 \u00b7 verdict CHANGES REQUESTED \u00b7 reviewed 2026-12-09 \u00b7 blockers 1 \u00b7 scope 2 path(s) \u00b7 status unchanged\n',
+    );
+
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    assert.match(text, /^status: grilled$/m, 'a rejected round records no approval');
+    assert.match(text, /^verdict: CHANGES REQUESTED$/m);
+    assert.match(text, /^reviewed: 2026-12-09$/m);
+    assert.match(text, /^reviewer: speclevel-review$/m);
+    assert.match(text, /^blockers: 1$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The reason the recording exists: the merge gate reads those fields, so a recorded round that is not
+// an approval is refused there by its own blocker count instead of merging on an empty frontmatter.
+test('the recorded verdict and blocker count are what the merge gate reads', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', [
+      '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review',
+      '',
+      '**Verdict: CHANGES REQUESTED** \u00b7 2 blockers',
+      '',
+    ].join('\n'));
+    const recorded = await review(dir, ['demo', '--scope', 'intent.md, review.md', '--agreed-by', 'alex']);
+    assert.equal(recorded.code, 0, recorded.stdout);
+
+    const { entries } = checkGate({
+      tree: createTree(dir),
+      base: 'HEAD',
+      specsDir: 'specs',
+      changed: ['specs/demo/intent.md'],
+    });
+    const codes = entries.flatMap((entry) => entry.findings).map((finding) => finding.code);
+    assert.ok(codes.includes('GATE_NOT_APPROVED'), `the gate read the status: ${codes.join(', ')}`);
+    assert.ok(codes.includes('GATE_OPEN_BLOCKERS'), `the gate read the blockers: ${codes.join(', ')}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The door says so when a round it did not record exists: one line, and the verb that writes it.
+test('the plain door names review <spec> --scope when the ledger holds a round that is not approved', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', [
+      '## Round 3 \u2014 2026-12-09 \u2014 speclevel-review',
+      '',
+      '**Verdict: BLOCKED** \u00b7 2 blockers',
+      '',
+    ].join('\n'));
+    const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    const { code, stdout } = await review(dir, ['demo']);
+    assert.equal(code, 0);
+    assert.equal(
+      stdout,
+      'review demo \u00b7 round 3 \u00b7 verdict BLOCKED \u00b7 record it with speclevel review demo --scope <paths>\n',
+    );
     assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before);
   } finally {
     rmSync(dir, { recursive: true, force: true });

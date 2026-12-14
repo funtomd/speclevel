@@ -1,6 +1,7 @@
-// The four self-checks this unit settles, and the fifth that is the bundle's: a register `init` wrote
-// is reported once instead of six times, a criterion that names a test is bound, a declaration is not
-// prose, a draft is refused by the recording path, and a contract an `Inputs:` line names is printed.
+// The four self-checks this unit settles, and the fifth that is the bundle's: the register `init`
+// writes ships filled defaults a project can live with, a criterion that names a test is bound, a
+// declaration is not prose, a draft is refused by the recording path, and a contract an `Inputs:` line
+// names is printed.
 //
 // The first three are pure rules and are proved against their modules; the last two are the command
 // boundary and are proved against a real scratch project, because what they promise is the exit code,
@@ -14,7 +15,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { checkPrinciples } from '../src/checker/principles.js';
+import { checkPrinciples, parseRules } from '../src/checker/principles.js';
 import { checkNormalForm } from '../src/checker/normform.js';
 import { checkBriefBody, checkTaskBlock } from '../src/checker/prose.js';
 
@@ -41,38 +42,18 @@ function claimsFor(text) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 1. The register `init` writes is reported once, as a register.
+// 1. The register `init` writes ships defaults a project can live with.
 // ---------------------------------------------------------------------------------------------
 
-// `init` copies the shipped template, so the template is the fixture: a rule it left untouched is
-// exactly the boilerplate an author has not replaced yet.
-function filledRegister() {
-  return TEMPLATE.replace(/<[^<>\n]+>/g, 'this project says so');
-}
-
-test('an untouched register is one warning about the register, and no critical', () => {
-  // The warning waits for approval, so the caller names the state of the specification it judged.
-  const findings = checkPrinciples({ text: TEMPLATE, file: 'principles.md', statuses: ['approved'] });
-
-  assert.deepEqual(codes(findings), ['PRINCIPLE_TEMPLATE_UNFILLED']);
-  assert.equal(findings[0].severity, 'warn');
-  assert.match(
-    findings[0].message,
-    /still the shipped template; replace each rule's statement with this project's own/,
-  );
-  assert.equal(findings.filter((finding) => finding.severity === 'critical').length, 0);
-});
-
-// Item 3 of the flow/trim unit: a fresh project reported the register on every run, so nobody could
-// see a clean check until the rules were rewritten — a step with nothing to say before the project's
-// own rules are known. The finding is a property of a project whose rules are relied on, so it waits
-// for the first specification to reach `approved`.
-test('an untouched register says nothing while the specification is a draft or grilled', () => {
-  for (const status of ['draft', 'grilled']) {
+// `init` copies the shipped template, so the template is the fixture. The six statements are filled
+// defaults: an untouched copy is the project's own register, not an unfinished one, so no state
+// reports it and no slot survives into a fresh project.
+test('the shipped register is six filled defaults and reports nothing at any state', () => {
+  for (const status of ['draft', 'grilled', 'approved', 'in-progress', 'shipped']) {
     assert.deepEqual(
       codes(checkPrinciples({ text: TEMPLATE, file: 'principles.md', statuses: [status] })),
       [],
-      `a ${status} specification reads clean on an untouched register`,
+      `a ${status} specification reads clean on the shipped defaults`,
     );
   }
   assert.deepEqual(
@@ -80,37 +61,73 @@ test('an untouched register says nothing while the specification is a draft or g
     [],
     'a run over no specification at all reports nothing either',
   );
+  assert.deepEqual(codes(checkPrinciples({ text: TEMPLATE, file: 'principles.md' })), []);
 });
 
-test('the same untouched register warns once a specification reaches approved', () => {
-  for (const status of ['approved', 'in-progress', 'shipped']) {
-    assert.deepEqual(
-      codes(checkPrinciples({ text: TEMPLATE, file: 'principles.md', statuses: ['draft', status] })),
-      ['PRINCIPLE_TEMPLATE_UNFILLED'],
-      `a ${status} specification relies on the project's rules`,
+test('the shipped register holds no angle-bracket slot and no placeholder marker', () => {
+  const rules = parseRules(TEMPLATE);
+  assert.equal(rules.length, 6, 'six rules, one per slot');
+  for (const rule of rules) {
+    assert.doesNotMatch(rule.statement, /<[^<>\n]+>/, `rule ${rule.number} carries a slot`);
+    assert.doesNotMatch(
+      rule.statement,
+      /NEEDS CLARIFICATION|TBD|TODO|FIXME|\?\?\?/,
+      `rule ${rule.number} carries a marker`,
     );
+    assert.notEqual(rule.statement.trim(), '', `rule ${rule.number} states nothing`);
   }
+  assert.match(TEMPLATE, /<!-- These are defaults; replace the ones this project decides differently/);
 });
 
-test('an edited rule with a leftover placeholder still fires at any state', () => {
-  const edited = TEMPLATE.replace("<state this project's dependency rule>", 'no dependency outside this tool');
-  // The wait applies to the register's own warning, never to a rule's finding.
+test('a project that edits a rule keeps the per-rule guarantee: a slot it writes is a finding', () => {
+  const edited = TEMPLATE.replace(
+    'every caller acts in one role, and the change keeps each role inside what it may do.',
+    '<state who may act, and in which role>',
+  );
+  assert.notEqual(edited, TEMPLATE, 'the rule the test edits is the one the template carries');
+  const line = parseRules(edited)[1].line;
   for (const status of ['draft', 'grilled', 'approved']) {
     const findings = checkPrinciples({ text: edited, file: 'principles.md', statuses: [status] });
-
-    assert.deepEqual(codes(findings), new Array(5).fill('PRINCIPLE_PLACEHOLDER'), status);
-    assert.deepEqual(findings.map((finding) => finding.line), [23, 26, 29, 32, 36]);
+    assert.deepEqual(codes(findings), ['PRINCIPLE_PLACEHOLDER'], status);
+    assert.deepEqual(findings.map((finding) => finding.line), [line]);
   }
 });
 
-test('a register with every rule filled reports nothing', () => {
-  assert.deepEqual(codes(checkPrinciples({ text: filledRegister(), file: 'principles.md' })), []);
+test('a rule whose statement was deleted is a finding at its line', () => {
+  const deleted = TEMPLATE.replace(
+    'the project adds a dependency only once it has agreed to keep it.',
+    '',
+  );
+  const findings = checkPrinciples({ text: deleted, file: 'principles.md' });
+  assert.deepEqual(codes(findings), ['PRINCIPLE_PLACEHOLDER']);
+  assert.match(findings[0].message, /principle 1 \(Dependencies\) has no statement/);
 });
 
-test('quoting the template in a comment while filling every rule reports nothing', () => {
-  const quoted = `<!-- template slots: <state this project's dependency rule> -->\n${filledRegister()}`;
+test('quoting a template slot in a comment reports nothing', () => {
+  const quoted = `<!-- the old slot was: <state this project's dependency rule> -->\n${TEMPLATE}`;
 
   assert.deepEqual(codes(checkPrinciples({ text: quoted, file: 'principles.md' })), []);
+});
+
+// The measurement item 4 answers: `PRINCIPLE_TEMPLATE_UNFILLED` greeted every new project. A project
+// `init` and `new` built from the shipped templates reports no `PRINCIPLE_*` finding at all.
+test('a fresh project built from the templates reports no PRINCIPLE finding', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-register-'));
+  try {
+    const init = cli(dir, ['init']);
+    assert.equal(init.status, 0, init.stderr);
+    const created = cli(dir, ['new', 'demo']);
+    assert.equal(created.status, 0, created.stderr);
+
+    const checked = cli(dir, ['check', '--all', '--fail-on=none', '--json']);
+    assert.equal(checked.status, 0, checked.stderr);
+    const { report } = JSON.parse(checked.stdout.trim().split('\n').pop());
+    const principles = [...report.global, ...report.checked.flatMap((entry) => entry.findings)]
+      .filter((finding) => finding.code.startsWith('PRINCIPLE'));
+    assert.deepEqual(principles, [], 'the shipped register is a filled register');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // ---------------------------------------------------------------------------------------------

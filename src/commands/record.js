@@ -7,8 +7,8 @@
 // --blockers 0` against a round that reports three blockers is a record nobody could have produced
 // by reading, so the command accepts no such flag and refuses a round it cannot copy faithfully.
 //
-// The write is one `setFields` call: `verdict`, `reviewed`, `blockers` and `scope` join the
-// frontmatter, `updated` moves to today, `status` moves to `approved` only from `grilled` — never
+// The write is one `setFields` call: `verdict`, `reviewed`, `reviewer`, `blockers` and `scope` join
+// the frontmatter, `updated` moves to today, `status` moves to `approved` only from `grilled` — never
 // from a state the work has already left behind — and every other byte of the primary artifact stays
 // where it was. The checker's own comparison (`missingScopePaths`) runs after the state refusals and
 // before that single write: the state a round is recorded from is the first fact the caller must
@@ -234,8 +234,9 @@ function blockerCount(tail) {
 }
 
 // The last round of the ledger, read out of the ledger's own parser so the command and the checker
-// cannot disagree about where a round starts or what its verdict is. Exported: `review --scope` asks
-// the same question first, so a log it cannot copy is refused instead of printed over as a door.
+// cannot disagree about where a round starts or what its verdict is. `reviewer` is the agent the
+// round's heading names, so the recorded fields can say who judged the text. Exported: `review --scope`
+// asks the same question first, so a log it cannot copy is refused instead of printed over as a door.
 export function lastRound(text) {
   const rounds = parseRounds(text);
   if (rounds.length === 0) {
@@ -266,7 +267,10 @@ export function lastRound(text) {
       `round ${round.number} says APPROVED while its own verdict line reports ${blockers} blocker(s)`,
     );
   }
-  return { number: round.number, date: round.date, verdict: round.verdict, blockers };
+  // The reviewer is the agent the round's own heading names. A heading without one is a round the
+  // review checker reports `REVIEW_ROUND_INCOMPLETE` for, so the field is copied when it is there and
+  // left out when it is not.
+  return { number: round.number, date: round.date, verdict: round.verdict, blockers, reviewer: round.agent };
 }
 
 // The status the primary artifact carries, or null when its block cannot be read. The approval move
@@ -328,9 +332,11 @@ export function recordRound({ projectRoot, tree, spec, specName, scope, agreedBy
 
   const approved = round.verdict === 'APPROVED' && round.blockers === 0;
   const status = currentStatus(primary.text);
+  const hasReviewer = typeof round.reviewer === 'string' && round.reviewer !== '';
   const patch = {
     verdict: round.verdict,
     reviewed: round.date,
+    ...(hasReviewer ? { reviewer: round.reviewer } : {}),
     blockers: round.blockers,
     scope: normalised.join(', '),
     updated: new Date().toISOString().slice(0, 10),

@@ -203,9 +203,11 @@ Before the line, run the one verb that writes the verdict where the merge gate r
 speclevel review <name> --scope <paths> --agreed-by <identity>
 ```
 
-The round is already in the ledger, so the same `review` verb you opened the gate with now copies it:
-on an `APPROVED` round with zero blockers it writes the fields and moves a `grilled` specification to
-`approved`, and on any other round it behaves exactly as the door. `speclevel record <name> --scope <paths>`
+The round is already in the ledger, so the same `review` verb you opened the gate with now copies it,
+whatever its verdict: the frontmatter takes the round's verdict, its blockers, its reviewer and its
+date, and an `APPROVED` round with zero blockers also moves a `grilled` specification to `approved`.
+A `CHANGES REQUESTED` or `BLOCKED` round is recorded the same way and leaves the status exactly as the
+review found it, so no round is ever left only in the ledger. `speclevel record <name> --scope <paths>`
 remains the explicit verb for a round written by hand or by another agent; the normal flow needs
 `review` alone.
 
@@ -254,7 +256,7 @@ single verdict line.
 
 The merge gate never reads this ledger; it reads the frontmatter of `intent.md`. `speclevel record`
 writes it, and the normal flow writes the same fields by `speclevel review --scope`: the verb copies
-`verdict`, `reviewed` and `blockers` out of the last round and records the
+`verdict`, `reviewed`, `reviewer` and `blockers` out of the last round and records the
 `scope` it was given, so no field is typed by hand and no verdict is asserted over a round that says
 otherwise. On `APPROVED` with zero blockers the verb moves a `grilled` specification's `status` to
 `approved`, records the `--agreed-by` attestor and the round's date as `agreed_at`, and leaves the state
@@ -269,6 +271,7 @@ status: grilled
 updated: 2026-12-07
 verdict: CHANGES REQUESTED
 reviewed: 2026-12-07
+reviewer: speclevel-review
 blockers: 2
 ```
 

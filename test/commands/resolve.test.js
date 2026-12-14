@@ -117,7 +117,7 @@ test('a named specification supplies the lane of a `go` or `review`', () => {
 test('a text that matches no row prints the verb list and one question, and exits 0', () => {
   const dir = project();
   try {
-    const result = resolve(dir, ['\u0434\u043e\u0431\u0430\u0432\u044c \u043c\u0438\u0433\u0440\u0430\u0446\u0438\u044e \u0442\u043e\u043a\u0435\u043d\u043e\u0432']);
+    const result = resolve(dir, ['a an the to every each becomes']);
     assert.equal(result.status, 0);
     assert.equal(result.stderr, '');
     assert.match(result.stdout, /^speclevel <verb> <argument>\n {2}/);
@@ -160,7 +160,7 @@ test('the JSON object carries the contract\'s keys in order for a clean match', 
 test('the JSON object of a miss carries the verb list and one question', () => {
   const dir = project();
   try {
-    const result = resolve(dir, ['\u0434\u043e\u0431\u0430\u0432\u044c \u043c\u0438\u0433\u0440\u0430\u0446\u0438\u044e \u0442\u043e\u043a\u0435\u043d\u043e\u0432', '--json']);
+    const result = resolve(dir, ['a an the to every each becomes', '--json']);
     assert.equal(result.status, 0);
     const payload = JSON.parse(result.stdout);
     assert.equal(payload.verb, null);
@@ -237,15 +237,35 @@ test('the keyword rule takes the earlier row when a text carries two intents', (
   }
 });
 
-test('a text neither a phrase nor a keyword carries keeps the verb list, the question and exit 0', () => {
+test('a text naming only filler keeps the verb list, the question and exit 0', () => {
   const dir = project();
   try {
-    const result = resolve(dir, ['water the plants']);
+    const result = resolve(dir, ['the a an to every each becomes']);
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /no verb matches "water the plants"/);
-    const payload = JSON.parse(resolve(dir, ['water the plants', '--json']).stdout);
+    assert.match(result.stdout, /no verb matches "the a an to every each becomes"/);
+    const payload = JSON.parse(resolve(dir, ['the a an to every each becomes', '--json']).stdout);
     assert.equal(payload.verb, null);
     assert.equal(payload.note, null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The two measured requests of the flow/reliability unit at the boundary: a feature sentence resolves
+// to `new` with an object slug, and a defect sentence still resolves to `fix`.
+test('a feature request with no intent word prints new and an object slug', () => {
+  const dir = project();
+  try {
+    assert.equal(
+      resolve(dir, ['add a priority to every task']).stdout,
+      'new priority-task\nno stored phrase matched; the keyword "add" picked new\n',
+    );
+    assert.equal(
+      resolve(dir, ['Removing a task becomes undoable']).stdout,
+      'new task-undoable\nno stored phrase matched; no defect word, so new\n',
+    );
+    assert.equal(resolve(dir, ['priority']).stdout.split('\n')[0], 'new priority');
+    assert.match(resolve(dir, ['the export fails']).stdout, /^fix export\n/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
