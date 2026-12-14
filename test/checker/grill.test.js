@@ -100,14 +100,17 @@ cases("GRILL_UNANSWERED: a placeholder marker or an empty answer (+2)", {
     '**Answer.** As a numbered block with one answer and one change.',
     '**Answer.** TBD',
   );
-  assert.deepEqual(pairs(checkGrill({ text: placeholder })), [['GRILL_UNANSWERED', 17]]);
+  assert.deepEqual(
+    pairs(checkGrill({ text: placeholder })),
+    [['CLARIFY_OPEN', 17], ['GRILL_UNANSWERED', 17]],
+  );
 
   const empty = replaced(
     CLEAN,
     '**Answer.** As a numbered block with one answer and one change.',
     '**Answer.**',
   );
-  assert.deepEqual(pairs(checkGrill({ text: empty })), [['GRILL_UNANSWERED', 17]]);
+  assert.deepEqual(pairs(checkGrill({ text: empty })), [['CLARIFY_OPEN', 17], ['GRILL_UNANSWERED', 17]]);
 },
   "GRILL_NO_CHANGE: an empty Change paragraph or none at all": () => {
   const empty = replaced(CLEAN, '**Change.** The check validates the file itself.', '**Change.**');
@@ -180,7 +183,7 @@ cases("an answer is judged by its words, not by its punctuation, and a prefix re
     { answer: 'A question the round asked with no proposal.' },
     { recommended: 'Under the contracts directory.', answer: 'Under contracts, one file per domain.' },
   ]);
-  assert.deepEqual(pairs(checkGrill({ text: unanswered })), [['GRILL_UNANSWERED', 6]]);
+  assert.deepEqual(pairs(checkGrill({ text: unanswered })), [['CLARIFY_OPEN', 6], ['GRILL_UNANSWERED', 6]]);
 },
 });
 
@@ -230,6 +233,7 @@ cases("a heading without the \"Q<n>.\" shape is not a question (+2)", {
     line: 5,
     text: 'How is the tool split?',
     answer: 'Into a checker and a report, so each can be judged on its own.',
+    answerRecommended: false,
     recommended: '',
     change: 'The report became a first-class object.',
     answered: true,
@@ -252,6 +256,7 @@ cases("a heading without the \"Q<n>.\" shape is not a question (+2)", {
   ].join('\n');
   assert.deepEqual(pairs(checkGrill({ text, file: 'specs/x/grill.md' })), [
     ['GRILL_TOO_FEW', null],
+    ['CLARIFY_OPEN', 8],
     ['GRILL_NO_CHANGE', 8],
     ['GRILL_UNANSWERED', 8],
   ]);

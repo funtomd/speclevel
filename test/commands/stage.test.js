@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { run as stageRun } from '../../src/commands/stage.js';
+import { run as addRun } from '../../src/commands/add.js';
 import { run as checkRun } from '../../src/commands/check.js';
 import { run as transitionRun } from '../../src/commands/transition.js';
 import { run as contextRun } from '../../src/commands/context.js';
@@ -468,4 +469,86 @@ test('a specification without source prints no Request section', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function answerAddedQuestion(dir, id, answer, change) {
+  const lines = read(dir, 'specs/demo/grill.md').split('\n');
+  const start = lines.findIndex((line) => line.startsWith(`### Q${id}.`));
+  assert.notEqual(start, -1, `grill.md carries Q${id}`);
+  let end = lines.findIndex((line, index) => index > start && line.startsWith('### Q'));
+  if (end === -1) {
+    end = lines.length;
+  }
+  lines.splice(
+    start,
+    end - start,
+    `### Q${id}. What does the command print?`,
+    '',
+    `**Answer.** ${answer}`,
+    '',
+    `**Change.** ${change}`,
+    '',
+  );
+  write(dir, 'specs/demo/grill.md', lines.join('\n'));
+}
+
+async function addQuestion(dir) {
+  const sink = capture();
+  const code = await addRun('add', ['demo', 'question'], { dir, out: sink.out });
+  assert.equal(code, 0);
+}
+
+cases("stage clarify refuses while CLARIFY_OPEN remains and stays open across two rounds (+3)", {
+  "stage clarify --agent refuses with a question open and names the add command": async () => {
+    const dir = heavyProject({ status: 'draft', stages: { intent: 'human', requirements: 'human' } });
+    write(dir, 'specs/demo/review.md', stageRound('clarify'));
+    try {
+      await addQuestion(dir);
+      await rejectsStage(
+        dir,
+        ['demo', 'clarify', '--agent'],
+        'E_CLARIFY_OPEN',
+        /speclevel add demo question/,
+      );
+      assert.equal(read(dir, 'specs/demo/intent.md').includes('stage-clarify:'), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "stage clarify --agent refuses while a NEEDS CLARIFICATION marker remains and names its line": async () => {
+    const dir = heavyProject({ status: 'draft', stages: { intent: 'human', requirements: 'human' } });
+    write(dir, 'specs/demo/review.md', stageRound('clarify'));
+    write(
+      dir,
+      'specs/demo/architecture.md',
+      `${read(dir, 'specs/demo/architecture.md')}\nNEEDS CLARIFICATION: name the data model.\n`,
+    );
+    try {
+      await rejectsStage(dir, ['demo', 'clarify', '--agent'], 'E_CLARIFY_OPEN', /architecture\.md:\d+/);
+      assert.equal(read(dir, 'specs/demo/intent.md').includes('stage-clarify:'), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "a second round of questions is legal and the stage stays open until both are answered": async () => {
+    const dir = heavyProject({ status: 'draft', stages: { intent: 'human', requirements: 'human' } });
+    write(dir, 'specs/demo/review.md', stageRound('clarify'));
+    try {
+      await addQuestion(dir);
+      await addQuestion(dir);
+      assert.match(read(dir, 'specs/demo/grill.md'), /^### Q4\. /m);
+      assert.match(read(dir, 'specs/demo/grill.md'), /^### Q5\. /m);
+
+      answerAddedQuestion(dir, 4, 'The answer line.', 'Requirement 1 names it.');
+      await rejectsStage(dir, ['demo', 'clarify', '--agent'], 'E_CLARIFY_OPEN', /speclevel add demo question/);
+      assert.equal(read(dir, 'specs/demo/intent.md').includes('stage-clarify:'), false);
+
+      answerAddedQuestion(dir, 5, 'The empty-input code is printed.', 'The error table gained the code.');
+      const { code, stdout } = await stage(dir, ['demo', 'clarify', '--agent']);
+      assert.equal(code, 0, stdout);
+      assert.match(read(dir, 'specs/demo/intent.md'), /^stage-clarify: agent$/m);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
 });

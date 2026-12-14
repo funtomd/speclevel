@@ -412,7 +412,11 @@ cases("add fragment lands in the live Fragments body, never inside the commented
     };
 
     const fresh = read(dir, SPEC, 'tasks.md');
-    assert.equal(blockFindings(fresh).length, 1, JSON.stringify(blockFindings(fresh)));
+    assert.deepEqual(
+      blockFindings(fresh).map((finding) => finding.code).sort(),
+      ['CLARIFY_OPEN', 'CLARIFY_OPEN', 'TASK_NO_REQUIREMENTS_REF'],
+      JSON.stringify(blockFindings(fresh)),
+    );
 
     const filled = fresh
       .replace('- [ ] 3. NEEDS CLARIFICATION', '- [ ] 3. Write the third module')

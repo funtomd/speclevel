@@ -108,6 +108,7 @@ function read(dir, relative) {
 // `CONTRACTS_EMPTY` (critical) and `ARCH_UNKNOWN_CONTRACT` (warn), produced by a missing contract file
 // that `architecture.md` references; `STRUCTURE_UNDECLARED` and `BLOCK_MALFORMED` guard the tables.
 const EXPECTED_FINDINGS = new Set([
+  'CLARIFY_OPEN',
   'INTENT_PLACEHOLDER',
   'INTENT_CHECK_UNNAMED',
   'GRILL_TOO_FEW',

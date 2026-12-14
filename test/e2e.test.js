@@ -459,6 +459,15 @@ cases("new second writes a skeleton and a repeat is refused (+2)", {
     '**Change.** The architecture names the path.',
   ]));
 
+  // The scaffold's remaining placeholder markers are answered before the specification is started.
+  for (const file of [
+    'specs/demo/architecture.md',
+    'specs/demo/tasks.md',
+    'specs/demo/contracts/example.md',
+  ]) {
+    write(dir, file, read(dir, file).replaceAll('NEEDS CLARIFICATION', 'the resolved detail'));
+  }
+
   const result = cli(dir, ['status', 'demo', 'grilled']);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), 'demo: draft -> grilled');
@@ -1199,6 +1208,8 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     '',
     '**Change.** The architecture names both contract paths.',
   ]));
+  write(dir, 'specs/authored/contracts/example.md', read(dir, 'specs/authored/contracts/example.md')
+    .replaceAll('NEEDS CLARIFICATION', 'The example returns the value it was passed'));
   const grillGate = cli(dir, ['check', '--only=grill', 'specs/authored']);
   assert.equal(grillGate.status, 0, grillGate.stdout);
 
@@ -1393,7 +1404,8 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     const result = cli(project, ['check', 'specs']);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stdout, new RegExp(`brief\\.md:${itemLine} BRIEF_AC_UNTESTABLE `));
-    assert.match(result.stdout, /^1 specs, 1 critical, \d+ warn, \d+ info$/m);
+    assert.match(result.stdout, /^tasks\.md:\d+ CLARIFY_OPEN /m);
+    assert.match(result.stdout, /^1 specs, 2 critical, \d+ warn, \d+ info$/m);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }

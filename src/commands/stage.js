@@ -7,6 +7,7 @@
 import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
+import { checkClarifyMarkers, checkGrill } from '../checker/grill.js';
 import { parseRounds, REVIEW_VERDICTS } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
@@ -212,6 +213,32 @@ function modeLine(mode) {
     : 'human approval: requirements only (default)';
 }
 
+// The CLARIFY_OPEN findings of a specification: unanswered questions in `grill.md` plus the
+// placeholder marker in `intent.md`, `architecture.md`, `tasks.md` and `contracts/`.
+function openClarify(spec, tree) {
+  const contracts = (Array.isArray(spec.files.contracts) ? spec.files.contracts : []).map((name) => {
+    const file = `contracts/${name}`;
+    let text = '';
+    try {
+      text = tree.read(`${spec.dir}/${file}`);
+    } catch {
+      text = '';
+    }
+    return { file, text };
+  });
+  const findings = [
+    ...checkGrill({ text: spec.files.grill }).filter((finding) => finding.code === 'CLARIFY_OPEN'),
+    ...checkClarifyMarkers({ files: spec.files, contracts }),
+  ];
+  findings.sort((left, right) => {
+    if (left.file !== right.file) {
+      return left.file < right.file ? -1 : 1;
+    }
+    return (left.line ?? 0) - (right.line ?? 0);
+  });
+  return findings;
+}
+
 function renderTable({ slug, lane, text, mode, reviewText }) {
   const stages = stagesOf(lane);
   const rows = [];
@@ -346,6 +373,21 @@ export async function run(name, argv, globals = {}) {
           'E_STAGE_ORDER',
           `stage ${stageName} cannot be recorded before stage ${name} reaches ${earlierRequired}`
             + ` (it is ${stateLabel(earlierState)})`,
+          fix,
+        );
+      }
+    }
+    if (stageName === 'clarify') {
+      const open = openClarify(spec, tree);
+      if (open.length > 0) {
+        const first = open[0];
+        const fix = open.some((finding) => finding.file === 'grill.md')
+          ? `speclevel add ${slug} question`
+          : `${first.file}:${first.line}`;
+        throw refusal(
+          'E_CLARIFY_OPEN',
+          `stage clarify: ${open.length} CLARIFY_OPEN finding(s) remain, starting with`
+            + ` ${first.file}:${first.line ?? '-'}: ${first.message}`,
           fix,
         );
       }

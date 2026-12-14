@@ -46,7 +46,7 @@ import { checkArchitecture } from './architecture.js';
 import { checkSeams } from './seams.js';
 import { checkContracts } from './contracts.js';
 import { checkTasks } from './tasks.js';
-import { checkGrill } from './grill.js';
+import { checkClarifyMarkers, checkGrill } from './grill.js';
 import { checkReview } from './review.js';
 import { checkStages } from './stages.js';
 import { checkRecord } from './record.js';
@@ -1027,12 +1027,18 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   };
 
   let findings;
+  const clarifyArtifact = lane === 'light' ? 'brief' : 'grill';
   if (artifact !== null) {
     findings = custom === null
       ? runOne(CHECKER_BY_ARTIFACT[artifact], context)
       : sectionFindings(context, custom);
+    // A clarify stage run reads the marker in every artifact the loop scans, not only `grill.md`.
+    if (artifact === clarifyArtifact && custom === null) {
+      findings.push(...checkClarifyMarkers({ files: discovered, contracts: contractEntries }));
+    }
   } else {
     findings = [...runAll(context), ...laneFindings(context)];
+    findings.push(...checkClarifyMarkers({ files: discovered, contracts: contractEntries }));
     // The plan answers the project's own rule register: the Constitution Check is judged on the full
     // run, beside the tasks it belongs to, and only when both the register and the plan exist. An
     // incremental run stays one checker and one `subset`, so `--only=tasks` never grows this finding.

@@ -1,10 +1,14 @@
 {
   "only": "grill",
   "codes": [
+    "CLARIFY_OPEN",
     "GRILL_TOO_FEW",
     "GRILL_UNANSWERED"
   ],
   "lines": {
+    "CLARIFY_OPEN": [
+      8
+    ],
     "GRILL_TOO_FEW": [
       null
     ],

@@ -107,6 +107,7 @@ cases("new creates the five artifacts with the slug and today's ISO date substit
     assert.deepEqual(
       codes,
       [
+        'CLARIFY_OPEN',
         'CONSTITUTION_UNANSWERED',
         'GRILL_TOO_FEW',
         'GRILL_UNANSWERED',
