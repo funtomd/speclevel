@@ -56,6 +56,7 @@ const HEADINGS = [
   'What it is',
   'Spec-driven development',
   'Why',
+  'How it compares',
   'Quick start',
   'Commands',
   'The specification',
@@ -110,8 +111,8 @@ function fencedBlocks() {
   return blocks;
 }
 
-cases("the fourteen sections appear in the fixed order (+2)", {
-  "the fourteen sections appear in the fixed order": () => {
+cases("the fifteen sections appear in the fixed order (+2)", {
+  "the fifteen sections appear in the fixed order": () => {
   let previous = -1;
   for (const name of HEADINGS) {
     const marker = `\n## ${name}\n`;

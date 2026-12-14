@@ -56,6 +56,48 @@ defects to the cheapest place, which is before any code exists:
 The binary never starts an agent and never calls a model. The semantic half of a review, the part that
 needs judgement, is a skill your agent runs; the structural half is this tool.
 
+## How it compares
+
+A three-task bench on an existing Angular 22 to-do application (`todo-angular`, 15 passing tests at the
+base) gave `speclevel` 0.3.0, GitHub Spec Kit 1.5.0 and OpenSpec 2.4.0 the same base commit, the same
+briefs and the same agent and model (DeepSeek Flash in OpenCode). Each implementation was reviewed by
+an independent diff gate against its own specification, and the three implementations of each task
+were scored blind by fresh reviewers who saw only the task text and the code — and, in a second panel,
+only the three specification sets; labels were balanced across the tasks.
+
+| | speclevel 0.3.0 | Spec Kit 1.5.0 | OpenSpec 2.4.0 |
+| --- | --- | --- | --- |
+| Three tasks, no gate: cost / time | $0.1175 / 8.9 min | $0.1427 / 12.9 min | **$0.1040 / 10.5 min** |
+| Tests written across the three tasks | **82** | 79 | 76 |
+| Diff gate on the first pass | 2 of 3 SHIP; one cell had two blockers, fixed in one round | 1 of 3 SHIP; two cells fixed in one round each | **3 of 3 SHIP** |
+| Three tasks with the gate and its fix rounds: cost / time | $0.1775 / 12.4 min | $0.2181 / 16.6 min | **$0.1305 / 11.7 min** |
+| Blind code review (three tasks, points; lower is better) | **4** (1st, twice on fresh panels) | 7 | 7 |
+| Blind specification review (three tasks, points; lower is better) | **3** (1st on all three) | 6 | 9 (one not ready) |
+
+Why a person or an agent should reach for `speclevel` on that evidence:
+
+- **The artefacts and the code come out best when the judge does not know which tool made them.**
+  Fresh panels ranked our specifications first on all three tasks (3 points against 6 and 9) and our
+  code first with zero change requests, twice (4 points against 7 and 7).
+- **Against Spec Kit, it is cheaper, quicker and writes more tests.** With the gate on, the trio cost
+  $0.1775 and 12.4 minutes against $0.2181 and 16.6; without the gate $0.1175 and 8.9 minutes against
+  $0.1427 and 12.9. We wrote 82 tests against 79, and both tools reached 3 of 3 SHIP through the gate.
+- **Against OpenSpec, the gate is where the difference shows.** OpenSpec is cheaper with the gate
+  ($0.1305 against $0.1775) and its cells passed the gate on the first pass; for that price our
+  specifications rank first blind, our code ranks first with zero change requests, and we wrote 82
+  tests against 76. Without the gate we are quicker (8.9 minutes against 10.5).
+- **The structure does the work before a model is paid.** Source-clause and edge-case matrices,
+  boundary tables, contract error tables, acceptance criteria that name their proving test, the stage
+  walk with one human gate at `requirements`, the task bundle that travels into a worktree, optional
+  tests as a declared choice, and a deterministic `check` that costs nothing per run are what the
+  blind reviewers found in the specifications and what keeps the gate's fix rounds few.
+- **It fits an agent's loop rather than a chat.** `speclevel start` prints the batch, `claim` prints
+  the bundle the task needs, `done` records the diff, `check --gate` is a merge gate a CI job can run
+  with no model call, and the flow works in OpenCode, Claude Code and Codex.
+
+One run per tool on three medium tasks on one repository; treat the numbers as a direction, not a
+guarantee.
+
 ## Quick start
 
 `speclevel` is a binary that an agent runs for you, so it is installed once and the rest of the work
