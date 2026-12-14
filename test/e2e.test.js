@@ -1530,7 +1530,8 @@ cases("a typed verb and its free-text request print the same resolved line (+2)"
     // The typed route: the verb the person chose runs and prints its dispatch line.
     const typed = cli(project, ['spec', 'demo']);
     assert.equal(typed.status, 0, typed.stderr);
-    assert.equal(typed.stdout, 'spec demo \u00b7 load speclevel-author\n');
+    assert.ok(typed.stdout.startsWith('spec demo \u00b7 load speclevel-author\n'));
+    assert.ok(typed.stdout.includes('speclevel author <slug> --file <path>'));
 
     // The sentence route goes through the resolution with the slug the dialogue implies, which is
     // what `--slug` carries; one row matches, so the line prints and nothing else does.

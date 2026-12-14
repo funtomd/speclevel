@@ -34,6 +34,17 @@ The block file carries one marker line per block, in the lane's artifact order: 
 frontmatter the tool owns (status, source, stages, branch) is preserved. A missing marker, an
 unknown marker or an empty body is a refusal naming the block, and nothing is written.
 
+Three lines show the form:
+
+```text
+@@intent
+The request, the goal and the non-goals.
+@@tasks
+```
+
+`speclevel author <slug> --file <path>` writes the blocks, and `--file -` reads the block file from
+stdin.
+
 The stages are an authoring and gate order, not a model pass: author the blocks, run `check --all`,
 and a `check --stage <name>` run that reports no critical records the stage at `agent` in the same
 call. Wait for the human on `requirements` (or on every stage under `"stages": "walk"`), signed with

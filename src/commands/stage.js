@@ -31,6 +31,7 @@ import {
 import { createTree } from '../tree.js';
 import { checkTree, specLane } from '../checker/index.js';
 import { projectDataFor, clarifyScopeFor } from './check.js';
+import { renderLine, specRow } from './list.js';
 
 const REVIEW_FILE = 'review.md';
 
@@ -59,13 +60,14 @@ function parseArgs(argv) {
       human = true;
     } else if (token === '--reopen') {
       reopen = true;
-    } else if (token === '--note' || token.startsWith('--note=')) {
-      const value = token === '--note' ? tokens[index + 1] : token.slice('--note='.length);
+    } else if (token === '--note' || token.startsWith('--note=') || token === '--reason' || token.startsWith('--reason=')) {
+      const name = token.startsWith('--reason') ? '--reason' : '--note';
+      const value = token === name ? tokens[index + 1] : token.slice(`${name}=`.length);
       if (value === undefined) {
-        throw usage("missing value for '--note'");
+        throw usage(`missing value for '${name}'`);
       }
       note = value;
-      if (token === '--note') {
+      if (token === name) {
         index += 1;
       }
     } else if (token === '--specs-dir' || token.startsWith('--specs-dir=')) {
@@ -229,7 +231,7 @@ function openClarify(spec, tree, { rootDir, specsDir, lane, text }) {
   return findings;
 }
 
-function renderTable({ slug, lane, text, mode, reviewText }) {
+function renderTable({ slug, lane, text, mode, reviewText, statusLine }) {
   const stages = stagesOf(lane);
   const rows = [];
   let nextStage = null;
@@ -259,7 +261,7 @@ function renderTable({ slug, lane, text, mode, reviewText }) {
       `${column(name, 14)}${column(stateLabel(state), 13)}${column(descriptionOf(name), 44)}${detail}`,
     );
   }
-  const lines = [...rows, modeLine(mode)];
+  const lines = [statusLine, ...rows, modeLine(mode)];
   for (const name of stages) {
     const state = stageState(text, name);
     const required = requiredLevel(name, mode);
@@ -313,13 +315,14 @@ export async function run(name, argv, globals = {}) {
   const stages = stagesOf(lane);
   const primaryPath = path.resolve(projectRoot, spec.dir, primary.file);
   const reviewPath = path.resolve(projectRoot, spec.dir, REVIEW_FILE);
+  const statusLine = renderLine(specRow(spec, projectRoot));
 
   // Read-only forms: the table, or one stage's own line.
   if (actions === 0) {
     if (stageName === undefined) {
       out(json
         ? `${JSON.stringify({ event: 'result', command: 'stage', spec: slug, lane, mode, stages: stageStates(text, lane) })}\n`
-        : renderTable({ slug, lane, text, mode, reviewText }));
+        : renderTable({ slug, lane, text, mode, reviewText, statusLine }));
       return EXIT_OK;
     }
     if (!stages.includes(stageName)) {
@@ -331,7 +334,7 @@ export async function run(name, argv, globals = {}) {
       + ` \u00b7 check: speclevel check --stage ${stageName} ${slug}`;
     out(json
       ? `${JSON.stringify({ event: 'result', command: 'stage', spec: slug, stage: stageName, state, required, mode })}\n`
-      : `${line}\n`);
+      : `${line}\n${statusLine}\n`);
     return EXIT_OK;
   }
 
@@ -428,7 +431,7 @@ export async function run(name, argv, globals = {}) {
         : `stage ${stageName} \u00b7 recorded agent review \u00b7 next: speclevel stage ${slug} ${next} --agent`;
     out(json
       ? `${JSON.stringify({ event: 'result', command: 'stage', spec: slug, stage: stageName, state: 'agent' })}\n`
-      : `${line}\n`);
+      : `${line}\n${statusLine}\n`);
     return EXIT_OK;
   }
 
@@ -469,7 +472,7 @@ export async function run(name, argv, globals = {}) {
       : `stage ${stageName} \u00b7 approved by the human \u00b7 next: speclevel stage ${slug} ${next}`;
     out(json
       ? `${JSON.stringify({ event: 'result', command: 'stage', spec: slug, stage: stageName, state: 'human', next })}\n`
-      : `${line}\n`);
+      : `${line}\n${statusLine}\n`);
     return EXIT_OK;
   }
 
@@ -494,6 +497,6 @@ export async function run(name, argv, globals = {}) {
     + ` \u00b7 next: speclevel stage ${slug} ${stageName} --agent`;
   out(json
     ? `${JSON.stringify({ event: 'result', command: 'stage', spec: slug, stage: stageName, state: 'not started', reset: stages.slice(index) })}\n`
-    : `${line}\n`);
+    : `${line}\n${statusLine}\n`);
   return EXIT_OK;
 }

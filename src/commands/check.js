@@ -19,7 +19,7 @@ import { clarifyScope } from '../clarify-scope.js';
 import { substitute, templateText } from '../templates.js';
 import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
 import { artifactOfStage, stageState, stagesOf } from '../stages.js';
-import { isSpecDir, primaryArtifact, readSpecFiles } from '../checker/discover.js';
+import { discoverSpecs, isSpecDir, primaryArtifact, readSpecFiles } from '../checker/discover.js';
 import { setFields } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { ALLOWED_PREFIXES, scanLocations } from '../checker/location.js';
@@ -32,6 +32,7 @@ import { begin, end, readEvents, stage, watch } from '../runstate.js';
 import { parseLane, FRAME } from '../schema.js';
 import { createTree } from '../tree.js';
 import { version } from '../version.js';
+import { renderLine, specRow } from './list.js';
 
 const BOOLEAN_FLAGS = new Set(['--all', '--refs', '--gate', '--watch', '--no-color', '--strict']);
 const VALUE_FLAGS = new Set(['--specs-dir', '--fail-on', '--file', '--only', '--base', '--stage']);
@@ -340,6 +341,28 @@ function printReport(report, json, out) {
   out(json ? `${renderJson(report)}\n` : `${renderText(report)}\n`);
 }
 
+// The one line `status <spec>` prints, so a `check` of one specification answers the state question
+// itself instead of sending a caller back to the status verb.
+function statusLineOf(rootDir, specsDir, tree, target) {
+  if (target === null || target === undefined) {
+    return null;
+  }
+  const wanted = path.resolve(rootDir, target);
+  const spec = discoverSpecs(tree, specsDir).specs
+    .find((entry) => entry.empty !== true && path.resolve(rootDir, entry.dir) === wanted);
+  return spec === undefined ? null : renderLine(specRow(spec, rootDir));
+}
+
+function printStatusLine(rootDir, specsDir, tree, target, json, out) {
+  if (json) {
+    return;
+  }
+  const line = statusLineOf(rootDir, specsDir, tree, target);
+  if (line !== null) {
+    out(`${line}\n`);
+  }
+}
+
 // One data file's text, or the empty text a grammar finding rests on: an unreadable file is a
 // finding the run reports, never a reason for the run to stop.
 function readDataFile(tree, file) {
@@ -552,6 +575,7 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
     clarifyScope: clarifyScopeFor(rootDir, specsDir),
   };
   const { report } = checkTree({ rootDir, specsDir, options });
+  printStatusLine(rootDir, specsDir, tree, target, json, out);
   printReport(report, json, out);
   if (stageName !== undefined && target !== null) {
     const critical = report.checked
@@ -671,6 +695,7 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
         summarize(report);
       }
     }
+    printStatusLine(rootDir, specsDir, tree, target, json, out);
     printReport(report, json, out);
     code = exitForFindings(report, failOn);
     return code;

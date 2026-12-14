@@ -89,6 +89,19 @@ export async function run(name, argv, globals) {
     process.stdout.write(`${JSON.stringify({ event: 'result', command: name, argument: slug, skill: row.skill })}\n`);
     return EXIT_OK;
   }
-  process.stdout.write(`${name} ${positionals.join(' ')} \u00b7 load ${row.skill}\n`);
+  const guide = [
+    `${name} ${positionals.join(' ')} \u00b7 load ${row.skill}`,
+    '',
+    'Author every artifact of the lane from one block file:',
+    '  markers, heavy lane: @@intent, @@architecture, @@contracts/<name>, @@tasks, @@grill',
+    '  markers, light lane: @@brief, @@tasks, @@grill',
+    'Three-line example:',
+    '  speclevel spec <slug>',
+    '  speclevel author <slug> --file <path>',
+    '  speclevel check specs/<slug> --all',
+    '`--file -` reads the block file from stdin; one marker line per block, in the lane\'s artifact order.',
+    '',
+  ].join('\n');
+  process.stdout.write(guide);
   return EXIT_OK;
 }

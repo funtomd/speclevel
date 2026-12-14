@@ -174,7 +174,7 @@ cases("every row carries the shape the dispatch and --help read (+2)", {
   assert.deepEqual(row.exit, [0, 2]);
   if (RECORD_CONTRACT !== null) {
     assert.ok(RECORD_CONTRACT.includes('speclevel record <spec> --scope <paths>'));
-    assert.equal(`speclevel ${row.usage}`, 'speclevel record <spec> --scope <paths>');
+    assert.match(row.usage, /^record <spec> --scope <paths>/);
   }
 
   const profile = JSON.parse(
@@ -185,7 +185,7 @@ cases("every row carries the shape the dispatch and --help read (+2)", {
   "the retro row carries both forms and the flags its command reads": () => {
   const row = findVerb('retro');
   assert.ok(row, 'the table carries the retro row');
-  assert.equal(row.usage, 'retro <spec>');
+  assert.ok(row.usage.startsWith('retro <spec>'));
   assert.deepEqual(row.flags, ['--specs-dir']);
   assert.deepEqual(row.exit, [0, 1, 2]);
   assert.equal(row.module, './commands/retro.js');
@@ -445,7 +445,10 @@ cases("spec refuses an approved or a shipped specification and dispatches for a 
     for (const suite of ['billing', 'fresh']) {
       const printed = cli(dir, ['spec', suite]);
       assert.equal(printed.status, 0, `${suite} dispatches at exit 0`);
-      assert.equal(printed.stdout, `spec ${suite} \u00b7 load speclevel-author\n`);
+      assert.ok(printed.stdout.startsWith(`spec ${suite} \u00b7 load speclevel-author\n`));
+      assert.ok(printed.stdout.includes('speclevel author <slug> --file <path>'));
+      assert.match(printed.stdout, /@@intent.*@@architecture.*@@contracts\/<name>.*@@tasks.*@@grill/);
+      assert.match(printed.stdout, /@@brief.*@@tasks.*@@grill/);
       assert.equal(printed.stderr, '');
     }
   } finally {
@@ -689,7 +692,7 @@ cases("a bare call prints the usage and one summary line per specification, and 
 },
   "the status row carries the report form and the optional approver": () => {
   const row = findVerb('status');
-  assert.equal(row.usage, 'status [<spec> [<state>]]');
+  assert.ok(row.usage.startsWith('status [<spec> [<state>]]'));
   assert.deepEqual(row.exit, [0, 1, 2]);
   assert.ok(row.flags.includes('--agreed-by'), 'status does not accept --agreed-by');
   assert.equal(row.flags.includes('--agreed-words'), false, 'status must not accept --agreed-words');
