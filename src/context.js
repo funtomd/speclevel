@@ -7,6 +7,7 @@
 
 import { parseRequirements } from './checker/intent.js';
 import { parseSections } from './checker/architecture.js';
+import { parseFrontmatter } from './frontmatter.js';
 
 // A flat contract path a task may name: `contracts/<name>.md`, one segment.
 const CONTRACT_REF = /^contracts\/[^/\\]+\.md$/;
@@ -334,7 +335,7 @@ function renderVerification(commands, checks) {
 // section has nothing to show and `note` stands in for it; a section marked `omit`
 // has nothing to say at all and the renderer leaves it out — a heading with no
 // content under it reads as a contradiction of the heading.
-function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks, verificationSource, heldContracts }) {
+function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks, verificationSource, heldContracts, source }) {
   const at = (name) => (specDir === '' ? name : `${specDir}/${name}`);
   const requirementBody = requirementBlocks.map((block) => block.text).filter(Boolean).join('\n\n');
   const architectureBody = architecture.map((section) => section.text).filter(Boolean).join('\n\n');
@@ -376,7 +377,7 @@ function buildSections({ specDir, requirementBlocks, architecture, contracts, bl
         omit: contractParts.length === 0,
       };
 
-  return [
+  const sections = [
     {
       key: 'requirements',
       title: 'Requirements',
@@ -407,6 +408,33 @@ function buildSections({ specDir, requirementBlocks, architecture, contracts, bl
       note: '_No verification command is declared for this task._',
     },
   ];
+  if (source !== null && source !== undefined && source.value !== '') {
+    sections.unshift({
+      key: 'source',
+      title: 'Request',
+      source: at(source.file),
+      body: source.value,
+      note: '',
+    });
+  }
+  return sections;
+}
+
+// The `source:` line of the primary artifact's frontmatter: the request the specification was
+// written from. A specification without `source:` prints nothing extra.
+function sourceOf(intentText, briefText) {
+  for (const [file, text] of [['intent.md', intentText], ['brief.md', briefText]]) {
+    const parsed = parseFrontmatter(asText(text));
+    if (!parsed.ok) {
+      continue;
+    }
+    const raw = parsed.fields.source;
+    const value = typeof raw === 'string' ? raw.trim() : '';
+    if (value !== '') {
+      return { value, file };
+    }
+  }
+  return null;
 }
 
 // The headings of a payload that carries no bodies, so `renderBundle` on a bare payload still prints
@@ -449,6 +477,8 @@ export function buildBundle(options = {}) {
   const contractTexts = Array.isArray(input.contractTexts) ? input.contractTexts : [];
   const evidence = normalizeEvidence(input.evidence);
   const heldContracts = Array.isArray(input.heldContracts) ? input.heldContracts : [];
+  const briefText = asText(input.briefText);
+  const source = sourceOf(intentText, briefText);
 
   const taskFiles = task && Array.isArray(task.files) ? task.files.map(String) : [];
   const taskInputs = task && Array.isArray(task.inputs) ? task.inputs.map(String) : [];
@@ -473,6 +503,7 @@ export function buildBundle(options = {}) {
     contracts: contracts.included.map((contract) => contract.path),
     files,
     verification: { commands, checks },
+    ...(source === null ? {} : { source: source.value }),
   };
 
   payload.sections = buildSections({
@@ -485,6 +516,7 @@ export function buildBundle(options = {}) {
     checks,
     verificationSource,
     heldContracts,
+    source,
   });
 
   return payload;

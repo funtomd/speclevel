@@ -30,6 +30,7 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { configValue, resolveRef } from '../git.js';
 import { hasBlockers, transition } from '../lifecycle.js';
+import { firstIncomplete, stageCommand, stageMode, stateLabel } from '../stages.js';
 import { parseStateLine, parseTasks } from '../markers.js';
 import { RUN_FILE, isLocked } from '../runstate.js';
 import { assertValid } from '../schema.js';
@@ -476,6 +477,7 @@ function bundleFor({ specAbsolute, specDirRelative, slug, task, taskText }) {
     specName: slug,
     specDir: specDirRelative,
     intentText: readIfExists(path.join(specAbsolute, INTENT_FILE)),
+    briefText: readIfExists(path.join(specAbsolute, BRIEF_FILE)),
     architectureText: readIfExists(path.join(specAbsolute, 'architecture.md')),
     taskText,
     task,
@@ -655,7 +657,7 @@ function assertApprovalLocks({ spec, primary, slug }) {
 // output at all. On an `approved` specification the in-process check runs next and a critical
 // finding refuses with `R_CHECK` before the write; a same-state no-op skips it, because a gate
 // never turns the repeat into a refusal (contracts/lifecycle.md, "The start lock").
-function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out }) {
+function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, config }) {
   const tasksFile = path.join(spec.absolute, 'tasks.md');
   const plan = readPlan(spec.absolute, path.resolve(rootDir));
   if (plan.items.size === 0) {
@@ -685,6 +687,18 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out }) {
         `"in-progress" is current and the recorded branch differs: "${wanted.branch}"`);
     }
   } else if (status === 'approved') {
+    // The stage walk gates the start: every stage of the lane must reach its required level first.
+    const lane = primary.light ? 'light' : 'heavy';
+    const mode = stageMode(primary.text, config?.stages);
+    const missing = firstIncomplete({ text: primary.text ?? '', lane, mode });
+    if (missing !== null) {
+      throw refusal(
+        'E_STAGES_INCOMPLETE',
+        `start ${wanted.specName}: stage "${missing.name}" is ${stateLabel(missing.state)},`
+          + ` below its required level "${missing.required}"`,
+        stageCommand(wanted.specName, missing.name, missing.state, missing.required, mode),
+      );
+    }
     // `start` opens the work, so a red specification hands out no task (contracts/cli.md, `R_CHECK`).
     assertCheckIsGreen({ rootDir, specsDir, spec, slug: wanted.specName, command: 'start', code: 'R_CHECK' });
   }
@@ -818,7 +832,7 @@ export async function run(name, argv, globals = {}) {
 
   // `start` opens the work and answers with the batch it opened.
   if (name === 'start') {
-    return startBatch({ rootDir, specsDir, spec, primary, wanted, json, out });
+    return startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, config });
   }
 
   // `ship` records the commit of a specification that was closed, never of one that merely ran

@@ -158,6 +158,12 @@ function intent(status, overrides = {}) {
     archived: '',
     updated: '2026-12-06',
     revision: 1,
+    'stage-intent': 'agent',
+    'stage-requirements': 'human',
+    'stage-clarify': 'agent',
+    'stage-design': 'agent',
+    'stage-contracts': 'agent',
+    'stage-tasks': 'agent',
     ...(status === 'approved' || status === 'in-progress' ? {
       agreed_by: 'test', agreed_at: '2026-12-06',
     } : {}),

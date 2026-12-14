@@ -79,10 +79,13 @@ function parseArgs(argv) {
   let force = false;
   let kind;
   let source;
+  let walk = false;
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === '--force') {
       force = true;
+    } else if (token === '--walk') {
+      walk = true;
     } else if (token === '--kind') {
       const value = argv[index + 1];
       if (value === undefined) {
@@ -114,7 +117,7 @@ function parseArgs(argv) {
       positionals.push(token);
     }
   }
-  return { positionals, specsDir, force, kind, source };
+  return { positionals, specsDir, force, kind, source, walk };
 }
 
 // Exactly one positional, and it is the slug. Missing or extra is a usage error, never a guess.
@@ -172,12 +175,25 @@ function withSource(text, source) {
   return text.replace(/^---(\r?\n)/, (opening, eol) => `${opening}${value}${eol}`);
 }
 
+// `--walk` asks the human for every stage of the walk instead of `requirements` alone: the primary
+// artifact's frontmatter carries `stages: walk`, the same field the stage command reads.
+function withWalk(text, walk) {
+  if (!walk) {
+    return text;
+  }
+  const value = 'stages: walk';
+  if (/^stages:.*$/m.test(text)) {
+    return text.replace(/^stages:.*$/m, () => value);
+  }
+  return text.replace(/^---(\r?\n)/, (opening, eol) => `${opening}${value}${eol}`);
+}
+
 // The path a reader types: relative to the project root, always with `/` separators.
 function display(file, projectRoot) {
   return path.relative(projectRoot, file).split(path.sep).join('/');
 }
 
-function scaffold(target, projectRoot, slug, kind, source, specsDir) {
+function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
   const date = new Date().toISOString().slice(0, 10);
   const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
   const primary = PRIMARY_FILE[kind];
@@ -186,7 +202,10 @@ function scaffold(target, projectRoot, slug, kind, source, specsDir) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
     const written = substitute(templateText(projectRoot, relative, specsDir), slug, date);
-    writeAtomic(file, relative === primary ? withSource(written, source) : written);
+    writeAtomic(
+      file,
+      relative === primary ? withWalk(withSource(written, source), walk) : written,
+    );
     actions.push({ path: display(file, projectRoot), status: existed ? 'replaced' : 'created' });
   }
   return actions;
@@ -201,7 +220,7 @@ function emit(command, actions, json) {
 }
 
 export async function run(name, argv, globals) {
-  const { positionals, specsDir, force, kind, source } = parseArgs(argv);
+  const { positionals, specsDir, force, kind, source, walk } = parseArgs(argv);
   // An unknown lane value is refused before a path is built, so a typo writes nothing.
   if (kind !== undefined && !KINDS.includes(kind)) {
     throw usage(`unknown --kind '${kind}'; expected ${KINDS.join(' or ')}`);
@@ -224,6 +243,6 @@ export async function run(name, argv, globals) {
     throw new CliError('E_SPEC_EXISTS', `${where} already holds a specification artifact; pass --force to overwrite`);
   }
 
-  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND, source, resolvedSpecsDir), globals.json);
+  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND, source, resolvedSpecsDir, walk), globals.json);
   return EXIT_OK;
 }

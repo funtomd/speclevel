@@ -238,12 +238,12 @@ function blockerCount(tail) {
 // round's heading names, so the recorded fields can say who judged the text. Exported: `review --scope`
 // asks the same question first, so a log it cannot copy is refused instead of printed over as a door.
 export function lastRound(text) {
-  const rounds = parseRounds(text);
-  if (rounds.length === 0) {
+  const all = parseRounds(text);
+  if (all.length === 0) {
     throw refusal('E_RECORD_NO_ROUND', `${LEDGER} carries no round to record`);
   }
   let previous = null;
-  for (const round of rounds) {
+  for (const round of all) {
     if (previous !== null && round.number <= previous.number) {
       throw refusal(
         'E_RECORD_NOT_LAST',
@@ -251,6 +251,13 @@ export function lastRound(text) {
       );
     }
     previous = round;
+  }
+  // Stage-walk rounds (`stage:`, `human:`, `reopen:`) live in the same ledger but carry no
+  // specification verdict; the text gate copies the last ordinary review round.
+  const rounds = all.filter((round) =>
+    !(typeof round.kind === 'string' && /^(stage|human|reopen):/.test(round.kind)));
+  if (rounds.length === 0) {
+    throw refusal('E_RECORD_NO_ROUND', `${LEDGER} carries no round to record`);
   }
   const round = rounds[rounds.length - 1];
   if (round.date === null) {

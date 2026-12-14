@@ -207,6 +207,12 @@ revision: 1
 verdict: APPROVED
 reviewed: 2026-12-08
 blockers: 0
+stage-intent: agent
+stage-requirements: human
+stage-clarify: agent
+stage-design: agent
+stage-contracts: agent
+stage-tasks: agent
 ---
 
 # Intent: demo

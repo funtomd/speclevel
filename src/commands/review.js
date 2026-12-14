@@ -296,7 +296,9 @@ function closingRoundText(number, date, reviewer, selfReview) {
 // that records it. `parseRounds` never throws, so a log this cannot read as a round keeps the door
 // instead of turning it into the refusal `--scope` raises.
 function unapprovedRound(reviewText) {
-  const rounds = parseRounds(typeof reviewText === 'string' ? reviewText : '');
+  const rounds = parseRounds(typeof reviewText === 'string' ? reviewText : '')
+    .filter((candidate) =>
+      !(typeof candidate.kind === 'string' && /^(stage|human|reopen):/.test(candidate.kind)));
   const round = rounds.length === 0 ? null : rounds[rounds.length - 1];
   if (round === null || round.verdict === null || round.verdict === 'APPROVED') {
     return null;

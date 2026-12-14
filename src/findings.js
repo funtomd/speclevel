@@ -259,6 +259,9 @@ const ERROR_TABLE = [
   // file that already exists, and `Modifies:` is how it says so, so a path there that the block does
   // not also claim to write is a task changing a file it never declared an output of.
   ['TASK_MODIFIES_UNKNOWN', 'warn'],
+  // From the flow/stages branch, appended last because it is the newest code: the stage walk gates
+  // `start` on every stage of the lane reaching its required level.
+  ['STAGES_INCOMPLETE', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { CliError, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
+import { artifactOfStage, stagesOf } from '../stages.js';
 import { isSpecDir } from '../checker/discover.js';
 import { ALLOWED_PREFIXES, scanLocations } from '../checker/location.js';
 import { checkGate } from '../checker/gate.js';
@@ -29,7 +30,7 @@ import { createTree } from '../tree.js';
 import { version } from '../version.js';
 
 const BOOLEAN_FLAGS = new Set(['--all', '--refs', '--gate', '--watch', '--no-color', '--strict']);
-const VALUE_FLAGS = new Set(['--specs-dir', '--fail-on', '--file', '--only', '--base']);
+const VALUE_FLAGS = new Set(['--specs-dir', '--fail-on', '--file', '--only', '--base', '--stage']);
 const FAIL_ON = Object.freeze(['critical', 'warn', 'none']);
 
 // The two data-file kinds, as the contract places them (`contracts/data-files.md`).
@@ -418,11 +419,13 @@ function bundledLanes() {
  */
 export function projectDataFor(rootDir, tree = createTree(rootDir)) {
   const data = projectData(tree);
+  const config = readConfig(rootDir);
   return {
     lanes: data.lanes,
     profiles: data.profiles,
     bundledLanes: bundledLanes(),
-    defaultWorkflow: readConfig(rootDir).defaultWorkflow,
+    defaultWorkflow: config.defaultWorkflow,
+    stages: config.stages,
   };
 }
 
@@ -596,6 +599,7 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
           profiles: data.profiles,
           bundledLanes: bundle,
           defaultWorkflow,
+          stages: data.stages,
           strict,
         },
       });
@@ -659,7 +663,11 @@ export async function run(name, argv, globals = {}) {
   const strict = flags['--strict'] === true;
   const failOn = strict ? 'warn' : (failOnFlag === undefined ? 'critical' : failOnFlag);
 
-  const only = flags['--only'];
+  let only = flags['--only'];
+  const stageFlag = flags['--stage'];
+  if (stageFlag !== undefined && only !== undefined) {
+    throw usage('--stage and --only cannot be combined');
+  }
   // `--only` is the frozen set plus any artifact id a declared lane defines; the lane files live in
   // the project root, so the vocabulary is judged after the root is resolved. The gate and the watcher
   // name no lane, so they keep the frozen set alone.
@@ -712,6 +720,22 @@ export async function run(name, argv, globals = {}) {
   const tree = createTree(effectiveRoot);
   const data = projectDataFor(effectiveRoot, tree);
   const { bundledLanes: bundle, defaultWorkflow } = data;
+
+  // `--stage <name>` narrows the run to the stage's own material by reusing the `--only=` machinery.
+  if (stageFlag !== undefined) {
+    if (flags['--gate'] === true || flags['--watch'] === true) {
+      throw usage('--stage cannot be combined with --gate or --watch');
+    }
+    if (!pathRun || resolvedPath === null || resolvedPath.target === null) {
+      throw usage('--stage needs exactly one specification');
+    }
+    const lane = specLane({ dir: resolvedPath.target, tree });
+    const stages = stagesOf(lane);
+    if (!stages.includes(stageFlag)) {
+      throw usage(`unknown stage '${stageFlag}' for the ${lane} lane; expected ${stages.join(', ')}`);
+    }
+    only = artifactOfStage(lane, stageFlag);
+  }
 
   // Any artifact id a *declared* lane defines: the bundled lanes are declared lanes too, so
   // `--only=review` is accepted in a tree that declares no lane file of its own.
@@ -784,6 +808,7 @@ export async function run(name, argv, globals = {}) {
       profiles: data.profiles,
       bundledLanes: bundle,
       defaultWorkflow,
+      stages: data.stages,
       strict,
     },
   });

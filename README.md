@@ -120,6 +120,15 @@ project wants the guarantees every checker describes, that same final `check --a
 `--strict` — the last call of the loop, never an extra pass. `record` and `context` stay as the
 explicit verbs for a round written by hand and for re-reading a task's bundle later.
 
+The stage walk reviews a specification one part at a time: `speclevel stage <name>` prints the
+stage table, the agent records its review of a stage with `--agent` after a round of kind
+`stage:<name>` with zero blockers, and the human approves the stage with `--human --note "<why>"`
+before the next stage opens. `requirements` is the one stage the human approves by default; every
+other stage needs the agent alone, and a project that wants the full walk sets `"stages": "walk"` in
+`.speclevel/config.json` or passes `--walk` to `new`. `start` refuses until every stage of the lane
+has reached its required level. The walk and its two approvals are drawn in
+[`docs/business/09-stage-walk.md`](docs/business/09-stage-walk.md).
+
 ## Commands
 
 The verb surface is one closed table. `speclevel --help` prints it, an unknown verb is a usage error
@@ -140,6 +149,7 @@ speclevel schema heavy
 speclevel list
 speclevel show demo
 speclevel review demo
+speclevel stage demo
 speclevel record demo --scope intent.md --agreed-by you
 speclevel plan billing
 speclevel next billing

@@ -114,6 +114,7 @@ function readEvidenceFiles(specDir, task) {
 // for the same task.
 export function buildTaskBundle({ projectRoot, tree, specDir, spec, taskNumber }) {
   const intentText = readSpecFile(tree, `${specDir}/intent.md`);
+  const briefText = readSpecFile(tree, `${specDir}/brief.md`);
   const architectureText = readSpecFile(tree, `${specDir}/architecture.md`);
   const taskText = readSpecFile(tree, `${specDir}/tasks.md`);
 
@@ -146,6 +147,7 @@ export function buildTaskBundle({ projectRoot, tree, specDir, spec, taskNumber }
     specName: spec,
     specDir,
     intentText,
+    briefText,
     architectureText,
     taskText,
     task,

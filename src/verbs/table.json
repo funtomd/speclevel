@@ -27,7 +27,7 @@
       "exit": [0, 1, 2],
       "usage": "new <spec>",
       "summary": "Create specs/<spec>/ from the templates",
-      "flags": ["--specs-dir", "--force", "--kind", "--source"],
+      "flags": ["--specs-dir", "--force", "--kind", "--source", "--walk"],
       "module": "./commands/new.js",
       "door": null
     },
@@ -89,7 +89,7 @@
       "summary": "Validate one specification or all of them",
       "flags": [
         "--specs-dir", "--fail-on", "--all", "--file", "--only",
-        "--refs", "--gate", "--base", "--watch", "--no-color", "--strict"
+        "--refs", "--gate", "--base", "--watch", "--no-color", "--strict", "--stage"
       ],
       "module": "./commands/check.js",
       "door": null
@@ -152,6 +152,21 @@
       "summary": "Print the line that starts the reviewing agent, or copy its last round with --scope; --close opens the closing round",
       "flags": ["--close", "--self-review", "--reason", "--scope", "--agreed-by", "--specs-dir", "--owner"],
       "module": "./commands/review.js",
+      "door": null
+    },
+    {
+      "verb": "stage",
+      "command": "stage",
+      "aliases": [],
+      "argument": "slug, optional stage, `--agent`, `--human`, `--reopen`, `--note`",
+      "preconditions": "none",
+      "artifact": "`stage-<name>` in the primary artifact and a round in review.md",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "stage <spec> [<stage>]",
+      "summary": "Walk a specification stage by stage, with the agent first and the human after it",
+      "flags": ["--agent", "--human", "--reopen", "--note", "--specs-dir"],
+      "module": "./commands/stage.js",
       "door": null
     },
     {

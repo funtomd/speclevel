@@ -22,8 +22,12 @@ lane, in order:
 
 ```text
 speclevel new <slug>
-speclevel spec <slug>                        # write every block of the artifact
-speclevel check specs/<slug> --all           # one whole-specification check
+speclevel spec <slug>                        # write one stage of the artifact, then check it
+speclevel check --stage intent specs/<slug>  # validate only that stage's material
+speclevel stage <slug> intent --agent        # record the agent review of that stage
+speclevel check --stage requirements specs/<slug>
+speclevel stage <slug> requirements --agent  # after review.md holds a round kind: stage:requirements
+speclevel stage <slug> requirements --human --note "<why>"   # the human checkpoint
 speclevel status <slug> grilled              # or `review` below, which opens the same gate itself
 speclevel review <slug>                      # the reviewing agent writes the round
 speclevel start <slug> --branch <branch>
@@ -32,6 +36,15 @@ speclevel done <slug> <task>
 speclevel review <slug> --close --owner <name>  # the closing round, once every task is done
 speclevel close <slug>                       # after the last task
 ```
+
+The stage walk replaces the single author-everything pass with one stage at a time: author one
+stage, run `check --stage <name>`, ask the agent review for that stage (a round of kind
+`stage:<name>` with zero blockers), wait for the human on `requirements` (or on every stage under
+`"stages": "walk"`), then move to the next stage with `speclevel stage <slug> <name> --agent`.
+**The human's approval is what opens the next step** - the tool refuses `--agent` for a later stage
+until the earlier stage has reached its level - and that is why the number of fix rounds falls: a
+wrong criterion is caught and approved while it is still one stage, before anything is built on it.
+The light lane walks its own four stages (`intent`, `requirements`, `clarify`, `tasks`) the same way.
 
 `status <slug> grilled` is the explicit step that opens the text gate; `review` opens the same state
 itself when the specification is still a `draft`, under the same grill lock, so a loop that runs

@@ -48,6 +48,7 @@ import { checkContracts } from './contracts.js';
 import { checkTasks } from './tasks.js';
 import { checkGrill } from './grill.js';
 import { checkReview } from './review.js';
+import { checkStages } from './stages.js';
 import { checkRecord } from './record.js';
 import { checkForward } from './forward.js';
 import { checkEvidence } from './evidence.js';
@@ -1056,6 +1057,16 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       tree: port,
       link: declaredField(discovered.intent, 'explore') ?? declaredField(primary.text, 'explore'),
     }));
+    // The stage walk gates `start`: judged on the full run, and only when the specification is
+    // ready to start (`approved`).
+    findings.push(...checkStages({
+      text: primary.text,
+      file: primary.file,
+      lane,
+      status,
+      slug: unit,
+      stagesMode: typeof opts.stages === 'string' ? opts.stages : 'light',
+    }));
   }
 
   // The mode is a closed pair: a value that names neither is read as the default (optional) and
@@ -1216,6 +1227,7 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           lanes: opts.lanes,
           bundledLanes: opts.bundledLanes,
           defaultWorkflow: opts.defaultWorkflow,
+          stages: opts.stages,
           strict: opts.strict === true,
         },
       });

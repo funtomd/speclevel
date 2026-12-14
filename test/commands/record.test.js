@@ -399,6 +399,12 @@ kind: heavy
 status: grilled
 updated: 2026-12-09
 revision: 1
+stage-intent: agent
+stage-requirements: human
+stage-clarify: agent
+stage-design: agent
+stage-contracts: agent
+stage-tasks: agent
 ---
 
 # Intent: demo

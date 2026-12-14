@@ -178,6 +178,12 @@ function intent(status, overrides = {}) {
     verdict: 'APPROVED',
     reviewed: '2026-12-06',
     blockers: 0,
+    'stage-intent': 'agent',
+    'stage-requirements': 'human',
+    'stage-clarify': 'agent',
+    'stage-design': 'agent',
+    'stage-contracts': 'agent',
+    'stage-tasks': 'agent',
     ...(ATTESTED.has(status) ? { agreed_by: 'test', agreed_at: '2026-12-06' } : {}),
     ...overrides,
   };
@@ -651,6 +657,10 @@ function brief(status, options = {}) {
     verdict: options.verdict ?? 'APPROVED',
     reviewed: '2026-12-08',
     blockers: options.blockers ?? '',
+    'stage-intent': 'agent',
+    'stage-requirements': 'human',
+    'stage-clarify': 'agent',
+    'stage-tasks': 'agent',
     ...(options.agreed_by === undefined ? {} : {
       agreed_by: options.agreed_by,
       agreed_at: options.agreed_at,

@@ -68,6 +68,13 @@ function validate(body, file) {
     }
     config[key] = body[key];
   }
+  // The stage gate: `light` (the default, requirements only) or `walk` (every stage).
+  if (body.stages !== undefined) {
+    if (body.stages !== 'light' && body.stages !== 'walk') {
+      throw configError(`${file} declares a stages value that is neither "light" nor "walk"`);
+    }
+    config.stages = body.stages;
+  }
   return config;
 }
 

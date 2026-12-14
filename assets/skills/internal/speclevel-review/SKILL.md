@@ -173,6 +173,18 @@ Non-blockers: `grill.md:18` repeats an answer already given at line 9.
 Missing context: `contracts/review.md` cites a table that does not exist in the file.
 ```
 
+### A stage round
+
+A round reviewing one stage of the walk carries `- kind: stage:<name>` under its heading (for
+example `- kind: stage:requirements`) and a verdict line with `0 blockers` when it approves. It
+judges only that stage's material plus what the stage depends on - the request and its criteria for
+`requirements`, the question log for `clarify`, the architecture for `design`, the contract files
+for `contracts`, the plan for `tasks` - and does not re-read the whole specification unless the
+stage's dependencies are in question. Every blocker is cited with `file:line`. The recording command
+reads that round: `speclevel stage <name> requirements --agent` refuses without a round of the
+matching kind and a verdict with `0 blockers`, and the human approves with `--human --note "<why>"`
+before the next stage opens.
+
 ### The closing round
 
 The closing kind is reached through `review <name> --close`, and that command has already opened
