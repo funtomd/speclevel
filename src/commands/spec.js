@@ -94,7 +94,7 @@ export async function run(name, argv, globals) {
     '',
     'Author every artifact of the lane from one block file:',
     '  markers, heavy lane: @@intent, @@architecture, @@contracts/<name>, @@tasks, @@grill',
-    '  markers, light lane: @@brief, @@tasks, @@grill',
+    '  markers, light lane: @@brief, @@tasks, @@grill (optional)',
     'Three-line example:',
     '  speclevel spec <slug>',
     '  speclevel author <slug> --file <path>',

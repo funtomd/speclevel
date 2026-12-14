@@ -2,7 +2,7 @@
 //
 // The marker file is plain text, one `@@<block>` line per block in the lane's artifact order:
 // `@@intent`, `@@architecture`, `@@contracts/<name>`, `@@tasks`, `@@grill` for the heavy lane and
-// `@@brief`, `@@tasks`, `@@grill` for the light lane. The body under a marker becomes that
+// `@@brief`, `@@tasks` for the light lane (`@@grill` there is optional). The body under a marker becomes that
 // artifact's body; the frontmatter the tool owns is preserved from the existing file. Every block
 // is validated before a single file is written, so a refusal leaves the tree untouched.
 
@@ -28,6 +28,7 @@ const LANE_BLOCKS = Object.freeze({
       grill: 'grill.md',
     }),
     order: Object.freeze(['intent', 'architecture', 'contracts', 'tasks', 'grill']),
+    required: Object.freeze(['intent', 'architecture', 'tasks', 'grill']),
   }),
   light: Object.freeze({
     files: Object.freeze({
@@ -36,6 +37,7 @@ const LANE_BLOCKS = Object.freeze({
       grill: 'grill.md',
     }),
     order: Object.freeze(['brief', 'tasks', 'grill']),
+    required: Object.freeze(['brief', 'tasks']),
   }),
 });
 
@@ -173,7 +175,7 @@ function targetsOf(lane, text) {
   }
 
   const laneBlocks = LANE_BLOCKS[lane];
-  for (const id of Object.keys(laneBlocks.files)) {
+  for (const id of laneBlocks.required) {
     if (!blocks.has(id)) {
       throw usage(`missing block '@@${id}'`);
     }
@@ -188,7 +190,7 @@ function targetsOf(lane, text) {
       for (const id of contracts) {
         ordered.push(blocks.get(id));
       }
-    } else {
+    } else if (blocks.has(name)) {
       ordered.push(blocks.get(name));
     }
   }

@@ -30,7 +30,7 @@ speclevel check specs/<slug> --all           # repeat only if a critical remains
 
 The block file carries one marker line per block, in the lane's artifact order: `@@intent`,
 `@@architecture`, `@@contracts/<name>`, `@@tasks`, `@@grill` for the heavy lane and `@@brief`,
-`@@tasks`, `@@grill` for the light lane. The body under a marker becomes that artifact's body; the
+`@@tasks` for the light lane (`@@grill` is optional there). The body under a marker becomes that artifact's body; the
 frontmatter the tool owns (status, source, stages, branch) is preserved. A missing marker, an
 unknown marker or an empty body is a refusal naming the block, and nothing is written.
 
@@ -129,7 +129,7 @@ it: the requirements first, because a contract and a task resolve against them; 
 then the contracts, the tasks and their waves; and the grill log as the record of the round that
 opened the work. In the one block file that order is the marker order: `@@intent`, `@@architecture`,
 `@@contracts/<name>` (one per domain), `@@tasks`, `@@grill`. The light lane writes the brief first
-and the plan second, with the markers `@@brief`, `@@tasks`, `@@grill`, and the brief names no
+and the plan second, with the markers `@@brief`, `@@tasks` and optional `@@grill`, and the brief names no
 task of its own: the plan is `tasks.md`, written to the task grammar, and its acceptance items are the
 requirement set every task resolves against.
 
@@ -272,7 +272,7 @@ The light lane, the same loop at the weight of one brief and one plan:
 ```text
 speclevel new fix-redirect --kind light
 speclevel fix fix-redirect
-# write one block file with @@brief, @@tasks and @@grill
+# write one block file with @@brief, @@tasks and optional @@grill
 speclevel author fix-redirect --file blocks.txt
 speclevel check specs/fix-redirect --all
 ```
