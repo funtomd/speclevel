@@ -37,6 +37,7 @@ import {
 } from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
+import { readConfig, resolveSpecsDir } from '../config.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { changedSince, commitOnly, dirtyPaths, resolveRef, showFileAt, untrackedPaths } from '../git.js';
 import { lastOwner, readHistory } from '../history.js';
@@ -917,7 +918,10 @@ export async function run(name, argv, globals = {}) {
   const options = parseArgs(Array.isArray(argv) ? argv : []);
   const { spec, task: named } = pickSubject(options.positionals);
   const projectRoot = path.resolve(typeof globals.dir === 'string' && globals.dir !== '' ? globals.dir : '.');
-  const specDir = specDirectory(projectRoot, options.specsDir, spec);
+  // The root is the project's own: `--specs-dir` first, then the configured value, exactly as
+  // `check`, `start` and `close` read it, so a project that named `specs-v2` claims there.
+  const specsDir = resolveSpecsDir({ flag: options.specsDir, config: readConfig(projectRoot) });
+  const specDir = specDirectory(projectRoot, specsDir, spec);
 
   // `--next` takes its subject from the plan and never from the command line: two sources for the
   // same claim is the disagreement the flag exists to end.

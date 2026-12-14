@@ -1336,3 +1336,31 @@ test('a task closed after a release carries the whole history and closes', () =>
     );
   });
 });
+
+// The root is the project's own: a project configured with `specs-v2` reports the next task and
+// claims there, exactly as one with `specs` does — the stray `specs/` directory is not the root.
+test('a configured specsDir is the root claim and next read', () => {
+  withRepo((dir) => {
+    mkdirSync(path.join(dir, 'specs-v2'), { recursive: true });
+    cpSync(path.join(dir, 'specs', 'demo'), path.join(dir, 'specs-v2', 'demo'), { recursive: true });
+    rmSync(path.join(dir, 'specs'), { recursive: true, force: true });
+    mkdirSync(path.join(dir, 'specs', 'stray'), { recursive: true });
+    writeFileSync(path.join(dir, 'specs', 'stray', 'tasks.md'), TASKS);
+    mkdirSync(path.join(dir, '.speclevel'), { recursive: true });
+    writeFileSync(
+      path.join(dir, '.speclevel', 'config.json'),
+      '{"version":1,"specsDir":"specs-v2","agents":["opencode"]}\n',
+    );
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'the root is specs-v2']);
+
+    const next = cli(dir, ['next', 'demo']);
+    assert.equal(next.status, 0, next.stderr);
+
+    const claimed = cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1']);
+    assert.equal(claimed.status, 0, claimed.stderr);
+    assert.match(read(dir, 'specs-v2/demo/tasks.md'), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+    assert.equal(existsSync(path.join(dir, 'specs-v2', 'demo', 'evidence', '1.json')), true);
+    assert.equal(existsSync(path.join(dir, 'specs', 'stray', 'evidence', '1.json')), false);
+  });
+});

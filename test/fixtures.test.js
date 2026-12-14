@@ -12,17 +12,18 @@
 //
 //   { "codes": [...], "lines": { "CODE": [line, ...] },
 //     "only": "tasks", "runner": "gate|discover|location|refs|assets|lifecycle|normform|ownership",
-//     "changed": [...] }
+//     "path": "docs", "changed": [...] }
 //
 //   - `only` narrows the run to one checker, the same way `check --only` does; the
 //     cases that name it hold one defect and no cross-checker echo;
 //   - `runner` picks a project-level entry point instead of `checkTree`: the merge
-//     gate, discovery, the outside-root scan, the source-reference scan, the
-//     installed assets (whose fixture is the project root alone), one
-//     specification's frontmatter (whose fixture carries `intent.md` at its root),
-//     the normal form's per-specification entry point or its ownership scan. A
-//     normal-form fixture holds the text that produces its one code and no
-//     project around it, so `only` names there the files the run reads;
+//     gate, discovery, the outside-root scan of the one named `path`, the
+//     source-reference scan, the installed assets (whose fixture is the project
+//     root alone), one specification's frontmatter (whose fixture carries
+//     `intent.md` at its root), the normal form's per-specification entry point or
+//     its ownership scan. A normal-form fixture holds the text that produces its
+//     one code and no project around it, so `only` names there the files the run
+//     reads;
 //   - without either key the fixture is checked by the whole pipeline.
 //
 // The last test walks the catalogue: a code no fixture produces fails the suite,
@@ -87,7 +88,7 @@ function findingsFor(files, expected) {
     case 'discover':
       return discoverSpecs(tree, 'specs').findings;
     case 'location':
-      return scanLocations(tree, { specsDir: 'specs' });
+      return scanLocations(tree, { specsDir: 'specs', path: expected.path });
     case 'refs':
       return checkRefs({ tree, specs: discoverSpecs(tree, 'specs') });
     case 'assets':

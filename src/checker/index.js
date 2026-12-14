@@ -13,11 +13,12 @@
 // the status, because an author checks a draft while writing it.
 //
 // Two checkers are project-level, not specification-level, and are therefore
-// outside the per-specification loop: `location` (an artifact outside the root)
-// and `principles` (the rules at the repository root, whose mechanical checks
-// walk the whole repository). Their findings belong to no specification and go
-// to `report.global[]`. The reference scan joins them when `--refs` is asked for,
-// and so does the ownership relation between plans.
+// outside the per-specification loop: `principles` (the rules at the repository
+// root, whose mechanical checks walk the whole repository) and `refs` (the source
+// references, when `--refs` is asked for). Their findings belong to no
+// specification and go to `report.global[]`, and so does the outside-root scan of
+// a path the user named on purpose, which `check` runs itself (`checker/location.js`).
+// The ownership relation between plans joins them.
 
 import { CATALOGUE, addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport } from '../findings.js';
 import { EVIDENCE_MODES, evidenceMode, parseFrontmatter } from '../frontmatter.js';
@@ -36,7 +37,6 @@ import { checkSections } from './sections.js';
 import { checkProfiles } from './profile.js';
 import { checkExplore, scanMisplacedExplore } from './explore.js';
 import { discoverSpecs, isSpecDir, normalizeSpecsDir, primaryArtifact, readSpecFiles, specStatus } from './discover.js';
-import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
 import { checkPrinciples, checkPrincipleScopes, checkConstitution, parseRules } from './principles.js';
 import { checkIntent, parseRequirements } from './intent.js';
@@ -1168,10 +1168,9 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
   // this run judged and says nothing before one of them is `approved`.
   const statuses = specs.map((spec) => spec.status);
   if (artifact === 'principles') {
-    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses }));
+    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses, specsDir }));
   } else if (artifact === null) {
-    addGlobalFindings(report, scanLocations(tree, { specsDir }));
-    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses }));
+    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses, specsDir }));
     // The installed surface is the project's, not one specification's: the files an install leaves in
     // the project root are judged once and land in the project-wide bucket (`contracts/cli.md`).
     addGlobalFindings(report, checkAssets({ tree }));

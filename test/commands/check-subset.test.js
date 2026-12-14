@@ -649,12 +649,20 @@ test('a retro and a register record outside the root are specification artifacts
     write(dir, 'docs/retro.md', '# Retro: demo\n');
     write(dir, 'docs/amendments/rejected/three-lanes.md', '# Rejected: three-lanes\n');
 
-    const { report } = await check(dir, ['specs/demo']);
+    // The finding is reported for the path the user names on purpose, never for the whole tree.
+    const { report } = await check(dir, ['docs']);
     assert.deepEqual(
       report.global
         .filter((finding) => finding.code === 'SPEC_OUTSIDE_ROOT')
         .map((finding) => finding.file),
       ['docs/amendments/rejected/three-lanes.md', 'docs/retro.md'],
+    );
+
+    const plain = await check(dir, ['specs/demo']);
+    assert.deepEqual(
+      plain.report.global.filter((finding) => finding.code === 'SPEC_OUTSIDE_ROOT'),
+      [],
+      'a specification run scans no other directory of the project',
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

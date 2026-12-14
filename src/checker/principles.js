@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 
 import { makeFinding } from '../findings.js';
-import { ARTIFACTS, isSpecDir } from './discover.js';
+import { ARTIFACTS, isSpecDir, normalizeSpecsDir } from './discover.js';
 import { parseErrorRows } from './contracts.js';
 import { parseQuestions } from './grill.js';
 import { stateOrdinal } from './lifecycle.js';
@@ -88,16 +88,12 @@ const CYRILLIC = /[\u0400-\u04FF]/;
 // (`docs/*.ru.md`). Every other file is English.
 const LANGUAGE_EXEMPT_NAME = 'README.ru.md';
 const DOCS_RU_ORIGINAL = /^docs\/[^/]+\.ru\.md$/;
-// Where a specification may legitimately live: the specification root, the
-// worked example whose specification travels with its code, and the bundled
-// template set `speclevel init` copies into `specs/_template/` (rule 7).
-const ROOT_PREFIXES = Object.freeze(['specs', 'examples', 'assets/templates']);
 // Configuration directories that sit outside the roots without holding a
 // specification: agent instruction files, skills, agent profiles. A file under
 // one of these prefixes is never a specification artifact, whatever its name —
 // `contracts/spec-format.md` says such a directory "may hold agent
-// configuration ... and never a specification". The bundled template set is the
-// third root above; it is named here too so the asset predicate answers for it.
+// configuration ... and never a specification". The bundled template set is one of
+// the roots above; it is named here too so the asset predicate answers for it.
 const AGENT_ASSET_PREFIXES = Object.freeze([
   '.opencode/agents',
   '.opencode/skills',
@@ -151,12 +147,24 @@ function fileExists(tree, path) {
   return tree.exists(path) && !tree.isDir(path);
 }
 
+// Another tool's own workspace. An agent directory holds its configuration and, often, its own
+// specifications — `.opencode/specs/**`, `.kiro/specs/**`, `.claude/` — and none of that is a
+// specification of this project. The requirement that a run scans only the configured root names
+// these trees, so every mechanical check stops at them rather than judging another tool's files.
+const TOOL_ROOT_PREFIXES = Object.freeze(['.opencode', '.kiro', '.claude', '.codex']);
+
+// A directory a mechanical check never enters: the generated trees above, and another tool's
+// workspace.
+function foreignDir(path) {
+  return SKIPPED_DIRS.has(tailName(path)) || underPrefixes(path, TOOL_ROOT_PREFIXES);
+}
+
 function walkFiles(tree, dir = '') {
   const files = [];
   for (const name of tree.list(dir)) {
     const path = join(dir, name);
     if (tree.isDir(path)) {
-      if (!SKIPPED_DIRS.has(name)) {
+      if (!foreignDir(path)) {
         files.push(...walkFiles(tree, path));
       }
     } else {
@@ -169,10 +177,10 @@ function walkFiles(tree, dir = '') {
 function walkDirs(tree, dir = '') {
   const dirs = [dir];
   for (const name of tree.list(dir)) {
-    if (SKIPPED_DIRS.has(name)) {
+    const path = join(dir, name);
+    if (foreignDir(path)) {
       continue;
     }
-    const path = join(dir, name);
     if (tree.isDir(path)) {
       dirs.push(...walkDirs(tree, path));
     }
@@ -216,13 +224,13 @@ export function readForbiddenNames(contractText) {
 
 // The contract file that owns the list: at the project root when one exists,
 // otherwise the first specification that carries contracts/principles.md.
-function locateContract(tree) {
+function locateContract(tree, specsDir) {
   const candidates = [];
   if (fileExists(tree, FORBIDDEN_NAMES.file)) {
     candidates.push(FORBIDDEN_NAMES.file);
   }
-  for (const name of tree.list('specs')) {
-    const dir = join('specs', name);
+  for (const name of tree.list(specsDir)) {
+    const dir = join(specsDir, name);
     if (!tree.isDir(dir)) {
       continue;
     }
@@ -390,8 +398,8 @@ function wordPattern(name) {
   return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
 }
 
-function checkNoProvenance(tree) {
-  const contract = locateContract(tree);
+function checkNoProvenance(tree, specsDir) {
+  const contract = locateContract(tree, specsDir);
   if (contract === null) {
     return null;
   }
@@ -432,13 +440,13 @@ function countAnswered(text) {
   return parseQuestions(text).filter((question) => question.answered).length;
 }
 
-function checkGrilledLog(tree) {
+function checkGrilledLog(tree, specsDir) {
   const specDirs = [];
-  for (const name of tree.list('specs')) {
+  for (const name of tree.list(specsDir)) {
     if (name.startsWith('.') || name.startsWith('_')) {
       continue;
     }
-    const dir = join('specs', name);
+    const dir = join(specsDir, name);
     if (tree.isDir(dir) && isSpecDir(tree, dir)) {
       specDirs.push(dir);
     }
@@ -507,8 +515,13 @@ function underPrefixes(dir, prefixes) {
   return prefixes.some((prefix) => dir === prefix || dir.startsWith(`${prefix}/`));
 }
 
-function allowedRoot(dir) {
-  return underPrefixes(dir, ROOT_PREFIXES);
+// Where a specification may legitimately live: the configured specification root,
+// the worked example whose specification travels with its code, and the bundled
+// template set `speclevel init` copies into `<specsDir>/_template/` (rule 7). The
+// root is the project's own, so a project configured with `specs-v2` judges that
+// directory exactly as the default `specs` is judged.
+function allowedRoot(dir, specsDir) {
+  return underPrefixes(dir, [specsDir, 'examples', 'assets/templates']);
 }
 
 // An agent asset or template directory: configuration and templates live here,
@@ -528,15 +541,16 @@ function artifactFiles(tree, dir) {
   return ARTIFACTS.filter((artifact) => fileExists(tree, join(dir, artifact)));
 }
 
-// Rule 7: a specification lives in `specs/` or under the other two roots above
-// — the worked example and the bundled template set. Everywhere else any of the
-// five artifact names — a single one included, and one under any dot-directory
-// — and any non-empty `contracts/` directory is a finding.
+// Rule 7: a specification lives in the configured root or under the other two
+// roots above — the worked example and the bundled template set. Everywhere else
+// any of the five artifact names — a single one included, and one under any
+// dot-directory that is not another tool's own workspace — and any non-empty
+// `contracts/` directory is a finding.
 // `discover.isSpecDir` is the one definition of "this directory holds a
 // specification"; only the exempt prefix lists above may pass a directory by.
-function checkSpecRoot(tree) {
+function checkSpecRoot(tree, specsDir) {
   for (const dir of walkDirs(tree)) {
-    if (allowedRoot(dir) || isAgentAssetRoot(dir) || isFixtureRoot(dir)) {
+    if (allowedRoot(dir, specsDir) || isAgentAssetRoot(dir) || isFixtureRoot(dir)) {
       continue;
     }
     if (!isSpecDir(tree, dir)) {
@@ -545,9 +559,9 @@ function checkSpecRoot(tree) {
     const artifacts = artifactFiles(tree, dir);
     if (artifacts.length > 0) {
       const file = join(dir, artifacts[0]);
-      return `${file} is a specification artifact outside specs/ and examples/`;
+      return `${file} is a specification artifact outside ${specsDir}/ and examples/`;
     }
-    return `${join(dir, 'contracts')}/ holds a specification contract outside specs/ and examples/`;
+    return `${join(dir, 'contracts')}/ holds a specification contract outside ${specsDir}/ and examples/`;
   }
   return null;
 }
@@ -651,6 +665,11 @@ export function checkPrinciples(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
   const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'principles.md';
   const tree = input.tree ?? null;
+  // The root the specification tree lives in: the mechanical checks that read the repository read
+  // this one, so a project configured with `specs-v2` is judged exactly as one with `specs`.
+  const specsDir = typeof input.specsDir === 'string' && input.specsDir !== ''
+    ? normalizeSpecsDir(input.specsDir) || 'specs'
+    : 'specs';
   const findings = [];
 
   const push = (code, line, message) => {
@@ -760,7 +779,7 @@ export function checkPrinciples(options = {}) {
       continue;
     }
 
-    const reason = MECHANICAL_RUNNERS[rule.check.value](tree);
+    const reason = MECHANICAL_RUNNERS[rule.check.value](tree, specsDir);
     if (reason !== null) {
       push(
         'PRINCIPLE_VIOLATED',

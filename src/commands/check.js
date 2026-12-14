@@ -17,8 +17,9 @@ import { CliError, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
 import { isSpecDir } from '../checker/discover.js';
+import { ALLOWED_PREFIXES, scanLocations } from '../checker/location.js';
 import { checkGate } from '../checker/gate.js';
-import { addSpecResult, createReport, makeFinding, sortReport, summarize } from '../findings.js';
+import { addGlobalFindings, addSpecResult, createReport, makeFinding, sortReport, summarize } from '../findings.js';
 import { HISTORY_DIR, HISTORY_FILE, readHistory, specificationHash } from '../history.js';
 import { renderJson } from '../render/json.js';
 import { renderText } from '../render/text.js';
@@ -146,6 +147,28 @@ function directoryOf(absolute) {
   return path.dirname(absolute);
 }
 
+// A path the user names on purpose, judged against the one root a specification lives in. Discovery
+// never leaves that root (`checker/location.js`), but a path pointed at directly is reported rather
+// than ignored: another tool's `.opencode/specs`, `.kiro/specs` or `.claude/` tree holds
+// specifications that are not ours, and `check .opencode/specs/a` says exactly that. Three paths stay
+// legal outside the root: one under a root the format exempts — the worked example, the templates,
+// the agent asset directories and the test fixtures — an ancestor of the root itself, and any path
+// in a checkout that carries no root on disk at all, where the path is the only root a run has
+// (`contracts/cli.md`, "`check <path>`: the root the path supplies").
+function outsideRoot(rel, specsDir, projectRoot) {
+  const root = String(specsDir ?? '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (root === '' || rel === root || rel.startsWith(`${root}/`)) {
+    return false;
+  }
+  if (root.startsWith(`${rel}/`)) {
+    return false;
+  }
+  if (ALLOWED_PREFIXES.some((prefix) => rel === prefix || rel.startsWith(`${prefix}/`))) {
+    return false;
+  }
+  return isDirectory(path.resolve(projectRoot, root));
+}
+
 // The root a `<path>` supplies: an existing path is resolved first and decides where the run
 // searches, so a checkout that carries the example and no configured `specs/` root is still
 // checked (task 1's block: "`check <path>` resolves the root from an existing path instead of
@@ -180,9 +203,14 @@ function resolvePathRoot(projectRoot, userPath) {
   const tree = createTree(projectRoot);
 
   // 1. The path is one specification: it is the target, and the root configured by the project
-  // the command was given still names the siblings a `superseded_by` reference resolves against.
+  // the command was given still names the siblings a `superseded_by` reference resolves against. A
+  // specification outside that root is reported rather than checked: it belongs to another tool or
+  // to another project (`outsideRoot`).
   if (rel !== '' && rel !== '.' && isSpecDir(tree, rel)) {
     const specsDir = resolveSpecsDir({ config: readConfig(projectRoot) });
+    if (outsideRoot(rel, specsDir, projectRoot)) {
+      return { rootDir: projectRoot, specsDir, target: null, search: null, outside: rel };
+    }
     return { rootDir: projectRoot, specsDir, target: rel, search: null };
   }
 
@@ -213,7 +241,12 @@ function resolvePathRoot(projectRoot, userPath) {
     }
     return { rootDir: projectRoot, specsDir, target: null, search: specsDir };
   }
-  // A container run keeps the project root and searches under the path.
+  // A container run keeps the project root and searches under the path. A container outside the
+  // specification root is reported rather than searched: it is another directory of this project,
+  // not a place specifications live (`outsideRoot`).
+  if (outsideRoot(rel, specsDir, projectRoot)) {
+    return { rootDir: projectRoot, specsDir, target: null, search: null, outside: rel };
+  }
   return { rootDir: projectRoot, specsDir, target: null, search: rel };
 }
 
@@ -684,6 +717,16 @@ export async function run(name, argv, globals = {}) {
   // `--only=review` is accepted in a tree that declares no lane file of its own.
   if (only !== undefined && !SUBSET_ARTIFACTS.includes(only) && !laneArtifactIds([...bundle, ...data.lanes]).has(only)) {
     throw usage(`--only accepts ${SUBSET_ARTIFACTS.join(', ')} or an artifact id a declared lane defines`);
+  }
+
+  // A path pointed at outside the specification root is reported, never checked and never ignored:
+  // every artifact it holds is `SPEC_OUTSIDE_ROOT`, which is the same refusal the whole-tree sweep
+  // used to produce — now only where a person asked for it (`outsideRoot`).
+  if (resolvedPath !== null && typeof resolvedPath.outside === 'string') {
+    const report = createReport(version());
+    addGlobalFindings(report, scanLocations(tree, { specsDir, path: resolvedPath.outside }));
+    printReport(report, json, out);
+    return exitForFindings(report, failOn);
   }
 
   if (only !== undefined || flags['--file'] !== undefined) {

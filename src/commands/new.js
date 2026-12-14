@@ -144,9 +144,10 @@ export function holdsArtifact(target) {
   return ARTIFACT_DIRS.some((directory) => isNonEmptyDir(path.join(target, directory)));
 }
 
-// The project copy wins file by file; the bundled set is the fallback, never a merge.
-export function templateText(projectRoot, relative) {
-  const projectFile = path.join(projectRoot, 'specs', '_template', relative);
+// The project copy wins file by file; the bundled set is the fallback, never a merge. The project
+// copy lives under the configured root, so a project that named `specs-v2` keeps its templates there.
+export function templateText(projectRoot, relative, specsDir = 'specs') {
+  const projectFile = path.join(projectRoot, specsDir, '_template', relative);
   const source = existsSync(projectFile) ? projectFile : path.join(BUNDLED_TEMPLATES, relative);
   return readText(source);
 }
@@ -176,7 +177,7 @@ function display(file, projectRoot) {
   return path.relative(projectRoot, file).split(path.sep).join('/');
 }
 
-function scaffold(target, projectRoot, slug, kind, source) {
+function scaffold(target, projectRoot, slug, kind, source, specsDir) {
   const date = new Date().toISOString().slice(0, 10);
   const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
   const primary = PRIMARY_FILE[kind];
@@ -184,7 +185,7 @@ function scaffold(target, projectRoot, slug, kind, source) {
   for (const relative of files) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
-    const written = substitute(templateText(projectRoot, relative), slug, date);
+    const written = substitute(templateText(projectRoot, relative, specsDir), slug, date);
     writeAtomic(file, relative === primary ? withSource(written, source) : written);
     actions.push({ path: display(file, projectRoot), status: existed ? 'replaced' : 'created' });
   }
@@ -215,13 +216,14 @@ export async function run(name, argv, globals) {
 
   const config = readConfig(globals.dir);
   const projectRoot = path.resolve(globals.dir);
-  const target = path.resolve(projectRoot, resolveSpecsDir({ flag: specsDir, config }), slug);
+  const resolvedSpecsDir = resolveSpecsDir({ flag: specsDir, config });
+  const target = path.resolve(projectRoot, resolvedSpecsDir, slug);
 
   if (holdsArtifact(target) && !force) {
     const where = display(target, projectRoot);
     throw new CliError('E_SPEC_EXISTS', `${where} already holds a specification artifact; pass --force to overwrite`);
   }
 
-  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND, source), globals.json);
+  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND, source, resolvedSpecsDir), globals.json);
   return EXIT_OK;
 }

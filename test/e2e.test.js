@@ -916,8 +916,9 @@ test('a live run lock refuses the second run and writes nothing', () => {
   }
 });
 
-// Negative: a specification under a dot-directory outside the specs root is found by the scan.
-test('a specification outside the specs root is found', () => {
+// The outside-root rule: a specification under another tool's tree is not ours, so a bare `check`
+// ignores it, and a path pointed at it on purpose is reported rather than silently skipped.
+test('a specification outside the specs root is reported only when the path names it', () => {
   const outside = scratch('outside');
   try {
     mkdirSync(path.join(outside, 'specs'), { recursive: true });
@@ -938,10 +939,14 @@ test('a specification outside the specs root is found', () => {
       'Nothing.',
     ]));
 
-    const result = cli(outside, ['check']);
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stdout, /SPEC_OUTSIDE_ROOT/);
-    assert.match(result.stdout, /\.opencode\/specs\/hidden\/intent\.md/);
+    const bare = cli(outside, ['check']);
+    assert.equal(bare.status, 0, bare.stdout);
+    assert.doesNotMatch(bare.stdout, /SPEC_OUTSIDE_ROOT/);
+
+    const pointed = cli(outside, ['check', '.opencode/specs/hidden']);
+    assert.equal(pointed.status, 1, pointed.stderr);
+    assert.match(pointed.stdout, /SPEC_OUTSIDE_ROOT/);
+    assert.match(pointed.stdout, /\.opencode\/specs\/hidden\/intent\.md/);
   } finally {
     rmSync(outside, { recursive: true, force: true });
   }
