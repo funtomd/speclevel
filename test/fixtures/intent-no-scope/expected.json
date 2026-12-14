@@ -1,10 +1,14 @@
 {
   "only": "intent",
   "codes": [
+    "BOUNDARY_UNSTATED",
     "INTENT_CHECK_UNNAMED",
     "INTENT_NO_SCOPE"
   ],
   "lines": {
+    "BOUNDARY_UNSTATED": [
+      17
+    ],
     "INTENT_CHECK_UNNAMED": [
       21,
       22

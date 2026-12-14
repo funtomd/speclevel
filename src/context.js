@@ -7,6 +7,7 @@
 
 import { parseRequirements } from './checker/intent.js';
 import { parseSections } from './checker/architecture.js';
+import { parseQuestions } from './checker/grill.js';
 import { parseFrontmatter } from './frontmatter.js';
 
 // A flat contract path a task may name: `contracts/<name>.md`, one segment.
@@ -340,11 +341,73 @@ function renderVerification(commands, checks) {
   return parts.join('\n\n');
 }
 
+// True when a grill answer's Change paragraph names one of the task's requirement references: a
+// criterion `N.M` it owns, or the `Requirement N` that owns it. A bare `N` selects every criterion
+// of that requirement, so a change naming any `N.M` belongs to the task.
+function changeNamesRequirement(change, selection) {
+  const text = asText(change);
+  for (const [major, minors] of selection) {
+    if (new RegExp(`\\bRequirement\\s+${major}\\b`, 'i').test(text)) {
+      return true;
+    }
+    if (minors === null) {
+      if (new RegExp(`(?<![\\d.])${major}\\.\\d+\\b`).test(text)) {
+        return true;
+      }
+    } else {
+      for (const minor of minors) {
+        if (new RegExp(`(?<![\\d.])${major}\\.${minor}\\b`).test(text)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// True when a Change paragraph names one of the contracts the task lists: its path or its file name.
+function changeNamesContract(change, contractRefs) {
+  const text = asText(change);
+  for (const ref of contractRefs) {
+    if (text.includes(ref)) {
+      return true;
+    }
+    const base = ref.split('/').pop();
+    if (base !== '' && base !== ref && text.includes(base)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The answers of `grill.md` whose Change names this task's requirement, criterion or contract, in
+// document order. Each keeps the question heading and the answer verbatim.
+function selectDecisions(grillText, selection, contractRefs) {
+  if (asText(grillText).trim() === '') {
+    return [];
+  }
+  return parseQuestions(grillText)
+    .filter((question) => question.answered
+      && (changeNamesRequirement(question.change, selection)
+        || changeNamesContract(question.change, contractRefs)))
+    .map((question) => ({
+      id: question.id,
+      text: question.text,
+      answer: question.answer,
+    }));
+}
+
+function renderDecisions(decisions) {
+  return decisions
+    .map((decision) => `### Q${decision.id}. ${decision.text}\n\n${decision.answer}`)
+    .join('\n\n');
+}
+
 // The five section descriptors, in contract order. `body` empty means the
 // section has nothing to show and `note` stands in for it; a section marked `omit`
 // has nothing to say at all and the renderer leaves it out — a heading with no
 // content under it reads as a contradiction of the heading.
-function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks, verificationSource, heldContracts, source }) {
+function buildSections({ specDir, requirementBlocks, decisions, architecture, contracts, blockText, commands, checks, verificationSource, heldContracts, source }) {
   const at = (name) => (specDir === '' ? name : `${specDir}/${name}`);
   const requirementBody = requirementBlocks.map((block) => block.text).filter(Boolean).join('\n\n');
   const architectureBody = architecture.map((section) => section.text).filter(Boolean).join('\n\n');
@@ -393,6 +456,14 @@ function buildSections({ specDir, requirementBlocks, architecture, contracts, bl
       source: at('intent.md'),
       body: requirementBody,
       note: '_No requirement is named by this task._',
+    },
+    {
+      key: 'decisions',
+      title: 'Decisions',
+      source: at('grill.md'),
+      body: decisions,
+      note: '',
+      omit: decisions === '',
     },
     {
       key: 'architecture',
@@ -481,6 +552,7 @@ export function buildBundle(options = {}) {
   const specDir = normalizeDir(input.specDir);
   const intentText = asText(input.intentText);
   const architectureText = asText(input.architectureText);
+  const grillText = asText(input.grillText);
   const taskText = asText(input.taskText);
   const task = input.task && typeof input.task === 'object' ? input.task : null;
   const contractTexts = Array.isArray(input.contractTexts) ? input.contractTexts : [];
@@ -496,7 +568,9 @@ export function buildBundle(options = {}) {
   const selection = requirementSelection(blockText, task);
   const requirementBlocks = selectRequirements(intentText, selection);
   const architecture = selectArchitecture(architectureText, taskFiles);
+  const taskContracts = taskContractRefs(task, specDir);
   const contracts = selectContracts(dedupe([...taskFiles, ...taskInputs]), contractTexts, specDir);
+  const decisions = renderDecisions(selectDecisions(grillText, selection, taskContracts));
   // The task's own `## Verification` section is the one that proves it, so its commands come first;
   // the architecture's section follows as the specification-wide fallback, and the heading names the
   // document the commands came from.
@@ -518,6 +592,7 @@ export function buildBundle(options = {}) {
   payload.sections = buildSections({
     specDir,
     requirementBlocks,
+    decisions,
     architecture,
     contracts,
     blockText,

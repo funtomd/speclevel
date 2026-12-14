@@ -366,3 +366,17 @@ never cites `violates principle <n>`.
 A failing answer is a blocker ranked with the others and cited as
 `<file>:<line> — <what is wrong> — <what to do instead>`, like every other blocker, and the round
 still ends with exactly one verdict line.
+
+## The six-class checklist
+
+Every round answers these six questions in the round block, one line each as `N. yes — <one line>` or
+`N. no — <what is wrong>`; a `no` is a finding, cited and ranked like every other blocker.
+
+1. Do all acceptance criteria agree with one another, with no criterion that contradicts another?
+2. Is every value, order and boundary fixed, not left to the implementer?
+3. Is every user-visible string fixed exactly?
+4. Does every decision live in the specification, not only in `grill.md`?
+5. Does the contract add no method, a return value or a parameter the task does not need — asked in
+   the defect's words: "does the contract add a method, a return value or a parameter the task does
+   not need?"
+6. Does every contract symbol have a user, with no contract symbol left unused?

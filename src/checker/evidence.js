@@ -16,6 +16,7 @@
 // `line: null`, which would say nothing about which task lied.
 
 import { makeFinding } from '../findings.js';
+import { parseInterfaceSymbols } from './contracts.js';
 
 const TASKS_FILE = 'tasks.md';
 
@@ -84,6 +85,93 @@ function changesAnOutput(task, outputs) {
   return modifies.length > 0 && outputs.some((output) => modifies.includes(output));
 }
 
+// The repository files the evidence records of the closed tasks name, or null when no reader can
+// prove which files a closed task touched. An empty list means the closed tasks recorded none.
+function closedTaskFiles(tasks, readEvidence) {
+  if (typeof readEvidence !== 'function') {
+    return null;
+  }
+  const files = [];
+  for (const number of tasks.order) {
+    const task = tasks.items.get(number);
+    if (task === undefined || task === null || task.manual === true || task.marker !== 'x') {
+      continue;
+    }
+    let record;
+    try {
+      record = readEvidence(String(task.number ?? number));
+    } catch {
+      record = null;
+    }
+    if (record === null || record === undefined || !Array.isArray(record.files)) {
+      continue;
+    }
+    for (const file of record.files) {
+      if (typeof file === 'string' && file.trim() !== '') {
+        files.push(file);
+      }
+    }
+  }
+  return files;
+}
+
+function readFileText(tree, file) {
+  if (tree === null || tree === undefined || typeof tree.read !== 'function') {
+    return null;
+  }
+  try {
+    const text = tree.read(file);
+    return typeof text === 'string' ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+function escapes(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// A public function or method a contract declares has to be used by the code the closed tasks
+// delivered: a symbol that occurs in none of their evidence files is dead API. Only a run that has
+// proof of the touched files can report it, never the specification text alone.
+function unusedSymbols({ tasks, tree, readEvidence, contracts }) {
+  const findings = [];
+  const list = Array.isArray(contracts) ? contracts : [];
+  if (list.length === 0) {
+    return findings;
+  }
+  const files = closedTaskFiles(tasks, readEvidence);
+  if (files === null || files.length === 0) {
+    return findings;
+  }
+  const texts = new Map();
+  for (const file of files) {
+    if (!texts.has(file)) {
+      texts.set(file, readFileText(tree, file) ?? '');
+    }
+  }
+  for (const contract of list) {
+    if (contract === null || typeof contract !== 'object' || typeof contract.text !== 'string') {
+      continue;
+    }
+    for (const symbol of parseInterfaceSymbols(contract.text)) {
+      const used = files.some((file) => {
+        const text = texts.get(file) ?? '';
+        return new RegExp(`(?<![A-Za-z0-9_$])${escapes(symbol.name)}(?![A-Za-z0-9_$])`).test(text);
+      });
+      if (!used) {
+        findings.push(makeFinding(
+          'CONTRACT_SYMBOL_UNUSED',
+          contract.file,
+          symbol.line,
+          `contract declares "${symbol.name}" but none of the closed tasks' files use it`,
+        ));
+      }
+    }
+  }
+  return findings;
+}
+
 function compareFindings(a, b) {
   if (a.file !== b.file) {
     return a.file < b.file ? -1 : 1;
@@ -111,7 +199,7 @@ function compareFindings(a, b) {
  *
  * Returns findings ordered by file, line and code, one per task per code.
  */
-export function checkEvidence({ tasks, tree, readEvidence, specDir } = {}) {
+export function checkEvidence({ tasks, tree, readEvidence, specDir, contracts } = {}) {
   const findings = [];
   if (!isTaskSet(tasks)) {
     return findings;
@@ -153,6 +241,8 @@ export function checkEvidence({ tasks, tree, readEvidence, specDir } = {}) {
       }
     }
   }
+
+  findings.push(...unusedSymbols({ tasks, tree, readEvidence, contracts }));
 
   findings.sort(compareFindings);
   return findings;

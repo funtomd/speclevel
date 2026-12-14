@@ -112,8 +112,17 @@ function findingsFor(files, expected) {
         options: {
           tree,
           artifact: expected.only,
-          readEvidence: (number) =>
-            tree.exists(`${SPEC_DIR}/evidence/${number}.json`) ? { file: `${number}.json` } : null,
+          readEvidence: (number) => {
+            const file = `${SPEC_DIR}/evidence/${number}.json`;
+            if (!tree.exists(file)) {
+              return null;
+            }
+            try {
+              return JSON.parse(tree.read(file));
+            } catch {
+              return { file: `${number}.json` };
+            }
+          },
         },
       });
       return [...report.checked.flatMap((entry) => entry.findings), ...report.global];

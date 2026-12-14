@@ -9,6 +9,7 @@
 
 import { evidenceFinding, makeFinding } from '../findings.js';
 import { resolvePath } from './forward.js';
+import { checkBoundaries, checkCriterionCodes, contractInfo } from './boundaries.js';
 
 export const PLACEHOLDER_MARKERS = Object.freeze([
   'NEEDS CLARIFICATION',
@@ -473,6 +474,39 @@ export function checkIntent(options = {}) {
       }
     }
   }
+
+  // The boundary tables and the error codes a criterion names: the requirement blocks are cut on the
+  // same heading rule the requirement parser uses, and the contract facts come from the specification's
+  // contracts when the caller measured them.
+  const hasContracts = Array.isArray(input.contracts) && input.contracts.length > 0;
+  const contractFacts = hasContracts ? contractInfo(input.contracts) : null;
+  const allLines = splitLines(text);
+  const blocks = requirements.map((requirement) => {
+    const start = requirement.line - 1;
+    let end = allLines.length;
+    for (let index = start + 1; index < allLines.length; index += 1) {
+      if (/^#{2,3}[ \t]/.test(allLines[index].replace(/\r$/, ''))) {
+        end = index;
+        break;
+      }
+    }
+    const blockLines = [];
+    for (let index = start; index < end; index += 1) {
+      blockLines.push({ line: index + 1, text: allLines[index].replace(/\r$/, '') });
+    }
+    return {
+      id: requirement.number,
+      line: requirement.line,
+      lines: blockLines,
+      criteria: requirement.criteria.map((criterion) => ({ line: criterion.line, text: criterion.block })),
+    };
+  });
+  findings.push(...checkBoundaries({ blocks, file, contracts: contractFacts }));
+  findings.push(...checkCriterionCodes({
+    criteria: blocks.flatMap((block) => block.criteria),
+    file,
+    contracts: hasContracts ? contractFacts : null,
+  }));
 
   findings.sort(compareFindings);
   return findings;

@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "CRITERION_CODE_UNKNOWN"
+  ],
+  "lines": {
+    "CRITERION_CODE_UNKNOWN": [
+      21
+    ]
+  }
+}

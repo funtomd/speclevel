@@ -1,11 +1,15 @@
 {
   "codes": [
+    "BOUNDARY_UNSTATED",
     "CONSTITUTION_UNANSWERED",
     "INTENT_CHECK_UNNAMED",
     "KIND_ABSENT",
     "TASK_STATUS"
   ],
   "lines": {
+    "BOUNDARY_UNSTATED": [
+      17
+    ],
     "CONSTITUTION_UNANSWERED": [
       null
     ],

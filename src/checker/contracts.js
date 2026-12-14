@@ -51,7 +51,7 @@ export function parseSections(text) {
 
 // Split one Markdown table row into trimmed cells. A pipe escaped as `\|` and a
 // pipe inside a backtick code span are cell content, not column separators.
-function splitRow(line) {
+export function splitRow(line) {
   const text = String(line).trim();
   const cells = [];
   let cell = '';
@@ -91,7 +91,7 @@ function looksLikeRow(line) {
 
 // A `| --- | :---: |` line: every cell is a dash run with optional alignment
 // colons. Such a line is a separator, never a data row.
-function isSeparator(line) {
+export function isSeparator(line) {
   if (!looksLikeRow(line)) {
     return false;
   }
@@ -117,10 +117,12 @@ function readTables(bodyLines, firstLine) {
     const headerCells = splitRow(headerLine);
     const codeIndex = headerCells.indexOf('Code');
     const conditionIndex = headerCells.indexOf('Condition');
+    const orderIndex = headerCells.findIndex((cell) => cell.toLowerCase() === 'order');
     const table = {
       headerLine: firstLine + index - 1,
       hasCode: codeIndex !== -1,
       hasCondition: conditionIndex !== -1,
+      hasOrder: orderIndex !== -1,
       rows: [],
     };
     index += 1;
@@ -131,12 +133,16 @@ function readTables(bodyLines, firstLine) {
       // column is absent, so the checker can tell "no Condition column" from
       // "a Condition column with an empty cell".
       const conditionCell = conditionIndex === -1 ? null : (cells[conditionIndex] ?? '');
-      table.rows.push({
+      const row = {
         line: firstLine + index,
         code: missing ? null : (cells[codeIndex] ?? ''),
         condition: missing ? null : conditionCell,
         conditionCell,
-      });
+      };
+      if (orderIndex !== -1) {
+        row.orderCell = cells[orderIndex] ?? '';
+      }
+      table.rows.push(row);
       index += 1;
     }
     tables.push(table);
@@ -152,15 +158,119 @@ export function parseErrorRows(text) {
   const rows = [];
   for (const table of readTables(section.bodyLines, section.line + 1)) {
     for (const row of table.rows) {
-      rows.push({
+      const entry = {
         code: row.code,
         condition: row.condition,
         line: row.line,
         tableHeaderLine: table.headerLine,
-      });
+      };
+      if (table.hasOrder) {
+        entry.order = row.orderCell;
+      }
+      rows.push(entry);
     }
   }
   return rows;
+}
+
+// A JavaScript keyword that can start a parenthesised expression; it is never a public name.
+const SYMBOL_KEYWORDS = new Set([
+  'if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'typeof', 'new', 'delete',
+  'void', 'else', 'do', 'try', 'finally', 'throw', 'class', 'constructor', 'import', 'export',
+  'default', 'const', 'let', 'var', 'await', 'yield', 'with', 'super', 'this', 'of', 'in',
+]);
+
+const FENCE_LINE = /^\s*(`{3,}|~{3,})/;
+const FUNCTION_DECL = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/;
+const ARROW_DECL = /^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/;
+const PROPERTY_ARROW = /^([A-Za-z_$][\w$]*)\s*[:=]\s*(?:async\s*)?\([^)]*\)\s*=>/;
+const METHOD_DECL = /^(?:public\s+|private\s+|protected\s+|static\s+|readonly\s+|abstract\s+|async\s+|override\s+|get\s+|set\s+)*([A-Za-z_$][\w$]*)\??\s*\([^)]*\)\s*(?::[^{;=]+)?\s*(?:\{|;|$)/;
+
+function countBraces(line) {
+  const opens = (line.match(/\{/g) ?? []).length;
+  const closes = (line.match(/\}/g) ?? []).length;
+  return opens - closes;
+}
+
+/**
+ * The public function and method names a contract's `## Interface` block declares, with
+ * the 1-based line of each declaration. Only fenced code is read when the section carries a fence;
+ * a section without one is read whole. Keywords, constructors, comments and private methods are
+ * skipped, and the body of a declaration is skipped so a call inside it is not a declaration.
+ */
+export function parseInterfaceSymbols(text) {
+  const section = sectionRanges(text).find((entry) => entry.title === 'Interface');
+  if (section === undefined) {
+    return [];
+  }
+  const lines = section.bodyLines;
+  const hasFence = lines.some((line) => FENCE_LINE.test(line));
+  const symbols = [];
+  const seen = new Set();
+  let fence = null;
+  let depth = 0;
+  let skipAt = null;
+
+  const record = (name, line) => {
+    if (name === '' || SYMBOL_KEYWORDS.has(name) || seen.has(name)) {
+      return;
+    }
+    seen.add(name);
+    symbols.push({ name, line });
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].replace(/\r$/, '');
+    const absolute = section.line + 1 + index;
+    const fenceMatch = FENCE_LINE.exec(line);
+    if (fence !== null) {
+      if (fenceMatch !== null && fenceMatch[1][0] === fence.char && fenceMatch[1].length >= fence.len) {
+        fence = null;
+        continue;
+      }
+    } else if (hasFence) {
+      if (fenceMatch !== null) {
+        fence = { char: fenceMatch[1][0], len: fenceMatch[1].length };
+      }
+      continue;
+    }
+
+    const trimmed = line.trim();
+    const before = depth;
+    depth += countBraces(line);
+    if (skipAt !== null) {
+      if (before <= skipAt && depth <= skipAt) {
+        skipAt = null;
+      } else {
+        continue;
+      }
+    }
+    if (trimmed === '' || trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
+      continue;
+    }
+    if (/^(?:private|protected)\s/.test(trimmed)) {
+      continue;
+    }
+
+    const fn = FUNCTION_DECL.exec(trimmed);
+    if (fn !== null) {
+      record(fn[1], absolute);
+      if (trimmed.includes('{')) skipAt = before;
+      continue;
+    }
+    const arrow = ARROW_DECL.exec(trimmed) ?? PROPERTY_ARROW.exec(trimmed);
+    if (arrow !== null) {
+      record(arrow[1], absolute);
+      if (trimmed.includes('{')) skipAt = before;
+      continue;
+    }
+    const method = METHOD_DECL.exec(trimmed);
+    if (method !== null) {
+      record(method[1], absolute);
+      if (trimmed.includes('{')) skipAt = before;
+    }
+  }
+  return symbols;
 }
 
 function compareFindings(a, b) {

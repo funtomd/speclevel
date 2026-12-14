@@ -503,6 +503,58 @@ cases("an evidence record with an empty file list falls back to the task block (
 
 
 
+const GRILL = [
+  '# Grill: demo',
+  '',
+  '### Q1. What does the first command print?',
+  '',
+  '**Answer.** The first bundle line.',
+  '',
+  '**Change.** Requirement 1 now names the first bundle.',
+  '',
+  '### Q2. What does the contract refuse?',
+  '',
+  '**Answer.** The contract refuses E_ONE.',
+  '',
+  '**Change.** The contract `contracts/cli.md` gained E_ONE.',
+  '',
+  '### Q3. What does the fourth command print?',
+  '',
+  '**Answer.** The fourth bundle line.',
+  '',
+  '**Change.** Requirement 4 now names the fourth bundle.',
+  '',
+].join('\n');
+
+cases("the task bundle carries a Decisions block for the answers that name its requirement or contract (+2)", {
+  "the task bundle carries a Decisions block for the answers that name its requirement or contract": () => {
+  inProject((dir) => {
+    writeFileSync(path.join(dir, 'specs', 'demo', 'grill.md'), GRILL);
+
+    const out = cli(dir, ['context', 'demo', '35']).stdout;
+    assert.match(out, /^## Decisions - specs\/demo\/grill\.md$/m);
+    assert.match(out, /### Q1\. What does the first command print\?/);
+    assert.match(out, /The first bundle line\./);
+    assert.match(out, /### Q2\. What does the contract refuse\?/);
+    assert.match(out, /The contract refuses E_ONE\./);
+    assert.doesNotMatch(out, /The fourth bundle line\./, "another task's answer is not printed");
+    const at = out.indexOf('## Decisions');
+    assert.ok(at > out.indexOf('## Requirements'), 'Decisions follows Requirements');
+    assert.ok(at < out.indexOf('## Architecture'), 'Decisions precedes Architecture');
+  });
+},
+  "a task with no matching grill answer prints no Decisions heading": () => {
+  inProject((dir) => {
+    writeFileSync(
+      path.join(dir, 'specs', 'demo', 'grill.md'),
+      GRILL.split('### Q2.')[0],
+    );
+    const out = cli(dir, ['context', 'demo', '4']).stdout;
+    assert.doesNotMatch(out, /## Decisions/, 'nothing extra is printed');
+  });
+},
+});
+
 cases("an unknown task and an unknown spec are exit 2 and write nothing (+1)", {
   "an unknown task and an unknown spec are exit 2 and write nothing": () => {
   inProject((dir) => {

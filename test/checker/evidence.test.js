@@ -227,6 +227,66 @@ test('the real plan reports every open task whose outputs all exist, and nothing
   }
 });
 
+// A contract symbol has a user only when a closed task's evidence files use it: the declaration in
+// the contract itself proves nothing.
+const SYMBOL_CONTRACT = [
+  '# Contract: core',
+  '',
+  '## Interface',
+  '',
+  '```js',
+  'export function count(state) {',
+  '  return state.items.length;',
+  '}',
+  '```',
+  '',
+  '## Inputs',
+  '',
+  '| Input | Type | Meaning |',
+  '| --- | --- | --- |',
+  '| `state` | object | the state |',
+  '',
+  '## Outputs',
+  '',
+  'A number.',
+  '',
+  '## Errors',
+  '',
+  '| Code | Condition |',
+  '| --- | --- |',
+  '| `E_EMPTY` | empty |',
+  '',
+].join('\n');
+
+function symbolTree(files) {
+  return createMemoryTree(files);
+}
+
+test('a contract method no closed task file uses is CONTRACT_SYMBOL_UNUSED at warn', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({ 'src/demo.js': 'export function print(input) { return input; }\n' }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/demo.js'] } }),
+    contracts: [{ file: 'contracts/core.md', text: SYMBOL_CONTRACT }],
+  });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.file, finding.line, finding.severity]),
+    [['CONTRACT_SYMBOL_UNUSED', 'contracts/core.md', 6, 'warn']],
+  );
+});
+
+test('a contract method a closed task file uses produces no CONTRACT_SYMBOL_UNUSED', () => {
+  const text = plan(block(1, 'x'));
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({ 'src/demo.js': 'export function count(state) { return state.items.length; }\n' }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/demo.js'] } }),
+    contracts: [{ file: 'contracts/core.md', text: SYMBOL_CONTRACT }],
+  });
+  assert.deepEqual(findings, []);
+});
+
 // The checker keeps one finding per task; only the text renderer collapses them. A task with an output
 // that does not exist contributes nothing, so the count names the tasks it actually applies to.
 

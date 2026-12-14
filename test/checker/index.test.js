@@ -53,6 +53,12 @@ Nothing beyond that behaviour.
 
 1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js > the answer).
 2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js > E_EMPTY).
+
+#### Boundaries
+
+| input | normalize | refusals (in order) | after |
+| --- | --- | --- | --- |
+| input | trim | E_EMPTY | unchanged |
 `;
 
 const ARCHITECTURE = `# Architecture: demo

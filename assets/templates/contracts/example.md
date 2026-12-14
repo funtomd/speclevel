@@ -31,6 +31,6 @@ Name who calls this operation, why it is public, and what stays private behind i
 
 ## Errors
 
-| Code | Condition | Exit |
-| --- | --- | --- |
-| `E_EMPTY_VALUE` | `value` is empty or missing | 2 |
+| Code | Condition | Order | Exit |
+| --- | --- | --- | --- |
+| `E_EMPTY_VALUE` | `value` is empty or missing | 1 | 2 |

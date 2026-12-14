@@ -38,7 +38,9 @@ Five steps, repeated until one full scan finds nothing:
    `GRILL_ANSWER_IS_RECOMMENDATION` finding stays as a guard against a copy-pasted recommendation
    pretending to be an answer.
 4. **Apply**: every answer that moves a requirement, a criterion, a contract or a task edits the text
-   in the same round; `**Change.**` names the line it moved.
+   in the same round; `**Change.**` names the line it moved. An answer that changes behaviour is
+   copied into the contract's error table or the criterion as well: `grill.md` records it and is
+   never its only carrier.
 5. **Repeat**: scan again. The loop ends when one full scan finds nothing.
 
 Why the loop repeats: ambiguity found before the task plan costs a question; the same word found during implementation costs a round and a wrong test.
