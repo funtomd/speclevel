@@ -93,6 +93,7 @@ const IGNORE_BLOCK = [
   '# speclevel: start',
   'specs/*/.run.json',
   'specs/*/.run.jsonl',
+  '.speclevel/history.jsonl',
   '# speclevel: end',
 ].join('\n');
 

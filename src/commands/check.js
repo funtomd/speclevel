@@ -18,7 +18,8 @@ import { readConfig, resolveSpecsDir } from '../config.js';
 import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
 import { isSpecDir } from '../checker/discover.js';
 import { checkGate } from '../checker/gate.js';
-import { addSpecResult, createReport, sortReport } from '../findings.js';
+import { addSpecResult, createReport, makeFinding, sortReport, summarize } from '../findings.js';
+import { HISTORY_DIR, HISTORY_FILE, countRuns, readHistory } from '../history.js';
 import { renderJson } from '../render/json.js';
 import { renderText } from '../render/text.js';
 import { begin, end, readEvents, stage, watch } from '../runstate.js';
@@ -256,6 +257,29 @@ function resolveTarget(rootDir, tree, userPath, specsDir) {
     return { kind: 'root', dir: specsDir };
   }
   return { kind: 'root', dir: rel };
+}
+
+// The loop runs `check` twice on one specification - once after authoring, once at close - so a third
+// run of the verb is the run drifting off the loop. The count comes from the project's append-only
+// history, which holds the earlier runs; this one is the current call, hence the `+ 1`.
+const LOOP_CHECK_LIMIT = 2;
+
+// The `RUN_OFF_LOOP` finding for the specification this run checked, or null while the count is
+// within the allowance. A project whose history names nothing for this specification - no file, or a
+// file that stops before this version - counts one run and produces nothing.
+function offLoopFinding(rootDir, target) {
+  const spec = path.posix.basename(String(target));
+  const runs = countRuns(readHistory(rootDir), 'check', spec) + 1;
+  if (runs <= LOOP_CHECK_LIMIT) {
+    return null;
+  }
+  const file = path.posix.join(HISTORY_DIR, HISTORY_FILE);
+  return makeFinding(
+    'RUN_OFF_LOOP',
+    file,
+    null,
+    `check ran ${runs} times on this specification; the loop runs it after authoring and again only after close`,
+  );
 }
 
 function exitForFindings(report, failOn) {
@@ -548,6 +572,16 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
       }
     }
     const { report } = performed;
+    // The finding is a fact about the project's run record, not about the tree, so it is attached
+    // here rather than by a checker: the history file is the artefact that holds the count.
+    const finding = offLoopFinding(rootDir, target);
+    if (finding !== null) {
+      const entry = report.checked.find((candidate) => candidate.spec === target);
+      if (entry !== undefined) {
+        entry.findings.push(finding);
+        summarize(report);
+      }
+    }
     printReport(report, json, out);
     code = exitForFindings(report, failOn);
     return code;

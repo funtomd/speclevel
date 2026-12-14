@@ -110,7 +110,8 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 
 The whole loop, start to finish, is `new` → author every block → `check --all` → `review` (the
 reviewing agent writes the round) → `start` → per task `claim` (prints the bundle) → work → `done`,
-and `close` as the last step once every task is done. `new` creates the specification, the authoring
+and, once every task is done, `review <spec> --close` (the closing round) and then `close` as the
+last step. `new` creates the specification, the authoring
 skill writes every artifact block, one `check --all` reads the whole specification, `review` opens the
 gate and records the round, `start` opens the work, `claim`, the work and `done` close one task at a
 time, and `close` reports the finished specification `done` — until it runs, `check` reports
@@ -272,7 +273,8 @@ speclevel done <spec> <task>
 speclevel release <spec> <task>
 ```
 
-When the last task is done, `speclevel close <name>` checks the specification's own completeness — every task
+When the last task is done, `speclevel review <name> --close --owner <id>` writes the closing round
+and `speclevel close <name>` checks the specification's own completeness — every task
 closed, an evidence record per task, `check` with no critical, and a closing review with an `APPROVED` verdict
 by an agent other than the last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>`
 then records the merged commit and is the only command that writes `shipped`. When no second reviewer exists,

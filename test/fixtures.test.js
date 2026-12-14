@@ -171,6 +171,10 @@ const PENDING = {
   EXPLORE_INSIDE_SPECS: 9,
   // task 20 - src/checker/record.js
   RECORD_SCOPE_NARROW: 20,
+  // Produced by the command layer, not by a checker: `RUN_OFF_LOOP` counts the project's append-only
+  // history (`src/history.js`) and needs a run log no fixture tree carries, so no fixture of this
+  // corpus can produce it. It stays in the ledger rather than in a fixture.
+  RUN_OFF_LOOP: 0,
 };
 
 function producedCodes() {

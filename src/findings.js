@@ -238,6 +238,11 @@ const ERROR_TABLE = [
   // changes after that requirement shipped.
   ['PRINCIPLE_SCOPE_UNUSED', 'warn'],
   ['AMEND_HEADER_DRIFT', 'critical'],
+  // From the flow/runloop branch, appended last for the same reason: the log of the loop counts the
+  // verb runs, and a `check` beyond the loop's two (one after authoring, one at close) is the run
+  // drifting off the loop. A warn, because an extra pass is legal and `--strict` is the switch that
+  // makes it fail.
+  ['RUN_OFF_LOOP', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(

@@ -51,6 +51,9 @@ function makeTemplate() {
   git(dir, ['config', 'commit.gpgsign', 'false']);
   mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
   writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), TASKS);
+  // The ignore block `init` writes: the run history is a project log, so a project that ran `init`
+  // carries it ignored and `claim`/`done` leave a clean tree and an evidence record of the work only.
+  writeFileSync(path.join(dir, '.gitignore'), '.speclevel/\n');
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'initial']);
   return dir;
@@ -672,6 +675,7 @@ function withLightRepo(brief, body, tasks = LIGHT_TASKS) {
   git(dir, ['config', 'commit.gpgsign', 'false']);
   writeFileSync(path.join(dir, 'specs', 'demo', 'brief.md'), brief);
   writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
+  writeFileSync(path.join(dir, '.gitignore'), '.speclevel/\n');
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'initial']);
   try {
