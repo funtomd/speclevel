@@ -198,6 +198,69 @@ cases("no reviewer at all is E_NO_OWNER and writes nothing (+2)", {
 
 
 
+cases("the closing round opens while the status is in-progress or done, and before ship", {
+  "a done specification takes the closing round before ship": async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/intent.md', intent('done'));
+
+    const { code, stdout } = await review(dir, ['demo', '--close', '--owner', 'agent-3']);
+
+    assert.equal(code, 0);
+    assert.equal(stdout, 'review demo --close \u00b7 specs/demo/intent.md \u00b7 run /speclevel-review demo\n');
+    const log = read(dir, 'specs/demo/review.md');
+    assert.match(log, /^- kind: close$/m);
+    assert.match(log, /^- reviewer: agent-3$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "a second closing round on a done specification is refused with the round it already carries": async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/intent.md', intent('done'));
+    assert.equal((await review(dir, ['demo', '--close', '--owner', 'agent-3'])).code, 0);
+    const closed = read(dir, 'specs/demo/review.md');
+
+    const sink = capture();
+    await assert.rejects(
+      reviewRun('review', ['demo', '--close', '--owner', 'agent-4'], { dir, out: sink.out }),
+      (error) => {
+        assert.equal(error.code, 'E_REVIEW_STATE');
+        assert.equal(error.exit, 1);
+        assert.match(error.description, /closing round 1/);
+        assert.match(error.description, /speclevel close demo/);
+        return true;
+      },
+    );
+    assert.equal(sink.lines.join(''), '');
+    assert.equal(read(dir, 'specs/demo/review.md'), closed);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "a draft, grilled, approved or shipped status still refuses the closing round": async () => {
+  for (const status of ['draft', 'grilled', 'approved', 'shipped']) {
+    const dir = project();
+    try {
+      write(dir, 'specs/demo/intent.md', intent(status));
+      await assert.rejects(
+        reviewRun('review', ['demo', '--close', '--owner', 'agent-3'], { dir, out: capture().out }),
+        (error) => {
+          assert.equal(error.code, 'E_REVIEW_STATE');
+          assert.equal(error.exit, 1);
+          assert.ok(error.description.includes(`the status is "${status}"`), error.description);
+          assert.match(error.description, /not "in-progress" or "done"/);
+          return true;
+        },
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+},
+});
+
 cases("--self-review writes the closing round with its reason and keeps the reviewer (+2)", {
   "--self-review writes the closing round with its reason and keeps the reviewer": async () => {
   const dir = project();

@@ -201,7 +201,7 @@ cases("BRIEF_AC_UNTESTABLE: an item with no \"(check: ...)\" reference, at its l
   assert.deepEqual(checkBrief({ text: absent }), []);
   assert.equal(parseBrief(absent).model.type, 'change');
 },
-  "BRIEF_STATE_MISMATCH: claimed needs in-progress, done needs shipped": () => {
+  "BRIEF_STATE_MISMATCH: each resting state pairs with its lifecycle statuses": () => {
   const claimed = mutate(CLEAN, 'State: open', 'State: claimed <!-- owner: agent-3 -->');
   const done = mutate(CLEAN, 'State: open', 'State: done');
   const stateLine = lineOf(CLEAN, 'State: open');
@@ -209,15 +209,40 @@ cases("BRIEF_AC_UNTESTABLE: an item with no \"(check: ...)\" reference, at its l
   const warn = checkBrief({ text: claimed, status: 'grilled' });
   assert.deepEqual(outline(warn), [['BRIEF_STATE_MISMATCH', stateLine]]);
   assert.equal(warn[0].severity, 'warn');
+  assert.equal(warn[0].message, 'state "claimed" but the specification is "grilled", not in-progress');
   assert.equal(parseBrief(claimed).model.owner, 'agent-3');
 
+  // The pairs a correct lifecycle rests in: open through draft, grilled, approved and in-progress;
+  // claimed while in-progress; done once the status reached done or shipped.
+  assert.deepEqual(checkBrief({ text: CLEAN, status: 'draft' }), []);
+  assert.deepEqual(checkBrief({ text: CLEAN, status: 'grilled' }), []);
+  assert.deepEqual(checkBrief({ text: CLEAN, status: 'approved' }), []);
+  assert.deepEqual(checkBrief({ text: CLEAN, status: 'in-progress' }), [], 'open before the first claim');
   assert.deepEqual(checkBrief({ text: claimed, status: 'in-progress' }), []);
+  assert.deepEqual(checkBrief({ text: done, status: 'done' }), []);
   assert.deepEqual(checkBrief({ text: done, status: 'shipped' }), []);
+
+  // A state that truly disagrees still reports the mismatch.
+  assert.equal(
+    checkBrief({ text: done, status: 'in-progress' })[0].message,
+    'state "done" but the specification is "in-progress", not done or shipped',
+  );
   assert.deepEqual(
-    outline(checkBrief({ text: done, status: 'in-progress' })),
+    outline(checkBrief({ text: claimed, status: 'done' })),
+    [['BRIEF_STATE_MISMATCH', stateLine]],
+  );
+  assert.deepEqual(
+    outline(checkBrief({ text: CLEAN, status: 'done' })),
+    [['BRIEF_STATE_MISMATCH', stateLine]],
+  );
+  assert.deepEqual(
+    outline(checkBrief({ text: CLEAN, status: 'shipped' })),
     [['BRIEF_STATE_MISMATCH', stateLine]],
   );
   assert.deepEqual(checkBrief({ text: claimed, status: null }), []);
+  // A terminal status keeps whatever state the brief carried.
+  assert.deepEqual(checkBrief({ text: done, status: 'archived' }), []);
+  assert.deepEqual(checkBrief({ text: CLEAN, status: 'archived' }), []);
 },
 });
 

@@ -160,7 +160,7 @@
       "command": "review",
       "aliases": [],
       "argument": "slug, `--close`, `--scope`",
-      "preconditions": "the status is `grilled` or later, and the primary artifact parses; with `--close`, the status is `in-progress`; with `--scope`, the ledger carries a round to copy",
+      "preconditions": "the status is `grilled` or later, and the primary artifact parses; with `--close`, the status is `in-progress` or `done`; with `--scope`, the ledger carries a round to copy",
       "artifact": "a round and, for a text round, the five frontmatter fields",
       "skill": "speclevel-review",
       "exit": [0, 1, 2],

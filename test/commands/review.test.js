@@ -2,8 +2,9 @@
 // It checks its precondition and prints the line that starts the gate command; the round itself — its
 // verdict, its blockers and the frontmatter fields of a text round — is the skill's. The text round
 // opens the gate, so it also moves a `draft` to `grilled`, under the grill lock. The text round is the
-// bare call and `--close` selects the closing round, which requires the status `in-progress`; the row
-// carries no other kind flag, so `--text` and the global `--json` are refused as usage errors.
+// bare call and `--close` selects the closing round, which requires the status `in-progress` or
+// `done`; the row carries no other kind flag, so `--text` and the global `--json` are refused as
+// usage errors.
 //
 // Every case builds a throwaway project in an OS temp directory and calls the command module.
 
@@ -117,7 +118,7 @@ cases("the text round prints the dispatch line, names the gate command and write
     rmSync(dir, { recursive: true, force: true });
   }
 },
-  "a closing round of a specification that is not in-progress is E_REVIEW_STATE at exit 1": async () => {
+  "a closing round of a specification whose status is neither in-progress nor done is E_REVIEW_STATE at exit 1": async () => {
   const dir = project();
   try {
     const sink = capture();

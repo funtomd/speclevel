@@ -38,6 +38,25 @@ const LIFECYCLE_FIELDS = Object.freeze([
 ]);
 const TYPES = Object.freeze(['change', 'bug']);
 
+// The lifecycle statuses each written state agrees with (contracts/brief.md, "The state line").
+// The light lane's one writer (`src/markers.js` `rewriteLifecycle`) keeps the frontmatter `status`
+// and the `State:` line in step, so a correct lifecycle rests in these pairs: `open` before the
+// first claim — through draft, grilled and approved, and in-progress while the plan has no claim
+// yet — `claimed` only while a task is in flight, and `done` once the status has reached done or
+// shipped. `archived` and `superseded` are terminal and keep whatever state the brief carried.
+const STATE_STATUSES = Object.freeze({
+  open: Object.freeze(['draft', 'grilled', 'approved', 'in-progress']),
+  claimed: Object.freeze(['in-progress']),
+  done: Object.freeze(['done', 'shipped']),
+});
+const TERMINAL_STATUSES = Object.freeze(['archived', 'superseded']);
+
+function statusChoices(statuses) {
+  return statuses.length === 1
+    ? statuses[0]
+    : `${statuses.slice(0, -1).join(', ')} or ${statuses[statuses.length - 1]}`;
+}
+
 // The no-questions line of a light brief (`contracts/brief.md`, "The no-questions line"). It sits
 // on the line immediately after the `State:` line; the prefix is literal and case-sensitive, the
 // separators are one space, U+2014 EM DASH, one space, the reason holds at least one non-space
@@ -453,20 +472,14 @@ export function parseBrief(text, options = {}) {
     ));
   }
 
-  if (status !== null && BRIEF_STATES.includes(scanned.state)) {
-    if (scanned.state === 'claimed' && status !== 'in-progress') {
+  if (status !== null && BRIEF_STATES.includes(scanned.state) && !TERMINAL_STATUSES.includes(status)) {
+    const allowed = STATE_STATUSES[scanned.state];
+    if (!allowed.includes(status)) {
       findings.push(makeFinding(
         'BRIEF_STATE_MISMATCH',
         file,
         scanned.stateLine,
-        `state "claimed" but the specification is "${status}", not in-progress`,
-      ));
-    } else if (scanned.state === 'done' && status !== 'shipped') {
-      findings.push(makeFinding(
-        'BRIEF_STATE_MISMATCH',
-        file,
-        scanned.stateLine,
-        `state "done" but the specification is "${status}", not shipped`,
+        `state "${scanned.state}" but the specification is "${status}", not ${statusChoices(allowed)}`,
       ));
     }
   }

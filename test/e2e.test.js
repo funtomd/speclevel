@@ -1345,10 +1345,23 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     const done = cli(project, ['done', 'demo', '1', '--owner', 'e2e']);
     assert.equal(done.status, 0, done.stderr);
     const afterDoneBrief = read(project, 'specs/demo/brief.md');
-    assert.deepEqual(changedLines(beforeDoneBrief, afterDoneBrief), [{
-      before: 'State: claimed',
-      after: 'State: done',
-    }]);
+    // The last `done` moves the lifecycle with the plan: the status becomes `done` and the state
+    // line reads `done` in the same write; `updated` may restamp to today.
+    const doneChanges = changedLines(beforeDoneBrief, afterDoneBrief);
+    const doneKeys = doneChanges.map((pair) => pair.before.slice(0, pair.before.indexOf(':')));
+    assert.ok(
+      doneKeys.every((key) => ['status', 'updated', 'State'].includes(key)),
+      JSON.stringify(doneChanges),
+    );
+    assert.ok(
+      doneChanges.some((pair) => pair.before === 'status: in-progress' && pair.after === 'status: done'),
+      JSON.stringify(doneChanges),
+    );
+    assert.ok(
+      doneChanges.some((pair) => pair.before === 'State: claimed' && pair.after === 'State: done'),
+      JSON.stringify(doneChanges),
+    );
+    assert.equal(frontmatterValue(afterDoneBrief, 'status'), 'done');
     assert.match(read(project, 'specs/demo/tasks.md'), /^- \[x\] 1\. Carry the query string through the redirect$/m);
     assert.doesNotMatch(afterDoneBrief, /owner:/);
 

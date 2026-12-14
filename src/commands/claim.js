@@ -47,6 +47,7 @@ import {
   parseTaskLine,
   parseTasks,
   planStateOf,
+  rewriteLifecycle,
   rewriteLine,
   rewriteState,
 } from '../markers.js';
@@ -693,9 +694,11 @@ function commitLight({ projectRoot, plan, briefFile, recordFile, message, noComm
 // The light lane's three moves. A light unit carries a plan of its own: `claim`, `done` and
 // `release` move a task marker of `tasks.md` and record the evidence it opens, exactly as the
 // heavy family does. The brief's `State:` line is the plan's summary, recomputed with every move
-// and rewritten in the same commit as the marker, never in a commit of its own. The task number is
-// optional: without one, `claim` takes the first open task and `done`/`release` the first task this
-// owner claimed, and a plan with no such block is `E_NO_SUBJECT_TASK`.
+// and rewritten in the same commit as the marker, never in a commit of its own, and the
+// frontmatter `status` moves with it through `rewriteLifecycle` — one writer for both halves of
+// the lifecycle state. The task number is optional: without one, `claim` takes the first open task
+// and `done`/`release` the first task this owner claimed, and a plan with no such block is
+// `E_NO_SUBJECT_TASK`.
 function runLight(name, { spec, task, specDir, brief, projectRoot, options, json }) {
   let owner = ownerOrEmpty(options.owner);
   const plan = readLightPlan(specDir);
@@ -816,8 +819,15 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       files: [],
     });
     const nextState = nextPlanState(plan.tasks, taskNumber, '~');
+    // The status and the `State:` line move in one text: a claim is work under way, so the
+    // specification is in-progress and the brief reads `claimed` (`src/markers.js`).
+    const briefOut = rewriteLifecycle(brief.text, {
+      target: 'in-progress',
+      state: nextState,
+      owner: null,
+    });
     writeAtomic(plan.file, patchLine(plan.text, found.line, { marker: '~', owner }));
-    writeAtomic(brief.file, rewriteState(brief.text, { state: nextState, owner: null }).text);
+    writeAtomic(brief.file, briefOut.text);
     open(specDir, taskNumber, { owner, claimCommit, claimedAt });
     const commit = commitLight({
       projectRoot,
@@ -866,8 +876,15 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       files,
     });
     const nextState = nextPlanState(plan.tasks, taskNumber, 'x');
+    // The last done moves the lifecycle itself: the status becomes `done` and the brief reads
+    // `done`, so `check` sees no status drift and no state mismatch before `close` runs.
+    const briefOut = rewriteLifecycle(brief.text, {
+      target: nextState === 'done' ? 'done' : 'in-progress',
+      state: nextState,
+      owner: null,
+    });
     writeAtomic(plan.file, patchLine(plan.text, found.line, { marker: 'x', owner: null }));
-    writeAtomic(brief.file, rewriteState(brief.text, { state: nextState, owner: null }).text);
+    writeAtomic(brief.file, briefOut.text);
     complete(specDir, taskNumber, { doneAt, files });
     const commit = commitLight({
       projectRoot,
@@ -897,8 +914,13 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
   // marker it explains.
   releaseEvidence(specDir, taskNumber, { at: isoNow(), reason: options.reason ?? RELEASE_NO_REASON });
   const nextState = nextPlanState(plan.tasks, taskNumber, ' ');
+  const briefOut = rewriteLifecycle(brief.text, {
+    target: 'in-progress',
+    state: nextState,
+    owner: null,
+  });
   writeAtomic(plan.file, patchLine(plan.text, found.line, { marker: ' ', owner: null }));
-  writeAtomic(brief.file, rewriteState(brief.text, { state: nextState, owner: null }).text);
+  writeAtomic(brief.file, briefOut.text);
   const commit = commitLight({
     projectRoot,
     plan,

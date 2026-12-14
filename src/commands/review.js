@@ -43,8 +43,8 @@
 // `E_REVIEW_KIND`; a text-kind flag is not a flag this row carries and answers the boundary's
 // `E_USAGE`. The global `--json` prints the same result as one payload line, like every other verb: the
 // artifact, the kind and, when a round was copied, the line the text form prints. A closing round of a
-// specification that is not `in-progress` is `E_REVIEW_STATE`, because a closing review of work that
-// never started judges nothing.
+// specification whose status is neither `in-progress` nor `done` is `E_REVIEW_STATE`, because a
+// closing review of work that never started, or that has already shipped, judges nothing.
 
 import path from 'node:path';
 
@@ -247,7 +247,11 @@ function closingRefusal(slug, status) {
     ? `speclevel start ${slug} --branch <branch>`
     : `speclevel status ${slug}`;
   const named = status === null ? 'not a lifecycle state' : `"${status}"`;
-  return refusal('E_REVIEW_STATE', `review ${slug} --close: the status is ${named}, not "in-progress"`, fix);
+  return refusal(
+    'E_REVIEW_STATE',
+    `review ${slug} --close: the status is ${named}, not "in-progress" or "done"`,
+    fix,
+  );
 }
 
 // The refusal the text kind raises for a status that is no lifecycle state at all: `review` moves a
@@ -386,7 +390,9 @@ export async function run(name, argv, globals = {}) {
   }
 
   if (kind === KIND_CLOSE) {
-    if (status !== 'in-progress') {
+    // The closing review judges finished work, so it opens while the work is under way and after
+    // the last task moved the status to `done` — and not once the specification has been shipped.
+    if (status !== 'in-progress' && status !== 'done') {
       throw closingRefusal(specName, status);
     }
     const reviewer = resolveReviewer(owner);

@@ -31,7 +31,7 @@ import { readText, writeAtomic } from '../fs-utils.js';
 import { configValue, resolveRef } from '../git.js';
 import { hasBlockers, transition } from '../lifecycle.js';
 import { firstIncomplete, stageCommand, stageMode, stateLabel } from '../stages.js';
-import { parseStateLine, parseTasks } from '../markers.js';
+import { parseStateLine, parseTasks, rewriteLifecycle } from '../markers.js';
 import { RUN_FILE, isLocked } from '../runstate.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
@@ -880,7 +880,7 @@ export async function run(name, argv, globals = {}) {
     amendments = readAmendments(spec.absolute);
   }
 
-  const result = transition(primaryText, {
+  const move = {
     target: wanted.target,
     branch: wanted.branch,
     commit,
@@ -889,7 +889,12 @@ export async function run(name, argv, globals = {}) {
     tasks,
     mechanical,
     agreedBy,
-  });
+  };
+  // A light brief's `ship` writes the lifecycle state pair in one text: `status: shipped` and
+  // `State: done`, the pair the brief checker reads as consistent (`src/markers.js`).
+  const result = primary.light && wanted.target === 'shipped'
+    ? rewriteLifecycle(primaryText, { ...move, state: 'done' })
+    : transition(primaryText, move);
 
   writer(primaryFile, result);
 
