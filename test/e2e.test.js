@@ -39,8 +39,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { chatCommandFile, chatCommandRows } from '../src/verbs.js';
+
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
+const OPENCODE_COMMANDS = [
+  ...chatCommandRows().map((row) => `.opencode/commands/${chatCommandFile(row)}`),
+  '.opencode/commands/speclevel-review.md',
+  '.opencode/commands/speclevel.md',
+].sort();
 
 // A fixed identity keeps a machine without a global git identity working, and `autocrlf` off keeps
 // the bytes `git show` returns equal to the bytes the commands write.
@@ -301,8 +308,7 @@ cases("init --templates writes the workspace, the template copy and the managed 
       [
         '.gitignore',
         '.opencode/agents/speclevel-review.md',
-        '.opencode/commands/speclevel-review.md',
-        '.opencode/commands/speclevel.md',
+        ...OPENCODE_COMMANDS,
         '.opencode/skills/explore-spec/SKILL.md',
         '.opencode/skills/speclevel-author/SKILL.md',
         '.opencode/skills/speclevel-execute/SKILL.md',

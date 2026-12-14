@@ -237,6 +237,73 @@ cases("a file the user edited is refused until --force names it (+2)", {
 },
 });
 
+// A generated verb command from a previous release whose verb is gone is no longer planned: `update`
+// removes it while its bytes still hash to the record, leaves a file the user edited alone, and
+// reports each removal after the planned actions.
+cases("update removes a stale generated command whose content is the recorded one (+2)", {
+  "update removes a stale generated command whose content is the recorded one": () => {
+  const dir = installed();
+  const stale = '.opencode/commands/speclevel-legacy.md';
+  const other = '.opencode/commands/my-own.md';
+  try {
+    writtenByAnOlderRelease(dir, stale, '---\ndescription: An older verb.\n---\n\n# /speclevel-legacy\n');
+    writtenByAnOlderRelease(dir, other, '---\ndescription: Mine.\n---\n');
+
+    const result = cli(dir, ['update']);
+    assert.equal(result.status, 0, result.stderr);
+    const printed = lines(result);
+    assert.match(printed[0], /^update \S+ -> \S+$/);
+    assert.equal(printed[printed.length - 1], `removed ${stale}`, 'the removal is printed after the planned actions');
+    assert.equal(existsSync(file(dir, stale)), false, 'the stale generated command is gone');
+    assert.equal(existsSync(file(dir, other)), true, 'a command that is not speclevel-* is left alone');
+    assert.equal(Object.hasOwn(record(dir).files, stale), false, 'the rewritten record no longer lists it');
+    assert.ok(
+      lines(result).includes('unchanged .opencode/commands/speclevel-status.md'),
+      'current generated commands stay untouched',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "a stale command with the recorded hash is reported as removed in --json": () => {
+  const dir = installed();
+  const stale = '.opencode/commands/speclevel-old.md';
+  try {
+    writtenByAnOlderRelease(dir, stale, '---\ndescription: Old.\n---\n');
+    const json = cli(dir, ['update', '--json']);
+    assert.equal(json.status, 0, json.stderr);
+    const payload = JSON.parse(lines(json)[0]);
+    assert.deepEqual(
+      payload.actions[payload.actions.length - 1],
+      { path: stale, status: 'removed' },
+      'the removal follows the planned actions in the payload',
+    );
+    assert.equal(existsSync(file(dir, stale)), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+});
+
+cases("a hand-edited stale command is the user's and is left alone (+1)", {
+  "a hand-edited stale command is the user's and is left alone": () => {
+  const dir = installed();
+  const stale = '.opencode/commands/speclevel-legacy.md';
+  try {
+    const original = '---\ndescription: An older verb.\n---\n';
+    writtenByAnOlderRelease(dir, stale, original);
+    appendFileSync(file(dir, stale), 'my edit\n');
+
+    const result = cli(dir, ['update']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(lines(result).some((line) => line.startsWith('removed ')), false, 'no removal is reported');
+    assert.equal(readFileSync(file(dir, stale), 'utf8'), `${original}my edit\n`, 'the hand edit survives');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+});
+
 // The instruction files are the project's: the run rewrites the block region and copies every other
 // byte, so a paragraph the person added is not an edit of ours to refuse.
 

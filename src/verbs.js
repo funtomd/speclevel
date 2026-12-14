@@ -50,6 +50,17 @@ export function verbCommands(table = verbTable()) {
   return verbRows(table).map((row) => row.command);
 }
 
+// The rows that get a generated slash command of their own: every row except `review`, which keeps
+// the dedicated gate command, and any row that opts out with `command: false`.
+export function chatCommandRows(table = verbTable()) {
+  return verbRows(table).filter((row) => row.verb !== 'review' && row.command !== false);
+}
+
+// One row's generated command file name: `amend apply` -> `speclevel-amend-apply.md`.
+export function chatCommandFile(row) {
+  return `speclevel-${String(row.verb).replaceAll(' ', '-')}.md`;
+}
+
 // The implemented verbs, in the table's own order: the one list of names a profile is checked
 // against, frozen so no reader can reorder or extend it. It equals the table as it stands, which is
 // why a verb is "known" and "implemented" at once; a row lands here with the task that ships it.

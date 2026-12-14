@@ -90,11 +90,16 @@ exits 0 when no finding is critical.
 The agent integration `init` writes is the managed block, seven skills per agent (the entry
 `speclevel`, the five internal `speclevel-format`, `speclevel-author`, `speclevel-grill`,
 `speclevel-execute` and `speclevel-review`, and `explore-spec`), the `speclevel-review` subagent and,
-where the convention lists a command
-directory, the `/speclevel` and `/speclevel-review` commands. The gate command starts the review in a
-child session as the reviewing agent: opencode holds that isolation in the agent field of its command,
-Claude Code in the command's own text, and codex, which lists no command directory, in neither, so its
-review starts in a new session by hand. From then on the agent works through those skills, and the
+where the convention lists a command directory, the `/speclevel` and `/speclevel-review` commands
+plus one slash command per verb, `speclevel-<verb>` (e.g. `/speclevel-status`,
+`/speclevel-amend-apply`), whose description is the verb's summary. `/speclevel` stays the free-text
+entry for a verb or `resolve`, and `/speclevel-review` stays the review gate. The gate command starts
+the review in a child session as the reviewing agent.
+opencode holds that isolation in the agent field of its command,
+Claude Code in the command's own text, and
+codex, which lists no command directory, in neither, so its review starts in a new session by hand
+and codex uses the skills and the CLI instead. From then on the agent works through those skills,
+and the
 skills call `start`, `plan`, `context`, `claim`, `done` and `release` themselves. The binary never
 starts an agent and never calls a model: run outside an agent session, `speclevel` only validates
 files and moves markers. The command sections below document the commands as the skills run them;

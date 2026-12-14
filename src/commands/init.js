@@ -30,6 +30,7 @@ import { CONFIG_VERSION, readConfig } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
 import { runSelection } from '../prompt.js';
+import { chatCommandFile, chatCommandRows } from '../verbs.js';
 import { version } from '../version.js';
 
 // Bundled assets live beside `src/`, not beside the project `init` edits.
@@ -254,6 +255,54 @@ function configText(specsDir, agents) {
 
 export function assetHash(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+// A frontmatter scalar: plain when YAML reads it back as the same string, double-quoted otherwise
+// (a summary carrying a colon would otherwise end the value early).
+function yamlValue(text) {
+  const plain =
+    text !== ''
+    && !/^[\s\-?:,\[\]{}#&*!|>'"%@`]/.test(text)
+    && !/:(?:\s|$)/.test(text)
+    && !/\s#/.test(text);
+  return plain ? text : JSON.stringify(text);
+}
+
+// One generated slash command for a verb row. The person already chose the verb, so there is no
+// resolve branch: the body runs it and loads the skill its row names. The opencode command carries
+// `description` only; the Claude command also carries the argument hint with the verb stripped.
+function verbCommandText(row, conventionId) {
+  const slug = chatCommandFile(row).replace(/^speclevel-/, '').replace(/\.md$/, '');
+  const front = [`description: ${yamlValue(row.summary)}`];
+  if (conventionId === 'claude') {
+    const prefix = `${row.verb} `;
+    const hint =
+      row.usage === row.verb ? '' : row.usage.startsWith(prefix) ? row.usage.slice(prefix.length) : row.usage;
+    if (hint !== '') {
+      front.push(`argument-hint: ${yamlValue(hint)}`);
+    }
+  }
+  const lines = [
+    '---',
+    ...front,
+    '---',
+    '',
+    `# /speclevel-${slug}`,
+    '',
+    `\`$ARGUMENTS\` is the argument of \`speclevel ${row.verb}\`, exactly as the person typed it.`,
+    '',
+    `1. Run \`speclevel ${row.verb} $ARGUMENTS\`, print the line the command printed, and ask nothing: the`,
+    '   person already chose the verb.',
+  ];
+  if (typeof row.skill === 'string' && row.skill !== '') {
+    lines.push(
+      `2. Load the skill the verb's row names (\`${row.skill}\`) and no other; the internal skills are`,
+      '   reached only through a verb.',
+    );
+  } else {
+    lines.push('2. The command does the work itself; print what it printed and ask nothing.');
+  }
+  return `${lines.join('\n')}\n`;
 }
 
 // The record an earlier run wrote, as far as it names the files it wrote and the detection it found;
@@ -520,6 +569,15 @@ export function installTargets(root, options = {}) {
     if (row.commandsDir !== null) {
       for (const command of ['speclevel.md', 'speclevel-review.md']) {
         owned.push([`${row.commandsDir}/${command}`, readAsset('commands', row.id, command), COMMAND]);
+      }
+      // One command per verb, generated from the table, so the palette lists every verb with its
+      // own summary. `review` is skipped: its dedicated gate asset is the command.
+      for (const verb of chatCommandRows()) {
+        owned.push([
+          `${row.commandsDir}/${chatCommandFile(verb)}`,
+          verbCommandText(verb, row.id),
+          COMMAND,
+        ]);
       }
     }
   }

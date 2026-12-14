@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { AGENTS } from '../../src/agents/conventions.js';
 import { createMemoryTree } from '../../src/tree.js';
 import { INSTALLED_SKILLS, checkAssets, installedAssets } from '../../src/checker/assets.js';
+import { chatCommandFile, chatCommandRows } from '../../src/verbs.js';
 
 function skill({ name = '', description = 'One internal reference.' } = {}) {
   const lines = ['---'];
@@ -37,6 +38,9 @@ function fullInstall() {
     if (convention.commandsDir !== null) {
       files[`${convention.commandsDir}/speclevel.md`] = command();
       files[`${convention.commandsDir}/speclevel-review.md`] = command();
+      for (const row of chatCommandRows()) {
+        files[`${convention.commandsDir}/${chatCommandFile(row)}`] = command({ description: row.summary });
+      }
     }
   }
   return files;
@@ -44,22 +48,34 @@ function fullInstall() {
 
 const codes = (findings) => findings.map((finding) => finding.code);
 
-cases("the installed set is the six skills, the agent and the two commands of each convention (+2)", {
-  "the installed set is the six skills, the agent and the two commands of each convention": () => {
+cases("the installed set is the six skills, the agent and the two assets plus one command per verb of each convention (+2)", {
+  "the installed set is the six skills, the agent and the two assets plus one command per verb of each convention": () => {
   const paths = installedAssets();
+  const generated = chatCommandRows();
+  const withCommands = AGENTS.filter((row) => row.commandsDir !== null);
   const byKind = {
     skill: paths.filter((row) => row.path.endsWith('/SKILL.md')).length,
     agent: paths.filter((row) => row.path.endsWith('speclevel-review.md') && row.path.includes('/agents/')).length,
     command: paths.filter((row) => row.path.endsWith('/commands/speclevel.md')).length,
     gate: paths.filter((row) => row.path.endsWith('/commands/speclevel-review.md')).length,
+    verb: paths.filter((row) =>
+      generated.some((verb) => row.path.endsWith(`/commands/${chatCommandFile(verb)}`)),
+    ).length,
   };
-  const withCommands = AGENTS.filter((row) => row.commandsDir !== null).length;
 
   assert.equal(byKind.skill, AGENTS.length * INSTALLED_SKILLS.length);
   assert.equal(byKind.agent, AGENTS.length);
   // codex owns no command directory, so only the two conventions that do carry a command file.
-  assert.equal(byKind.command, withCommands);
-  assert.equal(byKind.gate, withCommands, 'the gate command is judged beside the entry command');
+  assert.equal(byKind.command, withCommands.length);
+  assert.equal(byKind.gate, withCommands.length, 'the gate command is judged beside the entry command');
+  assert.equal(byKind.verb, withCommands.length * generated.length, 'every verb row has one command per command directory');
+  for (const convention of withCommands) {
+    const commands = paths
+      .map((row) => row.path)
+      .filter((path) => path.startsWith(`${convention.commandsDir}/`));
+    assert.equal(commands.length, generated.length + 2, `${convention.id}: two assets and one generated command per verb`);
+    assert.ok(commands.includes(`${convention.commandsDir}/speclevel-review.md`), 'the gate command keeps its path');
+  }
   assert.deepEqual(
     paths.map((row) => row.path),
     [...paths.map((row) => row.path)].sort(),
@@ -133,6 +149,7 @@ cases("an agent's frontmatter is judged for a name, a command's is not (+2)", {
     '.opencode/skills/speclevel-author/SKILL.md',
     '.claude/agents/speclevel-review.md',
     '.claude/commands/speclevel.md',
+    '.opencode/commands/speclevel-status.md',
   ];
   for (const path of paths) {
     const text = path.endsWith('.md') && path.includes('/commands/')

@@ -10,6 +10,7 @@
 // An instruction file is the one exception, and it is not one in fact: its plan is derived from its
 // own bytes, so the run rewrites the block region and can touch nothing the user added.
 
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { conventionsOf } from '../agents/conventions.js';
@@ -69,6 +70,38 @@ function statusOf(target, record, force) {
   return force ? 'replaced' : 'modified';
 }
 
+// A generated verb command a previous release wrote and this one no longer plans: a `speclevel-*.md`
+// directly under a convention's command directory, absent from the current targets, and still holding
+// the bytes the record hashed. A file the user edited is theirs and is never removed; a missing file
+// is already gone, and the two fixed assets are always targets.
+function staleCommands(root, record, targets, conventions) {
+  const current = new Set(targets.map((target) => target.path));
+  const directories = conventions
+    .map((row) => row.commandsDir)
+    .filter((directory) => directory !== null);
+  const stale = [];
+  for (const [relativePath, recordedHash] of Object.entries(record.files)) {
+    if (current.has(relativePath)) {
+      continue;
+    }
+    const directory = directories.find((candidate) => relativePath.startsWith(`${candidate}/`));
+    if (directory === undefined) {
+      continue;
+    }
+    const rest = relativePath.slice(directory.length + 1);
+    if (rest.includes('/') || !/^speclevel-.+\.md$/.test(rest) || rest === 'speclevel-review.md') {
+      continue;
+    }
+    const absolute = path.join(root, ...relativePath.split('/'));
+    const text = readIfPresent(absolute);
+    if (text === null || assetHash(text) !== recordedHash) {
+      continue;
+    }
+    stale.push({ path: relativePath, absolute });
+  }
+  return stale.sort((left, right) => (left.path < right.path ? -1 : 1));
+}
+
 /**
  * Run `speclevel update`.
  *
@@ -111,6 +144,7 @@ export async function run(name, argv, globals) {
       EXIT_FINDINGS,
     );
   }
+  const stale = staleCommands(root, record, targets, conventions);
 
   for (const action of actions) {
     if (action.status === 'created' || action.status === 'replaced') {
@@ -121,6 +155,13 @@ export async function run(name, argv, globals) {
   if (recordTarget !== undefined) {
     writeAtomic(recordTarget.absolute, recordTarget.content);
   }
+  for (const file of stale) {
+    try {
+      rmSync(file.absolute, { force: true });
+    } catch (error) {
+      throw new CliError('E_IO', `cannot remove ${file.path}: ${error.message}`);
+    }
+  }
 
   if (globals?.json === true) {
     const payload = {
@@ -128,13 +169,19 @@ export async function run(name, argv, globals) {
       command: 'update',
       from: record.version,
       to: version(),
-      actions: actions.map((action) => ({ path: action.path, status: action.status })),
+      actions: [
+        ...actions.map((action) => ({ path: action.path, status: action.status })),
+        ...stale.map((file) => ({ path: file.path, status: 'removed' })),
+      ],
     };
     process.stdout.write(`${JSON.stringify(payload)}\n`);
   } else {
     process.stdout.write(`update ${record.version} -> ${version()}\n`);
     for (const action of actions) {
       process.stdout.write(`${action.status} ${action.path}\n`);
+    }
+    for (const file of stale) {
+      process.stdout.write(`removed ${file.path}\n`);
     }
   }
 

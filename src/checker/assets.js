@@ -16,6 +16,7 @@ import { AGENTS } from '../agents/conventions.js';
 import { CliError } from '../exit.js';
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
+import { chatCommandFile, chatCommandRows } from '../verbs.js';
 
 // The six skills of the installed layout, the entry first (`contracts/skills.md`, "## Outputs").
 export const INSTALLED_SKILLS = Object.freeze([
@@ -47,6 +48,9 @@ export function installedAssets() {
     if (convention.commandsDir !== null) {
       rows.push({ path: `${convention.commandsDir}/${COMMAND_FILE}`, kind: COMMAND });
       rows.push({ path: `${convention.commandsDir}/${GATE_COMMAND_FILE}`, kind: COMMAND });
+      for (const verb of chatCommandRows()) {
+        rows.push({ path: `${convention.commandsDir}/${chatCommandFile(verb)}`, kind: COMMAND });
+      }
     }
   }
   return rows.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
