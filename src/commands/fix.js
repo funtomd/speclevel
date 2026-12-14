@@ -1,21 +1,15 @@
-// `fix` opens the authoring skill for a defect, and only when the defect proves itself first.
+// `fix` opens the authoring skill for the brief of a defect, like `task` does for a light task.
 //
-// The row's precondition is that a command which already fails is recorded with its non-zero exit
-// code (`contracts/brief.md`, "The diagnostic block"): a fix whose red command is missing has proved
-// nothing, so the command measures the brief's `## Diagnosis` block and hands it to the table's own
-// door. The refusal (`R_NO_RED_COMMAND`, exit 1) names the verb that writes the diagnosis, and a
-// passing call prints the dispatch line and nothing else - or, under `--json`, the one result object
-// the contract defines for a dispatching verb, which carries the same skill. The door is measured
-// first either way, so a refused call prints the refusal and never the object.
+// The brief is authored with its diagnosis: the command that already fails, the exit code it
+// returned and the output line it printed (`contracts/brief.md`, "The diagnostic block"). The door
+// therefore measures the request the way `task` does — the lane verdict the words fire — because a
+// fresh slug has no brief to read yet; a bug brief with no diagnosis fails `check` as the critical
+// finding `BRIEF_DIAGNOSIS_MISSING` and is refused at `claim` as `E_DIAGNOSIS_MISSING`.
 
-import { parseBrief } from '../checker/brief.js';
-import { normalizeSpecsDir } from '../checker/discover.js';
-import { readConfig, resolveSpecsDir } from '../config.js';
+import { wordsOf } from '../checker/brief.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
-import { createTree } from '../tree.js';
+import { laneFacts, laneVerdict } from '../lanes.js';
 import { door, findVerb } from '../verbs.js';
-
-const BRIEF_FILE = 'brief.md';
 
 function usage(message) {
   return new CliError('E_USAGE', message);
@@ -62,42 +56,23 @@ function pickSlug(positionals) {
   return positionals[0];
 }
 
-// The brief's path under the specs root, or null when the argument is not a plain directory name: a
-// slug with a separator or a `..` segment names no brief, so it can never reach a file outside the
-// specifications.
-function briefPath(specsDir, slug) {
-  const base = normalizeSpecsDir(specsDir);
-  if (slug === '' || slug === '.' || slug === '..' || slug.includes('/') || slug.includes('\\')) {
-    return null;
-  }
-  return base === '' ? `${slug}/${BRIEF_FILE}` : `${base}/${slug}/${BRIEF_FILE}`;
-}
-
-// The failing command a brief records, as the door reads it: the pair `{ command, exit }` of its
-// `## Diagnosis` block, or null when the slug has no brief, the brief does not parse or it records
-// no command. An exit of zero is not a failing command, so the pair is still measured and the door
-// refuses it by its own rule.
-function recordedRedCommand(tree, file) {
-  if (file === null || !tree.exists(file) || tree.isDir(file)) {
-    return null;
-  }
-  const { model } = parseBrief(tree.read(file), { file });
-  const diagnosis = model?.diagnosis;
-  if (diagnosis === null || diagnosis === undefined || diagnosis.command === null) {
-    return null;
-  }
-  return { command: diagnosis.command, exit: diagnosis.exit };
+// The request's own words, read through the brief tokenizer (`wordsOf`), so the two doors cannot
+// disagree on what a migration or a deletion is.
+function requestWords(request) {
+  return wordsOf(request);
 }
 
 export async function run(name, argv, globals) {
-  const { positionals, flags } = parseArgs(argv);
+  const { positionals } = parseArgs(argv);
   const slug = pickSlug(positionals);
   const row = findVerb(name);
 
-  const specsDir = resolveSpecsDir({ flag: flags['specs-dir'], config: readConfig(globals.dir) });
-  const redCommand = recordedRedCommand(createTree(globals.dir), briefPath(specsDir, slug));
+  // The request is the only fact this command can measure, and the lane's own module judges it: no
+  // second copy of the trigger rule lives here, so `fix` and `task` refuse a heavy request together.
+  const facts = laneFacts({ words: requestWords(slug) });
+  const verdict = laneVerdict('light', facts);
 
-  const refused = door(row, { slug, redCommand });
+  const refused = door(row, { slug, triggers: verdict.triggers });
   if (refused !== null) {
     throw new CliError(refused.code, `${refused.reason} \u00b7 run: ${refused.fix}`, EXIT_FINDINGS);
   }

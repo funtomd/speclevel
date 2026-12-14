@@ -2,7 +2,7 @@
 //
 // The marker file is plain text, one `@@<block>` line per block in the lane's artifact order:
 // `@@intent`, `@@architecture`, `@@contracts/<name>`, `@@tasks`, `@@grill` for the heavy lane and
-// `@@brief`, `@@tasks`, `@@grill` for the light lane. The body under a marker becomes that
+// `@@brief`, `@@tasks` for the light lane (`@@grill` there is optional). The body under a marker becomes that
 // artifact's body; the frontmatter the tool owns is preserved from the existing file. Every block
 // is validated before a single file is written, so a refusal leaves the tree untouched.
 
@@ -14,6 +14,7 @@ import { specLane } from '../checker/index.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
+import { parseStateLine } from '../markers.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { createTree } from '../tree.js';
 
@@ -28,6 +29,7 @@ const LANE_BLOCKS = Object.freeze({
       grill: 'grill.md',
     }),
     order: Object.freeze(['intent', 'architecture', 'contracts', 'tasks', 'grill']),
+    required: Object.freeze(['intent', 'architecture', 'tasks', 'grill']),
   }),
   light: Object.freeze({
     files: Object.freeze({
@@ -36,6 +38,7 @@ const LANE_BLOCKS = Object.freeze({
       grill: 'grill.md',
     }),
     order: Object.freeze(['brief', 'tasks', 'grill']),
+    required: Object.freeze(['brief', 'tasks']),
   }),
 });
 
@@ -123,6 +126,83 @@ function withPreservedFrontmatter(existing, body) {
   return `${body}\n`;
 }
 
+const BRIEF_FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+// The `State:` line of an existing brief's body, outside a fenced block, or null.
+function stateLineOf(text) {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  const parsed = parseFrontmatter(text);
+  if (!parsed.ok) {
+    return null;
+  }
+  const lines = text.slice(parsed.bodyStart).split(/\r?\n/);
+  let fence = null;
+  for (const raw of lines) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    const open = BRIEF_FENCE.exec(line);
+    if (fence !== null) {
+      if (open !== null && open[1][0] === fence.char && open[1].length >= fence.length) {
+        fence = null;
+      }
+      continue;
+    }
+    if (open !== null) {
+      fence = { char: open[1][0], length: open[1].length };
+      continue;
+    }
+    const state = parseStateLine(line);
+    if (state !== null) {
+      const owner = state.owner === null ? '' : ` <!-- owner: ${state.owner} -->`;
+      return `State: ${state.state}${owner}`;
+    }
+  }
+  return null;
+}
+
+// `State:` is tool-owned on a light brief: `new` writes it `open` and `claim`/`done`/`close` move
+// it, so the authoring block never changes it. The existing line survives a block that carries a
+// placeholder or another value, and is inserted after the title when the block carries none.
+function withToolState(body, existing) {
+  const line = stateLineOf(existing);
+  if (line === null) {
+    return body;
+  }
+  const lines = body.split('\n');
+  let fence = null;
+  let index = -1;
+  for (let at = 0; at < lines.length; at += 1) {
+    const text = lines[at].replace(/\r$/, '');
+    const open = BRIEF_FENCE.exec(text);
+    if (fence !== null) {
+      if (open !== null && open[1][0] === fence.char && open[1].length >= fence.length) {
+        fence = null;
+      }
+      continue;
+    }
+    if (open !== null) {
+      fence = { char: open[1][0], length: open[1].length };
+      continue;
+    }
+    if (/^State:/.test(text)) {
+      index = at;
+      break;
+    }
+  }
+  if (index !== -1) {
+    lines[index] = line;
+    return lines.join('\n');
+  }
+  const title = lines.findIndex((entry) => entry.trim() !== '');
+  if (title === -1) {
+    return `${line}\n\n${body}`;
+  }
+  const at = lines[title + 1] !== undefined && lines[title + 1].trim() === '' ? title + 2 : title + 1;
+  lines.splice(at, 0, ...(at === title + 1 ? ['', line] : [line]));
+  return lines.join('\n');
+}
+
 function display(file, projectRoot) {
   return path.relative(projectRoot, file).split(path.sep).join('/');
 }
@@ -173,7 +253,7 @@ function targetsOf(lane, text) {
   }
 
   const laneBlocks = LANE_BLOCKS[lane];
-  for (const id of Object.keys(laneBlocks.files)) {
+  for (const id of laneBlocks.required) {
     if (!blocks.has(id)) {
       throw usage(`missing block '@@${id}'`);
     }
@@ -188,7 +268,7 @@ function targetsOf(lane, text) {
       for (const id of contracts) {
         ordered.push(blocks.get(id));
       }
-    } else {
+    } else if (blocks.has(name)) {
       ordered.push(blocks.get(name));
     }
   }
@@ -225,7 +305,8 @@ export async function run(name, argv, globals = {}) {
   const actions = targets.map((target) => {
     const absolute = path.join(specDir, ...target.path.split('/'));
     const existing = existsSync(absolute) ? readText(absolute) : null;
-    const rendered = withPreservedFrontmatter(existing, target.body);
+    const body = target.id === 'brief' ? withToolState(target.body, existing) : target.body;
+    const rendered = withPreservedFrontmatter(existing, body);
     return { path: display(absolute, projectRoot), absolute, rendered };
   });
 

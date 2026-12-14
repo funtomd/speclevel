@@ -11,9 +11,11 @@
 // typo can never write the wrong skeleton.
 //
 // `--source` records the request the specification is written from: the primary artifact's templates
-// carry an empty `source:` field, and the flag fills it in the same call, verbatim.
+// carry an empty `source:` field, and the flag fills it in the same call, verbatim. `--source-file`
+// and `--source -` read the request from a file or stdin for text a shell would split (JSON with
+// quotes, commas and parentheses), trimming trailing newlines; the one-line rule still applies.
 
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { readConfig, resolveSpecsDir } from '../config.js';
@@ -47,8 +49,9 @@ export const LIGHT_TEMPLATE_FILES = Object.freeze(['brief.md', 'tasks.md']);
 const DEFAULT_KIND = 'heavy';
 
 // The primary artifact of each lane: the file whose frontmatter carries the lifecycle fields, and
-// therefore the one `--source` writes the request into.
-const PRIMARY_FILE = Object.freeze({ heavy: 'intent.md', light: 'brief.md' });
+// therefore the one `--source` writes the request into. `raise` reads the same table, so the two
+// lanes never hold two copies of the artifact set.
+export const PRIMARY_FILE = Object.freeze({ heavy: 'intent.md', light: 'brief.md' });
 
 // A directory holds a specification artifact when one of these files or a non-empty `contracts/`
 // or `amendments/` exists — the discovery rule of contracts/spec-format.md. `brief.md` is an
@@ -76,6 +79,7 @@ function parseArgs(argv) {
   let force = false;
   let kind;
   let source;
+  let sourceFile;
   let walk = false;
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
@@ -101,6 +105,15 @@ function parseArgs(argv) {
       index += 1;
     } else if (token.startsWith('--source=')) {
       source = token.slice('--source='.length);
+    } else if (token === '--source-file') {
+      const value = argv[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--source-file'");
+      }
+      sourceFile = value;
+      index += 1;
+    } else if (token.startsWith('--source-file=')) {
+      sourceFile = token.slice('--source-file='.length);
     } else if (token === '--specs-dir') {
       const value = argv[index + 1];
       if (value === undefined) {
@@ -114,7 +127,33 @@ function parseArgs(argv) {
       positionals.push(token);
     }
   }
-  return { positionals, specsDir, force, kind, source, walk };
+  return { positionals, specsDir, force, kind, source, sourceFile, walk };
+}
+
+// One request line from the flag that carried it: `--source <text>` as typed, `--source-file <path>`
+// relative to the project root, or `-` from stdin. A file or stdin value has its trailing newlines
+// trimmed; the one-line, non-empty rule applies to what is left, and the refusal names its source.
+function resolveSource(flag, value, projectRoot) {
+  const stdin = value === '-';
+  const name = flag === '--source'
+    ? (stdin ? '--source -' : '--source')
+    : `--source-file "${value}"`;
+  let text;
+  if (flag === '--source' && !stdin) {
+    text = value;
+  } else if (stdin) {
+    text = readFileSync(0, 'utf8').replace(/[\r\n]+$/, '');
+  } else {
+    const absolute = path.resolve(projectRoot, value);
+    if (!existsSync(absolute)) {
+      throw new CliError('E_NOT_FOUND', `--source-file "${value}" does not exist`);
+    }
+    text = readFileSync(absolute, 'utf8').replace(/[\r\n]+$/, '');
+  }
+  if (text.trim() === '' || /[\r\n]/.test(text)) {
+    throw usage(`${name} must carry the request on one line, non-empty`);
+  }
+  return text;
 }
 
 // Exactly one positional, and it is the slug. Missing or extra is a usage error, never a guess.
@@ -178,6 +217,29 @@ function display(file, projectRoot) {
   return path.relative(projectRoot, file).split(path.sep).join('/');
 }
 
+// The light lane answers only the rules the register marks `(light)`: the shipped register marks
+// rules 1, 3 and 4, and the scaffold pre-answers exactly those three. The heavy lane keeps all six
+// template lines.
+const LIGHT_CONSTITUTION = Object.freeze(['- 1. pass', '- 3. pass', '- 4. pass']);
+
+function withLightConstitution(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((line) => line.replace(/\r$/, '').trim() === '## Constitution Check');
+  if (start === -1) {
+    return text;
+  }
+  let end = start + 1;
+  while (end < lines.length && !/^##[ \t]/.test(lines[end].replace(/\r$/, ''))) {
+    end += 1;
+  }
+  const replacement = ['', ...LIGHT_CONSTITUTION];
+  if (end < lines.length || text.endsWith('\n')) {
+    replacement.push('');
+  }
+  lines.splice(start + 1, end - start - 1, ...replacement);
+  return lines.join('\n');
+}
+
 function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
   const date = new Date().toISOString().slice(0, 10);
   const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
@@ -186,7 +248,10 @@ function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
   for (const relative of files) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
-    const written = substitute(templateText(projectRoot, relative, specsDir), slug, date);
+    let written = substitute(templateText(projectRoot, relative, specsDir), slug, date);
+    if (kind === 'light' && relative === 'tasks.md') {
+      written = withLightConstitution(written);
+    }
     writeAtomic(
       file,
       relative === primary ? withWalk(withSource(written, source), walk) : written,
@@ -210,16 +275,19 @@ function emit(command, actions, json) {
 }
 
 export async function run(name, argv, globals) {
-  const { positionals, specsDir, force, kind, source, walk } = parseArgs(argv);
+  const { positionals, specsDir, force, kind, source: sourceText, sourceFile, walk } = parseArgs(argv);
   // An unknown lane value is refused before a path is built, so a typo writes nothing.
   if (kind !== undefined && !KINDS.includes(kind)) {
     throw usage(`unknown --kind '${kind}'; expected ${KINDS.join(' or ')}`);
   }
+  if (sourceText !== undefined && sourceFile !== undefined) {
+    throw usage('--source and --source-file cannot be combined');
+  }
   // The request is recorded on one frontmatter line, and the grammar is one `key: value` per line:
   // a value that would break the line is refused here, while the artifact is still unwritten.
-  if (source !== undefined && (source.trim() === '' || /[\r\n]/.test(source))) {
-    throw usage("--source must carry the request on one line, non-empty");
-  }
+  const directSource = sourceText === undefined || sourceText === '-'
+    ? undefined
+    : resolveSource('--source', sourceText, globals.dir);
   const slug = pickName(positionals);
   assertName(slug);
 
@@ -227,6 +295,9 @@ export async function run(name, argv, globals) {
   const projectRoot = path.resolve(globals.dir);
   const resolvedSpecsDir = resolveSpecsDir({ flag: specsDir, config });
   const target = path.resolve(projectRoot, resolvedSpecsDir, slug);
+  const source = sourceFile !== undefined
+    ? resolveSource('--source-file', sourceFile, projectRoot)
+    : (sourceText === undefined ? undefined : resolveSource('--source', sourceText, projectRoot));
 
   if (holdsArtifact(target) && !force) {
     const where = display(target, projectRoot);

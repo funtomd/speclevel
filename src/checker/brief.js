@@ -12,9 +12,9 @@
 
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
+import { isDeletionTriggerAt, laneTable, matchesWord } from '../lanes.js';
 import { BRIEF_STATES, parseStateLine } from '../markers.js';
 import { checkBoundaries, checkCriterionCodes, contractInfo } from './boundaries.js';
-import { checkEdgeMatrix } from './edge-matrix.js';
 
 const TITLE = /^#[ \t]+Brief:[ \t]*(.*)$/;
 const SECTION = /^##[ \t]+(.+?)[ \t]*$/;
@@ -37,6 +37,25 @@ const LIFECYCLE_FIELDS = Object.freeze([
   'blockers',
 ]);
 const TYPES = Object.freeze(['change', 'bug']);
+
+// The lifecycle statuses each written state agrees with (contracts/brief.md, "The state line").
+// The light lane's one writer (`src/markers.js` `rewriteLifecycle`) keeps the frontmatter `status`
+// and the `State:` line in step, so a correct lifecycle rests in these pairs: `open` before the
+// first claim — through draft, grilled and approved, and in-progress while the plan has no claim
+// yet — `claimed` only while a task is in flight, and `done` once the status has reached done or
+// shipped. `archived` and `superseded` are terminal and keep whatever state the brief carried.
+const STATE_STATUSES = Object.freeze({
+  open: Object.freeze(['draft', 'grilled', 'approved', 'in-progress']),
+  claimed: Object.freeze(['in-progress']),
+  done: Object.freeze(['done', 'shipped']),
+});
+const TERMINAL_STATUSES = Object.freeze(['archived', 'superseded']);
+
+function statusChoices(statuses) {
+  return statuses.length === 1
+    ? statuses[0]
+    : `${statuses.slice(0, -1).join(', ')} or ${statuses[statuses.length - 1]}`;
+}
 
 // The no-questions line of a light brief (`contracts/brief.md`, "The no-questions line"). It sits
 // on the line immediately after the `State:` line; the prefix is literal and case-sensitive, the
@@ -99,6 +118,7 @@ function splitBody(text, bodyStart) {
 // `State:` line or an acceptance item inside one is not read.
 function scanBody(lines, startLine) {
   const sections = new Map();
+  const bodyLines = [];
   let current = null;
   let fence = null;
   let title = null;
@@ -110,6 +130,7 @@ function scanBody(lines, startLine) {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     const lineNumber = startLine + index;
+    bodyLines.push({ line: lineNumber, text: line });
     const fenceMatch = FENCE.exec(line);
 
     if (fence !== null) {
@@ -162,7 +183,7 @@ function scanBody(lines, startLine) {
     }
   }
 
-  return { title, state, owner, stateLine, sections };
+  return { title, state, owner, stateLine, sections, bodyLines };
 }
 
 function sectionOf(sections, name) {
@@ -453,20 +474,14 @@ export function parseBrief(text, options = {}) {
     ));
   }
 
-  if (status !== null && BRIEF_STATES.includes(scanned.state)) {
-    if (scanned.state === 'claimed' && status !== 'in-progress') {
+  if (status !== null && BRIEF_STATES.includes(scanned.state) && !TERMINAL_STATUSES.includes(status)) {
+    const allowed = STATE_STATUSES[scanned.state];
+    if (!allowed.includes(status)) {
       findings.push(makeFinding(
         'BRIEF_STATE_MISMATCH',
         file,
         scanned.stateLine,
-        `state "claimed" but the specification is "${status}", not in-progress`,
-      ));
-    } else if (scanned.state === 'done' && status !== 'shipped') {
-      findings.push(makeFinding(
-        'BRIEF_STATE_MISMATCH',
-        file,
-        scanned.stateLine,
-        `state "done" but the specification is "${status}", not shipped`,
+        `state "${scanned.state}" but the specification is "${status}", not ${statusChoices(allowed)}`,
       ));
     }
   }
@@ -537,14 +552,15 @@ export function parseBrief(text, options = {}) {
       line: item.line,
       text: `${item.text}${item.check === null ? '' : ` (check: ${item.check})`}`,
     }));
+    // The boundaries table is read anywhere in the brief body, so `## Boundaries` and the older
+    // `## Acceptance` placement both satisfy the rule.
     const blocks = [{
       id: null,
       line: acceptanceSection.line,
-      lines: acceptanceSection.lines,
+      lines: scanned.bodyLines,
       criteria,
     }];
     findings.push(...checkBoundaries({ blocks, file, contracts: contractFacts }));
-    findings.push(...checkEdgeMatrix({ blocks, file }));
     findings.push(...checkCriterionCodes({
       criteria,
       file,
@@ -578,15 +594,60 @@ export function checkBrief(options = {}) {
  * `## Out of Scope` is never read, because a boundary stated there is the
  * opposite of a trigger (contracts/lanes.md, "The trigger table, as data").
  */
+// The deletion row comes from the shipped trigger table, so the tokenizer and the verdict never
+// hold two copies of its word list.
+function deletionRow() {
+  const table = laneTable();
+  return table.triggers.find((entry) => entry.id === 'deletion') ?? {};
+}
+
+// Code does not name a behaviour word: a backticked span, a call (`remove()`) or an identifier
+// (`clearCompleted`, `src/item.ts`) is stripped before tokenizing, so refactoring a method is not
+// read as deleting data.
+function stripCode(text) {
+  return String(text)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/~~~[\s\S]*?~~~/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/\b[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\([^)]*\)/g, ' ')
+    .replace(/\b[A-Za-z_$][\w$]*[A-Z_$][\w$]*\b/g, ' ')
+    .replace(/\b[A-Za-z_$][\w$]*_[\w$]+\b/g, ' ')
+    .replace(/\b[A-Za-z0-9_-]+(?:[./\\][A-Za-z0-9_-]+)+\b/g, ' ');
+}
+
+function tokensOf(text) {
+  return String(text).toLowerCase().split(/[^a-z0-9-]+/).filter((token) => token !== '');
+}
+
+// The one tokenizer every word fact reads: ordinary words are kept as written, and a deletion word
+// is kept only when the shared deletion rule accepts it in its clause - skipped as a noun or name
+// (`a delete`, `delete action`), otherwise a strong verb fires and `remove` needs a data object.
+// "remove the method" is a refactor, "removes the completed tasks" is a deletion, and
+// "delete the item record" is a deletion.
+export function wordsOf(text) {
+  const row = deletionRow();
+  const patterns = (Array.isArray(row.patterns) ? row.patterns : []).map((pattern) => String(pattern).toLowerCase());
+  const words = new Set();
+  for (const clause of stripCode(text).split(/[.!?;:,\n]+/)) {
+    const tokens = tokensOf(clause);
+    for (let index = 0; index < tokens.length; index += 1) {
+      const token = tokens[index];
+      if (matchesWord(patterns, token) && !isDeletionTriggerAt(row, tokens, index)) {
+        continue;
+      }
+      words.add(token);
+    }
+  }
+  return [...words].sort();
+}
+
 export function briefWords(text) {
   const { model } = parseBrief(typeof text === 'string' ? text : '');
   const sections = [model.sections.behaviour, ...model.acceptance.map((item) => item.text)];
   const words = new Set();
   for (const section of sections) {
-    for (const token of String(section).toLowerCase().split(/[^a-z0-9-]+/)) {
-      if (token !== '') {
-        words.add(token);
-      }
+    for (const word of wordsOf(section)) {
+      words.add(word);
     }
   }
   return [...words].sort();

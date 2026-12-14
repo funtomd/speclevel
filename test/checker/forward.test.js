@@ -165,6 +165,57 @@ cases("an input no task outputs is unowned and warned without a tree (+2)", {
 
 
 
+cases("a path that exists at base is available from wave 0 (+4)", {
+  "a path that exists at base is available from wave 0": () => {
+  const text = doc(
+    [
+      [1, ['src/one.js'], ['src/item.ts']],
+      [2, ['src/item.ts'], []],
+    ],
+    { waves: [{ id: 0, tasks: ['1'] }, { id: 1, tasks: ['2'] }] },
+  );
+  const tree = createMemoryTree({ 'src/item.ts': 'export const item = 1;\n' });
+  assert.deepEqual(checkForward({ text, tree }), []);
+},
+  "a path absent from base still reports forward consumption": () => {
+  const text = doc(
+    [
+      [1, ['src/one.js'], ['src/item.ts']],
+      [2, ['src/item.ts'], []],
+    ],
+    { waves: [{ id: 0, tasks: ['1'] }, { id: 1, tasks: ['2'] }] },
+  );
+  const tree = createMemoryTree({ 'src/other.ts': '' });
+  const finding = only(checkForward({ text, tree }));
+  assert.equal(finding.code, 'GRAPH_FORWARD_CONSUMPTION');
+},
+  "the same wave is clean when the path exists at base": () => {
+  const text = doc(
+    [
+      [1, ['src/item.ts'], []],
+      [2, ['src/two.js'], ['src/item.ts']],
+    ],
+    { waves: [{ id: 0, tasks: ['1', '2'] }] },
+  );
+  const tree = createMemoryTree({ 'src/item.ts': '' });
+  assert.deepEqual(checkForward({ text, tree }), []);
+
+  const absent = only(checkForward({ text }));
+  assert.equal(absent.code, 'GRAPH_FORWARD_CONSUMPTION');
+},
+  "a directory that exists at base covers the path beneath it": () => {
+  const text = doc(
+    [
+      [1, ['src/one.js'], ['src/items/']],
+      [2, ['src/items/new.ts'], []],
+    ],
+    { waves: [{ id: 0, tasks: ['1'] }, { id: 1, tasks: ['2'] }] },
+  );
+  const tree = createMemoryTree({ 'src/items/existing.ts': '' });
+  assert.deepEqual(checkForward({ text, tree }), []);
+},
+});
+
 test('a task consuming its own output is not a finding', () => {
   const text = doc([[1, ['src/self.js'], ['src/self.js']]], { waves: [{ id: 0, tasks: ['1'] }] });
   assert.deepEqual(checkForward({ text }), []);

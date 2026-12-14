@@ -279,6 +279,7 @@ cases("init --templates writes the workspace, the template copy and the managed 
     '.opencode/skills/speclevel/SKILL.md',
     '.opencode/skills/speclevel-format/SKILL.md',
     '.opencode/skills/speclevel-author/SKILL.md',
+    '.opencode/skills/speclevel-light/SKILL.md',
     '.opencode/skills/speclevel-grill/SKILL.md',
     '.opencode/skills/speclevel-execute/SKILL.md',
     '.opencode/skills/speclevel-review/SKILL.md',
@@ -314,6 +315,7 @@ cases("init --templates writes the workspace, the template copy and the managed 
         '.opencode/skills/speclevel-execute/SKILL.md',
         '.opencode/skills/speclevel-format/SKILL.md',
         '.opencode/skills/speclevel-grill/SKILL.md',
+        '.opencode/skills/speclevel-light/SKILL.md',
         '.opencode/skills/speclevel-review/SKILL.md',
         '.opencode/skills/speclevel/SKILL.md',
         '.speclevel/config.json',
@@ -1345,10 +1347,23 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     const done = cli(project, ['done', 'demo', '1', '--owner', 'e2e']);
     assert.equal(done.status, 0, done.stderr);
     const afterDoneBrief = read(project, 'specs/demo/brief.md');
-    assert.deepEqual(changedLines(beforeDoneBrief, afterDoneBrief), [{
-      before: 'State: claimed',
-      after: 'State: done',
-    }]);
+    // The last `done` moves the lifecycle with the plan: the status becomes `done` and the state
+    // line reads `done` in the same write; `updated` may restamp to today.
+    const doneChanges = changedLines(beforeDoneBrief, afterDoneBrief);
+    const doneKeys = doneChanges.map((pair) => pair.before.slice(0, pair.before.indexOf(':')));
+    assert.ok(
+      doneKeys.every((key) => ['status', 'updated', 'State'].includes(key)),
+      JSON.stringify(doneChanges),
+    );
+    assert.ok(
+      doneChanges.some((pair) => pair.before === 'status: in-progress' && pair.after === 'status: done'),
+      JSON.stringify(doneChanges),
+    );
+    assert.ok(
+      doneChanges.some((pair) => pair.before === 'State: claimed' && pair.after === 'State: done'),
+      JSON.stringify(doneChanges),
+    );
+    assert.equal(frontmatterValue(afterDoneBrief, 'status'), 'done');
     assert.match(read(project, 'specs/demo/tasks.md'), /^- \[x\] 1\. Carry the query string through the redirect$/m);
     assert.doesNotMatch(afterDoneBrief, /owner:/);
 
@@ -1654,9 +1669,9 @@ cases("a typed verb and its free-text request print the same resolved line (+2)"
 // exits 1, leaves every byte of the project as it was, and its stderr names the verb that fixes the
 // case after `· run: speclevel `, the one refusal format the unit's contract states. `spec` is
 // refused by an approved and by a shipped specification, `task` by a request whose words fire the
-// migration trigger, and `fix` by a brief that records no failing command.
-cases("the three door refusals exit 1, write nothing and name the fixing command (+2)", {
-  "the three door refusals exit 1, write nothing and name the fixing command": () => {
+// migration trigger, and `fix` opens a fresh slug because the diagnosis is authored with the brief.
+cases("the door refusals exit 1, write nothing and name the fixing command; fix opens a fresh slug (+2)", {
+  "the door refusals exit 1, write nothing and name the fixing command": () => {
   const project = scratch('surface-doors');
   try {
     assert.equal(cli(project, ['init']).status, 0);
@@ -1679,7 +1694,6 @@ cases("the three door refusals exit 1, write nothing and name the fixing command
         code: /^R_HEAVY_TRIGGER: /,
         fix: /· run: speclevel spec add a migration /,
       },
-      { args: ['fix', 'leg'], code: /^R_NO_RED_COMMAND: /, fix: /· run: speclevel task leg$/m },
     ];
     const before = treeBytes(project);
     for (const { args, code, fix } of refusals) {
@@ -1690,6 +1704,14 @@ cases("the three door refusals exit 1, write nothing and name the fixing command
       assert.match(result.stderr, fix);
       assert.deepEqual(treeBytes(project), before, `${args.join(' ')} writes nothing`);
     }
+
+    // `fix` opens a fresh slug: the diagnosis is authored with the brief and checked at `check`.
+    const specsBefore = treeBytes(path.join(project, 'specs'));
+    const fixed = cli(project, ['fix', 'leg']);
+    assert.equal(fixed.status, 0, fixed.stderr);
+    assert.equal(fixed.stdout, 'fix leg \u00b7 load speclevel-light\n');
+    assert.equal(fixed.stderr, '');
+    assert.deepEqual(treeBytes(path.join(project, 'specs')), specsBefore, 'fix opens a slug without writing a specification file');
 
     // The shipped state is the other half of `spec`'s precondition, and the same door reads it.
     write(

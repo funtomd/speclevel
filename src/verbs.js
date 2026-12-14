@@ -171,21 +171,6 @@ const DOORS = Object.freeze({
       `speclevel spec ${slug}`,
     );
   },
-  'red-command': (state, slug) => {
-    const recorded = state.redCommand;
-    const failing = recorded !== null
-      && typeof recorded === 'object'
-      && Number.isInteger(recorded.exit)
-      && recorded.exit !== 0;
-    if (failing) {
-      return null;
-    }
-    return refusal(
-      'R_NO_RED_COMMAND',
-      `no failing command with its exit code is recorded for '${slug}'`,
-      `speclevel task ${slug}`,
-    );
-  },
   'raise-light': (state, slug) => {
     if (state.kind !== 'light') {
       return null;

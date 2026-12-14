@@ -21,17 +21,17 @@ flowchart TD
   Q -->|"yes"| CONF["Print the resolved line, ask ok?"]
   CONF -->|"ok"| V
   V --> LANE["Lane: light or heavy"]
-  LANE --> GRILL["Grill round: at most four questions"]
+  LANE --> GRILL["Grill round: at most four questions (a light round may record Questions: none)"]
   GRILL --> AUTH["Author the artifacts block by block"]
   AUTH --> CHK["speclevel check"]
   CHK --> CRI{"Critical findings?"}
   CRI -->|"yes"| AUTH
-  CRI -->|"no"| REV["review spec: moves draft to grilled under the grill lock; the reviewing agent writes the round"]
+  CRI -->|"no"| REV["review spec: moves draft to grilled (heavy grill lock); the reviewing agent writes the round"]
   REV --> VER{"Verdict"}
   VER -->|"CHANGES REQUESTED"| AUTH
   VER -->|"APPROVED"| AGREE["Person: I agree with the specification"]
-  AGREE --> REC["review spec --scope --agreed-by <you> (or record spec --scope): copies the round; grilled -> approved"]
-  REC --> STG["Stage walk: stage <spec>, check --stage <name> <spec> records agent, requirements --human --note; start refuses E_STAGES_INCOMPLETE"]
+  AGREE --> REC["review spec --scope --agreed-by ID (or record spec --scope): copies the round; grilled to approved"]
+  REC --> STG["Stage walk: heavy walks six stages (check --stage records agent, requirements --human --note); light has one requirements stage signed directly with stage --human; start refuses E_STAGES_INCOMPLETE"]
   STG --> START["start spec --branch: status in-progress"]
   STG --> GO["go spec (alias implement): prints the line that loads speclevel-execute (needs approved + ready task)"]
   START --> LOOP["Task loop: plan, claim (prints the bundle), work, verify, done"]
@@ -43,7 +43,7 @@ flowchart TD
   LOOP -->|"change found"| CHANGE["deviation, amendment or scope change"]
   CHANGE --> LOOP
   CHANGE -->|"scope change"| SUP["Old spec superseded, new spec created"]
-  READ["list, show, status (no state), plan, next, lane, context, resolve, schema, stage <spec>"] -.->|"read only, any time"| U
+  READ["list, show, status (no state), plan, next, lane, context, resolve, schema, stage with no arguments"] -.->|"read only, any time"| U
 ```
 
 ## The documents

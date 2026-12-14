@@ -38,7 +38,9 @@ speclevel review <slug> --close --owner <name>  # optional closing round, once e
 speclevel close <slug>                       # the last step; writes the closing round if absent
 ```
 
-The light lane runs the same loop at its own weight, and `close` is the last step there too.
+The light lane runs the same loop at its own weight: one brief, one plan, one review round, and
+`close` as the last step there too. `close` runs the check itself, so no separate trailing `check`
+follows it.
 
 Three verbs stand outside the loop. `plan` is read once at the start for the wave picture. `check`
 runs only as `check --all`, never per block and never as a substitute for reading a finding. `record`

@@ -43,6 +43,9 @@ const TRAILING = /[`"')\]>,;.]+$/;
 
 const PROSE_CODE_MESSAGE = 'a fenced block appears outside the verification and diagnosis blocks';
 
+// `n/a` is vocabulary, not a path: the edge-matrix grammar allows a literal `n/a` cell.
+const NOT_A_PATH = /^n\/a$/i;
+
 // A declaration span: `(check: ...)` or `(bound: ...)`, the two forms a criterion uses to name what
 // compares it. The span is a declaration, not prose, so the path inside it is never a `PROSE_PATH`
 // subject - the tool's own advice to write `(bound: <path>)` must not be reported as a path in prose.
@@ -67,7 +70,7 @@ function normalize(raw) {
 }
 
 function isPathShaped(token) {
-  if (token === '') {
+  if (token === '' || NOT_A_PATH.test(token)) {
     return false;
   }
   if (DRIVE.test(token)) {

@@ -10,9 +10,10 @@ guard's and `done` sits between `in-progress` and `shipped`.
 
 ```mermaid
 stateDiagram-v2
+  state "in-progress" as inProgress
   [*] --> draft: new writes the template
   draft --> grilled: review spec (or status spec grilled)
-  grilled --> approved: status spec approved with the attestation
+  grilled --> approved: review spec --scope --agreed-by (or status spec approved) with the attestation
   approved --> inProgress: start spec --branch
   inProgress --> done: close spec
   done --> shipped: ship spec --commit
@@ -49,7 +50,7 @@ scope-change lane of `raise` supplies.
 | `archived` | `archive spec` | every task done or manual, `check` critical 0, `blockers` zero, no unsettled amendment | `status`, `archived`, `updated` |
 | `superseded` | `raise spec --kind scope-change --as NEW` | the target name is free and holds no artifact | new suite from the templates, then `status: superseded`, `superseded_by` |
 
-## 4.3 One guard, five entry points
+## 4.3 One guard, every transition entry point
 
 The guard below owns the ladder. Three locks sit in front of it, in the command layer, and are not
 part of the pure guard: `grilled` reads the heavy lane's `grill.md` — the lock `review` and
@@ -60,7 +61,7 @@ guard alone.
 
 ```mermaid
 flowchart TD
-  CMD["status, start, ship, archive, review or record"] --> R{"Frontmatter block parses?"}
+  CMD["status, start, ship, archive, close or review"] --> R{"Frontmatter block parses?"}
   R -->|"no"| E1["E_IO: the primary artifact has no closed block"]
   R -->|"yes"| S{"Current state is one of the ladder?"}
   S -->|"no"| E2["E_BAD_STATE"]

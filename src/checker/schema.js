@@ -191,6 +191,11 @@ function grammarFinding(text, file, error) {
   return makeFinding(code, file, error.line, message);
 }
 
+// The artifact ids the frozen checker set owns: the heavy frame, plus the light lane's `brief`,
+// which `src/checker/brief.js` checks the same way the frame ids have their own checkers. The
+// generic custom-artifact rules (absence, no-sections) never apply to an id owned here.
+const OWNED_IDS = Object.freeze([...FRAME, 'brief']);
+
 // A `heavy` lane must require every frame artifact, not merely declare it: six records
 // with one of them optional does not satisfy it.
 function heavyFindings(lane, text, file) {
@@ -225,7 +230,7 @@ function noSectionsFindings(lane, text, file) {
   const spots = positions(text);
   const findings = [];
   lane.artifacts.forEach((artifact, at) => {
-    if (artifact.kind !== 'file' || FRAME.includes(artifact.id) || artifact.sections.length !== 0) {
+    if (artifact.kind !== 'file' || OWNED_IDS.includes(artifact.id) || artifact.sections.length !== 0) {
       return;
     }
     findings.push(makeFinding(
@@ -256,7 +261,7 @@ export function missingFindings({ lane, state, tree, dir }) {
   const findings = [];
   for (const artifact of lane.artifacts) {
     if (artifact.required !== true) continue;
-    const custom = !FRAME.includes(artifact.id);
+    const custom = !OWNED_IDS.includes(artifact.id);
     const ledger = artifact.id === 'review' && state !== null && REVIEW_REQUIRED.includes(state);
     if (!custom && !ledger) continue;
     if (!absent(tree, dir, artifact)) continue;

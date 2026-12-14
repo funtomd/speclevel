@@ -771,7 +771,7 @@ cases("status moves a light brief and leaves its body byte-identical (+2)", {
   }
 },
   "ship --commit records the sha in a light brief": async () => {
-  const dir = lightProject('done', { branch: 'feature/store' });
+  const dir = lightProject('done', { branch: 'feature/store', state: 'done' });
   try {
     const before = read(dir, 'specs/demo/brief.md');
     const { code, stdout } = await command(dir, 'ship', ['demo', '--commit', 'abcdef1']);
@@ -782,6 +782,27 @@ cases("status moves a light brief and leaves its body byte-identical (+2)", {
     assert.match(after, /^status: shipped$/m);
     assert.match(after, /^shipped: abcdef1$/m);
     assert.equal(bodyOf(after), bodyOf(before), 'the body is unchanged byte for byte');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "ship moves a stale State line to done with the status, in the same write": async () => {
+  const dir = lightProject('done', { branch: 'feature/store', state: 'claimed' });
+  try {
+    const before = read(dir, 'specs/demo/brief.md');
+    const { code, stdout } = await command(dir, 'ship', ['demo', '--commit', 'abcdef1']);
+
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: done -> shipped\n');
+    const after = read(dir, 'specs/demo/brief.md');
+    assert.match(after, /^status: shipped$/m);
+    assert.match(after, /^shipped: abcdef1$/m);
+    assert.match(after, /^State: done$/m, 'the stale state line moves with the status, not after it');
+    assert.equal(
+      bodyOf(after).replace('State: done', 'State: claimed'),
+      bodyOf(before),
+      'every other body byte is unchanged',
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

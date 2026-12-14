@@ -1,6 +1,6 @@
 {
   "name": "speclevel",
-  "version": "0.3.0",
+  "version": "0.3.6",
   "description": "Validate a specification against its own contracts and drive task execution from the command line.",
   "type": "module",
   "bin": { "speclevel": "bin/speclevel.js" },
@@ -17,3 +17,4 @@
   "bugs": { "url": "https://github.com/funtomd/speclevel/issues" },
   "keywords": ["spec", "specification", "cli"]
 }
+

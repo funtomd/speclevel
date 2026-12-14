@@ -1,6 +1,6 @@
 ## Seams
 
-<!-- One block per boundary this work's tests sit on. A specification that writes no tests states the section as the single `none` line and its reason instead, never both. -->
+<!-- One block per boundary the tests sit on, or the single none line with its reason. -->
 
 ### Seam <N>: NEEDS CLARIFICATION
 

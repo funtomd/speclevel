@@ -67,8 +67,9 @@ flowchart TD
 `--only` accepts `intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`, `principles`,
 `amendments`, `deviations`, `brief`, `kind`, `prose`, `seams` and `retro`, plus any artifact id a
 declared lane defines. `--file` infers the same checker from the path. `check --stage <name> <spec>`
-narrows the check to that stage's material through the `--only` machinery and records the stage at
-`agent` when clean (see `09-stage-walk.md`). `principles` is project-level: `--only=principles` judges the whole
+narrows the check to that stage's material through the `--only` machinery and, on the heavy lane,
+records the stage at `agent` when clean; on the light lane the single `requirements` stage is signed
+directly by the human with `stage ... --human` (see `09-stage-walk.md`). `principles` is project-level: `--only=principles` judges the whole
 register and counts no specification, so its summary names the register rather than reading
 `0 specs`. A subset run is milliseconds, with no model call and no network: it narrows a single
 finding, never a step of the loop. The author writes every block and then runs one whole-specification
@@ -150,7 +151,7 @@ live. Run state is kept out of every commit by the `.gitignore` block `init` own
 | Artifact | Written by |
 | --- | --- |
 | `intent.md`, `architecture.md`, `contracts/*.md`, `tasks.md`, `grill.md` | the authoring skill, through `new`, `add` and the checker loop |
-| `brief.md` | the authoring skill on the light lane; its `State:` line is rewritten by `claim`, `done`, `release` |
+| `brief.md` | the authoring skill on the light lane; its tool-owned `State:` line starts `open` from `new --kind light`, is preserved by `author`, and is rewritten by `claim`, `done`, `release` |
 | `review.md` | the reviewing skill, one appended round at a time |
 | `deviations.md` | `raise --kind deviation` |
 | `amendments/*.md` | `raise --kind amendment`, then `amend apply` |

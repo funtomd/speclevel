@@ -1,5 +1,5 @@
-// Marker grammar: the single parser and the single writer of a task line and of
-// the brief's `State:` line.
+// Marker grammar: the single parser and the single writer of a task line, of
+// the brief's `State:` line and, with it, the light lane's lifecycle pair.
 //
 // `tasks.md` is read by the graph checker, the forward checker, `plan`,
 // `context` and the three claim commands, and written by the claim commands
@@ -8,6 +8,8 @@
 //
 // Pure: text in, values out. The module reads no file, spawns nothing and
 // prints nothing.
+
+import { transition } from './lifecycle.js';
 
 export const MARKERS = Object.freeze([' ', '~', 'x']);
 export const TASK_TYPES = Object.freeze(['backend', 'ui', 'docs']);
@@ -565,4 +567,37 @@ export function rewriteState(text, patch = {}) {
 
   list[index] = `State: ${options.state}${suffix}${trailing}${carriageReturn}`;
   return { text: list.join('\n'), line: index + 1 };
+}
+
+/**
+ * Rewrite the light lane's lifecycle state pair in one text.
+ *
+ * The primary artifact's frontmatter `status` and the brief's `State:` line are one fact told
+ * twice, so every move that writes either writes both here rather than on two sides: `target` runs
+ * the lifecycle guard (`src/lifecycle.js`), which owns the field patch and the refusal of a
+ * backward move, and `state` rewrites the `State:` line to the plan's derived value (`owner` is
+ * passed through to `rewriteState`). Returns `{ text, from, to, changed }`, where `from` and `to`
+ * are the guard's states (null when no `target` was named) and `changed` is true when either half
+ * moved; a move that names neither returns the text byte-identical.
+ */
+export function rewriteLifecycle(text, patch = {}) {
+  const options = patch !== null && typeof patch === 'object' ? patch : {};
+  const source = asText(text);
+  let next = source;
+  let from = null;
+  let to = null;
+  if (options.target !== undefined) {
+    const moved = transition(source, options);
+    next = moved.text;
+    from = moved.from;
+    to = moved.to;
+  }
+  if (options.state !== undefined) {
+    const statePatch = { state: options.state };
+    if (Object.hasOwn(options, 'owner')) {
+      statePatch.owner = options.owner;
+    }
+    next = rewriteState(next, statePatch).text;
+  }
+  return { text: next, from, to, changed: next !== source };
 }

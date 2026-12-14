@@ -182,6 +182,49 @@ cases("the same path measured by the diff is attributed to the diff (+2)", {
 
 
 
+cases("the deletion path rule reads a remove-action path as a name while a strong verb fires (+2)", {
+  "a remove-action path stays light and a delete path fires": () => {
+    const refactor = laneVerdict('light', laneFacts({ evidence: { paths: ['src/remove-action.js'] } }));
+    assert.equal(refactor.verdict, 'light');
+    assert.deepEqual(refactor.triggers, []);
+
+    const deletion = laneVerdict('light', laneFacts({ evidence: { paths: ['src/delete-account.js'] } }));
+    assert.equal(deletion.verdict, 'heavy');
+    assert.deepEqual(deletion.triggers, [
+      { id: 'deletion', fact: 'src/delete-account.js', source: 'evidence' },
+    ]);
+  },
+  "a delete-action path stays light while a delete-item path fires": () => {
+    const refactor = laneVerdict('light', laneFacts({ evidence: { paths: ['src/delete-action.js'] } }));
+    assert.equal(refactor.verdict, 'light');
+    assert.deepEqual(refactor.triggers, []);
+
+    const deletion = laneVerdict('light', laneFacts({ evidence: { paths: ['src/delete-item.js'] } }));
+    assert.equal(deletion.verdict, 'heavy');
+    assert.deepEqual(deletion.triggers, [
+      { id: 'deletion', fact: 'src/delete-item.js', source: 'evidence' },
+    ]);
+  },
+  "a bare remove word fires only when a data object is measured beside it": () => {
+    const bare = laneVerdict('light', laneFacts({ words: ['remove', 'action'] }));
+    assert.equal(bare.verdict, 'light');
+    assert.deepEqual(bare.triggers, []);
+
+    const data = laneVerdict('light', laneFacts({ words: ['remove', 'tasks'] }));
+    assert.equal(data.verdict, 'heavy');
+    assert.deepEqual(data.triggers, [{ id: 'deletion', fact: 'remove', source: 'spec' }]);
+  },
+  "a diff deletion fires beside refactor words": () => {
+    const result = laneVerdict('light', laneFacts({
+      diff: { deletions: ['src/old.js'] },
+    }));
+    assert.equal(result.verdict, 'heavy');
+    assert.deepEqual(result.triggers, [
+      { id: 'deletion', fact: 'src/old.js', source: 'diff' },
+    ]);
+  },
+});
+
 cases("an unmeasured source is null, absent from measured, and fires nothing (+2)", {
   "an unmeasured source is null, absent from measured, and fires nothing": () => {
   const facts = laneFacts();

@@ -210,7 +210,60 @@ cases("--source is refused when it is empty or would break the frontmatter line 
 },
 });
 
+cases("--source-file and --source - carry a quoted JSON request on one line (+2)", {
+  "--source-file and --source - carry a quoted JSON request on one line": () => {
+  inProject((dir) => {
+    const request = '{"items": ["a", "b"], "note": "say (hi), then stop"}';
+    writeFileSync(path.join(dir, 'request.json'), `${request}\n`);
 
+    const heavy = cli(dir, ['json-file', '--source-file', 'request.json']);
+    assert.equal(heavy.status, 0, heavy.stderr);
+    assert.ok(
+      read(dir, 'specs/json-file/intent.md').includes(`\nsource: ${request}\n`),
+      'the file request lands verbatim on the source line',
+    );
+
+    const stdin = spawnSync(
+      process.execPath,
+      [CLI, 'new', 'json-stdin', '--kind', 'light', '--source', '-', '--dir', dir],
+      { cwd: dir, encoding: 'utf8', input: `${request}\n\n` },
+    );
+    assert.equal(stdin.status, 0, stdin.stderr);
+    assert.ok(
+      read(dir, 'specs/json-stdin/brief.md').includes(`\nsource: ${request}\n`),
+      'the stdin request lands verbatim on the source line',
+    );
+  });
+},
+  "--source and --source-file are refused when combined or when the value spans lines": () => {
+  inProject((dir) => {
+    writeFileSync(path.join(dir, 'request.json'), 'one line\n');
+    const both = cli(dir, ['both', '--source', 'plain', '--source-file', 'request.json']);
+    assert.equal(both.status, 2, both.stderr);
+    assert.match(both.stderr, /^E_USAGE: --source and --source-file cannot be combined$/m);
+    assert.equal(existsSync(path.join(dir, 'specs', 'both')), false, 'a refused pair wrote nothing');
+
+    writeFileSync(path.join(dir, 'multi.txt'), 'one line\nanother line\n');
+    const multiFile = cli(dir, ['multi-file', '--source-file', 'multi.txt']);
+    assert.equal(multiFile.status, 2, multiFile.stderr);
+    assert.match(multiFile.stderr, /^E_USAGE: --source-file "multi\.txt" must carry the request on one line, non-empty$/m);
+
+    const multiStdin = spawnSync(
+      process.execPath,
+      [CLI, 'new', 'multi-stdin', '--source', '-', '--dir', dir],
+      { cwd: dir, encoding: 'utf8', input: 'one line\nanother line\n' },
+    );
+    assert.equal(multiStdin.status, 2, multiStdin.stderr);
+    assert.match(multiStdin.stderr, /^E_USAGE: --source - must carry the request on one line, non-empty$/m);
+    assert.equal(existsSync(path.join(dir, 'specs', 'multi-file')), false, 'a refused value wrote nothing');
+    assert.equal(existsSync(path.join(dir, 'specs', 'multi-stdin')), false, 'a refused stdin value wrote nothing');
+
+    const missing = cli(dir, ['missing-file', '--source-file', 'absent.json']);
+    assert.equal(missing.status, 2, missing.stderr);
+    assert.match(missing.stderr, /^E_NOT_FOUND: --source-file "absent\.json" does not exist$/m);
+  });
+},
+});
 
 cases("an invalid name is E_BAD_NAME, exits 2 and builds no path (+2)", {
   "an invalid name is E_BAD_NAME, exits 2 and builds no path": () => {
@@ -293,6 +346,7 @@ cases("--json returns one result object with an action per created file (+2)", {
     const brief = read(dir, 'specs/store-admin/brief.md');
     assert.match(brief, /^# Brief: NEEDS CLARIFICATION$/m);
     assert.match(brief, /^kind: light$/m);
+    assert.match(brief, /^State: open$/m, 'the light scaffold writes the tool-owned state line open');
     assert.match(brief, new RegExp(`^updated: ${today()}$`, 'm'));
     assert.doesNotMatch(brief, /\{\{(name|date)\}\}/);
 
@@ -300,6 +354,13 @@ cases("--json returns one result object with an action per created file (+2)", {
     assert.match(plan, /^# Tasks: store-admin$/m);
     assert.match(plan, /^- \[ \] 1\. /m, 'the plan carries a task block');
     assert.match(plan, /## Task Dependency Graph/, 'the plan carries its graph');
+    const constitution = plan.slice(plan.indexOf('## Constitution Check'));
+    const answers = constitution.split(/\r?\n/).filter((line) => /^- \d+\./.test(line));
+    assert.deepEqual(
+      answers,
+      ['- 1. pass', '- 3. pass', '- 4. pass'],
+      'the light scaffold pre-answers its three light rules and no heavy-only one',
+    );
 
     for (const relative of ARTIFACTS.filter((file) => file !== 'tasks.md')) {
       assert.equal(
@@ -327,6 +388,9 @@ cases("--json returns one result object with an action per created file (+2)", {
       }
       assert.match(read(dir, `specs/${slug}/intent.md`), /^kind: heavy$/m);
       assert.equal(existsSync(path.join(dir, 'specs', slug, 'brief.md')), false, `${slug} wrote a brief`);
+      const tasks = read(dir, `specs/${slug}/tasks.md`);
+      const answers = tasks.split(/\r?\n/).filter((line) => /^- \d+\. waived:/.test(line));
+      assert.equal(answers.length, 6, 'the heavy scaffold keeps its six rule lines');
     }
   });
 },

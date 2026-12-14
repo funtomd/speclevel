@@ -11,7 +11,7 @@
 // Every field the caller did not give stays a placeholder marker: the artifact is deliberately red
 // under `check` until an author fills it, and `raise` never guesses a decision.
 
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,22 +31,14 @@ import { laneVerdict } from '../lanes.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
 import { door, findVerb } from '../verbs.js';
+import { NAME_PATTERN, PRIMARY_FILE, TEMPLATE_FILES, substitute, templateText } from './new.js';
 
 const BUNDLED_TEMPLATES = fileURLToPath(new URL('../../assets/templates/', import.meta.url));
-
-// The slug rule of `new`: the same pattern, so the two lanes cannot disagree on what a spec may be
-// called. A spec name that cannot match it names no specification, which is `E_SPEC_NOT_FOUND`.
-const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 // The three artifact kinds the base `raise` scaffolds, plus the two lane kinds this surface adds.
 // One verb, five values: `amend.js` still owns the three scaffolds, and the lane kinds write the
 // `kind` field of the primary artifact instead of creating a file.
 const RAISE_KINDS = Object.freeze([...LANES, 'heavy', 'light']);
-
-// The light lane's primary artifact. When it exists it is the file the lane field belongs to; a
-// heavy specification has only `intent.md`, so that file is written instead.
-const BRIEF_FILE = 'brief.md';
-const INTENT_FILE = 'intent.md';
 
 // The artifacts that make a directory a specification, and the subdirectories that count as one when
 // they hold a file — the discovery rule of contracts/spec-format.md, as `new` applies it.
@@ -60,20 +52,13 @@ const ARTIFACT_FILES = Object.freeze([
 ]);
 const ARTIFACT_DIRS = Object.freeze(['contracts', 'amendments']);
 
-// The six files a scope change writes, in the order they are written. `contracts/example.md` is the
-// one contract skeleton the templates carry; a real domain replaces it.
+// The six files a scope change writes, in the order they are written: the heavy lane's four from
+// `new`'s own table, plus the deviation register and the one example contract.
 const SCOPE_TEMPLATES = Object.freeze([
-  'intent.md',
-  'architecture.md',
-  'tasks.md',
-  'grill.md',
+  ...TEMPLATE_FILES,
   'deviations.md',
   'contracts/example.md',
 ]);
-
-// One substitution pass over the original text: only `{{name}}` and `{{date}}` are known tokens, and
-// a token the replacer writes back is never rescanned.
-const TOKEN = /\{\{(name|date)\}\}/g;
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -146,10 +131,6 @@ function display(file, projectRoot) {
 
 function today() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function substitute(text, name, date) {
-  return text.replace(TOKEN, (token, slot) => (slot === 'name' ? name : date));
 }
 
 // The revision an amendment applies to: the specification's own, or null when intent.md carries
@@ -316,10 +297,11 @@ function raiseScopeChange(projectRoot, specsDir, specDir, flags) {
 }
 
 // `--kind heavy` and `--kind light`: the lane field of the primary artifact. Raising to `heavy` is
-// always allowed; raising to `light` is refused with `R_HEAVY_TRIGGER` while the specification's
-// own facts fire a heavy trigger, because the lane cannot be lowered below what the files say.
-// The door and the refusal line come from the table's own module, so the reason and the fixing
-// verb are stated once.
+// always allowed and writes the full heavy artifact set that `new --kind heavy` writes, preserving
+// files the specification already has; raising to `light` is refused with `R_HEAVY_TRIGGER` while
+// the specification's own facts fire a heavy trigger, because the lane cannot be lowered below
+// what the files say. The door and the refusal line come from the table's own module, so the
+// reason and the fixing verb are stated once.
 //
 // A light target reads its primary artifact as `brief.md`, and `check` answers `BRIEF_MISSING` for
 // one that is absent. Writing `kind: light` into `intent.md` instead would name a primary artifact
@@ -329,19 +311,31 @@ function raiseScopeChange(projectRoot, specsDir, specDir, flags) {
 // passed explicitly below: it is not a member of `REFUSAL_CODES` in `src/exit.js`, which belongs to
 // the base unit, and folding a surface code into that list is the base unit's amendment rather than
 // a silent edit here (amendment 003, Notes). The reading of the code never depends on the list.
-function raiseLane(projectRoot, specDir, spec, kind) {
-  const briefFile = path.join(specDir, BRIEF_FILE);
+function scaffoldHeavy(projectRoot, specsDir, specDir, spec) {
+  const date = today();
+  for (const relative of TEMPLATE_FILES) {
+    const file = path.join(specDir, relative);
+    if (!existsSync(file)) {
+      writeAtomic(file, substitute(templateText(projectRoot, relative, specsDir), spec, date));
+    }
+  }
+  mkdirSync(path.join(specDir, 'contracts'), { recursive: true });
+}
+
+function raiseLane(projectRoot, specsDir, specDir, spec, kind) {
+  const briefFile = path.join(specDir, PRIMARY_FILE.light);
+  const intentFile = path.join(specDir, PRIMARY_FILE.heavy);
   if (kind === 'light' && !existsSync(briefFile)) {
     throw new CliError(
       'E_BRIEF_MISSING',
-      `${display(specDir, projectRoot)} holds no ${BRIEF_FILE}; write the brief first, then raise it to light`,
+      `${display(specDir, projectRoot)} holds no ${PRIMARY_FILE.light}; write the brief first, then raise it to light`,
       EXIT_FINDINGS,
     );
   }
   const file = existsSync(briefFile)
     ? briefFile
-    : existsSync(path.join(specDir, INTENT_FILE))
-      ? path.join(specDir, INTENT_FILE)
+    : existsSync(intentFile)
+      ? intentFile
       : null;
   if (file === null) {
     throw new CliError('E_SPEC_NOT_FOUND', `${display(specDir, projectRoot)} holds no primary artifact`);
@@ -357,7 +351,15 @@ function raiseLane(projectRoot, specDir, spec, kind) {
     }
   }
 
-  writeAtomic(file, setFields(readText(file), { kind, updated: today() }));
+  if (kind === 'heavy') {
+    scaffoldHeavy(projectRoot, specsDir, specDir, spec);
+  }
+  const targets = kind === 'heavy'
+    ? [briefFile, intentFile].filter((target) => existsSync(target))
+    : [file];
+  for (const target of targets) {
+    writeAtomic(target, setFields(readText(target), { kind, updated: today() }));
+  }
   return file;
 }
 
@@ -391,7 +393,7 @@ export async function run(name, argv, globals) {
   } else if (kind === 'amendment') {
     written = raiseAmendment(specDir, flags);
   } else if (kind === 'heavy' || kind === 'light') {
-    written = raiseLane(projectRoot, specDir, spec, kind);
+    written = raiseLane(projectRoot, specsDir, specDir, spec, kind);
   } else {
     written = raiseDeviation(specDir, flags);
   }

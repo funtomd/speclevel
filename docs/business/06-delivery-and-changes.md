@@ -139,5 +139,7 @@ is the intended state: an unfilled block is visible debt, not a silent one.
   `amend apply` requires `approved` and writes `applied`, and the two middle values are edited in the
   amendment's frontmatter by whichever review settles the delta. The diagram above draws the status
   as the artifact records it, not as a command that sets it.
-- `raise` also accepts `--kind heavy` and `--kind light` to change the lane field without writing an
-  artifact; `raise --kind light` is the only one that can be refused by the trigger table.
+- `raise` also accepts `--kind heavy` and `--kind light` for the lane field: `raise --kind heavy`
+  scaffolds the full heavy artifact set from the shared lane table (`intent.md`, `architecture.md`,
+  `tasks.md`, `grill.md` and `contracts/`), preserving files already present, while `raise --kind
+  light` requires `brief.md` and is refused by the trigger table when the facts fire a heavy trigger.

@@ -740,4 +740,25 @@ cases("a light lane answers only the marked rules, and a heavy lane answers all 
     'rule 4 is not answered in the Constitution Check, which a light specification requires',
   );
 },
+  "a light lane reports an empty marked rule answer and a heavy-only rule is not required": () => {
+  const empty = checkConstitution({
+    tasks: planWith('- 1. pass\n- 3. pass\n- 4. waived:'),
+    principles: MARKED,
+    lane: 'light',
+  });
+  assert.equal(empty.length, 1);
+  assert.equal(empty[0].code, 'CONSTITUTION_UNANSWERED');
+  assert.match(empty[0].message, /rule 4 is waived without a reason/);
+
+  // A register with no `(light)` rule leaves the light lane nothing to answer.
+  assert.deepEqual(
+    checkConstitution({ tasks: planWith(''), principles: TWO_RULES, lane: 'light' }),
+    [],
+  );
+  // The heavy lane still demands the section and every rule.
+  const heavy = checkConstitution({ tasks: planWith('- 1. pass\n- 2. pass'), principles: TWO_RULES, lane: 'heavy' });
+  assert.deepEqual(heavy, []);
+  const missing = checkConstitution({ tasks: planWith(''), principles: TWO_RULES, lane: 'heavy' });
+  assert.equal(missing[0].code, 'CONSTITUTION_UNANSWERED');
+},
 });

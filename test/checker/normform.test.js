@@ -224,6 +224,24 @@ cases("a vocabulary section and a definitional line fire while an absent term an
 
 
 
+cases("a brief keeps only the claims rules and drops the structural ones (+2)", {
+  "a brief suppresses ALGORITHM_IN_PROSE while intent keeps it": () => {
+    const steps = '## Behaviour\n\n1. First step.\n2. Second step.\n3. Third step.\n4. Fourth step.\n';
+    assert.deepEqual(run(steps, { artifacts: [{ file: 'brief.md', text: steps }] }), []);
+    assert.deepEqual(
+      marks(run(steps, { artifacts: [{ file: 'intent.md', text: steps }] })),
+      ['ALGORITHM_IN_PROSE@3'],
+    );
+  },
+  "a brief keeps the unbound claim rules": () => {
+    const text = '## Behaviour\n\nThe suite is frozen and the values are `one`, `two` and `three`.\n';
+    assert.deepEqual(
+      marks(run(text, { artifacts: [{ file: 'brief.md', text }] })),
+      ['CLAIM_UNBOUND@3'],
+    );
+  },
+});
+
 test('every EXEMPT row names a directory in the tree, a date before the constant and a reason', (t) => {
   for (const row of EXEMPT) {
     assert.ok(typeof row.unit === 'string' && row.unit.trim() !== '');

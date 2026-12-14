@@ -13,7 +13,10 @@ Each lane has its own ordered stage set:
 | Lane | Stages |
 | --- | --- |
 | heavy | `intent`, `requirements`, `clarify`, `design`, `contracts`, `tasks` |
-| light | `intent`, `requirements`, `clarify`, `tasks` |
+| light | `requirements` |
+
+A light specification has no `intent`, `clarify`, `design`, `contracts` or `tasks` stage row: its
+whole walk is the single `requirements` stage, recorded by the human in one call.
 
 Every stage owns a part of the specification that already exists as an artifact or a named block of
 one. The stage state lives in the primary artifact's frontmatter, one line per stage:
@@ -23,25 +26,30 @@ stage-intent: human
 stage-requirements: agent
 ```
 
-The value is the furthest approval reached: `agent` when `check --stage <name> <spec>` reports no critical
-and records the stage itself, `human` when the human read the stage and approved it with
-`--note "<why>"`. The stages are an authoring and gate order; the agent's semantic review is one walk
-over the complete specification before `start`, and a `stage:<name>` round is optional. An absent
-line means the stage is not started.
+The value is the furthest approval reached: on the heavy lane `agent` when `check --stage <name>
+<spec>` reports no critical and records the stage itself, `human` when the human read the stage and
+approved it with `--note "<why>"`; on the light lane the human records the single `requirements`
+stage directly from not started. The stages are an authoring and gate order; the agent's semantic
+review is one walk over the complete specification before `start`, and a `stage:<name>` round is
+optional. An absent line means the stage is not started.
 
 ## 9.2 The two approvals
 
 ```mermaid
 flowchart TD
-  N["Next stage not started"] --> AUTH["Author the stage material"]
+  N["Next stage not started"] --> L{"Lane"}
+  L -->|"light: the single requirements stage"| HU["speclevel stage SPEC requirements --human --note WHY"]
+  HU --> READY["All stages recorded: the specification is ready to start"]
+  L -->|"heavy: six stages"| AUTH["Author the stage material"]
   AUTH --> CHK["speclevel check --stage STAGE SPEC"]
   CHK -->|"no critical"| AG["stage STAGE: agent recorded in the same call"]
   AG --> ASK{"Does this stage require the human?"}
   ASK -->|"no: every stage except requirements"| NEXT["The next stage opens"]
-  ASK -->|"yes: requirements, or every stage under walk"| HU["speclevel stage SPEC STAGE --human --note WHY"]
-  HU --> NEXT
+  ASK -->|"yes: requirements, or every stage under walk"| HUH["speclevel stage SPEC STAGE --human --note WHY"]
+  HUH --> NEXT
   NEXT --> N
   ASK -->|"human sends it back"| RE["speclevel stage SPEC STAGE --reopen --note WHY"]
+  HUH -->|"human sends it back"| RE
   RE --> AUTH
 ```
 
@@ -55,8 +63,11 @@ not asked.
 A human approval of a stage that is already `human` is refused, `--human` without a note (`--note`,
 or its alias `--reason`) is refused, and the explicit `stage <spec> <name> --agent` remains legal
 while `check --stage` records the stage itself; it refuses with `E_STAGE_ORDER` until earlier stages
-have reached their level. A reopen returns the stage and every later stage to not started, records
-the reason as a round of kind `reopen:<name>`, and names what has to be re-authored.
+have reached their level. On the light lane the single `requirements` stage is recorded by the human
+directly with `speclevel stage <spec> requirements --human --note "<why>"`, with no `--agent` call
+first; the heavy lane still records the agent review before the human signs. A reopen returns the
+stage and every later stage to not started, records the reason as a round of kind `reopen:<name>`,
+and names what has to be re-authored.
 
 ## 9.3 The gate at start
 
@@ -65,7 +76,8 @@ approves or reopens a waiting stage, and the next command. `check` reports `STAG
 (critical) when the specification is `approved` and a stage is below its required level, and `start`
 refuses with `E_STAGES_INCOMPLETE` naming the same first stage and the command that fixes it. With
 every stage at its level, `start` proceeds exactly as before. `check --stage <name>` narrows the
-check to the stage's own material through the existing `--only=` machinery.
+check to the stage's own material through the existing `--only=` machinery (`brief` for the light
+lane's `requirements` stage).
 
 The number of fix rounds falls because the human reads the requirements review while it is cheap to
 change and approves before anything builds on it; the loop is described in the author and review

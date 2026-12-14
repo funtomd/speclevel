@@ -309,19 +309,23 @@ cases("the command tokens are unique and an alias resolves to its own row (+2)",
   for (const command of ['spec', 'task', 'fix']) {
     const row = findVerb(command);
     assert.ok(row, `the table carries the ${command} row`);
-    assert.equal(row.skill, 'speclevel-author', `${command} names the author`);
+    const expected = command === 'spec' ? 'speclevel-author' : 'speclevel-light';
+    assert.equal(row.skill, expected, `${command} names its skill`);
     assert.equal(row.module, `./commands/${command}.js`, `${command} ships its own module`);
     assert.deepEqual(row.exit, [0, 1, 2], `${command} exits 0, 1 or 2`);
   }
   assert.equal(findVerb('spec').door, 'spec-exists');
   assert.equal(findVerb('task').door, 'heavy-trigger');
-  assert.equal(findVerb('fix').door, 'red-command');
+  assert.equal(findVerb('fix').door, 'heavy-trigger');
   assert.match(findVerb('task').preconditions, /lane verdict is light/);
+  assert.match(findVerb('fix').preconditions, /lane verdict is light/);
+  assert.match(findVerb('fix').preconditions, /diagnosis/);
   assert.match(findVerb('fix').artifact, /diagnosis/);
 },
   "the authoring rows advertise only the flags their commands honour": () => {
   assert.deepEqual(findVerb('spec').flags, ['--specs-dir'], 'spec reads its own --specs-dir');
   assert.deepEqual(findVerb('task').flags, [], 'task reads no flag of its own');
+  assert.deepEqual(findVerb('fix').flags, [], 'fix reads no flag of its own');
 
   const dir = project();
   try {
@@ -351,10 +355,10 @@ cases("the command tokens are unique and an alias resolves to its own row (+2)",
 
 // The other half of the same advertisement: a row that lists `--specs-dir` must read it, because a
 // flag the binary accepts and then ignores is the same lie as a flag it never reads. The project
-// keeps every specification under `docs/specs` and none under the default `specs`, so both verbs can
-// only answer from the flag: `spec` refuses the approved specification it finds there and `fix`
-// prints the dispatch line for the brief whose failing command it reads there. Without the flag the
-// same two calls answer the opposite way, which is what proves the flag is what changed the answer.
+// keeps every specification under `docs/specs` and none under the default `specs`, so `spec` can
+// only answer from the flag: it refuses the approved specification it finds there, and without the
+// flag the same call answers the opposite way, which is what proves the flag is what changed the
+// answer. `fix` opens any fresh slug without reading a file and declares no flag of its own.
 cases("the authoring commands read --specs-dir instead of ignoring it (+2)", {
   "the authoring commands read --specs-dir instead of ignoring it": () => {
   const dir = project('docs/specs');
@@ -365,18 +369,19 @@ cases("the authoring commands read --specs-dir instead of ignoring it (+2)", {
     assert.match(covered.stderr, /^R_SPEC_EXISTS: /);
     assert.match(covered.stderr, /fix-redirect/);
 
-    const dispatched = cli(dir, ['fix', 'redirect-bug', '--specs-dir', 'docs/specs']);
-    assert.equal(dispatched.status, 0, 'the brief under the custom directory dispatches');
-    assert.equal(dispatched.stdout, 'fix redirect-bug \u00b7 load speclevel-author\n');
-    assert.equal(dispatched.stderr, '');
-
-    // The default directory holds no specification, so the same calls without the flag show what
-    // the two answers above would have been had the flag been parsed and dropped.
+    // The default directory holds no specification, so the same call without the flag shows what
+    // the answer above would have been had the flag been parsed and dropped.
     const unrooted = cli(dir, ['spec', 'fix-redirect']);
     assert.equal(unrooted.status, 0, 'the default directory does not hold the custom specification');
-    const noBrief = cli(dir, ['fix', 'redirect-bug']);
-    assert.equal(noBrief.status, 1, 'the default directory holds no brief to read');
-    assert.match(noBrief.stderr, /^R_NO_RED_COMMAND: /);
+
+    const fresh = cli(dir, ['fix', 'fresh-slug']);
+    assert.equal(fresh.status, 0, fresh.stderr);
+    assert.equal(fresh.stdout, 'fix fresh-slug \u00b7 load speclevel-light\n');
+    assert.equal(fresh.stderr, '');
+    const unused = cli(dir, ['fix', 'fresh-slug', '--specs-dir', 'docs/specs']);
+    assert.equal(unused.status, 2, '--specs-dir is a usage error on fix');
+    assert.equal(unused.stdout, '');
+    assert.match(unused.stderr, /^E_USAGE: unknown flag '--specs-dir'$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -473,7 +478,7 @@ cases("spec refuses an approved or a shipped specification and dispatches for a 
   try {
     const printed = cli(dir, ['task', 'small change to the copy']);
     assert.equal(printed.status, 0);
-    assert.equal(printed.stdout, 'task small change to the copy \u00b7 load speclevel-author\n');
+    assert.equal(printed.stdout, 'task small change to the copy \u00b7 load speclevel-light\n');
     assert.equal(printed.stderr, '');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -489,23 +494,74 @@ cases("spec refuses an approved or a shipped specification and dispatches for a 
 // The other side of the same door: a request whose words fire nothing heavy still dispatches, so
 // reading the request did not turn the verb into a wall.
 
-// The door of `fix` (`contracts/brief.md`, "The diagnostic block"): a defect proves itself first,
-// so a brief that records no failing command is `R_NO_RED_COMMAND` at exit 1, and one that records
-// the command and its non-zero exit dispatches.
-cases("fix refuses a brief with no failing command and dispatches when one is recorded (+2)", {
-  "fix refuses a brief with no failing command and dispatches when one is recorded": () => {
+// The door of `fix` is the lane verdict `task` reads (`contracts/brief.md`, "The diagnostic block"):
+// a fresh slug has no brief yet, so `fix` opens on it and the brief is authored with its diagnosis.
+// A bug brief with no `## Diagnosis` is still the critical finding `BRIEF_DIAGNOSIS_MISSING` at
+// `check`, which is where that guard lives.
+cases("fix opens a fresh slug and a bug brief with no diagnosis still fails check (+2)", {
+  "fix opens a fresh slug and a bug brief with no diagnosis still fails check": () => {
   const dir = project();
   try {
-    const absent = cli(dir, ['fix', 'fix-redirect']);
-    assert.equal(absent.status, 1, 'a brief with no diagnosis is a refusal at exit 1');
-    assert.equal(absent.stdout, '', 'a refusal writes nothing');
-    assert.match(absent.stderr, /^R_NO_RED_COMMAND: /);
-    assert.match(absent.stderr, /run: speclevel task fix-redirect$/m);
+    const fresh = cli(dir, ['fix', 'fresh-slug']);
+    assert.equal(fresh.status, 0, fresh.stderr);
+    assert.equal(fresh.stdout, 'fix fresh-slug \u00b7 load speclevel-light\n');
+    assert.equal(fresh.stderr, '');
+    assert.equal(existsSync(path.join(dir, 'specs', 'fresh-slug')), false, 'the door writes nothing');
 
-    const printed = cli(dir, ['fix', 'redirect-bug']);
-    assert.equal(printed.status, 0, 'a recorded failing command dispatches at exit 0');
-    assert.equal(printed.stdout, 'fix redirect-bug \u00b7 load speclevel-author\n');
-    assert.equal(printed.stderr, '');
+    const json = cli(dir, ['fix', 'fresh-slug', '--json']);
+    assert.equal(json.status, 0, json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout), {
+      event: 'result',
+      command: 'fix',
+      argument: 'fresh-slug',
+      skill: 'speclevel-light',
+    });
+
+    const heavy = cli(dir, ['fix', 'add a migration']);
+    assert.equal(heavy.status, 1, 'a defect request naming a heavy trigger is refused at exit 1');
+    assert.equal(heavy.stdout, '');
+    assert.match(heavy.stderr, /^R_HEAVY_TRIGGER: /);
+    assert.match(heavy.stderr, /run: speclevel spec /);
+
+    const bug = path.join(dir, 'specs', 'bug-no-diagnosis');
+    mkdirSync(bug, { recursive: true });
+    writeFileSync(path.join(bug, 'brief.md'), [
+      '---',
+      'kind: light',
+      'type: bug',
+      'status: grilled',
+      'updated: 2026-12-08',
+      '---',
+      '',
+      '# Brief: no diagnosis',
+      '',
+      'State: open',
+      '',
+      '## Behaviour',
+      '',
+      'A moved page keeps its query string.',
+      '',
+      '## Acceptance',
+      '',
+      '1. WHEN a redirect follows a move THE REDIRECT SHALL keep the query string (check: test/link.test.js).',
+      '',
+      '## Out of Scope',
+      '',
+      '- Redirects between hosts.',
+      '',
+      '## Verification',
+      '',
+      '```bash',
+      'npm test',
+      '```',
+      '',
+    ].join('\n'));
+    const checked = cli(dir, ['check', 'specs/bug-no-diagnosis', '--only=brief', '--json']);
+    assert.equal(checked.status, 1, checked.stdout);
+    const report = JSON.parse(checked.stdout.trim().split('\n').pop()).report;
+    const finding = report.checked[0].findings.find((row) => row.code === 'BRIEF_DIAGNOSIS_MISSING');
+    assert.ok(finding, JSON.stringify(report.checked[0].findings));
+    assert.equal(finding.severity, 'critical');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -530,7 +586,7 @@ cases("fix refuses a brief with no failing command and dispatches when one is re
       event: 'result',
       command: 'task',
       argument: 'small change to the copy',
-      skill: 'speclevel-author',
+      skill: 'speclevel-light',
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -539,17 +595,18 @@ cases("fix refuses a brief with no failing command and dispatches when one is re
 });
 
 // `--json` replaces the whole output of a dispatching verb (`contracts/cli.md`: "A verb that
-// dispatches carries `"skill": "speclevel-author"` in its result object, so a caller reads the same
+// dispatches carries `"skill": "<name>"` in its result object, so a caller reads the same
 // fact from either form"). The object is the only thing printed and its keys are the contract's,
 // in the contract's order; the argument is the one the caller gave, not a normalised copy.
 function authoringJson(dir, command, argument) {
+  const skill = command === 'spec' ? 'speclevel-author' : 'speclevel-light';
   const printed = cli(dir, [command, argument, '--json']);
   assert.equal(printed.status, 0, `${command} --json dispatches at exit 0`);
   assert.equal(printed.stderr, '');
-  assert.equal(printed.stdout, `${JSON.stringify({ event: 'result', command, argument, skill: 'speclevel-author' })}\n`);
+  assert.equal(printed.stdout, `${JSON.stringify({ event: 'result', command, argument, skill })}\n`);
   const payload = JSON.parse(printed.stdout);
   assert.deepEqual(Object.keys(payload), ['event', 'command', 'argument', 'skill']);
-  assert.equal(payload.skill, 'speclevel-author', `${command} names the skill it dispatches to`);
+  assert.equal(payload.skill, skill, `${command} names the skill it dispatches to`);
   return payload;
 }
 
@@ -563,7 +620,7 @@ cases("fix answers --json with the result object and nothing else (+2)", {
       event: 'result',
       command: 'fix',
       argument: 'redirect-bug',
-      skill: 'speclevel-author',
+      skill: 'speclevel-light',
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -781,11 +838,13 @@ cases("the door refuses an approved or shipped specification with R_SPEC_EXISTS 
   assert.equal(light.code, 'R_HEAVY_TRIGGER');
   assert.match(light.fix, /--kind heavy/);
 },
-  "the door refuses a defect with no failing command recorded, with R_NO_RED_COMMAND": () => {
-  const row = doorRow('fix', 'red-command');
-  assert.equal(door(row, { slug: 'ghost' }).code, 'R_NO_RED_COMMAND');
-  assert.equal(door(row, { slug: 'ghost', redCommand: { exit: 0 } }).code, 'R_NO_RED_COMMAND');
-  assert.equal(door(row, { slug: 'ghost', redCommand: { command: 'npm test', exit: 1 } }), null);
+  "the door refuses a defect request whose words fire a heavy trigger, exactly as task does": () => {
+  const row = findVerb('fix');
+  assert.equal(row.door, 'heavy-trigger');
+  const refusal = door(row, { slug: 'add a migration', triggers: [{ id: 'migration' }] });
+  assert.equal(refusal.code, 'R_HEAVY_TRIGGER');
+  assert.match(refusal.fix, /^speclevel spec /);
+  assert.equal(door(row, { slug: 'duplicate-task-add', triggers: [] }), null);
 },
 });
 

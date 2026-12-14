@@ -1,15 +1,11 @@
 {
   "only": "brief",
   "codes": [
-    "BRIEF_NO_TITLE",
-    "EDGE_MATRIX_UNSTATED"
+    "BRIEF_NO_TITLE"
   ],
   "lines": {
     "BRIEF_NO_TITLE": [
       null
-    ],
-    "EDGE_MATRIX_UNSTATED": [
-      23
     ]
   }
 }

@@ -7,7 +7,9 @@
 // report. A specification with no closing round gets one written here from the last APPROVED text
 // round plus those mechanical facts: `kind: close`, the closer as its reviewer and an APPROVED
 // verdict, so no second semantic read is required. Only then does it write `status: done` — never
-// `shipped`, which records the commit and belongs to `ship`.
+// `shipped`, which records the commit and belongs to `ship` — and on the light lane the same write
+// keeps the brief's `State:` line at `done`, through the one writer both halves of the pair share
+// (`src/markers.js` `rewriteLifecycle`).
 //
 // `--self-review --reason <why>` stays legal and records the reason as the round's own stamp: a
 // closing round the author wrote and nobody stamped gets the reason written into it, and a log with
@@ -27,7 +29,7 @@ import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { transition } from '../lifecycle.js';
-import { parseTasks } from '../markers.js';
+import { parseTasks, rewriteLifecycle } from '../markers.js';
 
 import { assertCheckIsGreen } from './check.js';
 
@@ -502,10 +504,12 @@ export async function run(name, argv, globals = {}) {
     writeAtomic(reviewFile, reviewOut);
   }
 
-  const result = transition(primary.text, {
-    target: 'done',
-    today: new Date().toISOString().slice(0, 10),
-  });
+  const today = new Date().toISOString().slice(0, 10);
+  // The light lane's state pair moves together: `status: done` and `State: done` in one text. A
+  // brief that already reads `done` (the last `done` moved it) is left byte-identical here.
+  const result = primary.light
+    ? rewriteLifecycle(primary.text, { target: 'done', state: 'done', today })
+    : transition(primary.text, { target: 'done', today });
   if (result.changed) {
     writeAtomic(primary.file, result.text);
   }

@@ -213,3 +213,107 @@ cases("a missing, unknown or empty block refuses naming the block and writes not
     }
   },
 });
+
+const LIGHT_REQUIRED_BLOCKS = [
+  '@@brief',
+  '# Brief: demo',
+  '',
+  'State: open',
+  '',
+  '@@tasks',
+  '# Tasks: demo',
+  '',
+  '- [ ] 1. Keep the query string',
+  '',
+].join('\n');
+
+async function lightProject() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-author-light-options-'));
+  const sink = capture();
+  assert.equal(await newRun('new', ['demo', '--kind', 'light', '--source', 'keep it'], { dir, out: sink.out }), 0);
+  return dir;
+}
+
+cases("author keeps the tool-owned State line of a light brief (+2)", {
+  "a block placeholder never overwrites the state line new wrote": async () => {
+  const dir = await lightProject();
+  try {
+    const blocks = path.join(dir, 'blocks.txt');
+    writeFileSync(
+      blocks,
+      LIGHT_REQUIRED_BLOCKS.replace('State: open', 'State: NEEDS CLARIFICATION'),
+    );
+    const { code, stdout } = await author(dir, ['demo', '--file', blocks]);
+    assert.equal(code, 0, stdout);
+    assert.match(read(dir, 'specs/demo/brief.md'), /^State: open$/m);
+    assert.equal(read(dir, 'specs/demo/brief.md').includes('State: NEEDS CLARIFICATION'), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "a block that carries no state line keeps the existing one": async () => {
+  const dir = await lightProject();
+  try {
+    const blocks = path.join(dir, 'blocks.txt');
+    writeFileSync(
+      blocks,
+      LIGHT_REQUIRED_BLOCKS.replace('State: open\n\n', ''),
+    );
+    const { code, stdout } = await author(dir, ['demo', '--file', blocks]);
+    assert.equal(code, 0, stdout);
+    assert.match(read(dir, 'specs/demo/brief.md'), /^State: open$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+});
+
+cases("light author: @@grill is optional, but an empty one is still refused (+3)", {
+  "light blocks without @@grill write two files": async () => {
+    const dir = await lightProject();
+    try {
+      const blocks = path.join(dir, 'blocks.txt');
+      writeFileSync(blocks, LIGHT_REQUIRED_BLOCKS);
+      const { code, stdout } = await author(dir, ['demo', '--file', blocks]);
+      assert.equal(code, 0, stdout);
+      assert.ok(read(dir, 'specs/demo/brief.md').includes('State: open'));
+      assert.ok(read(dir, 'specs/demo/tasks.md').includes('Keep the query string'));
+      assert.equal(existsSync(path.join(dir, 'specs', 'demo', 'grill.md')), false, 'no grill.md is written');
+      assert.equal(stdout.trim().split('\n').length, 2, 'exactly two artifacts written');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "light blocks with @@grill write three files": async () => {
+    const dir = await lightProject();
+    try {
+      const blocks = path.join(dir, 'blocks.txt');
+      writeFileSync(blocks, LIGHT_BLOCKS);
+      const { code, stdout } = await author(dir, ['demo', '--file', blocks]);
+      assert.equal(code, 0, stdout);
+      assert.ok(read(dir, 'specs/demo/brief.md').includes('State: open'));
+      assert.ok(read(dir, 'specs/demo/tasks.md').includes('Keep the query string'));
+      assert.ok(existsSync(path.join(dir, 'specs', 'demo', 'grill.md')));
+      assert.equal(stdout.trim().split('\n').length, 3, 'three artifacts written');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "light blocks with an empty @@grill refuse naming the block": async () => {
+    const dir = await lightProject();
+    try {
+      const blocks = path.join(dir, 'blocks.txt');
+      writeFileSync(blocks, `${LIGHT_REQUIRED_BLOCKS}\n@@grill\n`);
+      await assert.rejects(
+        () => authorRun('author', ['demo', '--file', blocks], { dir, out: () => {} }),
+        (error) => {
+          assert.match(error.message, /empty body for block '@@grill'/);
+          return true;
+        },
+      );
+      assert.equal(existsSync(path.join(dir, 'specs', 'demo', 'grill.md')), false, 'nothing is written on refusal');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});

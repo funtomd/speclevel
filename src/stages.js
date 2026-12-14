@@ -10,7 +10,7 @@ import { parseFrontmatter } from './frontmatter.js';
 
 export const STAGE_SETS = Object.freeze({
   heavy: Object.freeze(['intent', 'requirements', 'clarify', 'design', 'contracts', 'tasks']),
-  light: Object.freeze(['intent', 'requirements', 'clarify', 'tasks']),
+  light: Object.freeze(['requirements']),
 });
 
 // One line per stage: what the stage must contain.
@@ -34,10 +34,7 @@ export const STAGE_ARTIFACTS = Object.freeze({
     tasks: 'tasks',
   }),
   light: Object.freeze({
-    intent: 'brief',
     requirements: 'brief',
-    clarify: 'brief',
-    tasks: 'tasks',
   }),
 });
 
@@ -112,8 +109,11 @@ export function firstIncomplete({ text, lane, mode }) {
 }
 
 // The command that moves a stage one step from its current state.
-export function stageCommand(slug, name, state, required, mode) {
+export function stageCommand(slug, name, state, required, mode, lane = 'heavy') {
   if (state === 'not started') {
+    if (lane === 'light' && required === 'human') {
+      return `speclevel stage ${slug} ${name} --human --note "<why>"`;
+    }
     return `speclevel stage ${slug} ${name} --agent`;
   }
   if (state === 'agent' && required === 'human') {

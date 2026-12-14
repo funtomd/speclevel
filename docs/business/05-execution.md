@@ -45,11 +45,15 @@ flowchart TD
   P -->|"no"| E1["E_NO_PLAN: spec spec"]
   P -->|"yes"| ST{"Status approved, in-progress, or grandfathered?"}
   ST -->|"no"| E2["R_APPROVED: review, then status approved"]
-  ST -->|"yes"| CK{"Status approved and check reports a critical?"}
+  ST -->|"yes"| TR{"Already in-progress?"}
+  TR -->|"yes"| BR{"Same recorded branch?"}
+  BR -->|"no"| E4["E_TRANSITION"]
+  BR -->|"yes"| NOP["No-op, then the batch is printed again"]
+  TR -->|"no: approved"| STC{"Every stage at its required level?"}
+  STC -->|"no"| E5["E_STAGES_INCOMPLETE: the command that signs the stage"]
+  STC -->|"yes"| CK{"check reports a critical?"}
   CK -->|"yes"| E3["R_CHECK: run speclevel check spec and fix the finding"]
-  CK -->|"no"| TR{"Same state and same branch?"}
-  TR -->|"yes"| NOP["No-op, then the batch is printed again"]
-  TR -->|"no"| WR["Write status in-progress, branch and started"]
+  CK -->|"no"| WR["Write status in-progress, branch and started"]
   WR --> BATCH["Batch: the wave of the next task"]
   NOP --> BATCH
   BATCH --> ROW["One row per ready task: Files, Outputs, Inputs, the claim line"]
@@ -59,8 +63,9 @@ flowchart TD
 `--json` replaces the text batch with the contracted object (`spec`, `status`, `branch`, `wave`,
 `tasks[]`, `next`). The batch is not a suggestion: the entry skill prints it unchanged and the
 execution skill claims the first row it names. Before the transition writes, an `approved`
-specification is checked in process and a critical finding refuses the start (`R_CHECK`), so the
-batch is never printed for a red specification.
+specification must have every stage at its required level (`E_STAGES_INCOMPLETE`) and is checked in
+process, where a critical finding refuses the start (`R_CHECK`), so the batch is never printed for a
+red specification.
 
 `go <spec>` (alias `implement`) is the dispatch door: it refuses with `R_APPROVED` unless the status
 is `approved`, and with `R_NO_READY_TASK` unless the plan hands out a task, then prints
@@ -77,7 +82,7 @@ flowchart TD
   N -->|"yes"| END["Stop the run and report it"]
   N -->|"no"| PRE["Preflight: files exist, the reviewed date is recent"]
   PRE -->|"a file is missing"| D1["D_PREFLIGHT_MISSING_FILE: nothing is claimed"]
-  PRE -->|"a bug brief has no red command"| D2["E_DIAGNOSIS_MISSING: nothing is claimed"]
+  PRE -->|"a bug brief has no failing command in its Diagnosis block"| D2["E_DIAGNOSIS_MISSING: nothing is claimed"]
   PRE --> OK["claim spec TASK --owner ID"]
   OK --> M{"The task is [M]?"}
   M -->|"yes"| D3["E_TASK_MANUAL: a person does it"]

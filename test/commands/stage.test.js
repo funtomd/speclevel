@@ -18,7 +18,7 @@ import { run as newRun } from '../../src/commands/new.js';
 const CLEAN = fileURLToPath(new URL('../fixtures/clean', import.meta.url));
 
 const HEAVY_STAGES = ['intent', 'requirements', 'clarify', 'design', 'contracts', 'tasks'];
-const LIGHT_STAGES = ['intent', 'requirements', 'clarify', 'tasks'];
+const LIGHT_STAGES = ['requirements'];
 
 const REVIEW = `# Review: demo
 
@@ -273,6 +273,18 @@ cases("--human refuses without --note, refuses when already human, and opens the
     rmSync(dir, { recursive: true, force: true });
   }
 },
+  "--human still refuses a heavy stage that is not started": async () => {
+  const dir = heavyProject({ status: 'draft' });
+  try {
+    await rejectsStage(
+      dir,
+      ['demo', 'intent', '--human', '--note', 'approved too early'],
+      'E_STAGE_NOT_REVIEWED',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
   "--human approves, opens the next stage and prints its command": async () => {
   const dir = heavyProject({ status: 'draft', stages: { intent: 'agent' } });
   try {
@@ -392,8 +404,8 @@ test('check --stage requirements reports only requirement findings, the same as 
   }
 });
 
-cases("a light specification has its four stages and the same verbs work (+2)", {
-  "a light specification has four stages in order": async () => {
+cases("a light specification has its one stage and the same verbs work (+2)", {
+  "a light specification has one stage in order": async () => {
   const dir = lightProject({ status: 'draft' });
   try {
     const { stdout } = await stage(dir, ['demo']);
@@ -401,26 +413,24 @@ cases("a light specification has its four stages and the same verbs work (+2)", 
     for (const name of LIGHT_STAGES) {
       assert.ok(rows.some((line) => line.startsWith(`${name} `)), `the light table carries ${name}`);
     }
-    assert.equal(rows.some((line) => line.startsWith('design ')), false);
-    assert.equal(rows.some((line) => line.startsWith('contracts ')), false);
-    assert.match(stdout, /next: speclevel stage demo intent/);
+    for (const name of ['intent', 'clarify', 'design', 'contracts', 'tasks']) {
+      assert.equal(rows.some((line) => line.startsWith(`${name} `)), false, `the light table omits ${name}`);
+    }
+    assert.match(stdout, /next: speclevel stage demo requirements/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 },
-  "--agent, --human and --reopen work on the light brief": async () => {
+  "a single --human call records requirements and --reopen works on the light brief": async () => {
   const dir = lightProject({ status: 'draft' });
-  write(dir, 'specs/demo/review.md', stageRound('intent'));
   try {
-    const agent = await stage(dir, ['demo', 'intent', '--agent']);
-    assert.equal(agent.code, 0);
-    assert.match(read(dir, 'specs/demo/brief.md'), /^stage-intent: agent$/m);
-    const human = await stage(dir, ['demo', 'intent', '--human', '--note', 'goal is right']);
+    const human = await stage(dir, ['demo', 'requirements', '--human', '--note', 'the criteria are right']);
     assert.equal(human.code, 0);
-    assert.match(read(dir, 'specs/demo/brief.md'), /^stage-intent: human$/m);
-    const reopen = await stage(dir, ['demo', 'intent', '--reopen', '--note', 'changed']);
+    assert.match(read(dir, 'specs/demo/brief.md'), /^stage-requirements: human$/m);
+    assert.match(read(dir, 'specs/demo/review.md'), /- kind: human:requirements/);
+    const reopen = await stage(dir, ['demo', 'requirements', '--reopen', '--note', 'changed']);
     assert.equal(reopen.code, 0);
-    assert.equal(read(dir, 'specs/demo/brief.md').includes('stage-intent:'), false);
+    assert.equal(read(dir, 'specs/demo/brief.md').includes('stage-requirements:'), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

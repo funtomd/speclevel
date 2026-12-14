@@ -675,6 +675,12 @@ export function checkNormalForm(options = {}) {
   for (const artifact of artifacts) {
     const lines = splitLines(artifact.text);
     const outline = outlineOf(lines);
+    if (basename(artifact.file).toLowerCase() === 'brief.md') {
+      // The light brief keeps only the claims rules (`SET_UNVALUED`, `CLAIM_UNBOUND`) that protect
+      // facts; the structural rules belong to the heavy suite.
+      findings.push(...paragraphFindings(artifact, lines, outline, plan.tasks));
+      continue;
+    }
     findings.push(...declarationFindings(lines, artifact.file, plan.outputs, given.tree));
     findings.push(...paragraphFindings(artifact, lines, outline, plan.tasks));
     findings.push(...procedureFindings(lines, artifact.file, outline));

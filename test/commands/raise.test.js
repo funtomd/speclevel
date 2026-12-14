@@ -294,6 +294,56 @@ cases("raise --kind light refuses while a heavy trigger fires, and writes nothin
     });
   });
 },
+  "raising a draft light spec to heavy scaffolds the full heavy artifact set": () => {
+  inProject((dir) => {
+    const specDir = path.join(dir, 'specs', 'store-admin');
+    for (const relative of ['brief.md', 'tasks.md']) {
+      cpSync(path.join(TEMPLATES, relative), path.join(specDir, relative));
+    }
+    const brief = path.join(specDir, 'brief.md');
+    writeFileSync(brief, readFileSync(brief, 'utf8').replace(/^source:$/m, 'source: keep the query string'));
+    const tasksBefore = readFileSync(path.join(specDir, 'tasks.md'), 'utf8');
+
+    // The reference set: what `new --kind heavy` writes.
+    const fresh = cli(dir, ['new', 'fresh-heavy', '--kind', 'heavy']);
+    assert.equal(fresh.status, 0, fresh.stderr);
+    const freshDir = path.join(dir, 'specs', 'fresh-heavy');
+    for (const relative of ['intent.md', 'architecture.md', 'tasks.md', 'grill.md']) {
+      assert.ok(existsSync(path.join(freshDir, relative)), `new --kind heavy writes ${relative}`);
+    }
+    assert.ok(existsSync(path.join(freshDir, 'contracts')), 'new --kind heavy creates contracts/');
+
+    const result = cli(dir, ['raise', 'store-admin', '--kind', 'heavy']);
+    assert.equal(result.status, 0, result.stderr);
+
+    for (const relative of ['intent.md', 'architecture.md', 'tasks.md', 'grill.md']) {
+      const file = path.join(specDir, relative);
+      assert.ok(existsSync(file), `raise --kind heavy produces ${relative}`);
+    }
+    assert.ok(existsSync(path.join(specDir, 'contracts')), 'raise --kind heavy creates contracts/');
+    assert.equal(
+      readFileSync(path.join(specDir, 'tasks.md'), 'utf8'),
+      tasksBefore,
+      'an existing tasks.md is preserved rather than replaced by the template',
+    );
+    assert.match(readFileSync(brief, 'utf8'), /^kind: heavy$/m, 'the light brief stops declaring light');
+    assert.match(readFileSync(brief, 'utf8'), /^source: keep the query string$/m, 'the source survives');
+    assert.match(readFileSync(path.join(specDir, 'intent.md'), 'utf8'), /^# Intent: store-admin$/m);
+    assert.doesNotMatch(readFileSync(path.join(specDir, 'intent.md'), 'utf8'), /\{\{(name|date)\}\}/);
+  });
+},
+  "a specification with no primary artifact refuses raise with E_SPEC_NOT_FOUND": () => {
+  inProject((dir) => {
+    const specDir = path.join(dir, 'specs', 'store-admin');
+    cpSync(path.join(TEMPLATES, 'contracts', 'example.md'), path.join(specDir, 'contracts', 'example.md'));
+
+    const result = cli(dir, ['raise', 'store-admin', '--kind', 'heavy']);
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^E_SPEC_NOT_FOUND: /);
+    assert.equal(existsSync(path.join(specDir, 'intent.md')), false, 'a refused raise writes nothing');
+  });
+},
 });
 
 

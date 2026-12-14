@@ -35,6 +35,21 @@ Specification artifacts live in `specs/` and nowhere else. The package keeps the
 task actually did - owner, claim commit, done time and touched files - and is written only by `claim`,
 `done` and `release`.
 
+## Artifact grammar
+
+The templates carry headings and placeholders only; this grammar lives here once and is never copied into an artifact.
+
+- **Frontmatter.** `kind` is `heavy` (the suite led by `intent.md`) or `light` (the brief in `brief.md`, which carries no intent). `status` moves forward only: `draft`, `grilled`, `approved`, `in-progress`, `shipped`, `archived`; `verdict`, `reviewed` and `blockers` are written by a review round and `updated` changes on every transition.
+- **Evidence mode.** `evidence: optional` (also the absent default) still requires a proof on every criterion but lets a named test be written by a later task. `evidence: required` makes a missing test, every task's `_Tests:` line and the `## Testing` and `## Seams` sections hard requirements.
+- **Source.** `source:` carries the request verbatim. Every clause of it is answered in `## Source Clauses` by a criterion id (`1.1`), an `out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or `grill: Q<n>`.
+- **Criteria.** One fact, one artifact: a criterion and its proof `(check: <file> > <test name fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)` live only in `intent.md` (or the brief's `## Acceptance`); architecture refers to requirement numbers and never restates a criterion. A user-visible string that depends on a value is named once, as the value's name.
+- **Edge matrix.** Every requirement whose criteria mutate state carries `| operation | empty | exhausted | position | repeat | interleave | failure |`, one row per operation. A cell is `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference `(check: <criterion id>)` or `(observable: <text>)`; the full path and test citation lives once, on the criterion.
+- **Boundaries.** Every requirement that consumes or refuses an input carries `| input | normalize | refusals (in order) | after |`. `normalize` is `exact: <values>`, `trim`, `trim+lower`, `number` or `none`; `after` is `resets`, `keeps`, `navigates` or `unchanged`, optionally with its target; refusals name codes from the owning contract's `## Errors` table in that table's order. A light brief carries the same table under `## Boundaries` (an older brief keeping it under `## Acceptance` is still accepted).
+- **Contracts.** A contract carries the interface signature, an errors table (`| Code | Condition | Exit |`; exit `0` success, `1` a check found a problem, `2` input or environment wrong) and only what the caller may rely on; it repeats no criterion.
+- **Architecture.** `## Components`, `## Data Model`, `## Error Model`, `## Verification` (command, what it proves, when), `## Seams` (one `none — <reason>` line when the work writes no tests), `## Data Impact` and `## Testing`; `## CLI Surface` is optional and deleted when the project has no command line.
+- **Grill.** One block per question: `### Q<N>. <text>`, then `**Recommended.**`, `**Answer.**` and `**Change.**`, one short line each; a heavy log holds at least three answered questions.
+- **Non-Goals.** The heading stays because the checker requires it; write one line `- none` when nothing is deliberately excluded instead of inventing a non-goal.
+
 ## Task markers
 
 A task line starts in column 0 and matches `- [ ] N. Imperative title`. The marker column holds only

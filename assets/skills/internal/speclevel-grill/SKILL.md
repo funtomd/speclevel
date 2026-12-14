@@ -47,9 +47,9 @@ Why the loop repeats: ambiguity found before the task plan costs a question; the
 
 The mechanical rule: a question whose answer is empty, still carries a template placeholder, or
 still holds the clarification marker is `CLARIFY_OPEN`, a critical finding at its line; the same
-marker anywhere in the four specification artifacts is the same finding at its line. The `clarify`
-stage cannot be recorded as `agent` while a `CLARIFY_OPEN` remains, and the refusal prints the next
-command, `speclevel add <spec> question`, or the line with the marker.
+marker anywhere in the four specification artifacts is the same finding at its line. On the heavy
+lane the `clarify` stage cannot be recorded as `agent` while a `CLARIFY_OPEN` remains, and the
+refusal prints the next command, `speclevel add <spec> question`, or the line with the marker.
 
 ## The loop, as commands
 
@@ -67,9 +67,10 @@ speclevel review <slug> --close --owner <name>  # optional closing round, once e
 speclevel close <slug>                       # the last step, which writes the closing round if absent
 ```
 
-The light lane runs the same loop at its own weight, and `close` is the last step there too. `close`
-writes the closing round itself from the last APPROVED text round; an explicit closing round is
-optional. When no second reviewer exists, `close <slug> --self-review --reason "<why>"` closes the
+The light lane runs the same loop at its own weight: one brief, one plan, one review round, and
+`close` as the last step there too. `close` runs the check itself, so no trailing `check` follows it.
+`close` writes the closing round itself from the last APPROVED text round; an explicit closing round
+is optional. When no second reviewer exists, `close <slug> --self-review --reason "<why>"` closes the
 specification in one call and records the reason.
 
 Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
@@ -130,9 +131,11 @@ The round is written where the lane keeps it, and one record per round is writte
 **The heavy lane writes `grill.md`.** Each question is one block: the heading `### Q<N>. <text>`, a
 `**Recommended.**` paragraph, the owner's `**Answer.**` paragraph (or `**Answer (recommended).**`
 for a recommendation standing in an autonomous run) and a `**Change.**` paragraph naming the file and
-the line the answer changed. Numbering continues from the highest number the file already holds, and
-an existing question is never renumbered or rewritten. The answer carries no placeholder marker: a
-marker left in an answer is an unanswered question, and the checker reads it as one.
+the line the answer changed. Keep each of the four to one short line: the question, the recommended
+answer, the owner's answer, and what moved. Numbering continues from the highest number the file
+already holds, and an existing question is never renumbered or rewritten. The answer carries no
+placeholder marker: a marker left in an answer is an unanswered question, and the checker reads it
+as one.
 
 **The light lane writes changed brief lines.** Each answer edits at least one line of the brief - a
 `## Behaviour` or `## Acceptance` line, an `## Out of Scope` boundary, a `## Verification` command -
