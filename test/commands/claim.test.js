@@ -222,6 +222,39 @@ test('claiming without an owner is E_NO_OWNER, exit 2', () => {
   });
 });
 
+// Item 2 of the flow/papercuts unit: a harness that starts a fresh shell per command cannot export
+// `SPECLEVEL_OWNER` to the next call, so the third answer is the owner the project's own history
+// recorded, announced once. The first two answers still win over it.
+test('with neither --owner nor the variable, the run inherits the owner the history recorded and says so', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const inherited = cli(dir, ['claim', 'demo', '4']);
+
+    assert.equal(inherited.status, 0, inherited.stderr);
+    assert.match(inherited.stderr, /^owner agent-1 \(from the project's history\)$/m);
+    assert.match(tasksText(dir), /^- \[~\] 4\. Second open task <!-- owner: agent-1 -->$/m);
+    assert.equal(evidence(dir, '4').owner, 'agent-1');
+  });
+});
+
+test('--owner and SPECLEVEL_OWNER win over the owner the history recorded', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const fromFlag = cli(dir, ['claim', 'demo', '4', '--owner', 'agent-2']);
+    assert.equal(fromFlag.status, 0, fromFlag.stderr);
+    assert.doesNotMatch(fromFlag.stderr, /from the project's history/);
+    assert.equal(evidence(dir, '4').owner, 'agent-2');
+
+    assert.equal(cli(dir, ['release', 'demo', '4', '--owner', 'agent-2']).status, 0);
+    const fromEnv = cli(dir, ['claim', 'demo', '4'], { SPECLEVEL_OWNER: 'agent-3' });
+    assert.equal(fromEnv.status, 0, fromEnv.stderr);
+    assert.doesNotMatch(fromEnv.stderr, /from the project's history/);
+    assert.equal(evidence(dir, '4').owner, 'agent-3');
+  });
+});
+
 // Item 2 of the lifecycle cleanup: `done` acts as the owner its own claim recorded, so one claim is
 // one flag. An explicit flag still wins, and a task no claim ever wrote keeps the refusal.
 test('done without --owner uses the owner the claim recorded', () => {

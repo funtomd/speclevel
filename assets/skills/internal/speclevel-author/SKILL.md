@@ -40,7 +40,7 @@ Four verbs stand outside the loop. `plan` is asked once at the start for the wav
 moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
 block and never as a substitute for reading a finding, and the same check runs again only after a
 finding it reported was fixed in the block that owns it. `record` is for a round written by hand. An
-extra `check` with nothing fixed in between is a defect of the run, not a step.
+extra `check` with nothing fixed in between is `RUN_REDUNDANT_CHECK`, a defect of the run, not a step.
 
 ## Before the first block
 
@@ -142,6 +142,13 @@ counted set is the distinct paths of the `Files:` line together with those of th
 named on both lines counts once and the literal `none` contributes nothing. The mechanical half of standing
 alone already fails without it: `TASK_NO_IO` reports a block that carries no `Outputs:` or no `Inputs:` line
 at all, and `GRAPH_UNOWNED_INPUT` reports an input that no task outputs and no repository file provides.
+
+Each file has one writing block. The plan is sliced by file, not by behaviour: a block may satisfy several
+requirements, so two behaviours that touch one file become one block, or they are sequenced with `after`;
+the same path never appears on the `Outputs:` lines of two blocks, and a plan that splits it that way is
+reshaped before the one check runs. The checker is right to refuse it - there is one diff, one evidence
+record and one commit per task, so two blocks writing one file cannot both be verified alone - and the
+answer is to move the shape of the plan, never the demand that each behaviour has a block.
 
 ## Derived counts are counted, never typed
 

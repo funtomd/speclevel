@@ -17,7 +17,14 @@ import { readConfig, resolveSpecsDir } from './config.js';
 import { discoverSpecs } from './checker/discover.js';
 import { specLane } from './checker/index.js';
 import { CliError, EXIT_ERROR, EXIT_OK } from './exit.js';
-import { appendRun, isLogged } from './history.js';
+import {
+  appendRun,
+  isLogged,
+  isOwnerVerb,
+  lastOwner,
+  readHistory,
+  specificationHash,
+} from './history.js';
 import { parseProfile, resolveProfile } from './profile.js';
 import { createTree } from './tree.js';
 import { version } from './version.js';
@@ -199,6 +206,60 @@ function specArgument(command, tokens) {
   }
   const base = path.posix.basename(String(first).replace(/\\/g, '/'));
   return base === '' || base === '.' || base === '..' ? null : base;
+}
+
+// The directory a specification name points at, for the history's hash: the configured root first,
+// then the project root itself, because `check specs/demo` and `check demo` name one specification.
+// A name no directory answers has no hash, and the line is written without one.
+function specDirOf(rootDir, spec) {
+  if (spec === null) {
+    return null;
+  }
+  const roots = [resolveSpecsDir({ config: readConfig(rootDir) }), ''];
+  for (const root of roots) {
+    const candidate = path.resolve(rootDir, root, spec);
+    try {
+      if (statSync(candidate).isDirectory()) {
+        return candidate;
+      }
+    } catch {
+      // The next candidate, and a name nothing answers stays null.
+    }
+  }
+  return null;
+}
+
+// The owner a `--owner` value names in a command's own arguments, or ''.
+function flagValue(tokens, name) {
+  for (let index = 0; index < tokens.length; index += 1) {
+    const { name: flag, value } = splitFlag(tokens[index]);
+    if (flag !== name) {
+      continue;
+    }
+    if (value !== undefined) {
+      return value.trim();
+    }
+    const next = tokens[index + 1];
+    return next === undefined ? '' : String(next).trim();
+  }
+  return '';
+}
+
+// The owner an owner-taking run acts as, for the history line: its `--owner`, then
+// `SPECLEVEL_OWNER`, then the owner the project's last owner-taking run recorded. `claim` and
+// `release` resolve exactly these three (`src/commands/claim.js`), so a line names the owner the run
+// used and the next call in a fresh shell can inherit it; `done` prefers the owner its own claim
+// recorded, which is the same name on any project whose last claim is that task's.
+function historyOwner(command, rest, rootDir) {
+  if (!isOwnerVerb(command)) {
+    return null;
+  }
+  const fromFlag = flagValue(rest, '--owner');
+  if (fromFlag !== '') {
+    return fromFlag;
+  }
+  const fromEnv = typeof process.env.SPECLEVEL_OWNER === 'string' ? process.env.SPECLEVEL_OWNER.trim() : '';
+  return fromEnv !== '' ? fromEnv : lastOwner(readHistory(rootDir));
 }
 
 // Every profile file in one directory: the parsed profiles keyed by their declared name, and the
@@ -416,7 +477,15 @@ export async function main(argv, deps = {}) {
     // read-only verbs and `init` are left alone (`isLogged` in `src/history.js`).
     const code = await dispatch(row, rest, globals);
     if (isLogged(row.command)) {
-      appendRun(globals.dir ?? '.', { verb: row.command, spec: specArgument(row.command, rest), exit: code });
+      const rootDir = globals.dir ?? '.';
+      const spec = specArgument(row.command, rest);
+      appendRun(rootDir, {
+        verb: row.command,
+        spec,
+        exit: code,
+        hash: specificationHash(specDirOf(rootDir, spec)),
+        owner: historyOwner(row.command, rest, rootDir),
+      });
     }
     return code;
   } catch (error) {

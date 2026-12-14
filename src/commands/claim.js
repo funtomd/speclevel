@@ -38,6 +38,7 @@ import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { changedSince, commitOnly, dirtyPaths, resolveRef, showFileAt, untrackedPaths } from '../git.js';
+import { lastOwner, readHistory } from '../history.js';
 import {
   BRIEF_STATES,
   parseStateLine,
@@ -151,18 +152,22 @@ function noOwner() {
   return new CliError('E_NO_OWNER', 'pass --owner or set SPECLEVEL_OWNER');
 }
 
-function resolveOwner(flag) {
-  const owner = ownerOrEmpty(flag);
-  if (owner === '') {
-    throw noOwner();
+// The owner the project's last owner-taking run acted as, announced once on stderr so the run says
+// where the name came from. It is the third answer, after the flag and the environment variable, and
+// it exists because a harness that starts a fresh shell per command cannot export a variable to the
+// next call. A project whose history carries no owner answers '' and the refusal stands unchanged.
+function ownerFromHistory(projectRoot) {
+  const owner = lastOwner(readHistory(projectRoot));
+  if (owner !== '') {
+    process.stderr.write(`owner ${owner} (from the project's history)\n`);
   }
   return owner;
 }
 
 // The owner `done` acts as when no flag names one: the owner the task's own claim recorded. The
-// reader reports a malformed record itself; a task never claimed has no record and keeps the
-// refusal, because no one agreed to close it.
-function inheritedOwner(specDir, taskNumber) {
+// reader reports a malformed record itself; a task never claimed has no record and falls through to
+// the project's history.
+function claimedOwner(specDir, taskNumber) {
   const record = readEvidence(specDir, taskNumber);
   return record === null ? '' : record.owner;
 }
@@ -659,7 +664,10 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
   let taskNumber = requested;
   if (taskNumber === null) {
     // The default subject is the block this caller's own marker names, so that form needs the owner.
-    owner = resolveOwner(owner);
+    owner = owner === '' ? ownerFromHistory(projectRoot) : owner;
+    if (owner === '') {
+      throw noOwner();
+    }
     taskNumber = defaultSubject(name, plan.tasks, plan.graph, owner, brief.text, spec);
     if (taskNumber === null) {
       throw new CliError('E_NO_SUBJECT_TASK', noSubjectMessage(name), EXIT_FINDINGS);
@@ -676,13 +684,15 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
     throw new CliError('E_TASK_MANUAL', `task ${taskNumber} is manual and is not moved by the tool`, EXIT_FINDINGS);
   }
 
-  // `done` acts as the owner its own claim recorded when no flag names one; `claim` and `release`
-  // still demand one up front.
+  // `done` acts as the owner its own claim recorded when no flag names one; every move then falls
+  // back to the owner the project's history recorded, and a project with neither keeps the refusal.
   if (owner === '') {
-    if (name !== 'done') {
-      throw noOwner();
+    if (name === 'done') {
+      owner = claimedOwner(specDir, taskNumber);
     }
-    owner = inheritedOwner(specDir, taskNumber);
+    if (owner === '') {
+      owner = ownerFromHistory(projectRoot);
+    }
     if (owner === '') {
       throw noOwner();
     }
@@ -914,13 +924,15 @@ export async function run(name, argv, globals = {}) {
     throw new CliError('E_TASK_MANUAL', `task ${taskNumber} is manual and is not moved by the tool`, EXIT_FINDINGS);
   }
 
-  // `done` acts as the owner its own claim recorded when no flag names one; `claim` and `release`
-  // still demand one up front.
+  // `done` acts as the owner its own claim recorded when no flag names one; every move then falls
+  // back to the owner the project's history recorded, and a project with neither keeps the refusal.
   if (owner === '') {
-    if (name !== 'done') {
-      throw noOwner();
+    if (name === 'done') {
+      owner = claimedOwner(specDir, taskNumber);
     }
-    owner = inheritedOwner(specDir, taskNumber);
+    if (owner === '') {
+      owner = ownerFromHistory(projectRoot);
+    }
     if (owner === '') {
       throw noOwner();
     }

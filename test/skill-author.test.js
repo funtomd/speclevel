@@ -273,3 +273,12 @@ test('the never list refuses to leave a block at a width that is a wave', () => 
   assert.match(never, /never leaves a block wider than the critical ceiling/, 'the bullet forbids the width');
   assert.match(flatten(never), /at that width the block is a wave, not a task/, 'the bullet says what that width is');
 });
+
+// The plan is sliced by file: two blocks writing one file cannot each be verified alone, so the shape
+// of the plan moves, never the demand that each behaviour has a block.
+test('the skill states that a file has one writing block, sequenced instead of shared', () => {
+  const text = flatten(skill);
+  assert.match(text, /Each file has one writing block\./, 'the sentence a plan is shaped by');
+  assert.match(text, /the same path never appears on the `Outputs:` lines of two blocks/, 'the shared-outputs refusal');
+  assert.match(text, /sequenced with `after`/, 'sequencing is the alternative the skill names');
+});

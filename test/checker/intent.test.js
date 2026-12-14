@@ -204,6 +204,88 @@ test('a criterion block ends at the next heading and numbered prose outside it i
   assert.deepEqual(requirements[0].criteria.map((criterion) => criterion.line), [5]);
 });
 
+// A criterion wrapped over two lines carries its proof on the continuation, and the parser now reads
+// the whole block. The boundary is the next item, so the next criterion's check is never stolen.
+test('a wrapped (check:) on the criterion continuation line is that criterion\'s check', () => {
+  const text = `## Scope
+x
+
+## Non-Goals
+y
+
+### Requirement 1: Wrapped
+
+#### Acceptance Criteria
+
+1. WHEN the run starts THEN it SHALL print one line, and the line SHALL name
+   the specification it read (check: \`test/a.test.js\` > the name).
+`;
+  assert.deepEqual(only(checkIntent({ text }), 'INTENT_AC_UNTESTABLE'), []);
+  const { requirements } = parseRequirements(text);
+  assert.equal(requirements[0].criteria[0].checkRef, '`test/a.test.js` > the name');
+});
+
+test('a check written under the next criterion belongs to that criterion, never to the previous one', () => {
+  const text = `## Scope
+x
+
+## Non-Goals
+y
+
+### Requirement 1: Two criteria
+
+#### Acceptance Criteria
+
+1. WHEN it runs THEN it SHALL exit 0.
+   - the run names its specification
+2. WHEN it fails THEN it SHALL print E_USAGE (check: \`test/a.test.js\`).
+`;
+  // The previous criterion's block ends at the next item, so its list item steals nothing and it still
+  // names no proof of its own.
+  assert.deepEqual(only(checkIntent({ text }), 'INTENT_AC_UNTESTABLE'), [['INTENT_AC_UNTESTABLE', 11]]);
+  const { requirements } = parseRequirements(text);
+  assert.deepEqual(
+    requirements[0].criteria.map((criterion) => [criterion.line, criterion.checkRef]),
+    [[11, null], [13, '`test/a.test.js`']],
+  );
+});
+
+test('two criteria each carrying a check on its own continuation line both pass', () => {
+  const text = `## Scope
+x
+
+## Non-Goals
+y
+
+### Requirement 1: Two proofs
+
+#### Acceptance Criteria
+
+1. WHEN the run starts THEN it SHALL print one line,
+   and that line SHALL name the specification (check: \`test/a.test.js\` > the name).
+2. WHEN the run fails THEN it SHALL print E_USAGE,
+   with the failing flag on the same line (check: test/b.test.js > E_USAGE).
+`;
+  assert.deepEqual(only(checkIntent({ text }), 'INTENT_AC_UNTESTABLE'), []);
+});
+
+test('a criterion with no check anywhere in its block still fails', () => {
+  const text = `## Scope
+x
+
+## Non-Goals
+y
+
+### Requirement 1: Unproved
+
+#### Acceptance Criteria
+
+1. WHEN the run starts THEN it SHALL print one line,
+   and that line SHALL name the specification.
+`;
+  assert.deepEqual(only(checkIntent({ text }), 'INTENT_AC_UNTESTABLE'), [['INTENT_AC_UNTESTABLE', 11]]);
+});
+
 test('the two word lists are frozen and hold the contract tokens', () => {
   assert.equal(Object.isFrozen(PLACEHOLDER_MARKERS), true);
   assert.equal(Object.isFrozen(VAGUE_TERMS), true);

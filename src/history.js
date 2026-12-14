@@ -1,18 +1,25 @@
 // The project's append-only run history: one line per verb invocation, never rewritten.
 //
 // `<spec>/.run.jsonl` is rebuilt by every run, so it says what the last run did and nothing about how
-// often a verb ran. This file is that count: `.speclevel/history.jsonl` at the project root, one
-// `{"verb":"check","spec":"demo","at":"<iso>","exit":0}` line per call, and a verb that names no
-// specification records `"spec":null`. Nothing truncates it and nothing rewrites it; `check` reads it
-// back for its `RUN_OFF_LOOP` finding and every other verb appends the same shape so the record is
-// complete.
+// often a verb ran. This file is that log: `.speclevel/history.jsonl` at the project root, one
+// `{"verb":"check","spec":"demo","at":"<iso>","exit":0,"hash":"<hex>"}` line per call, and a verb that
+// names no specification records `"spec":null`. Nothing truncates it and nothing rewrites it; `check`
+// reads it back for its `RUN_REDUNDANT_CHECK` finding and every other verb appends the same shape so
+// the record is complete.
+//
+// A line that names a specification also carries `hash`: a stable digest of that specification's files
+// (paths and contents, sorted, no timestamps), so `check` can tell a pass that had something new to
+// read from a pass that read exactly what the previous one did. A `claim`, `done` or `release` adds the
+// `owner` it acted as, which is how a shell that cannot export `SPECLEVEL_OWNER` still hands the owner
+// to the next call.
 //
 // The reader is silent about a line it cannot use - a broken JSON line, a record whose verb the table
 // does not carry, a field of the wrong type, or a missing file - because an old or damaged history is
 // a project with nothing to say, never a crash and never a finding of its own. `init` adds the file
 // to the project's ignore block (`IGNORE_PATTERNS` in `src/commands/init.js`).
 
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { isKnown } from './verbs.js';
@@ -30,15 +37,28 @@ const UNLOGGED = new Set([
   'init', 'plan', 'next', 'lane', 'list', 'show', 'schema', 'resolve', 'context', 'status',
 ]);
 
+// The three verbs that act as an owner. Their runs are the ones a later call can inherit an owner
+// from, and the only ones whose history line carries the name.
+export const OWNER_VERBS = new Set(['claim', 'done', 'release']);
+
+// The two files a run writes into the specification it reads. Hashing them would make every call
+// differ from the one before it, which is the opposite of what the hash is for.
+const RUN_FILES = new Set(['.run.json', '.run.jsonl']);
+
 export function isLogged(verb) {
   return !UNLOGGED.has(String(verb));
+}
+
+export function isOwnerVerb(verb) {
+  return OWNER_VERBS.has(String(verb));
 }
 
 export function historyPath(rootDir) {
   return path.join(String(rootDir), HISTORY_DIR, HISTORY_FILE);
 }
 
-// One record, or null when the parsed value is not one this tool wrote.
+// One record, or null when the parsed value is not one this tool wrote. A field of the wrong type is
+// read as absent, the way the reader treats every other damaged value: silence, never a refusal.
 function asRecord(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return null;
@@ -51,6 +71,8 @@ function asRecord(value) {
     spec: typeof value.spec === 'string' ? value.spec : null,
     at: typeof value.at === 'string' ? value.at : null,
     exit: Number.isInteger(value.exit) ? value.exit : null,
+    hash: typeof value.hash === 'string' && value.hash !== '' ? value.hash : null,
+    owner: typeof value.owner === 'string' && value.owner !== '' ? value.owner : null,
   };
 }
 
@@ -81,26 +103,93 @@ export function readHistory(rootDir) {
   return records;
 }
 
-// How often `verb` ran on `spec` in these records; `spec` may be null for a verb that names none.
-export function countRuns(records, verb, spec) {
-  let count = 0;
-  for (const record of Array.isArray(records) ? records : []) {
-    if (record.verb === verb && record.spec === spec) {
-      count += 1;
+// Every regular file under `dir`, as posix-relative paths, in one sorted order: the digest must not
+// depend on the order the filesystem hands the names back.
+function collectFiles(dir, prefix, out) {
+  let entries;
+  try {
+    entries = readdirSync(path.join(dir, prefix), { withFileTypes: true });
+  } catch {
+    return;
+  }
+  entries.sort((left, right) => (left.name < right.name ? -1 : (left.name > right.name ? 1 : 0)));
+  for (const entry of entries) {
+    const relative = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      collectFiles(dir, relative, out);
+      continue;
+    }
+    if (!entry.isFile() || (prefix === '' && RUN_FILES.has(entry.name))) {
+      continue;
+    }
+    out.push(relative);
+  }
+}
+
+/**
+ * A stable digest of one specification's files at the moment of the call: paths and contents, sorted,
+ * with no timestamp and nothing the run itself writes into that directory. The same tree read twice
+ * answers the same value, which is the whole point; an edit anywhere in it answers a different one.
+ * A path that is not a directory has no digest, and a caller reads null as "nothing to compare".
+ */
+export function specificationHash(specDir) {
+  if (typeof specDir !== 'string' || specDir === '') {
+    return null;
+  }
+  try {
+    if (!statSync(specDir).isDirectory()) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  const files = [];
+  collectFiles(specDir, '', files);
+  const digest = createHash('sha256');
+  for (const relative of files) {
+    let bytes;
+    try {
+      bytes = readFileSync(path.join(specDir, relative));
+    } catch {
+      continue;
+    }
+    digest.update(relative);
+    digest.update('\u0000');
+    digest.update(bytes);
+    digest.update('\u0000');
+  }
+  return digest.digest('hex').slice(0, 16);
+}
+
+// The owner the most recent owner-taking run of the project acted as, or '' when the project has
+// none. It is the project's answer rather than one specification's: a run started in a fresh shell
+// inherits the owner the last `claim`, `done` or `release` recorded, whatever it worked on.
+export function lastOwner(records) {
+  const list = Array.isArray(records) ? records : [];
+  for (let index = list.length - 1; index >= 0; index -= 1) {
+    const record = list[index];
+    if (isOwnerVerb(record.verb) && typeof record.owner === 'string' && record.owner !== '') {
+      return record.owner;
     }
   }
-  return count;
+  return '';
 }
 
 // Append one run. A history line records the run and never decides it: a project whose
 // `.speclevel/` cannot be written keeps its command's own result instead of failing on its log.
-export function appendRun(rootDir, { verb, spec, exit }) {
+export function appendRun(rootDir, { verb, spec, exit, hash, owner }) {
   const record = {
     verb: String(verb),
     spec: typeof spec === 'string' && spec !== '' ? spec : null,
     at: new Date().toISOString(),
     exit: Number.isInteger(exit) ? exit : null,
   };
+  if (typeof hash === 'string' && hash !== '') {
+    record.hash = hash;
+  }
+  if (typeof owner === 'string' && owner !== '') {
+    record.owner = owner;
+  }
   try {
     mkdirSync(path.join(String(rootDir), HISTORY_DIR), { recursive: true });
     appendFileSync(historyPath(rootDir), `${JSON.stringify(record)}\n`, 'utf8');

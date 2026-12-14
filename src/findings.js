@@ -242,11 +242,11 @@ const ERROR_TABLE = [
   // rule still carries the statement the shipped template gives it is one warning about the register,
   // not six about its rules, so an author sees their own findings through the boilerplate.
   ['PRINCIPLE_TEMPLATE_UNFILLED', 'warn'],
-  // From the flow/runloop branch, appended last for the same reason: the log of the loop counts the
-  // verb runs, and a `check` beyond the loop's two (one after authoring, one at close) is the run
-  // drifting off the loop. A warn, because an extra pass is legal and `--strict` is the switch that
-  // makes it fail.
-  ['RUN_OFF_LOOP', 'warn'],
+  // From the flow/runloop branch, appended last for the same reason: the project's log records a
+  // digest of the specification each `check` read, and a `check` whose digest equals the previous
+  // one's read the same tree twice, so that pass could not have found anything new. A warn, because
+  // an extra pass is legal and `--strict` is the switch that makes it fail.
+  ['RUN_REDUNDANT_CHECK', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(

@@ -41,7 +41,8 @@ The light lane runs the same loop at its own weight, and `close` is the last ste
 Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
 moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
 block and never as a substitute for reading a finding. `record` is for a round written by hand. A
-second `check` is a defect of the run, not a step.
+re-check after a fix is expected and is the loop working; only a re-check of a specification no file
+changed since the last one is waste, and `check` reports that as `RUN_REDUNDANT_CHECK`.
 
 ## The rule that outranks the rest
 

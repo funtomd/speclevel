@@ -1,8 +1,8 @@
-// Proofs for the project's append-only run history and the `RUN_OFF_LOOP` finding it feeds: `check`
-// is the loop's verb, the loop runs it twice (after authoring, at close), and a third run is the run
-// drifting off the loop. The history is also the one place a damaged record must be silent instead of
-// fatal - it is a log, not an artifact - so a broken line and a verb the table does not carry are
-// skipped, never a crash.
+// Proofs for the project's append-only run history and the `RUN_REDUNDANT_CHECK` finding it feeds:
+// each line records a digest of the specification the run read, and two consecutive `check` runs of
+// one specification carrying the same digest means the second pass had nothing new to find. The
+// history is also the one place a damaged record must be silent instead of fatal - it is a log, not an
+// artifact - so a broken line and a verb the table does not carry are skipped, never a crash.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,44 +38,47 @@ function reportOf(stdout) {
   return payload.report;
 }
 
-function offLoopIn(report) {
+function redundantIn(report) {
   return report.checked
     .flatMap((entry) => entry.findings)
-    .filter((finding) => finding.code === 'RUN_OFF_LOOP');
+    .filter((finding) => finding.code === 'RUN_REDUNDANT_CHECK');
 }
 
-test('two check runs produce no RUN_OFF_LOOP, and the third warns with the count', () => {
+test('a second check with no edit in between warns once, and a check after an edit does not', () => {
   const dir = project();
   try {
     assert.equal(cli(dir, ['check', 'demo']).status, 1, 'an unfinished specification fails on its own findings');
     const second = cli(dir, ['check', 'demo', '--json']);
-    assert.deepEqual(offLoopIn(reportOf(second.stdout)), [], 'two runs are the allowance');
-
-    const third = cli(dir, ['check', 'demo', '--json']);
-    const found = offLoopIn(reportOf(third.stdout));
-    assert.equal(found.length, 1, 'the third run carries exactly one RUN_OFF_LOOP');
+    const found = redundantIn(reportOf(second.stdout));
+    assert.equal(found.length, 1, 'the unchanged re-check carries exactly one RUN_REDUNDANT_CHECK');
     assert.equal(found[0].severity, 'warn');
-    assert.equal(found[0].file, `${HISTORY_DIR}/${HISTORY_FILE}`, 'the finding names the log it counted');
+    assert.equal(found[0].file, `${HISTORY_DIR}/${HISTORY_FILE}`, 'the finding names the log that holds the digests');
     assert.equal(
       found[0].message,
-      'check ran 3 times on this specification; the loop runs it after authoring and again only after close',
+      'check ran again with no specification file changed since the previous run; that pass could not find anything new',
     );
 
-    const fourth = cli(dir, ['check', 'demo']);
-    assert.match(
-      fourth.stdout,
-      /RUN_OFF_LOOP check ran 4 times on this specification; the loop runs it after authoring and again only after close/,
-      'the text report carries the same sentence with the count it read',
-    );
+    // The text report carries the same sentence.
+    const third = cli(dir, ['check', 'demo']);
+    assert.match(third.stdout, /RUN_REDUNDANT_CHECK check ran again with no specification file changed/);
 
-    // Every line is one run, in order, with the exit code the command answered and a timestamp.
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${TASKS}- [ ] 3. Third task\n`);
+    const edited = cli(dir, ['check', 'demo', '--json']);
+    assert.deepEqual(redundantIn(reportOf(edited.stdout)), [], 'a pass over an edited specification is not redundant');
+
+    // Every line is one run, in order, with the exit code the command answered, a timestamp and the
+    // digest of the files the run read.
     const lines = readHistory(dir);
     assert.deepEqual(lines.map((line) => [line.verb, line.spec]), [
       ['check', 'demo'], ['check', 'demo'], ['check', 'demo'], ['check', 'demo'],
     ]);
+    assert.equal(lines[0].hash, lines[1].hash, 'the untouched tree answers the same digest twice');
+    assert.equal(lines[2].hash, lines[1].hash, 'a run that changed nothing keeps the digest');
+    assert.notEqual(lines[3].hash, lines[2].hash, 'the edit answers a different digest');
     for (const line of lines) {
       assert.equal(line.exit, 1, 'the recorded exit is the run\'s own');
       assert.match(String(line.at), /^\d{4}-\d{2}-\d{2}T/, 'the line carries an ISO timestamp');
+      assert.equal(line.owner, null, 'a check acts as no owner');
     }
     assert.match(readFileSync(historyPath(dir), 'utf8'), /^\{"verb":"check","spec":"demo","at":/, 'one JSON object per line');
   } finally {
@@ -83,27 +86,20 @@ test('two check runs produce no RUN_OFF_LOOP, and the third warns with the count
   }
 });
 
-test('a broken line and a verb the table does not carry are skipped, and the runs that count are counted', () => {
+test('three checks where only the middle one changed nothing warn once, on the middle one', () => {
   const dir = project();
   try {
-    mkdirSync(path.join(dir, HISTORY_DIR), { recursive: true });
-    writeFileSync(historyPath(dir), [
-      '{"verb":"check","spec":"demo","at":"2026-12-01T00:00:00.000Z","exit":0}',
-      'this is not json',
-      '{"verb":"frobnicate","spec":"demo","at":"2026-12-01T00:00:01.000Z","exit":0}',
-      '{"verb":"check","spec":7,"at":"2026-12-01T00:00:02.000Z","exit":0}',
-      '{"verb":"check","spec":"demo","at":"2026-12-01T00:00:03.000Z","exit":0}',
-      '',
-      '{"verb":"check","spec":"demo","at":"2026-12-01T00:00:04.000Z"',
-    ].join('\n'), 'utf8');
+    cli(dir, ['check', 'demo']);
+    const middle = cli(dir, ['check', 'demo', '--json']);
+    assert.equal(redundantIn(reportOf(middle.stdout)).length, 1, 'the second pass over the same tree is the redundant one');
 
-    // The two usable lines plus this run are the third: the damage neither crashes the run nor adds
-    // a count of its own.
-    const run = cli(dir, ['check', 'demo', '--json']);
-    assert.equal(run.stderr, '');
-    const found = offLoopIn(reportOf(run.stdout));
-    assert.equal(found.length, 1);
-    assert.match(found[0].message, /^check ran 3 times on this specification;/);
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), `${TASKS}- [ ] 3. Third task\n`);
+    const last = cli(dir, ['check', 'demo', '--json']);
+    assert.deepEqual(redundantIn(reportOf(last.stdout)), [], 'a pass over an edited tree is work again');
+
+    const hashes = readHistory(dir).map((line) => line.hash);
+    assert.equal(hashes[0], hashes[1], 'the first two runs read the same tree');
+    assert.notEqual(hashes[2], hashes[1], 'the edit answers a new digest');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -113,8 +109,39 @@ test('a specification with no history produces nothing', () => {
   const dir = project();
   try {
     const run = cli(dir, ['check', 'demo', '--json']);
-    assert.deepEqual(offLoopIn(reportOf(run.stdout)), []);
+    assert.deepEqual(redundantIn(reportOf(run.stdout)), []);
     assert.equal(readHistory(dir).length, 1, 'only this run is on record');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a broken line and a verb the table does not carry are skipped, and a digestless line compares nothing', () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, HISTORY_DIR), { recursive: true });
+    // Read the digest the tree answers, so this case can plant an earlier run of the same tree.
+    cli(dir, ['check', 'demo', '--json']);
+    const [first] = readHistory(dir);
+    assert.equal(typeof first.hash, 'string', 'the run recorded a digest');
+    writeFileSync(historyPath(dir), [
+      '{"verb":"check","spec":"demo","at":"2026-12-01T00:00:00.000Z","exit":0}',
+      'this is not json',
+      '{"verb":"frobnicate","spec":"demo","at":"2026-12-01T00:00:01.000Z","exit":0}',
+      '{"verb":"check","spec":7,"at":"2026-12-01T00:00:02.000Z","exit":0}',
+      JSON.stringify({ verb: 'check', spec: 'demo', at: '2026-12-01T00:00:03.000Z', exit: 0 }),
+      '',
+      '{"verb":"check","spec":"demo","at":"2026-12-01T00:00:04.000Z"',
+      JSON.stringify({ verb: 'check', spec: 'demo', at: '2026-12-01T00:00:05.000Z', exit: 0, hash: first.hash }),
+    ].join('\n'), 'utf8');
+
+    // The damage neither crashes the run nor adds a comparison of its own: the last usable line is the
+    // one with the digest, and it matches the tree, so this run is the redundant one.
+    const run = cli(dir, ['check', 'demo', '--json']);
+    assert.equal(run.stderr, '');
+    const found = redundantIn(reportOf(run.stdout));
+    assert.equal(found.length, 1);
+    assert.match(found[0].message, /^check ran again with no specification file changed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

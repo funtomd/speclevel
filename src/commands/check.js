@@ -19,7 +19,7 @@ import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS 
 import { isSpecDir } from '../checker/discover.js';
 import { checkGate } from '../checker/gate.js';
 import { addSpecResult, createReport, makeFinding, sortReport, summarize } from '../findings.js';
-import { HISTORY_DIR, HISTORY_FILE, countRuns, readHistory } from '../history.js';
+import { HISTORY_DIR, HISTORY_FILE, readHistory, specificationHash } from '../history.js';
 import { renderJson } from '../render/json.js';
 import { renderText } from '../render/text.js';
 import { begin, end, readEvents, stage, watch } from '../runstate.js';
@@ -259,26 +259,32 @@ function resolveTarget(rootDir, tree, userPath, specsDir) {
   return { kind: 'root', dir: rel };
 }
 
-// The loop runs `check` twice on one specification - once after authoring, once at close - so a third
-// run of the verb is the run drifting off the loop. The count comes from the project's append-only
-// history, which holds the earlier runs; this one is the current call, hence the `+ 1`.
-const LOOP_CHECK_LIMIT = 2;
-
-// The `RUN_OFF_LOOP` finding for the specification this run checked, or null while the count is
-// within the allowance. A project whose history names nothing for this specification - no file, or a
-// file that stops before this version - counts one run and produces nothing.
-function offLoopFinding(rootDir, target) {
+// The loop runs `check` after authoring, again after every fix round and once at close, so a count of
+// runs can never be right and is not the question. The question is whether the pass had anything to
+// read: two consecutive `check` entries of one specification carrying the same digest of its files
+// means the second pass read exactly what the first one did and could not have found anything new.
+//
+// The finding for the specification this run checked, or null when the previous run of the verb read
+// a different tree - or ran nowhere at all, which a project with no history, an old line without a
+// digest and an unreadable directory all answer the same way.
+function redundantCheckFinding(rootDir, target) {
+  const hash = specificationHash(path.resolve(rootDir, target));
+  if (hash === null) {
+    return null;
+  }
   const spec = path.posix.basename(String(target));
-  const runs = countRuns(readHistory(rootDir), 'check', spec) + 1;
-  if (runs <= LOOP_CHECK_LIMIT) {
+  const previous = readHistory(rootDir)
+    .filter((record) => record.verb === 'check' && record.spec === spec && record.hash !== null)
+    .at(-1);
+  if (previous === undefined || previous.hash !== hash) {
     return null;
   }
   const file = path.posix.join(HISTORY_DIR, HISTORY_FILE);
   return makeFinding(
-    'RUN_OFF_LOOP',
+    'RUN_REDUNDANT_CHECK',
     file,
     null,
-    `check ran ${runs} times on this specification; the loop runs it after authoring and again only after close`,
+    'check ran again with no specification file changed since the previous run; that pass could not find anything new',
   );
 }
 
@@ -573,8 +579,8 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
     }
     const { report } = performed;
     // The finding is a fact about the project's run record, not about the tree, so it is attached
-    // here rather than by a checker: the history file is the artefact that holds the count.
-    const finding = offLoopFinding(rootDir, target);
+    // here rather than by a checker: the history file is the artefact that holds the previous digest.
+    const finding = redundantCheckFinding(rootDir, target);
     if (finding !== null) {
       const entry = report.checked.find((candidate) => candidate.spec === target);
       if (entry !== undefined) {
