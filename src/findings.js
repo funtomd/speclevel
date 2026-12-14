@@ -273,6 +273,9 @@ const ERROR_TABLE = [
   ['CONTRACT_SYMBOL_UNUSED', 'warn'],
   ['CRITERION_CODE_UNKNOWN', 'critical'],
   ['ENCODING_MOJIBAKE', 'critical'],
+  // From the flow/specfix branch, appended last for the same reason: a grill answer whose Change
+  // names no requirement, criterion or contract is never selected into any task bundle.
+  ['GRILL_CHANGE_UNLINKED', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(

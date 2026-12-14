@@ -123,9 +123,9 @@ function columnIndex(columns, name) {
 
 function isBoundaryTable(table) {
   return columnIndex(table.columns, 'input') !== -1
-    || columnIndex(table.columns, 'normalize') !== -1
-    || columnIndex(table.columns, 'refusals') !== -1
-    || columnIndex(table.columns, 'after') !== -1;
+    && columnIndex(table.columns, 'normalize') !== -1
+    && columnIndex(table.columns, 'refusals') !== -1
+    && columnIndex(table.columns, 'after') !== -1;
 }
 
 function checkNormalize(value) {

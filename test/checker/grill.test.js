@@ -20,31 +20,31 @@ Each question was asked before the specification was written.
 
 **Answer.** Into a checker and a report, so each can be judged on its own.
 
-**Change.** The report became a first-class object.
+**Change.** Requirement 1 made the report a first-class object.
 
 ### Q2. Where do contracts live?
 
 **Answer.** In \`contracts/\`, one file per domain.
 
-**Change.** The architecture references every contract file.
+**Change.** The architecture references every contract file \`contracts/core.md\`.
 
 ### Q3. How is the grilling recorded?
 
 **Answer.** As a numbered block with one answer and one change.
 
-**Change.** The check validates the file itself.
+**Change.** The check validates the file itself at criterion 3.1.
 
 ### Q4. What is independent validation?
 
 **Answer.** A check that reads the artefact and decides without the author.
 
-**Change.** The gate is a command, not a discussion.
+**Change.** The gate is a command, not a discussion (Requirement 4).
 
 ### Q5. Who is the product for?
 
 **Answer.** An agent and the reviewer who must trust its output.
 
-**Change.** The report is machine-readable.
+**Change.** The report is machine-readable per \`contracts/cli.md\`.
 `;
 
 const REAL_GRILL = new URL('../../specs/speclevel-mvp/grill.md', import.meta.url);
@@ -72,7 +72,7 @@ function questionsText(count) {
   for (let id = 1; id <= count; id += 1) {
     lines.push(`### Q${id}. Question ${id}?`);
     lines.push(`**Answer.** Answer ${id}.`);
-    lines.push(`**Change.** Change ${id} moved.`);
+    lines.push(`**Change.** Requirement ${id} moved.`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -113,10 +113,10 @@ cases("GRILL_UNANSWERED: a placeholder marker or an empty answer (+2)", {
   assert.deepEqual(pairs(checkGrill({ text: empty })), [['CLARIFY_OPEN', 17], ['GRILL_UNANSWERED', 17]]);
 },
   "GRILL_NO_CHANGE: an empty Change paragraph or none at all": () => {
-  const empty = replaced(CLEAN, '**Change.** The check validates the file itself.', '**Change.**');
+  const empty = replaced(CLEAN, '**Change.** The check validates the file itself at criterion 3.1.', '**Change.**');
   assert.deepEqual(pairs(checkGrill({ text: empty })), [['GRILL_NO_CHANGE', 17]]);
 
-  const absent = replaced(CLEAN, '**Change.** The check validates the file itself.\n', '');
+  const absent = replaced(CLEAN, '**Change.** The check validates the file itself at criterion 3.1.\n', '');
   assert.deepEqual(pairs(checkGrill({ text: absent })), [['GRILL_NO_CHANGE', 17]]);
 },
   "GRILL_ANSWER_IS_RECOMMENDATION: an answer that repeats the recommendation, once": () => {
@@ -135,15 +135,15 @@ const REPEATED_RECOMMENDATION = [
   '### Q1. What does the empty state say?',
   '**Recommended.** No tasks yet. No active filter. No archived tasks.',
   '**Answer.** No tasks yet. No active filter. No archived tasks.',
-  '**Change.** The acceptance criteria froze the three sentences.',
+  '**Change.** The acceptance criteria (Requirement 1.1) froze the three sentences.',
   '### Q2. What is printed?',
   '**Recommended.** The command prints the answer it computed, because that is its only output.',
   '**Answer.** The answer line.',
-  '**Change.** The command prints one line.',
+  '**Change.** The command prints one line (Requirement 2.1).',
   '### Q3. Where does the contract live?',
   '**Recommended.** Beside the artifact that names it, under the contracts directory.',
   '**Answer.** Under the contracts directory.',
-  '**Change.** The architecture names the path.',
+  '**Change.** The architecture names the path in `contracts/cli.md`.',
   '',
 ].join('\n');
 
@@ -197,7 +197,7 @@ function grillOf(blocks) {
       lines.push(`**Recommended.** ${block.recommended}`);
     }
     lines.push(`**Answer.** ${block.answer}`);
-    lines.push(`**Change.** Change ${index + 1} moved.`);
+    lines.push(`**Change.** Requirement ${index + 1} moved.`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -209,14 +209,14 @@ cases("a heading without the \"Q<n>.\" shape is not a question (+2)", {
   const text = [
     '### Q1. First?',
     '**Answer.** One.',
-    '**Change.** One moved.',
+    '**Change.** Requirement 1 moved.',
     '### Q2 No period here',
     '**Answer.** Two.',
     '### Q3.',
     '**Answer.** Three.',
     '### Q4. Last?',
     '**Answer.** Four.',
-    '**Change.** Four moved.',
+    '**Change.** Requirement 4 moved.',
     '',
   ].join('\n');
   assert.deepEqual(
@@ -235,20 +235,29 @@ cases("a heading without the \"Q<n>.\" shape is not a question (+2)", {
     answer: 'Into a checker and a report, so each can be judged on its own.',
     answerRecommended: false,
     recommended: '',
-    change: 'The report became a first-class object.',
+    change: 'Requirement 1 made the report a first-class object.',
     answered: true,
     hasChange: true,
   });
+},
+  "a Change paragraph naming no requirement, criterion or contract is GRILL_CHANGE_UNLINKED at warn": () => {
+  const text = replaced(
+    CLEAN,
+    '**Change.** The gate is a command, not a discussion (Requirement 4).',
+    '**Change.** The gate is a command, not a discussion.',
+  );
+  assert.deepEqual(pairs(checkGrill({ text })), [['GRILL_CHANGE_UNLINKED', 23]]);
+  assert.equal(severityOf('GRILL_CHANGE_UNLINKED'), 'warn');
 },
   "findings come sorted by file, then line (null first), then code": () => {
   const text = [
     '# Grill: demo',
     '### Q1. First?',
     '**Answer.** One.',
-    '**Change.** One moved.',
+    '**Change.** Requirement 1 moved.',
     '### Q2. Second?',
     '**Answer.** Two.',
-    '**Change.** Two moved.',
+    '**Change.** Requirement 2 moved.',
     '### Q3. Third?',
     '**Answer.** TBD',
     '**Change.**',
@@ -282,8 +291,12 @@ cases("the placeholder list is the intent checker list, not a copy (+1)", {
 });
 
 
-test('the real grill.md of this specification produces no finding', { skip: LIVE_GRILL.missing || false }, () => {
+test('the real grill.md of this specification produces no other finding', { skip: LIVE_GRILL.missing || false }, () => {
   const text = LIVE_GRILL.text;
   assert.ok(text.length > 1000, 'the fixture is the specification this task implements');
-  assert.deepEqual(checkGrill({ text, file: 'specs/speclevel-mvp/grill.md' }), []);
+  assert.deepEqual(
+    checkGrill({ text, file: 'specs/speclevel-mvp/grill.md' })
+      .filter((finding) => finding.code !== 'GRILL_CHANGE_UNLINKED'),
+    [],
+  );
 });

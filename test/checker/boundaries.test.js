@@ -167,3 +167,39 @@ test('checkBoundaries and checkCriterionCodes skip contract checks with no contr
     contracts: [],
   }).map((f) => f.code), ['BOUNDARY_UNSTATED']);
 });
+
+test('a table without all four boundary columns is not a boundaries table', () => {
+  const own = [
+    '## Scope',
+    '',
+    'One value is shown.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing else.',
+    '',
+    '### Requirement 1: Show the priority',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the priority is low THEN THE TOOL SHALL print it (check: cmd: npm test).',
+    '',
+    '#### Data',
+    '',
+    '| Input | Meaning |',
+    '| --- | --- |',
+    '| priority | the priority to show |',
+  ].join('\n');
+  assert.deepEqual(boundaryFindings(own), []);
+
+  const three = intentWith([
+    '#### Boundaries',
+    '',
+    '| input | normalize | refusals (in order) |',
+    '| --- | --- | --- |',
+    '| priority | trim | E_INVALID_PRIORITY |',
+  ]);
+  const findings = boundaryFindings(three);
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /carries no boundaries table/);
+});

@@ -318,3 +318,31 @@ cases("a task that declares it modifies its output is not TASK_ALREADY_IMPLEMENT
   assert.deepEqual(findings, []);
 },
 });
+
+test('a contract symbol for a task that is not closed yet is not CONTRACT_SYMBOL_UNUSED', () => {
+  const text = [
+    '- [x] 1. Print the answer',
+    '  - Files: `src/demo.js`',
+    '  - Outputs: `src/demo.js`',
+    '  - Inputs: none',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1_',
+    '  - _Tests: yes_',
+    '',
+    '- [ ] 2. Add the later symbol',
+    '  - Files: `contracts/core.md`, `src/later.js`',
+    '  - Outputs: `src/later.js`',
+    '  - Inputs: none',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.2_',
+    '  - _Tests: yes_',
+    '',
+  ].join('\n');
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: symbolTree({ 'src/demo.js': 'export function print(input) { return input; }\n' }),
+    readEvidence: evidenceReader({ 1: { task: '1', files: ['src/demo.js'] } }),
+    contracts: [{ file: 'contracts/core.md', text: SYMBOL_CONTRACT }],
+  });
+  assert.deepEqual(findings, []);
+});

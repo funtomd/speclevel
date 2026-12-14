@@ -29,3 +29,11 @@ test('English spec text produces no ENCODING_MOJIBAKE', () => {
   }];
   assert.deepEqual(checkMojibake({ artifacts }), []);
 });
+
+test('a Cyrillic sentence and a lone Latin-1 letter produce no ENCODING_MOJIBAKE', () => {
+  const artifacts = [{
+    file: 'intent.md',
+    text: 'WHEN the command runs THEN THE TOOL SHALL print Привет, это кириллическое предложение and Ñandú.\n',
+  }];
+  assert.deepEqual(checkMojibake({ artifacts }), []);
+});

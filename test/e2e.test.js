@@ -136,19 +136,19 @@ function answerGrill(projectDir, spec) {
     '',
     '**Answer.** The answer line.',
     '',
-    '**Change.** The command prints one line.',
+    '**Change.** Requirement 1 names the one line.',
     '',
     '### Q2. What happens on empty input?',
     '',
     '**Answer.** The empty-input code is printed.',
     '',
-    '**Change.** The error table gained the code.',
+    '**Change.** Requirement 1 gained the error code.',
     '',
     '### Q3. Where does the contract live?',
     '',
     '**Answer.** Under the contracts directory.',
     '',
-    '**Change.** The architecture names the path.',
+    '**Change.** The architecture names `contracts/core.md`.',
   ]));
 }
 
@@ -451,19 +451,19 @@ cases("new second writes a skeleton and a repeat is refused (+2)", {
     '',
     '**Answer.** The answer line.',
     '',
-    '**Change.** The command prints one line.',
+    '**Change.** Requirement 1 names the one line.',
     '',
     '### Q2. What happens on empty input?',
     '',
     '**Answer.** The empty-input code is printed.',
     '',
-    '**Change.** The error table gained the code.',
+    '**Change.** Requirement 1 gained the error code.',
     '',
     '### Q3. Where does the contract live?',
     '',
     '**Answer.** Under the contracts directory.',
     '',
-    '**Change.** The architecture names the path.',
+    '**Change.** The architecture names `contracts/core.md`.',
   ]));
 
   // The scaffold's remaining placeholder markers are answered before the specification is started.
@@ -691,19 +691,19 @@ cases("done demo 1 closes the marker and fills the evidence files (+2)", {
     '',
     '**Answer.** The answer line.',
     '',
-    '**Change.** The command prints one line.',
+    '**Change.** Requirement 1 names the one line.',
     '',
     '### Q2. What happens on empty input?',
     '',
     '**Answer.** The empty-input code is printed.',
     '',
-    '**Change.** The error table gained the code.',
+    '**Change.** Requirement 1 gained the error code.',
     '',
     '### Q3. Where does the contract live?',
     '',
     '**Answer.** Under the contracts directory.',
     '',
-    '**Change.** The architecture names the path.',
+    '**Change.** The architecture names `contracts/core.md`.',
   ]));
 
   write(dir, 'specs/demo/contracts/core.md', block([
@@ -1224,7 +1224,7 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     '',
     '**Answer.** Under the contracts directory.',
     '',
-    '**Change.** The architecture names the contract path.',
+    '**Change.** The architecture names the contract path `contracts/core.md`.',
   ]));
   const grillGate = cli(dir, ['check', '--only=grill', 'specs/authored']);
   assert.equal(grillGate.status, 0, grillGate.stdout);

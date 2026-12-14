@@ -6,15 +6,13 @@ import { makeFinding } from '../findings.js';
 
 // Each entry is a sequence (by code point) that UTF-8 text turns into when read with the wrong
 // legacy code page: U+FFFD, the CP1251 reads of the em dash and the curly quote, and the Latin-1
-// reads of Cyrillic bytes. "No false positives on English text" is why every entry is a multi-byte
-// sequence or the replacement character, except the single U+00D1 lead byte the CJK-style mojibake
-// leaves and which English prose does not carry.
+// reads of Cyrillic bytes. Every entry is a multi-byte sequence or the replacement character, so a
+// legitimate letter such as a lone U+00D1 in a quoted user-visible string is never mojibake.
 export const MOJIBAKE_SEQUENCES = Object.freeze([
   { label: 'U+FFFD replacement character', value: '\uFFFD' },
   { label: 'UTF-8 em dash read as CP1251', value: '\u0432\u0402"' },
   { label: 'UTF-8 curly quote read as CP1251', value: '\u0432\u0402\u201D' },
   { label: 'UTF-8 Cyrillic read as Latin-1', value: '\u00D0\u00B0' },
-  { label: 'UTF-8 Cyrillic lead byte read as Latin-1', value: '\u00D1' },
 ]);
 
 export function checkMojibake({ artifacts = [] } = {}) {

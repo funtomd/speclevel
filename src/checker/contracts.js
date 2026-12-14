@@ -192,11 +192,34 @@ function countBraces(line) {
   return opens - closes;
 }
 
+// The symbol named by the first cell of a markdown table row, or null when the cell holds no
+// declaration. A cell may be a backticked signature, a declaration in code form, or a bare name.
+function tableSymbolName(cell) {
+  const raw = String(cell ?? '').trim();
+  if (raw === '') {
+    return null;
+  }
+  const unquoted = raw.length >= 2 && raw.startsWith('`') && raw.endsWith('`') ? raw.slice(1, -1).trim() : raw;
+  const declared = FUNCTION_DECL.exec(unquoted)
+    ?? ARROW_DECL.exec(unquoted)
+    ?? PROPERTY_ARROW.exec(unquoted)
+    ?? METHOD_DECL.exec(unquoted);
+  if (declared !== null) {
+    return SYMBOL_KEYWORDS.has(declared[1]) ? null : declared[1];
+  }
+  const bare = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s+|const\s+|let\s+|var\s+)?([A-Za-z_$][\w$]*)\s*(?:\([^)]*\))?\s*(?::[^{;=]*)?$/.exec(unquoted);
+  if (bare === null || SYMBOL_KEYWORDS.has(bare[1])) {
+    return null;
+  }
+  return bare[1];
+}
+
 /**
  * The public function and method names a contract's `## Interface` block declares, with
- * the 1-based line of each declaration. Only fenced code is read when the section carries a fence;
- * a section without one is read whole. Keywords, constructors, comments and private methods are
- * skipped, and the body of a declaration is skipped so a call inside it is not a declaration.
+ * the 1-based line of each declaration. Fenced code is read when the section carries a fence, and
+ * a markdown table's first column is read in both shapes. A section without a fence is read whole.
+ * Keywords, constructors, comments and private methods are skipped, and the body of a declaration
+ * is skipped so a call inside it is not a declaration.
  */
 export function parseInterfaceSymbols(text) {
   const section = sectionRanges(text).find((entry) => entry.title === 'Interface');
@@ -219,6 +242,43 @@ export function parseInterfaceSymbols(text) {
     symbols.push({ name, line });
   };
 
+  const recordDeclaration = (line, absolute) => {
+    const trimmed = line.trim();
+    const before = depth;
+    depth += countBraces(line);
+    if (skipAt !== null) {
+      if (before <= skipAt && depth <= skipAt) {
+        skipAt = null;
+      } else {
+        return;
+      }
+    }
+    if (trimmed === '' || trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
+      return;
+    }
+    if (/^(?:private|protected)\s/.test(trimmed)) {
+      return;
+    }
+
+    const fn = FUNCTION_DECL.exec(trimmed);
+    if (fn !== null) {
+      record(fn[1], absolute);
+      if (trimmed.includes('{')) skipAt = before;
+      return;
+    }
+    const arrow = ARROW_DECL.exec(trimmed) ?? PROPERTY_ARROW.exec(trimmed);
+    if (arrow !== null) {
+      record(arrow[1], absolute);
+      if (trimmed.includes('{')) skipAt = before;
+      return;
+    }
+    const method = METHOD_DECL.exec(trimmed);
+    if (method !== null) {
+      record(method[1], absolute);
+      if (trimmed.includes('{')) skipAt = before;
+    }
+  };
+
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index].replace(/\r$/, '');
     const absolute = section.line + 1 + index;
@@ -228,47 +288,31 @@ export function parseInterfaceSymbols(text) {
         fence = null;
         continue;
       }
-    } else if (hasFence) {
-      if (fenceMatch !== null) {
-        fence = { char: fenceMatch[1][0], len: fenceMatch[1].length };
-      }
+      recordDeclaration(line, absolute);
+      continue;
+    }
+    if (fenceMatch !== null) {
+      fence = { char: fenceMatch[1][0], len: fenceMatch[1].length };
       continue;
     }
 
-    const trimmed = line.trim();
-    const before = depth;
-    depth += countBraces(line);
-    if (skipAt !== null) {
-      if (before <= skipAt && depth <= skipAt) {
-        skipAt = null;
-      } else {
+    if (looksLikeRow(line)) {
+      const next = index + 1 < lines.length ? lines[index + 1].replace(/\r$/, '') : '';
+      // The header row stands directly above its separator, and a separator is never a data row.
+      if (isSeparator(line) || isSeparator(next)) {
         continue;
       }
-    }
-    if (trimmed === '' || trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
-      continue;
-    }
-    if (/^(?:private|protected)\s/.test(trimmed)) {
+      const symbolName = tableSymbolName(splitRow(line)[0]);
+      if (symbolName !== null) {
+        record(symbolName, absolute);
+      }
       continue;
     }
 
-    const fn = FUNCTION_DECL.exec(trimmed);
-    if (fn !== null) {
-      record(fn[1], absolute);
-      if (trimmed.includes('{')) skipAt = before;
+    if (hasFence) {
       continue;
     }
-    const arrow = ARROW_DECL.exec(trimmed) ?? PROPERTY_ARROW.exec(trimmed);
-    if (arrow !== null) {
-      record(arrow[1], absolute);
-      if (trimmed.includes('{')) skipAt = before;
-      continue;
-    }
-    const method = METHOD_DECL.exec(trimmed);
-    if (method !== null) {
-      record(method[1], absolute);
-      if (trimmed.includes('{')) skipAt = before;
-    }
+    recordDeclaration(line, absolute);
   }
   return symbols;
 }

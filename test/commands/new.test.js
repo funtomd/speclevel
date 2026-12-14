@@ -112,6 +112,7 @@ cases("new creates the four artifacts, an empty contracts directory and the slug
       [
         'CLARIFY_OPEN',
         'CONSTITUTION_UNANSWERED',
+        'GRILL_CHANGE_UNLINKED',
         'GRILL_TOO_FEW',
         'GRILL_UNANSWERED',
         'INTENT_CHECK_UNNAMED',

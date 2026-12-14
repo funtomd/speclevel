@@ -379,4 +379,6 @@ Every round answers these six questions in the round block, one line each as `N.
 5. Does the contract add no method, a return value or a parameter the task does not need — asked in
    the defect's words: "does the contract add a method, a return value or a parameter the task does
    not need?"
-6. Does every contract symbol have a user, with no contract symbol left unused?
+6. Does every contract symbol appear by name in a file some closed task touched? This is a name
+   scan only: a symbol declared in a touched file matches its own declaration, so it does not catch
+   a declared-but-uncalled method.

@@ -7,6 +7,7 @@ import {
   REQUIRED_SECTIONS,
   parseSections,
   parseErrorRows,
+  parseInterfaceSymbols,
   checkContracts,
 } from '../../src/checker/contracts.js';
 
@@ -210,3 +211,25 @@ for (const [name, files, expected] of CASES) {
     }
   });
 }
+
+test('parseInterfaceSymbols reads a markdown table first column beside a fence', () => {
+  const text = [
+    '## Interface',
+    '',
+    '| Symbol | Meaning |',
+    '| --- | --- |',
+    '| `count(state)` | Count the tasks |',
+    '| print(input): string | Print the answer |',
+    '',
+    '```js',
+    'export function save(state) {',
+    '  return state;',
+    '}',
+    '```',
+  ].join('\n');
+  assert.deepEqual(parseInterfaceSymbols(text), [
+    { name: 'count', line: 5 },
+    { name: 'print', line: 6 },
+    { name: 'save', line: 9 },
+  ]);
+});

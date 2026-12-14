@@ -131,9 +131,42 @@ function escapes(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// A public function or method a contract declares has to be used by the code the closed tasks
-// delivered: a symbol that occurs in none of their evidence files is dead API. Only a run that has
-// proof of the touched files can report it, never the specification text alone.
+// True when the task names a contract on its `Files:` or `Outputs:` line.
+function namesContract(task, contractFile) {
+  const file = String(contractFile ?? '').replace(/\\/g, '/');
+  if (file === '') {
+    return false;
+  }
+  const base = file.split('/').pop();
+  const paths = [
+    ...(Array.isArray(task.files) ? task.files : []),
+    ...(Array.isArray(task.outputs) ? task.outputs : []),
+  ];
+  return paths.some((target) => {
+    const path = String(target ?? '').replace(/\\/g, '/');
+    return path === file || path.endsWith(`/${file}`) || path === base;
+  });
+}
+
+// A contract is still in flight while any non-manual task naming it is not closed: a symbol it
+// declares for that later task must not be reported as unused yet.
+function contractPending(tasks, contractFile) {
+  for (const number of tasks.order) {
+    const task = tasks.items.get(number);
+    if (task === undefined || task === null || task.manual === true || task.marker === 'x') {
+      continue;
+    }
+    if (namesContract(task, contractFile)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A public function or method a contract declares has to appear by name in a file a closed task
+// delivered. This is a name scan only: a declaration inside a touched file counts as a match, so a
+// method that is declared and never called is not caught. Only a run that has proof of the touched
+// files can report it, never the specification text alone.
 function unusedSymbols({ tasks, tree, readEvidence, contracts }) {
   const findings = [];
   const list = Array.isArray(contracts) ? contracts : [];
@@ -154,6 +187,9 @@ function unusedSymbols({ tasks, tree, readEvidence, contracts }) {
     if (contract === null || typeof contract !== 'object' || typeof contract.text !== 'string') {
       continue;
     }
+    if (contractPending(tasks, contract.file)) {
+      continue;
+    }
     for (const symbol of parseInterfaceSymbols(contract.text)) {
       const used = files.some((file) => {
         const text = texts.get(file) ?? '';
@@ -164,7 +200,7 @@ function unusedSymbols({ tasks, tree, readEvidence, contracts }) {
           'CONTRACT_SYMBOL_UNUSED',
           contract.file,
           symbol.line,
-          `contract declares "${symbol.name}" but none of the closed tasks' files use it`,
+          `contract declares "${symbol.name}" but the name appears in no file a closed task touched`,
         ));
       }
     }
