@@ -1654,9 +1654,9 @@ cases("a typed verb and its free-text request print the same resolved line (+2)"
 // exits 1, leaves every byte of the project as it was, and its stderr names the verb that fixes the
 // case after `· run: speclevel `, the one refusal format the unit's contract states. `spec` is
 // refused by an approved and by a shipped specification, `task` by a request whose words fire the
-// migration trigger, and `fix` by a brief that records no failing command.
-cases("the three door refusals exit 1, write nothing and name the fixing command (+2)", {
-  "the three door refusals exit 1, write nothing and name the fixing command": () => {
+// migration trigger, and `fix` opens a fresh slug because the diagnosis is authored with the brief.
+cases("the door refusals exit 1, write nothing and name the fixing command; fix opens a fresh slug (+2)", {
+  "the door refusals exit 1, write nothing and name the fixing command": () => {
   const project = scratch('surface-doors');
   try {
     assert.equal(cli(project, ['init']).status, 0);
@@ -1679,7 +1679,6 @@ cases("the three door refusals exit 1, write nothing and name the fixing command
         code: /^R_HEAVY_TRIGGER: /,
         fix: /· run: speclevel spec add a migration /,
       },
-      { args: ['fix', 'leg'], code: /^R_NO_RED_COMMAND: /, fix: /· run: speclevel task leg$/m },
     ];
     const before = treeBytes(project);
     for (const { args, code, fix } of refusals) {
@@ -1690,6 +1689,14 @@ cases("the three door refusals exit 1, write nothing and name the fixing command
       assert.match(result.stderr, fix);
       assert.deepEqual(treeBytes(project), before, `${args.join(' ')} writes nothing`);
     }
+
+    // `fix` opens a fresh slug: the diagnosis is authored with the brief and checked at `check`.
+    const specsBefore = treeBytes(path.join(project, 'specs'));
+    const fixed = cli(project, ['fix', 'leg']);
+    assert.equal(fixed.status, 0, fixed.stderr);
+    assert.equal(fixed.stdout, 'fix leg \u00b7 load speclevel-author\n');
+    assert.equal(fixed.stderr, '');
+    assert.deepEqual(treeBytes(path.join(project, 'specs')), specsBefore, 'fix opens a slug without writing a specification file');
 
     // The shipped state is the other half of `spec`'s precondition, and the same door reads it.
     write(

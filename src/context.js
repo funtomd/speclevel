@@ -5,6 +5,7 @@
 // filesystem, spawns nothing and prints nothing. The command owns the disk and
 // hands in the task block, the two spec texts and the contract texts it read.
 
+import { parseBrief } from './checker/brief.js';
 import { parseRequirements } from './checker/intent.js';
 import { parseSections } from './checker/architecture.js';
 import { parseQuestions } from './checker/grill.js';
@@ -234,6 +235,52 @@ function selectRequirements(intentText, selection) {
   return selected;
 }
 
+// True when the specification is the light lane: its description lives in brief.md (a brief whose
+// frontmatter declares `kind: light`, or a brief with no intent to read).
+function isLightSpec(intentText, briefText) {
+  const parsed = parseFrontmatter(asText(briefText));
+  if (parsed.ok && typeof parsed.fields.kind === 'string' && parsed.fields.kind.trim() === 'light') {
+    return true;
+  }
+  return asText(intentText).trim() === '' && asText(briefText).trim() !== '';
+}
+
+// The light lane's requirement block: the brief's own `## Behaviour` text and numbered
+// `## Acceptance` items, verbatim, under level-three headings. A task's `_Requirements:` line is
+// accepted on the light lane as well; the whole brief block is shown either way.
+function briefRequirementBlocks(briefText) {
+  const sections = parseSections(briefText);
+  const blocks = [];
+  for (const title of ['Behaviour', 'Acceptance']) {
+    const section = sections.find((candidate) => candidate.title === title);
+    const body = section === undefined ? '' : asText(section.body).replace(/\r/g, '').trim();
+    if (body === '') {
+      continue;
+    }
+    blocks.push({ heading: title, text: `### ${title}\n\n${body}`, checks: [] });
+  }
+  return blocks;
+}
+
+// The light lane's question log is `grill.md` when the specification carries one; the brief's
+// `Questions:` line holds only the no-questions answer, so answered questions are the decisions.
+function selectLightDecisions(grillText) {
+  if (asText(grillText).trim() === '') {
+    return [];
+  }
+  return parseQuestions(grillText)
+    .filter((question) => question.answered)
+    .map((question) => ({ id: question.id, text: question.text, answer: question.answer }));
+}
+
+// The commands of the brief's own `## Verification` block, read by the brief grammar's owner.
+function briefVerificationCommands(briefText) {
+  if (asText(briefText).trim() === '') {
+    return [];
+  }
+  return parseBrief(briefText, { file: 'brief.md' }).model.sections.verification;
+}
+
 // `## Overview` always, plus every level-two section whose body mentions one of
 // the task's paths, in document order, once each.
 function selectArchitecture(architectureText, files) {
@@ -407,7 +454,7 @@ function renderDecisions(decisions) {
 // section has nothing to show and `note` stands in for it; a section marked `omit`
 // has nothing to say at all and the renderer leaves it out — a heading with no
 // content under it reads as a contradiction of the heading.
-function buildSections({ specDir, requirementBlocks, decisions, architecture, contracts, blockText, commands, checks, verificationSource, heldContracts, source }) {
+function buildSections({ specDir, requirementBlocks, decisions, architecture, contracts, blockText, commands, checks, verificationSource, heldContracts, source, light = false }) {
   const at = (name) => (specDir === '' ? name : `${specDir}/${name}`);
   const requirementBody = requirementBlocks.map((block) => block.text).filter(Boolean).join('\n\n');
   const architectureBody = architecture.map((section) => section.text).filter(Boolean).join('\n\n');
@@ -453,7 +500,7 @@ function buildSections({ specDir, requirementBlocks, decisions, architecture, co
     {
       key: 'requirements',
       title: 'Requirements',
-      source: at('intent.md'),
+      source: at(light ? 'brief.md' : 'intent.md'),
       body: requirementBody,
       note: '_No requirement is named by this task._',
     },
@@ -465,13 +512,15 @@ function buildSections({ specDir, requirementBlocks, decisions, architecture, co
       note: '',
       omit: decisions === '',
     },
-    {
+    // The light lane carries no architecture artifact; a heading with "no section matches" would
+    // contradict the lane itself, so the section is omitted instead.
+    ...(light ? [] : [{
       key: 'architecture',
       title: 'Architecture',
       source: at('architecture.md'),
       body: architectureBody,
       note: '_No architecture section matches this task._',
-    },
+    }]),
     contractSection,
     {
       key: 'task',
@@ -560,24 +609,34 @@ export function buildBundle(options = {}) {
   const heldContracts = Array.isArray(input.heldContracts) ? input.heldContracts : [];
   const briefText = asText(input.briefText);
   const source = sourceOf(intentText, briefText);
+  const light = isLightSpec(intentText, briefText);
 
   const taskFiles = task && Array.isArray(task.files) ? task.files.map(String) : [];
   const taskInputs = task && Array.isArray(task.inputs) ? task.inputs.map(String) : [];
   const files = evidence === null ? taskFiles : evidence.files;
   const blockText = taskBlockWithEvidence(taskBlockText(taskText, task), evidence);
   const selection = requirementSelection(blockText, task);
-  const requirementBlocks = selectRequirements(intentText, selection);
-  const architecture = selectArchitecture(architectureText, taskFiles);
+  const requirementBlocks = light
+    ? briefRequirementBlocks(briefText)
+    : selectRequirements(intentText, selection);
+  const architecture = light ? [] : selectArchitecture(architectureText, taskFiles);
   const taskContracts = taskContractRefs(task, specDir);
   const contracts = selectContracts(dedupe([...taskFiles, ...taskInputs]), contractTexts, specDir);
-  const decisions = renderDecisions(selectDecisions(grillText, selection, taskContracts));
+  const decisions = renderDecisions(
+    light
+      ? selectLightDecisions(grillText)
+      : selectDecisions(grillText, selection, taskContracts),
+  );
   // The task's own `## Verification` section is the one that proves it, so its commands come first;
   // the architecture's section follows as the specification-wide fallback, and the heading names the
-  // document the commands came from.
+  // document the commands came from. The light lane has no architecture: its brief's own block is
+  // the one that proves the work.
   const ownCommands = selectCommands(taskText, 'Verification');
-  const commands = dedupe([...ownCommands, ...selectCommands(architectureText, 'Verification')]);
-  const verificationSource = ownCommands.length > 0 ? 'tasks.md' : 'architecture.md';
-  const checks = dedupe(requirementBlocks.flatMap((block) => block.checks));
+  const commands = light
+    ? dedupe(briefVerificationCommands(briefText))
+    : dedupe([...ownCommands, ...selectCommands(architectureText, 'Verification')]);
+  const verificationSource = light ? 'brief.md' : (ownCommands.length > 0 ? 'tasks.md' : 'architecture.md');
+  const checks = light ? [] : dedupe(requirementBlocks.flatMap((block) => block.checks));
 
   const payload = {
     task: task === null ? '' : String(task.number),
@@ -601,6 +660,7 @@ export function buildBundle(options = {}) {
     verificationSource,
     heldContracts,
     source,
+    light,
   });
 
   return payload;
