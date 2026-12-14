@@ -185,10 +185,11 @@ rows instead of inventing the headers.
 
 Write one edge matrix for every requirement whose acceptance criteria mutate state, with the header
 `| operation | empty | exhausted | position | repeat | interleave | failure |`: one row per
-`operation`, and every edge cell either `n/a`, `-` or an em dash or a short behaviour with its proof
-`(check: ...)` or `(observable: ...)`. A mutating requirement without a complete matrix is
-`EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's `## Errors` table declares must be named
-by a criterion, or `CONTRACT_ERROR_NO_CRITERION` reports it.
+`operation`, and every edge cell either `n/a`, `-` or an em dash, or a 2-4 word behaviour with a short
+proof reference `(check: <criterion id>)` or `(observable: <text>)`. The full test citation is written
+once, on the criterion, never repeated in the cell. A mutating requirement without a complete matrix
+is `EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's `## Errors` table declares must be
+named by a criterion, or `CONTRACT_ERROR_NO_CRITERION` reports it.
 
 Derived state has one owning pure function or selector named in the contract: one `count(items, done)`
 used by the view and by `remaining()`, never a per-value special case and never a value computed
@@ -197,6 +198,23 @@ twice.
 A fresh specification is `draft`, and `check` skips a draft unless `--all` is given, so the gate's
 `check --all` carries the flag while the status is `draft` and the flag is dropped once the
 specification leaves it. The flag only widens what is validated; it never weakens a checker.
+
+## One fact, one artifact
+
+A criterion and its proof live in `intent.md` only, the proof written once on the criterion;
+`architecture.md` refers to requirement numbers and never restates a criterion. A contract carries
+the signature, the errors table and only what the caller may rely on. `grill.md` answers in four
+short lines: Q, Recommended, Answer, Change. Templates keep headings, placeholders and at most
+one-line hints; the grammar of `kind`, `evidence`, sources, edges, boundaries and error tables lives
+in speclevel-format and is never copied into an artifact. A `## Non-Goals` section with nothing to
+exclude is one line, `- none`.
+
+## Lean spec
+
+Target roughly 1800-2200 words for a heavy specification and at most 550 for a light brief. Cut
+duplication, never facts: the sentence said twice, the proof repeated in a matrix cell, the
+architecture restating a criterion. Never cut `## Source Clauses`, the edge matrix, boundaries
+tables, criteria with their proofs, error tables or the grill Decisions and Answers.
 
 ## A block and its line
 

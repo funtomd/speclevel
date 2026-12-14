@@ -130,9 +130,11 @@ The round is written where the lane keeps it, and one record per round is writte
 **The heavy lane writes `grill.md`.** Each question is one block: the heading `### Q<N>. <text>`, a
 `**Recommended.**` paragraph, the owner's `**Answer.**` paragraph (or `**Answer (recommended).**`
 for a recommendation standing in an autonomous run) and a `**Change.**` paragraph naming the file and
-the line the answer changed. Numbering continues from the highest number the file already holds, and
-an existing question is never renumbered or rewritten. The answer carries no placeholder marker: a
-marker left in an answer is an unanswered question, and the checker reads it as one.
+the line the answer changed. Keep each of the four to one short line: the question, the recommended
+answer, the owner's answer, and what moved. Numbering continues from the highest number the file
+already holds, and an existing question is never renumbered or rewritten. The answer carries no
+placeholder marker: a marker left in an answer is an unanswered question, and the checker reads it
+as one.
 
 **The light lane writes changed brief lines.** Each answer edits at least one line of the brief - a
 `## Behaviour` or `## Acceptance` line, an `## Out of Scope` boundary, a `## Verification` command -

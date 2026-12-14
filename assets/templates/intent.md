@@ -13,82 +13,34 @@ blockers:
 updated: {{date}}
 ---
 
-<!--
-`status` is one of the six lifecycle states, forward only: draft, grilled, approved, in-progress,
-shipped, archived. A field is left empty until the state that writes it; `updated` changes on every
-transition, and the review fields (`verdict`, `reviewed`, `blockers`) are written by a review round.
-`kind` names the lane and this template is the heavy one; a light specification has no intent.
-`evidence: optional` (the default when the field is absent) still requires a proof on every
-acceptance criterion, but lets a test it names be written by a later task; `evidence: required`
-makes a missing test, a task without `_Tests:` and the `## Testing` and `## Seams` sections hard
-requirements. `source` is the request this specification answers, pasted verbatim before the first
-requirement is written: it is the ground truth a later reader - and the reviewer - compares a
-criterion against. A user-visible string that depends on a value is written once, as that value's
-name; it is never written out once per value, so a criterion for one reads:
-
-3. WHEN the "<view>" view matches no task THEN THE SYSTEM SHALL show a message naming the "<view>" filter
-   (check: `app/src/app/app.spec.ts` > names the active filter in the empty state)
-
-Every clause of `source` is answered in a `## Source Clauses` table by a criterion id, an
-`out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or a `grill: Q<n>`
-from `grill.md`:
-
-## Source Clauses
-
-| clause | answer |
-| --- | --- |
-| the user changes a task's priority | 1.1 |
-| export tasks | out of scope: "export" |
-
-Every requirement whose acceptance criteria mutate state carries one edge matrix, one row per
-operation, each edge cell either `n/a` or a short behaviour with its proof:
-
-| operation | empty | exhausted | position | repeat | interleave | failure |
-| --- | --- | --- | --- | --- | --- | --- |
-| undo() | n/a | n/a | restores the middle row (check: `test/undo.test.js` > restores the middle row) | n/a | n/a | n/a |
--->
+<!-- a light specification has no intent. Field and table grammar lives in speclevel-format. -->
 
 # Intent: {{name}}
 
-This specification builds the behaviour named below for the people who use it, so that a reader
-knows what will exist once the work ships, what will not, and how each claim is proven. Replace
-every placeholder marker with a real answer before the specification is questioned.
+One line: what this builds, for whom, and what exists once it ships.
 
 ## Source Clauses
 
 | clause | answer |
 | --- | --- |
 
-<!-- Optional: keep this section only when the round deliberately leaves neighbouring work out.
-Say where that work is tracked instead.
+<!-- Optional: keep only when neighbouring work is deliberately left out, and name where it lives.
 ## Out of Scope
 
-- The neighbouring work this specification does not attempt, and where it lives.
+- ...
 -->
-
-<!-- Every requirement that consumes an input carries a boundaries table, one row per input:
-
-| input | normalize | refusals (in order) | after |
-| --- | --- | --- | --- |
-| priority | exact: low / normal / high | E_INVALID_PRIORITY | resets to normal |
-
-`normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is one of
-`resets`, `keeps`, `navigates`, `unchanged`, optionally followed by its target; every refusal names a
-code in the owning contract's `## Errors` table, in the order that table's `Order` column states. -->
 
 ## Scope
 
 - The commands, files and behaviours this specification owns.
-- What a reader can verify by running the checks named in the acceptance criteria.
 
 ## Non-Goals
 
-- The neighbouring problems this specification leaves untouched, so a reader stops expecting them.
+- none
 
 ### Requirement 1: The first command writes the initial layout
 
-As a project author, I want the first command to lay down the initial files, so that a project
-starts from a known layout.
+As a project author, I want the first command to lay down the initial files, so that a project starts from a known layout.
 
 #### Acceptance Criteria
 

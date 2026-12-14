@@ -219,6 +219,31 @@ cases("a brief reports a path in Behaviour and in an acceptance item, not in Out
 
 
 
+cases("a literal n/a cell is vocabulary, not a path (+2)", {
+  "an n/a edge-matrix row in a brief yields no finding": () => {
+    const lines = [
+      '## Behaviour',
+      '',
+      'The undo command restores the middle row.',
+      '',
+      '| operation | empty | exhausted | position | repeat | interleave | failure |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+      '| op | n/a | N/A | 1.1 | n/a | n/a | n/a |',
+    ];
+    assert.deepEqual(checkBriefBody(block(lines)), []);
+  },
+  "a real path outside a declaration still fires": () => {
+    const lines = [
+      '## Behaviour',
+      '',
+      'The redirect reads some/path.ts before it moves.',
+    ];
+    const findings = checkBriefBody(block(lines));
+    assert.deepEqual(outline(findings), [['PROSE_PATH', 3]]);
+    assert.match(findings[0].message, /some\/path\.ts/);
+  },
+});
+
 cases("the checker never throws on malformed input (+2)", {
   "the checker never throws on malformed input": () => {
   assert.deepEqual(checkTaskBlock(null), []);

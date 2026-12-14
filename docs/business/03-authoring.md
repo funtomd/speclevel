@@ -108,8 +108,11 @@ The heavy lane carries two structured tables beside the criteria. The `## Source
 `grill: Q<n>` from `grill.md`; an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED`
 at warn. Every requirement whose acceptance criteria mutate state carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
-are `n/a` or a behaviour with a named `(check: ...)` or `(observable: ...)` proof; a missing table or
-column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's
+are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference
+`(check: <criterion id>)` or `(observable: <text>)` — the full test citation lives once, on the
+criterion; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean
+heavy specification targets roughly 1800-2200 words and a light brief at most 550: cut duplication,
+never Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or grill Decisions. Every error code a contract's
 `## Errors` table declares must be named by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the
 requirement section. Derived state has one owning pure function or selector named in the contract,
 never a per-value special case and never a value computed twice.

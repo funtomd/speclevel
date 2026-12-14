@@ -1,5 +1,4 @@
-<!-- Appended under `## Fragments` of the named amendment. The first fenced block is the exact text
-as it stands today (before); the second is the exact text that replaces it (after). -->
+<!-- Under `## Fragments` of the named amendment: before is today's exact text, after replaces it. -->
 
 ### `<file>`
 
