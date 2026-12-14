@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -65,7 +66,8 @@ function lineOf(text, needle) {
   return text.slice(0, at).split('\n').length;
 }
 
-test('an input another task outputs in a later wave is critical', () => {
+cases("an input another task outputs in a later wave is critical (+2)", {
+  "an input another task outputs in a later wave is critical": () => {
   const text = doc(
     [
       [1, ['src/one.js'], ['src/out.js']],
@@ -80,9 +82,8 @@ test('an input another task outputs in a later wave is critical', () => {
   assert.equal(finding.line, lineOf(text, '- [ ] 1.'));
   assert.match(finding.message, /task 2/);
   assert.match(finding.message, /wave 1/);
-});
-
-test('an input another task of the same wave outputs is critical without an after edge', () => {
+},
+  "an input another task of the same wave outputs is critical without an after edge": () => {
   const text = doc(
     [
       [1, ['src/out.js'], []],
@@ -94,9 +95,8 @@ test('an input another task of the same wave outputs is critical without an afte
   const finding = only(checkForward({ text }));
   assert.equal(finding.code, 'GRAPH_FORWARD_CONSUMPTION');
   assert.equal(finding.line, lineOf(text, '- [ ] 2.'));
-});
-
-test('the same wave is clean when the consumer is declared after the producer', () => {
+},
+  "the same wave is clean when the consumer is declared after the producer": () => {
   const text = doc(
     [
       [1, ['src/out.js'], []],
@@ -110,9 +110,13 @@ test('the same wave is clean when the consumer is declared after the producer', 
   const tasks = parseTasks(text);
   const graph = parseGraph(text);
   assert.deepEqual(checkForward({ tasks, graph }), []);
+},
 });
 
-test('an input no task outputs is unowned and warned without a tree', () => {
+
+
+cases("an input no task outputs is unowned and warned without a tree (+2)", {
+  "an input no task outputs is unowned and warned without a tree": () => {
   const text = doc(
     [
       [1, ['src/out.js'], []],
@@ -125,9 +129,8 @@ test('an input no task outputs is unowned and warned without a tree', () => {
   assert.equal(finding.code, 'GRAPH_UNOWNED_INPUT');
   assert.equal(finding.severity, 'warn');
   assert.equal(finding.line, lineOf(text, '- [ ] 2.'));
-});
-
-test('an input the tree provides is owned and clean', () => {
+},
+  "an input the tree provides is owned and clean": () => {
   const text = doc(
     [
       [1, ['src/out.js'], []],
@@ -138,9 +141,8 @@ test('an input the tree provides is owned and clean', () => {
 
   const tree = createMemoryTree({ 'src/ghost.js': '' });
   assert.deepEqual(checkForward({ text, tree }), []);
-});
-
-test('a directory covers the paths beneath it in either direction', () => {
+},
+  "a directory covers the paths beneath it in either direction": () => {
   const outputDirectory = doc(
     [
       [1, ['src/checker/'], []],
@@ -158,7 +160,10 @@ test('a directory covers the paths beneath it in either direction', () => {
     { waves: [{ id: 0, tasks: ['1'] }, { id: 1, tasks: ['2'] }] },
   );
   assert.deepEqual(checkForward({ text: inputDirectory }), []);
+},
 });
+
+
 
 test('a task consuming its own output is not a finding', () => {
   const text = doc([[1, ['src/self.js'], ['src/self.js']]], { waves: [{ id: 0, tasks: ['1'] }] });

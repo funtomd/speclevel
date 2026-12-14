@@ -4,8 +4,10 @@
 // command's own path resolution, its output and its exit codes are exercised.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -99,14 +101,15 @@ function git(cwd, args) {
 }
 
 function lane(dir, args) {
-  return spawnSync(process.execPath, [CLI, 'lane', ...args], { cwd: dir, encoding: 'utf8' });
+  return runCli(['lane', ...args], { cwd: dir });
 }
 
 function jsonOf(result) {
   return JSON.parse(result.stdout.trim());
 }
 
-test('a light specification with no trigger prints the contract report and exits 0', () => {
+cases("a light specification with no trigger prints the contract report and exits 0 (+2)", {
+  "a light specification with no trigger prints the contract report and exits 0": () => {
   const dir = project({
     'specs/demo/brief.md': brief(),
     'specs/demo/evidence/1.json': evidence(['src/link.js', 'src/route.js']),
@@ -123,9 +126,8 @@ test('a light specification with no trigger prints the contract report and exits
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an understated specification still exits 0 and names the trigger and the code', () => {
+},
+  "an understated specification still exits 0 and names the trigger and the code": () => {
   const dir = project({
     'specs/demo/brief.md': brief(),
     'specs/demo/evidence/1.json': evidence(['src/billing/total.js']),
@@ -138,9 +140,8 @@ test('an understated specification still exits 0 and names the trigger and the c
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--json prints the one object the contract shows, with its keys', () => {
+},
+  "--json prints the one object the contract shows, with its keys": () => {
   const dir = project({
     'specs/demo/brief.md': brief(),
     'specs/demo/evidence/1.json': evidence(['src/link.js', 'src/route.js']),
@@ -169,9 +170,13 @@ test('--json prints the one object the contract shows, with its keys', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--base adds the paths the diff touches and the paths it deletes', () => {
+
+
+cases("--base adds the paths the diff touches and the paths it deletes (+2)", {
+  "--base adds the paths the diff touches and the paths it deletes": () => {
   const dir = project();
   try {
     git(dir, ['init', '-q']);
@@ -197,9 +202,8 @@ test('--base adds the paths the diff touches and the paths it deletes', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an unresolvable base ref is E_GIT at exit 2', () => {
+},
+  "an unresolvable base ref is E_GIT at exit 2": () => {
   const dir = project({ 'specs/demo/brief.md': brief() });
   try {
     git(dir, ['init', '-q']);
@@ -213,9 +217,8 @@ test('an unresolvable base ref is E_GIT at exit 2', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an unknown specification name is E_SPEC_NOT_FOUND at exit 2', () => {
+},
+  "an unknown specification name is E_SPEC_NOT_FOUND at exit 2": () => {
   const dir = project();
   try {
     const result = lane(dir, ['missing']);
@@ -225,4 +228,5 @@ test('an unknown specification name is E_SPEC_NOT_FOUND at exit 2', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

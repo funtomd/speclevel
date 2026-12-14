@@ -5,6 +5,7 @@
 // per check, because the report is the evidence of the check rather than a claim that it happened.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -257,7 +258,8 @@ async function invokePrinted(dir, tokens) {
   return { code: await runner(verb, args, { dir, out: sink.out }), stdout: sink.lines.join('') };
 }
 
-test('close runs the five checks and writes status done', async () => {
+cases("close runs the five checks and writes status done (+2)", {
+  "close runs the five checks and writes status done": async () => {
   const dir = cleanProject();
   try {
     const { code, stdout } = await command(dir, ['demo']);
@@ -277,9 +279,8 @@ test('close runs the five checks and writes status done', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('close refuses an open task with E_CLOSE_OPEN_TASKS, naming the first one', async () => {
+},
+  "close refuses an open task with E_CLOSE_OPEN_TASKS, naming the first one": async () => {
   const open = cleanProject({ tasks: TASKS_DONE.replace('- [x] 1.', '- [ ] 1.') });
   try {
     await refusal(open, ['demo'], 'E_CLOSE_OPEN_TASKS');
@@ -298,9 +299,8 @@ test('close refuses an open task with E_CLOSE_OPEN_TASKS, naming the first one',
   } finally {
     rmSync(claimed, { recursive: true, force: true });
   }
-});
-
-test('close refuses a done task with no evidence record with E_CLOSE_NO_EVIDENCE', async () => {
+},
+  "close refuses a done task with no evidence record with E_CLOSE_NO_EVIDENCE": async () => {
   const dir = cleanProject();
   try {
     rmSync(path.join(dir, 'specs', 'demo', 'evidence', '1.json'), { force: true });
@@ -315,9 +315,13 @@ test('close refuses a done task with no evidence record with E_CLOSE_NO_EVIDENCE
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('close refuses a specification its own check reports critical, with E_CLOSE_CHECK', async () => {
+
+
+cases("close refuses a specification its own check reports critical, with E_CLOSE_CHECK (+2)", {
+  "close refuses a specification its own check reports critical, with E_CLOSE_CHECK": async () => {
   const dir = cleanProject();
   try {
     rmSync(path.join(dir, 'specs', 'demo', 'grill.md'), { force: true });
@@ -331,12 +335,8 @@ test('close refuses a specification its own check reports critical, with E_CLOSE
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// An absent ledger never reaches this check: `review.md` is required from `approved` on, so the
-// mechanical check refuses it first (E_CLOSE_CHECK, proved beside this test). The advice names the one
-// form that closes from here, because `review --close` would be refused on a log whose round exists.
-test('close refuses a log with no closing round with E_CLOSE_NO_REVIEW', async () => {
+},
+  "close refuses a log with no closing round with E_CLOSE_NO_REVIEW": async () => {
   const dir = cleanProject({ review: review('spec-review', 'text') });
   try {
     const sink = capture();
@@ -349,9 +349,8 @@ test('close refuses a log with no closing round with E_CLOSE_NO_REVIEW', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('close refuses a specification with no review ledger with E_CLOSE_CHECK', async () => {
+},
+  "close refuses a specification with no review ledger with E_CLOSE_CHECK": async () => {
   const dir = cleanProject();
   try {
     rmSync(path.join(dir, 'specs', 'demo', 'review.md'), { force: true });
@@ -365,9 +364,16 @@ test('close refuses a specification with no review ledger with E_CLOSE_CHECK', a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('close refuses a closing review written by the last task\'s own author', async () => {
+// An absent ledger never reaches this check: `review.md` is required from `approved` on, so the
+// mechanical check refuses it first (E_CLOSE_CHECK, proved beside this test). The advice names the one
+// form that closes from here, because `review --close` would be refused on a log whose round exists.
+
+
+cases("close refuses a closing review written by the last task's own author (+2)", {
+  "close refuses a closing review written by the last task's own author": async () => {
   const dir = cleanProject({ review: review('alex') });
   try {
     const sink = capture();
@@ -381,9 +387,8 @@ test('close refuses a closing review written by the last task\'s own author', as
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the mechanical checks come before the review checks', async () => {
+},
+  "the mechanical checks come before the review checks": async () => {
   const dir = cleanProject({
     tasks: TASKS_DONE.replace('- [x] 1.', '- [ ] 1.'),
     review: review('spec-review', 'text'),
@@ -397,9 +402,8 @@ test('the mechanical checks come before the review checks', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('close --json prints the state it wrote and the five checks', async () => {
+},
+  "close --json prints the state it wrote and the five checks": async () => {
   const dir = cleanProject();
   try {
     const { code, stdout } = await command(dir, ['demo'], true);
@@ -413,9 +417,13 @@ test('close --json prints the state it wrote and the five checks', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('close, then ship: the commit is recorded only after the work is closed', async () => {
+
+
+cases("close, then ship: the commit is recorded only after the work is closed (+2)", {
+  "close, then ship: the commit is recorded only after the work is closed": async () => {
   const dir = cleanProject();
   try {
     await command(dir, ['demo']);
@@ -430,9 +438,8 @@ test('close, then ship: the commit is recorded only after the work is closed', a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('close on an unknown specification is E_SPEC_NOT_FOUND and an extra argument is E_USAGE', async () => {
+},
+  "close on an unknown specification is E_SPEC_NOT_FOUND and an extra argument is E_USAGE": async () => {
   const dir = cleanProject();
   try {
     await assert.rejects(closeRun('close', ['ghost'], { dir, out: () => {} }), (error) => {
@@ -451,9 +458,8 @@ test('close on an unknown specification is E_SPEC_NOT_FOUND and an extra argumen
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('close accepts a lane resolved from the bundled files or the configured default', async () => {
+},
+  "close accepts a lane resolved from the bundled files or the configured default": async () => {
   // With no `.speclevel/schema/`, both lane selectors resolve from the bundled files, as `check` does.
   const declared = cleanProject({ intent: INTENT.replace('kind: heavy', 'kind: heavy\nworkflow: heavy') });
   const configured = cleanProject();
@@ -465,11 +471,15 @@ test('close accepts a lane resolved from the bundled files or the configured def
   } finally {
     for (const dir of [declared, configured]) rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The round parser is the one reading this unit adds to `review.md`: the two fields of a closing
 // round, and the default kind of a round written before the rule.
-test('a round with no kind reads text, and a closing round needs its reviewer', async () => {
+cases("a round with no kind reads text, and a closing round needs its reviewer (+2)", {
+  "a round with no kind reads text, and a closing round needs its reviewer": async () => {
   const { parseClosures } = await import('../../src/commands/close.js');
   const text = `## Round 1 — 2026-12-08 — spec-review
 
@@ -485,11 +495,8 @@ test('a round with no kind reads text, and a closing round needs its reviewer', 
   assert.equal(rounds[0].kind, 'text');
   assert.equal(rounds[1].kind, 'close');
   assert.equal(rounds[1].reviewer, 'agent-2');
-});
-
-// The owner's exception for one session: the closing round the author wrote carries its own reason,
-// and `close` accepts it only when it is asked for and repeats the same words.
-test('--self-review closes on a stamped round when the reason agrees', async () => {
+},
+  "--self-review closes on a stamped round when the reason agrees": async () => {
   const dir = cleanProject({ review: review('alex', 'close', 'one session, no second agent was reachable') });
   try {
     const { code, stdout } = await command(dir, [
@@ -501,9 +508,8 @@ test('--self-review closes on a stamped round when the reason agrees', async () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a stamped round written by the author still refuses without --self-review', async () => {
+},
+  "a stamped round written by the author still refuses without --self-review": async () => {
   const dir = cleanProject({ review: review('alex', 'close', 'one session') });
   try {
     const sink = capture();
@@ -516,11 +522,17 @@ test('a stamped round written by the author still refuses without --self-review'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The owner's exception for one session: the closing round the author wrote carries its own reason,
+// and `close` accepts it only when it is asked for and repeats the same words.
+
 
 // The defect the cell measured: the printed advice named `review --close`, which that same call
 // refuses because the closing round already exists. Each line is invoked here as printed.
-test('every printed run: line is a command the next call accepts', async () => {
+cases("every printed run: line is a command the next call accepts (+2)", {
+  "every printed run: line is a command the next call accepts": async () => {
   const noRound = cleanProject({ review: review('spec-review', 'text') });
   try {
     let tokens;
@@ -550,11 +562,8 @@ test('every printed run: line is a command the next call accepts', async () => {
   } finally {
     rmSync(authorRound, { recursive: true, force: true });
   }
-});
-
-// The wall the bench hit: a round the author wrote had to be edited by hand before `close` would
-// take it. The flag writes its own stamp into that round, so one command closes.
-test('--self-review stamps the round the author wrote and closes', async () => {
+},
+  "--self-review stamps the round the author wrote and closes": async () => {
   const dir = cleanProject({ review: review('alex') });
   try {
     const { code, stdout } = await command(dir, [
@@ -571,12 +580,8 @@ test('--self-review stamps the round the author wrote and closes', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The second wall of the same cell: a specification with no closing round at all was closed by two
-// commands, and the first refusal named the second. The flag writes the round itself, so one call
-// closes from either state.
-test('--self-review with no closing round writes the round and closes in one call', async () => {
+},
+  "--self-review with no closing round writes the round and closes in one call": async () => {
   const dir = cleanProject({ review: review('spec-review', 'text') });
   try {
     const { code, stdout } = await command(dir, [
@@ -596,11 +601,20 @@ test('--self-review with no closing round writes the round and closes in one cal
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The wall the bench hit: a round the author wrote had to be edited by hand before `close` would
+// take it. The flag writes its own stamp into that round, so one command closes.
+
+// The second wall of the same cell: a specification with no closing round at all was closed by two
+// commands, and the first refusal named the second. The flag writes the round itself, so one call
+// closes from either state.
 
 // The record the one call writes is the record `check --strict` fails on, so a project that forbids
 // self-closing keeps the switch it already has.
-test('the round --self-review writes is the record check --strict reports', async () => {
+cases("the round --self-review writes is the record check --strict reports (+2)", {
+  "the round --self-review writes is the record check --strict reports": async () => {
   const dir = cleanProject({ review: review('spec-review', 'text') });
   try {
     await command(dir, ['demo', '--self-review', '--reason', 'one session']);
@@ -615,9 +629,8 @@ test('the round --self-review writes is the record check --strict reports', asyn
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--self-review refuses a reason that disagrees with the round, never picking one', async () => {
+},
+  "--self-review refuses a reason that disagrees with the round, never picking one": async () => {
   const dir = cleanProject({ review: review('alex', 'close', 'one session') });
   try {
     const sink = capture();
@@ -635,9 +648,8 @@ test('--self-review refuses a reason that disagrees with the round, never pickin
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--self-review needs a reason, and --reason needs --self-review', async () => {
+},
+  "--self-review needs a reason, and --reason needs --self-review": async () => {
   for (const argv of [
     ['demo', '--self-review'],
     ['demo', '--self-review', '--reason', '  '],
@@ -657,4 +669,5 @@ test('--self-review needs a reason, and --reason needs --self-review', async () 
       rmSync(dir, { recursive: true, force: true });
     }
   }
+},
 });

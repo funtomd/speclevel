@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { severityOf } from '../../src/findings.js';
@@ -18,15 +19,15 @@ function pairs(findings) {
   return findings.map((finding) => [finding.code, finding.file, finding.line]);
 }
 
-test('REF_PATTERN captures the slug of a marker', () => {
+cases("REF_PATTERN captures the slug of a marker (+2)", {
+  "REF_PATTERN captures the slug of a marker": () => {
   assert.equal(REF_PATTERN.exec('// spec: store-admin')[1], 'store-admin');
   assert.equal(REF_PATTERN.exec('/* spec: ab */')[1], 'ab');
   assert.equal(REF_PATTERN.test('myspec: alpha'), false);
   assert.equal(REF_PATTERN.test('spec: Alpha'), false);
   assert.equal(REF_PATTERN.test('spec: '), false);
-});
-
-test('scanTree reports every marker with its 1-based line and skips excluded paths', () => {
+},
+  "scanTree reports every marker with its 1-based line and skips excluded paths": () => {
   const tree = createMemoryTree({
     'src/a.js': '// spec: alpha\n\nconst x = 1; // spec: ghost\n',
     'src/b.js': 'const y = 2;\n// spec: old\n',
@@ -47,17 +48,20 @@ test('scanTree reports every marker with its 1-based line and skips excluded pat
     { file: 'src/a.js', line: 3, name: 'ghost' },
     { file: 'src/b.js', line: 2, name: 'old' },
   ]);
-});
-
-test('a marker naming no specification is REF_UNKNOWN_SPEC at critical', () => {
+},
+  "a marker naming no specification is REF_UNKNOWN_SPEC at critical": () => {
   const tree = createMemoryTree({ 'src/a.js': 'const a = 1;\n// spec: ghost\n' });
   const findings = checkRefs({ tree, specs: SPECS });
 
   assert.deepEqual(pairs(findings), [['REF_UNKNOWN_SPEC', 'src/a.js', 2]]);
   assert.equal(findings[0].severity, 'critical');
+},
 });
 
-test('a marker naming an archived specification is REF_ARCHIVED_SPEC at warn', () => {
+
+
+cases("a marker naming an archived specification is REF_ARCHIVED_SPEC at warn (+2)", {
+  "a marker naming an archived specification is REF_ARCHIVED_SPEC at warn": () => {
   const tree = createMemoryTree({ 'src/a.js': '// spec: old\n' });
   const findings = checkRefs({ tree, specs: SPECS });
 
@@ -65,14 +69,12 @@ test('a marker naming an archived specification is REF_ARCHIVED_SPEC at warn', (
   assert.equal(findings[0].severity, 'warn');
   assert.equal(findings[0].file, 'src/a.js');
   assert.equal(findings[0].line, 1);
-});
-
-test('a marker naming a live specification yields nothing', () => {
+},
+  "a marker naming a live specification yields nothing": () => {
   const tree = createMemoryTree({ 'src/a.js': '// spec: alpha\n' });
   assert.deepEqual(checkRefs({ tree, specs: SPECS }), []);
-});
-
-test('the same marker in two files yields two findings ordered by file then line', () => {
+},
+  "the same marker in two files yields two findings ordered by file then line": () => {
   const tree = createMemoryTree({
     'src/z.js': '// spec: ghost\n',
     'src/a.js': 'const a = 1;\n// spec: ghost\n',
@@ -82,9 +84,13 @@ test('the same marker in two files yields two findings ordered by file then line
     ['REF_UNKNOWN_SPEC', 'src/a.js', 2],
     ['REF_UNKNOWN_SPEC', 'src/z.js', 1],
   ]);
+},
 });
 
-test('line numbers are the marker line inside each file', () => {
+
+
+cases("line numbers are the marker line inside each file (+2)", {
+  "line numbers are the marker line inside each file": () => {
   const tree = createMemoryTree({
     'src/a.js': 'one\ntwo\n// spec: ghost\n',
     'src/b.js': '// spec: old\n',
@@ -94,9 +100,8 @@ test('line numbers are the marker line inside each file', () => {
     ['REF_UNKNOWN_SPEC', 'src/a.js', 3],
     ['REF_ARCHIVED_SPEC', 'src/b.js', 1],
   ]);
-});
-
-test('a marker under specs/ is never a source reference', () => {
+},
+  "a marker under specs/ is never a source reference": () => {
   const only = createMemoryTree({ 'specs/alpha/tasks.md': '// spec: ghost\n' });
   assert.deepEqual(codes(checkRefs({ tree: only, specs: SPECS })), ['REF_NONE_FOUND']);
 
@@ -105,37 +110,41 @@ test('a marker under specs/ is never a source reference', () => {
     'src/a.js': '// spec: alpha\n',
   });
   assert.deepEqual(checkRefs({ tree: mixed, specs: SPECS }), []);
-});
-
-test('a marker in a dot-directory is skipped', () => {
+},
+  "a marker in a dot-directory is skipped": () => {
   const tree = createMemoryTree({
     '.hidden/x.js': '// spec: ghost\n',
     'src/a.js': '// spec: alpha\n',
   });
   assert.deepEqual(checkRefs({ tree, specs: SPECS }), []);
+},
 });
 
-test('a binary file holding the marker text is skipped', () => {
+
+
+cases("a binary file holding the marker text is skipped (+2)", {
+  "a binary file holding the marker text is skipped": () => {
   const tree = createMemoryTree({ 'src/logo.js': 'sphere\u0000// spec: ghost\n' });
   assert.deepEqual(codes(checkRefs({ tree, specs: SPECS })), ['REF_NONE_FOUND']);
-});
-
-test('an empty tree reports REF_NONE_FOUND at info with no file and no line', () => {
+},
+  "an empty tree reports REF_NONE_FOUND at info with no file and no line": () => {
   const findings = checkRefs({ tree: createMemoryTree(), specs: SPECS });
 
   assert.deepEqual(codes(findings), ['REF_NONE_FOUND']);
   assert.equal(findings[0].severity, 'info');
   assert.equal(findings[0].file, null);
   assert.equal(findings[0].line, null);
-});
-
-test('the discover result is accepted in place of the specs array', () => {
+},
+  "the discover result is accepted in place of the specs array": () => {
   const tree = createMemoryTree({ 'src/a.js': '// spec: old\n' });
   const discoverResult = { specs: SPECS, ignored: [], findings: [] };
 
   assert.deepEqual(codes(checkRefs({ tree, specs: discoverResult })), ['REF_ARCHIVED_SPEC']);
   assert.deepEqual(codes(checkRefs({ tree, specs: [] })), ['REF_UNKNOWN_SPEC']);
+},
 });
+
+
 
 test('every finding takes its severity from the catalogue', () => {
   const tree = createMemoryTree({

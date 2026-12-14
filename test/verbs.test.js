@@ -14,8 +14,10 @@
 // line.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../test-support/cli.js';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -33,7 +35,7 @@ const SRC_DIR = new URL('../src/', import.meta.url);
 const CLI = fileURLToPath(new URL('../bin/speclevel.js', import.meta.url));
 
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, '--dir', dir, ...args], { encoding: 'utf8' });
+  return runCli(['--dir', dir, ...args], { cwd: dir });
 }
 
 // The contract's own verb table. The specification is a planning artefact and not source: a
@@ -144,7 +146,8 @@ test('every shipped row is the contract\'s row, field by field', {
   }
 });
 
-test('every row carries the shape the dispatch and --help read', () => {
+cases("every row carries the shape the dispatch and --help read (+2)", {
+  "every row carries the shape the dispatch and --help read": () => {
   for (const row of verbRows()) {
     assert.equal(typeof row.verb, 'string', 'verb');
     assert.equal(typeof row.command, 'string', `${row.verb}: command`);
@@ -161,20 +164,8 @@ test('every row carries the shape the dispatch and --help read', () => {
     assert.equal(typeof row.module, 'string', `${row.verb}: module`);
     assert.notEqual(row.module, '', `${row.verb}: module`);
   }
-});
-
-// The recording verb's row is compared with its own contract, not with the verb-surface table: the
-// record contract states its interface as one line. Its absence from the bundled `default` profile
-// would be `PROFILE_UNREACHABLE_VERB` at critical, so the profile is asserted here too.
-const RECORD_CONTRACT = (() => {
-  try {
-    return readFileSync(new URL('../specs/schema-profiles-explore/contracts/record.md', import.meta.url), 'utf8');
-  } catch {
-    return null;
-  }
-})();
-
-test('the record row is the record contract\'s interface and the default profile lists it', () => {
+},
+  "the record row is the record contract's interface and the default profile lists it": () => {
   const row = findVerb('record');
   assert.ok(row, 'the table carries the recording verb');
   assert.equal(row.module, './commands/record.js');
@@ -190,12 +181,8 @@ test('the record row is the record contract\'s interface and the default profile
     readFileSync(new URL('../assets/profiles/default.json', import.meta.url), 'utf8'),
   );
   assert.ok(profile.verbs.includes('record'), 'the bundled default profile hides the recording verb');
-});
-
-// The row the surface contract reserved now ships with its command. Both forms are one row — the
-// dispatcher splits on the command token, so `apply` is a sub-token and never a second row — and the
-// flag list and the usage string are the row's exact shape.
-test('the retro row carries both forms and the flags its command reads', () => {
+},
+  "the retro row carries both forms and the flags its command reads": () => {
   const row = findVerb('retro');
   assert.ok(row, 'the table carries the retro row');
   assert.equal(row.usage, 'retro <spec>');
@@ -205,13 +192,31 @@ test('the retro row carries both forms and the flags its command reads', () => {
   assert.equal(row.skill, null, 'the verb calls no model');
   assert.match(row.argument, /apply/);
   assert.equal(verbCommands().filter((command) => command === 'retro').length, 1);
+},
 });
+
+// The recording verb's row is compared with its own contract, not with the verb-surface table: the
+// record contract states its interface as one line. Its absence from the bundled `default` profile
+// would be `PROFILE_UNREACHABLE_VERB` at critical, so the profile is asserted here too.
+const RECORD_CONTRACT = (() => {
+  try {
+    return readFileSync(new URL('../specs/schema-profiles-explore/contracts/record.md', import.meta.url), 'utf8');
+  } catch {
+    return null;
+  }
+})();
+
+
+// The row the surface contract reserved now ships with its command. Both forms are one row — the
+// dispatcher splits on the command token, so `apply` is a sub-token and never a second row — and the
+// flag list and the usage string are the row's exact shape.
 
 // The defect this case exists for: the row's `flags` are what the boundary accepts
 // (`collectCommandArgs`), so a flag the command itself parses still fails at the door unless the row
 // declares it. The run is the real binary on a throwaway project, exactly as README and the skill
 // prescribe it, and the frontmatter proves it reached the command.
-test('the real CLI reaches record with --agreed-by and writes the attestation', () => {
+cases("the real CLI reaches record with --agreed-by and writes the attestation (+2)", {
+  "the real CLI reaches record with --agreed-by and writes the attestation": () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-record-cli-'));
   try {
     mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
@@ -244,25 +249,16 @@ test('the real CLI reaches record with --agreed-by and writes the attestation', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The defect this file exists to catch: a row whose `module` names a file that does not exist
-// advertises a verb `--help` lists and the dispatch answers `E_INTERNAL` for. Every row is checked
-// against the disk and loaded, so a dead row can never pass again. A verb that dispatches to a skill
-// still ships the module that measures its door and prints the dispatch line, so there is no
-// module-less row: that shape is the fault the dispatch reports.
-test('every row names a module on disk that exports run()', async () => {
+},
+  "every row names a module on disk that exports run()": async () => {
   for (const row of verbRows()) {
     const moduleUrl = new URL(row.module, SRC_DIR);
     assert.ok(existsSync(fileURLToPath(moduleUrl)), `${row.verb}: ${row.module} does not exist`);
     const loaded = await import(moduleUrl.href);
     assert.equal(typeof loaded.run, 'function', `${row.verb}: ${row.module} exports no run()`);
   }
-});
-
-// The set the dispatch advertises is the table's set: every command resolves through `findVerb`,
-// and `--help` — which the dispatch renders from the table it accepts — lists exactly those.
-test('the table\'s verb set is the dispatch\'s set', () => {
+},
+  "the table's verb set is the dispatch's set": () => {
   const commands = verbCommands();
   assert.ok(commands.length >= 15, 'the table lists too few commands to check');
   assert.equal(new Set(commands).size, commands.length, 'a command token repeats');
@@ -278,9 +274,20 @@ test('the table\'s verb set is the dispatch\'s set', () => {
     }
   }
   assert.deepEqual(advertised, commands, 'the dispatch advertises a command the table does not carry');
+},
 });
 
-test('the command tokens are unique and an alias resolves to its own row', () => {
+// The defect this file exists to catch: a row whose `module` names a file that does not exist
+// advertises a verb `--help` lists and the dispatch answers `E_INTERNAL` for. Every row is checked
+// against the disk and loaded, so a dead row can never pass again. A verb that dispatches to a skill
+// still ships the module that measures its door and prints the dispatch line, so there is no
+// module-less row: that shape is the fault the dispatch reports.
+
+// The set the dispatch advertises is the table's set: every command resolves through `findVerb`,
+// and `--help` — which the dispatch renders from the table it accepts — lists exactly those.
+
+cases("the command tokens are unique and an alias resolves to its own row (+2)", {
+  "the command tokens are unique and an alias resolves to its own row": () => {
   const rows = verbRows();
   const commands = rows.map((row) => row.command);
   assert.equal(new Set(commands).size, commands.length, 'a command token repeats');
@@ -297,11 +304,8 @@ test('the command tokens are unique and an alias resolves to its own row', () =>
   };
   assert.equal(findVerb(alias, aliased), findVerb('init', aliased), 'the alias and the verb are one row');
   assert.equal(findVerb('init', aliased).command, 'init');
-});
-
-// The three authoring rows this block owes: each names the author, and each ships the module that
-// measures its own door before printing the skill line.
-test('the three authoring rows name the skill each one opens', () => {
+},
+  "the three authoring rows name the skill each one opens": () => {
   for (const command of ['spec', 'task', 'fix']) {
     const row = findVerb(command);
     assert.ok(row, `the table carries the ${command} row`);
@@ -314,14 +318,8 @@ test('the three authoring rows name the skill each one opens', () => {
   assert.equal(findVerb('fix').door, 'red-command');
   assert.match(findVerb('task').preconditions, /lane verdict is light/);
   assert.match(findVerb('fix').artifact, /diagnosis/);
-});
-
-// A row advertises the flags its command reads and nothing else: `src/cli.js` takes a row's `flags`
-// as the set it accepts, so a flag listed here and read nowhere is an advertisement the binary
-// accepts and then ignores. `spec` never read `--force`, and `task` reads no file at all, so neither
-// is carried; the boundary answers each with a usage error instead of passing it to a command that
-// would drop it.
-test('the authoring rows advertise only the flags their commands honour', () => {
+},
+  "the authoring rows advertise only the flags their commands honour": () => {
   assert.deepEqual(findVerb('spec').flags, ['--specs-dir'], 'spec reads its own --specs-dir');
   assert.deepEqual(findVerb('task').flags, [], 'task reads no flag of its own');
 
@@ -339,7 +337,17 @@ test('the authoring rows advertise only the flags their commands honour', () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The three authoring rows this block owes: each names the author, and each ships the module that
+// measures its own door before printing the skill line.
+
+// A row advertises the flags its command reads and nothing else: `src/cli.js` takes a row's `flags`
+// as the set it accepts, so a flag listed here and read nowhere is an advertisement the binary
+// accepts and then ignores. `spec` never read `--force`, and `task` reads no file at all, so neither
+// is carried; the boundary answers each with a usage error instead of passing it to a command that
+// would drop it.
 
 // The other half of the same advertisement: a row that lists `--specs-dir` must read it, because a
 // flag the binary accepts and then ignores is the same lie as a flag it never reads. The project
@@ -347,7 +355,8 @@ test('the authoring rows advertise only the flags their commands honour', () => 
 // only answer from the flag: `spec` refuses the approved specification it finds there and `fix`
 // prints the dispatch line for the brief whose failing command it reads there. Without the flag the
 // same two calls answer the opposite way, which is what proves the flag is what changed the answer.
-test('the authoring commands read --specs-dir instead of ignoring it', () => {
+cases("the authoring commands read --specs-dir instead of ignoring it (+2)", {
+  "the authoring commands read --specs-dir instead of ignoring it": () => {
   const dir = project('docs/specs');
   try {
     const covered = cli(dir, ['spec', 'fix-redirect', '--specs-dir', 'docs/specs']);
@@ -371,12 +380,8 @@ test('the authoring commands read --specs-dir instead of ignoring it', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The `go` row ships with its module, so both the verb and its alias are verbs of the table: the
-// dispatch accepts each and answers its own command's usage error, and `implement` resolves to the
-// one `go` row rather than to a line whose skill nobody can load.
-test('go and implement are verbs of the table, and the alias is the same row', async () => {
+},
+  "go and implement are verbs of the table, and the alias is the same row": async () => {
   assert.equal(findVerb('implement'), findVerb('go'));
   assert.equal(findVerb('go').skill, 'speclevel-execute');
   assert.equal(findVerb('go').module, './commands/go.js');
@@ -388,12 +393,8 @@ test('go and implement are verbs of the table, and the alias is the same row', a
     assert.equal(written.out, '');
     assert.match(written.err, /^E_USAGE: missing <spec>$/m);
   }
-});
-
-// An authoring verb validates its argument before it measures anything, because a command that has
-// begun must not start a conversation and a line with no subject names nothing to load the skill
-// for. The refusal names the row's own argument.
-test('an authoring verb with no argument is a usage error at exit 2', async () => {
+},
+  "an authoring verb with no argument is a usage error at exit 2": async () => {
   for (const [command, argument] of [['spec', '<spec>'], ['task', '<ticket>'], ['fix', '<ticket>']]) {
     const written = { out: '', err: '' };
     const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
@@ -402,12 +403,22 @@ test('an authoring verb with no argument is a usage error at exit 2', async () =
     assert.equal(written.out, '');
     assert.match(written.err, new RegExp(`^E_USAGE: missing ${argument}$`, 'm'));
   }
+},
 });
+
+// The `go` row ships with its module, so both the verb and its alias are verbs of the table: the
+// dispatch accepts each and answers its own command's usage error, and `implement` resolves to the
+// one `go` row rather than to a line whose skill nobody can load.
+
+// An authoring verb validates its argument before it measures anything, because a command that has
+// begun must not start a conversation and a line with no subject names nothing to load the skill
+// for. The refusal names the row's own argument.
 
 // The door of `spec` (`contracts/cli.md`, "The door"): an approved or a shipped specification
 // already covers the slug, so the verb refuses with `R_SPEC_EXISTS`, exits 1 and writes nothing; a
 // slug no approved specification covers dispatches to the author.
-test('spec refuses an approved or a shipped specification and dispatches for a free slug', () => {
+cases("spec refuses an approved or a shipped specification and dispatches for a free slug (+2)", {
+  "spec refuses an approved or a shipped specification and dispatches for a free slug": () => {
   const dir = project();
   try {
     const refused = cli(dir, ['spec', 'fix-redirect']);
@@ -440,13 +451,8 @@ test('spec refuses an approved or a shipped specification and dispatches for a f
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The door of `task` reads the request it was given (`contracts/cli.md`, "The door"): the request's
-// own words are the fact this command can measure, so a request that names a migration refuses with
-// `R_HEAVY_TRIGGER` at exit 1, naming the trigger and the `spec` verb. The words are the shape
-// `laneFacts` measures, so this door and the door of `raise --kind light` read one trigger table.
-test('task refuses a request whose words fire a heavy trigger', () => {
+},
+  "task refuses a request whose words fire a heavy trigger": () => {
   const dir = project();
   try {
     const refused = cli(dir, ['task', 'migration of users']);
@@ -458,11 +464,8 @@ test('task refuses a request whose words fire a heavy trigger', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The other side of the same door: a request whose words fire nothing heavy still dispatches, so
-// reading the request did not turn the verb into a wall.
-test('task dispatches a request that names nothing heavy', () => {
+},
+  "task dispatches a request that names nothing heavy": () => {
   const dir = project();
   try {
     const printed = cli(dir, ['task', 'small change to the copy']);
@@ -472,12 +475,22 @@ test('task dispatches a request that names nothing heavy', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The door of `task` reads the request it was given (`contracts/cli.md`, "The door"): the request's
+// own words are the fact this command can measure, so a request that names a migration refuses with
+// `R_HEAVY_TRIGGER` at exit 1, naming the trigger and the `spec` verb. The words are the shape
+// `laneFacts` measures, so this door and the door of `raise --kind light` read one trigger table.
+
+// The other side of the same door: a request whose words fire nothing heavy still dispatches, so
+// reading the request did not turn the verb into a wall.
 
 // The door of `fix` (`contracts/brief.md`, "The diagnostic block"): a defect proves itself first,
 // so a brief that records no failing command is `R_NO_RED_COMMAND` at exit 1, and one that records
 // the command and its non-zero exit dispatches.
-test('fix refuses a brief with no failing command and dispatches when one is recorded', () => {
+cases("fix refuses a brief with no failing command and dispatches when one is recorded (+2)", {
+  "fix refuses a brief with no failing command and dispatches when one is recorded": () => {
   const dir = project();
   try {
     const absent = cli(dir, ['fix', 'fix-redirect']);
@@ -493,6 +506,33 @@ test('fix refuses a brief with no failing command and dispatches when one is rec
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "spec answers --json with the result object and nothing else": () => {
+  const dir = project();
+  try {
+    assert.deepEqual(authoringJson(dir, 'spec', 'billing'), {
+      event: 'result',
+      command: 'spec',
+      argument: 'billing',
+      skill: 'speclevel-author',
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "task answers --json with the result object and nothing else": () => {
+  const dir = project();
+  try {
+    assert.deepEqual(authoringJson(dir, 'task', 'small change to the copy'), {
+      event: 'result',
+      command: 'task',
+      argument: 'small change to the copy',
+      skill: 'speclevel-author',
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
 
 // `--json` replaces the whole output of a dispatching verb (`contracts/cli.md`: "A verb that
@@ -510,35 +550,10 @@ function authoringJson(dir, command, argument) {
   return payload;
 }
 
-test('spec answers --json with the result object and nothing else', () => {
-  const dir = project();
-  try {
-    assert.deepEqual(authoringJson(dir, 'spec', 'billing'), {
-      event: 'result',
-      command: 'spec',
-      argument: 'billing',
-      skill: 'speclevel-author',
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
-test('task answers --json with the result object and nothing else', () => {
-  const dir = project();
-  try {
-    assert.deepEqual(authoringJson(dir, 'task', 'small change to the copy'), {
-      event: 'result',
-      command: 'task',
-      argument: 'small change to the copy',
-      skill: 'speclevel-author',
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
-test('fix answers --json with the result object and nothing else', () => {
+cases("fix answers --json with the result object and nothing else (+2)", {
+  "fix answers --json with the result object and nothing else": () => {
   const dir = project();
   try {
     assert.deepEqual(authoringJson(dir, 'fix', 'redirect-bug'), {
@@ -550,12 +565,8 @@ test('fix answers --json with the result object and nothing else', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The door is measured before any output, so a refused call prints the refusal and not the object:
-// a consumer that asks for `--json` must not read a result object for a call the verb did not
-// perform, and the refusal keeps its own line, its own code and its exit 1.
-test('a refused authoring call prints the refusal under --json, not the object', () => {
+},
+  "a refused authoring call prints the refusal under --json, not the object": () => {
   const dir = project();
   try {
     const printed = cli(dir, ['spec', 'fix-redirect', '--json']);
@@ -566,9 +577,8 @@ test('a refused authoring call prints the refusal under --json, not the object',
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the table is the only list the dispatch reads: an unknown verb lists it', async () => {
+},
+  "the table is the only list the dispatch reads: an unknown verb lists it": async () => {
   const written = { out: '', err: '' };
   const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
   const code = await main(['frobnicate'], { io });
@@ -578,7 +588,13 @@ test('the table is the only list the dispatch reads: an unknown verb lists it', 
   for (const command of verbCommands()) {
     assert.ok(written.err.includes(command), `the verb list omits ${command}`);
   }
+},
 });
+
+// The door is measured before any output, so a refused call prints the refusal and not the object:
+// a consumer that asks for `--json` must not read a result object for a call the verb did not
+// perform, and the refusal keeps its own line, its own code and its exit 1.
+
 
 // A throwaway project, so the bare call has a state of its own and never reads the repository. The
 // specification root is a parameter, so a test can place the same three specifications under a
@@ -644,7 +660,8 @@ function project(specsDir = 'specs') {
   return dir;
 }
 
-test('a bare call prints the usage and one summary line per specification, and exits 0', async () => {
+cases("a bare call prints the usage and one summary line per specification, and exits 0 (+2)", {
+  "a bare call prints the usage and one summary line per specification, and exits 0": async () => {
   const dir = project();
   try {
     const written = { out: '', err: '' };
@@ -660,9 +677,8 @@ test('a bare call prints the usage and one summary line per specification, and e
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a bad argument is a usage error at exit 2, never a question', async () => {
+},
+  "a bad argument is a usage error at exit 2, never a question": async () => {
   const written = { out: '', err: '' };
   const io = { out: (text) => { written.out += text; }, err: (text) => { written.err += text; } };
   const code = await main(['raise', 'billing'], { io });
@@ -670,31 +686,31 @@ test('a bad argument is a usage error at exit 2, never a question', async () => 
   assert.equal(written.out, '');
   assert.match(written.err, /^E_USAGE: missing --kind/);
   assert.equal(written.err.includes('?'), false, 'a usage error must not ask');
-});
-
-// The surface promises what task 3 ships: `status` reports without a state, `start` hands out the
-// batch it opens, and the three states a verb owns are named by the rows of the verbs that write
-// them. The table is the contract's own text, so the row comparison above is the proof; these two
-// probe the command surface the rows now describe.
-test('the status row carries the report form and the optional approver', () => {
+},
+  "the status row carries the report form and the optional approver": () => {
   const row = findVerb('status');
   assert.equal(row.usage, 'status [<spec> [<state>]]');
   assert.deepEqual(row.exit, [0, 1, 2]);
   assert.ok(row.flags.includes('--agreed-by'), 'status does not accept --agreed-by');
   assert.equal(row.flags.includes('--agreed-words'), false, 'status must not accept --agreed-words');
+},
 });
+
+
+// The surface promises what task 3 ships: `status` reports without a state, `start` hands out the
+// batch it opens, and the three states a verb owns are named by the rows of the verbs that write
+// them. The table is the contract's own text, so the row comparison above is the proof; these two
+// probe the command surface the rows now describe.
 
 // The `start` row carries the batch the command prints; the empty form and the JSON object are the
 // same row's artifact.
-test('the start row promises the work batch it prints', () => {
+cases("the start row promises the work batch it prints (+2)", {
+  "the start row promises the work batch it prints": () => {
   const row = findVerb('start');
   assert.match(row.artifact, /work batch/);
   assert.match(row.preconditions, /task plan/);
-});
-
-// The three read verbs of amendment 003: each row names the module that honours it, the exits its
-// contract states, and the skill only `review` dispatches to.
-test('the list, show and review rows ship with the commands that honour them', () => {
+},
+  "the list, show and review rows ship with the commands that honour them": () => {
   const list = findVerb('list');
   assert.equal(list.module, './commands/list.js');
   assert.deepEqual(list.exit, [0, 2]);
@@ -711,9 +727,8 @@ test('the list, show and review rows ship with the commands that honour them', (
   assert.deepEqual(review.exit, [0, 1, 2]);
   assert.match(review.preconditions, /grilled/);
   assert.match(review.preconditions, /in-progress/);
-});
-
-test('the next and close rows ship with the commands that honour them', () => {
+},
+  "the next and close rows ship with the commands that honour them": () => {
   const next = findVerb('next');
   assert.equal(next.module, './commands/next.js');
   assert.deepEqual(next.exit, [0, 2]);
@@ -722,7 +737,12 @@ test('the next and close rows ship with the commands that honour them', () => {
   assert.deepEqual(close.exit, [0, 1, 2]);
   assert.match(close.artifact, /status: done/);
   assert.match(findVerb('ship').usage, /--commit/);
+},
 });
+
+// The three read verbs of amendment 003: each row names the module that honours it, the exits its
+// contract states, and the skill only `review` dispatches to.
+
 
 // The door is a pure function of a row and the state a command measured. Only `raise` has both a
 // shipped row and a command today, and its refusal is proved through the command's own CLI path in
@@ -732,7 +752,8 @@ function doorRow(command, rule) {
   return { verb: command, command, door: rule };
 }
 
-test('the door refuses an approved or shipped specification with R_SPEC_EXISTS', () => {
+cases("the door refuses an approved or shipped specification with R_SPEC_EXISTS (+2)", {
+  "the door refuses an approved or shipped specification with R_SPEC_EXISTS": () => {
   const row = doorRow('spec', 'spec-exists');
   assert.equal(door(row, { slug: 'billing', coveredBy: { status: 'approved' } }).code, 'R_SPEC_EXISTS');
   assert.equal(door(row, { slug: 'billing', coveredBy: { status: 'shipped' } }).code, 'R_SPEC_EXISTS');
@@ -741,9 +762,8 @@ test('the door refuses an approved or shipped specification with R_SPEC_EXISTS',
   assert.match(refusal.fix, /^speclevel raise billing --kind scope-change/);
   assert.equal(door(row, { slug: 'billing', coveredBy: { status: 'grilled' } }), null);
   assert.equal(door(row, { slug: 'billing' }), null);
-});
-
-test('the door refuses a light target while a trigger fires, naming its rows and the spec verb', () => {
+},
+  "the door refuses a light target while a trigger fires, naming its rows and the spec verb": () => {
   const task = doorRow('task', 'heavy-trigger');
   const refusal = door(task, { slug: 'billing', triggers: [{ id: 'contract' }, { id: 'money' }] });
   assert.equal(refusal.code, 'R_HEAVY_TRIGGER');
@@ -757,14 +777,16 @@ test('the door refuses a light target while a trigger fires, naming its rows and
   const light = door(raise, { slug: 'billing', kind: 'light', triggers: [{ id: 'contract' }] });
   assert.equal(light.code, 'R_HEAVY_TRIGGER');
   assert.match(light.fix, /--kind heavy/);
-});
-
-test('the door refuses a defect with no failing command recorded, with R_NO_RED_COMMAND', () => {
+},
+  "the door refuses a defect with no failing command recorded, with R_NO_RED_COMMAND": () => {
   const row = doorRow('fix', 'red-command');
   assert.equal(door(row, { slug: 'ghost' }).code, 'R_NO_RED_COMMAND');
   assert.equal(door(row, { slug: 'ghost', redCommand: { exit: 0 } }).code, 'R_NO_RED_COMMAND');
   assert.equal(door(row, { slug: 'ghost', redCommand: { command: 'npm test', exit: 1 } }), null);
+},
 });
+
+
 
 // The door belongs to the command, not to the dispatch: the dispatch applies no rule from a row and
 // no state handed to `main`, because that state is not a measurement. A row that carries a door is
@@ -774,7 +796,8 @@ test('the door refuses a defect with no failing command recorded, with R_NO_RED_
 //
 // The synthetic row carries an exposed command with `probe` as its alias, because the profile gates
 // the command token and no bundled profile lists a verb that is not shipped.
-test('the dispatch applies no door: a row carrying one runs, and injected state refuses nothing', async () => {
+cases("the dispatch applies no door: a row carrying one runs, and injected state refuses nothing (+1)", {
+  "the dispatch applies no door: a row carrying one runs, and injected state refuses nothing": async () => {
   const table = verbTable();
   const probe = {
     verb: 'probe',
@@ -803,9 +826,9 @@ test('the dispatch applies no door: a row carrying one runs, and injected state 
   assert.equal(written.out, '');
   assert.match(written.err, /^E_SPEC_NOT_FOUND: /);
   assert.equal(written.err.includes('not approved'), false, 'the dispatch printed a door refusal');
-});
-
-test('the verb table is cached and reports the shipped file', () => {
+},
+  "the verb table is cached and reports the shipped file": () => {
   assert.equal(verbTable(), verbTable(), 'the table is read once');
   assert.equal(verbRows(), verbTable().verbs, 'the rows are the shipped file\'s rows');
+},
 });

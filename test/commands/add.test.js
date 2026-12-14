@@ -6,8 +6,10 @@
 // author fills it. No case ever points the command at the repository's own specification.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -100,7 +102,7 @@ function spec(dir, name = 'store-admin') {
 }
 
 function cli(cwd, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', cwd], { cwd, encoding: 'utf8' });
+  return runCli([...args, '--dir', cwd], { cwd });
 }
 
 function read(dir, ...parts) {
@@ -120,7 +122,8 @@ function inProject(body) {
   }
 }
 
-test('add task places the next number at the end of the wave and writes both places at once', () => {
+cases("add task places the next number at the end of the wave and writes both places at once (+2)", {
+  "add task places the next number at the end of the wave and writes both places at once": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -144,9 +147,8 @@ test('add task places the next number at the end of the wave and writes both pla
     assert.equal(second.stdout, 'specs/store-admin/tasks.md 4\n');
     assert.deepEqual(parseGraph(read(dir, SPEC, 'tasks.md')).waves[0].tasks, ['1', '2', '3', '4']);
   });
-});
-
-test('add task respects the wave order and the graph keeps its own formatting', () => {
+},
+  "add task respects the wave order and the graph keeps its own formatting": () => {
   inProject((dir) => {
     spec(dir);
     const tasksFile = path.join(dir, SPEC, 'tasks.md');
@@ -174,9 +176,8 @@ test('add task respects the wave order and the graph keeps its own formatting', 
     assert.ok(afterWaveOne.indexOf('- [ ] 4.') < third);
     assert.deepEqual(parseGraph(afterWaveOne).waves.map((wave) => wave.tasks), [['1', '2', '4'], ['3', '5']]);
   });
-});
-
-test('add task reports the number and the wave in its JSON result', () => {
+},
+  "add task reports the number and the wave in its JSON result": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -192,9 +193,13 @@ test('add task reports the number and the wave in its JSON result', () => {
       wave: 0,
     });
   });
+},
 });
 
-test('add requirement appends the next requirement at the end of the requirement run', () => {
+
+
+cases("add requirement appends the next requirement at the end of the requirement run (+2)", {
+  "add requirement appends the next requirement at the end of the requirement run": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -213,9 +218,8 @@ test('add requirement appends the next requirement at the end of the requirement
     assert.ok(intent.indexOf('### Requirement 2:') < intent.indexOf('### Requirement 3:'));
     assert.match(intent, /^#### Acceptance Criteria$/m);
   });
-});
-
-test('add question and add round take the next number of their own sequence', () => {
+},
+  "add question and add round take the next number of their own sequence": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -234,9 +238,8 @@ test('add question and add round take the next number of their own sequence', ()
     assert.match(review, new RegExp(`^## Round 1 \u2014 ${today()} \u2014 <agent> on <model>$`, 'm'));
     assert.match(review, /^\*\*Verdict: <V>\*\* /m);
   });
-});
-
-test('add deviation takes the next deviation number and fills only the task it was given', () => {
+},
+  "add deviation takes the next deviation number and fills only the task it was given": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -251,9 +254,13 @@ test('add deviation takes the next deviation number and fills only the task it w
     assert.match(deviations, /^- evidence: NEEDS CLARIFICATION/m);
     assert.match(deviations, /^## D1 /m, 'the template entry survives');
   });
+},
 });
 
-test('add contract writes the interface skeleton and refuses a domain that already exists', () => {
+
+
+cases("add contract writes the interface skeleton and refuses a domain that already exists (+2)", {
+  "add contract writes the interface skeleton and refuses a domain that already exists": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -278,9 +285,8 @@ test('add contract writes the interface skeleton and refuses a domain that alrea
     assert.equal(again.stdout, '');
     assert.match(again.stderr, /^E_DOMAIN_EXISTS: /);
   });
-});
-
-test('add error-code appends one row with a placeholder condition after the last row', () => {
+},
+  "add error-code appends one row with a placeholder condition after the last row": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -303,9 +309,8 @@ test('add error-code appends one row with a placeholder condition after the last
     assert.equal(missing.status, 2);
     assert.match(missing.stderr, /^E_DOMAIN_NOT_FOUND: /);
   });
-});
-
-test('add fragment appends a before-and-after pair under the amendment Fragments', () => {
+},
+  "add fragment appends a before-and-after pair under the amendment Fragments": () => {
   inProject((dir) => {
     spec(dir);
     cpSync(
@@ -322,7 +327,10 @@ test('add fragment appends a before-and-after pair under the amendment Fragments
     assert.match(amendment, /^before:$/m);
     assert.match(amendment, /^after:$/m);
   });
+},
 });
+
+
 
 // The text a reader actually sees: every `<!-- ... -->` region is an example, not document structure.
 function withoutComments(text) {
@@ -334,7 +342,8 @@ function amendmentProject(dir) {
   cpSync(path.join(TEMPLATES, 'amendment.md'), path.join(dir, SPEC, 'amendments', '001-widen-the-scope.md'));
 }
 
-test('add fragment lands in the live Fragments body, never inside the commented New tasks example', () => {
+cases("add fragment lands in the live Fragments body, never inside the commented New tasks example (+2)", {
+  "add fragment lands in the live Fragments body, never inside the commented New tasks example": () => {
   inProject((dir) => {
     amendmentProject(dir);
 
@@ -359,9 +368,8 @@ test('add fragment lands in the live Fragments body, never inside the commented 
       'the new fragment follows the template one',
     );
   });
-});
-
-test('the amendment with an added fragment still parses and lists it under Fragments', () => {
+},
+  "the amendment with an added fragment still parses and lists it under Fragments": () => {
   inProject((dir) => {
     amendmentProject(dir);
     assert.equal(cli(dir, ['add', 'store-admin', 'fragment', '--amendment', '001']).status, 0);
@@ -386,9 +394,8 @@ test('the amendment with an added fragment still parses and lists it under Fragm
     assert.match(parsed.fragments[1].after, /NEEDS CLARIFICATION/);
     assert.deepEqual(parsed.newTasks, [], 'the commented example declares no task');
   });
-});
-
-test('a fresh task block carries a finding until it is filled', () => {
+},
+  "a fresh task block carries a finding until it is filled": () => {
   inProject((dir) => {
     spec(dir);
     assert.equal(cli(dir, ['add', 'store-admin', 'task', '--wave', '0']).status, 0);
@@ -422,9 +429,13 @@ test('a fresh task block carries a finding until it is filled', () => {
       .replace('  - _Tests: TBD', '  - _Tests: yes');
     assert.equal(blockFindings(filled).length, 0, JSON.stringify(blockFindings(filled)));
   });
+},
 });
 
-test('an unknown wave, an unknown kind and a missing required flag are refused', () => {
+
+
+cases("an unknown wave, an unknown kind and a missing required flag are refused (+1)", {
+  "an unknown wave, an unknown kind and a missing required flag are refused": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -452,9 +463,8 @@ test('an unknown wave, an unknown kind and a missing required flag are refused',
       assert.match(result.stderr, /^E_USAGE: /, args.join(' '));
     }
   });
-});
-
-test('add never touches a specification that does not exist', () => {
+},
+  "add never touches a specification that does not exist": () => {
   inProject((dir) => {
     spec(dir);
 
@@ -464,4 +474,5 @@ test('add never touches a specification that does not exist', () => {
     assert.match(result.stderr, /^E_SPEC_NOT_FOUND: /);
     assert.equal(existsSync(path.join(dir, 'specs', 'ghost')), false);
   });
+},
 });

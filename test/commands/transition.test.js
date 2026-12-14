@@ -7,6 +7,7 @@
 // resolves a ref.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -245,7 +246,8 @@ function binary(dir, args, env = {}) {
   });
 }
 
-test('status moves one state forward and prints the arrow line', async () => {
+cases("status moves one state forward and prints the arrow line (+2)", {
+  "status moves one state forward and prints the arrow line": async () => {
   const dir = project('grilled');
   try {
     const { code, stdout } = await command(dir, 'status', [
@@ -257,9 +259,8 @@ test('status moves one state forward and prints the arrow line', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('status on the state a specification already holds says "already" and writes nothing', async () => {
+},
+  "status on the state a specification already holds says \"already\" and writes nothing": async () => {
   const dir = project('grilled');
   try {
     const before = read(dir, 'specs/demo/intent.md');
@@ -270,9 +271,8 @@ test('status on the state a specification already holds says "already" and write
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('status draft on a draft specification is an unchanged no-op', async () => {
+},
+  "status draft on a draft specification is an unchanged no-op": async () => {
   const dir = project('draft');
   try {
     const before = read(dir, 'specs/demo/intent.md');
@@ -283,9 +283,13 @@ test('status draft on a draft specification is an unchanged no-op', async () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('start records the branch and the started date, then prints the wave it opens', async () => {
+
+
+cases("start records the branch and the started date, then prints the wave it opens (+2)", {
+  "start records the branch and the started date, then prints the wave it opens": async () => {
   const dir = project('approved');
   try {
     const { code, stdout } = await command(dir, 'start', ['demo', '--branch', 'feature/store']);
@@ -301,9 +305,8 @@ test('start records the branch and the started date, then prints the wave it ope
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('ship --commit records the sha of a closed specification', async () => {
+},
+  "ship --commit records the sha of a closed specification": async () => {
   const dir = project('done', { branch: 'feature/store' });
   try {
     const { code, stdout } = await command(dir, 'ship', ['demo', '--commit', 'abcdef1']);
@@ -313,9 +316,8 @@ test('ship --commit records the sha of a closed specification', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('ship --branch resolves the ref to a sha in a git repository', async () => {
+},
+  "ship --branch resolves the ref to a sha in a git repository": async () => {
   const dir = project('done', { branch: 'feature/store' });
   try {
     git(dir, ['init', '-q']);
@@ -330,9 +332,13 @@ test('ship --branch resolves the ref to a sha in a git repository', async () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('ship --branch with an unresolvable ref is E_GIT and leaves intent.md unchanged', () => {
+
+
+cases("ship --branch with an unresolvable ref is E_GIT and leaves intent.md unchanged (+2)", {
+  "ship --branch with an unresolvable ref is E_GIT and leaves intent.md unchanged": () => {
   const dir = project('done', { branch: 'feature/store' });
   try {
     git(dir, ['init', '-q']);
@@ -349,9 +355,8 @@ test('ship --branch with an unresolvable ref is E_GIT and leaves intent.md uncha
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('ship --branch outside a git repository is E_GIT and leaves intent.md unchanged', () => {
+},
+  "ship --branch outside a git repository is E_GIT and leaves intent.md unchanged": () => {
   const dir = project('done', { branch: 'feature/store' });
   try {
     const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'));
@@ -367,9 +372,8 @@ test('ship --branch outside a git repository is E_GIT and leaves intent.md uncha
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--json prints the one result payload', async () => {
+},
+  "--json prints the one result payload": async () => {
   const dir = project('grilled');
   try {
     const { lines } = await command(dir, 'status', [
@@ -385,9 +389,13 @@ test('--json prints the one result payload', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('an unknown specification is E_SPEC_NOT_FOUND and exits 2', async () => {
+
+
+cases("an unknown specification is E_SPEC_NOT_FOUND and exits 2 (+2)", {
+  "an unknown specification is E_SPEC_NOT_FOUND and exits 2": async () => {
   const dir = project('grilled');
   try {
     await assert.rejects(command(dir, 'status', ['missing', 'approved']), (error) => {
@@ -399,9 +407,8 @@ test('an unknown specification is E_SPEC_NOT_FOUND and exits 2', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('start without --branch is E_NO_BRANCH and exits 2', async () => {
+},
+  "start without --branch is E_NO_BRANCH and exits 2": async () => {
   const dir = project('approved');
   try {
     await assert.rejects(command(dir, 'start', ['demo']), (error) => {
@@ -412,9 +419,8 @@ test('start without --branch is E_NO_BRANCH and exits 2', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a state earlier than the current one is E_TRANSITION and exits 1 without touching the file', async () => {
+},
+  "a state earlier than the current one is E_TRANSITION and exits 1 without touching the file": async () => {
   const dir = project('approved');
   try {
     const before = read(dir, 'specs/demo/intent.md');
@@ -427,12 +433,16 @@ test('a state earlier than the current one is E_TRANSITION and exits 1 without t
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // `status <spec> grilled` is the explicit step that opens the text gate, so a draft moves and a
 // specification already at that state answers "already" without a write - the one shape a caller
 // after `review` sees, since `review` opens the same state on its own path.
-test('status moves a draft to grilled, and the same call again says "already" and writes nothing', async () => {
+cases("status moves a draft to grilled, and the same call again says \"already\" and writes nothing (+2)", {
+  "status moves a draft to grilled, and the same call again says \"already\" and writes nothing": async () => {
   const dir = project('draft');
   try {
     const first = await command(dir, 'status', ['demo', 'grilled']);
@@ -448,9 +458,8 @@ test('status moves a draft to grilled, and the same call again says "already" an
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('status grilled on a specification past grilled is the same no-op, and writes nothing', async () => {
+},
+  "status grilled on a specification past grilled is the same no-op, and writes nothing": async () => {
   const dir = project('approved');
   try {
     const before = read(dir, 'specs/demo/intent.md');
@@ -461,9 +470,8 @@ test('status grilled on a specification past grilled is the same no-op, and writ
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('ship without a commit and without a branch is E_USAGE', async () => {
+},
+  "ship without a commit and without a branch is E_USAGE": async () => {
   const dir = project('done', { branch: 'feature/store' });
   try {
     await assert.rejects(command(dir, 'ship', ['demo']), (error) => {
@@ -487,9 +495,13 @@ test('ship without a commit and without a branch is E_USAGE', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('ship refuses while an amendment is open', async () => {
+
+
+cases("ship refuses while an amendment is open (+2)", {
+  "ship refuses while an amendment is open": async () => {
   const dir = project('done', { branch: 'feature/store' });
   try {
     write(dir, 'specs/demo/amendments/001-open.md', `---
@@ -510,9 +522,8 @@ evidence: \`test/demo.test.js\`
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('status archived is E_ARCHIVE_BLOCKED while a task is open', async () => {
+},
+  "status archived is E_ARCHIVE_BLOCKED while a task is open": async () => {
   const dir = project('shipped', { branch: 'feature/store', shipped: 'abcdef1' }, { marker: ' ' });
   try {
     const before = read(dir, 'specs/demo/intent.md');
@@ -525,9 +536,8 @@ test('status archived is E_ARCHIVE_BLOCKED while a task is open', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('status archived writes the date when the specification is clean', async () => {
+},
+  "status archived writes the date when the specification is clean": async () => {
   const dir = project('shipped', {
     branch: 'feature/store',
     shipped: 'abcdef1',
@@ -544,9 +554,13 @@ test('status archived writes the date when the specification is clean', async ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('archive is the verb form: it writes the date with no state argument', async () => {
+
+
+cases("archive is the verb form: it writes the date with no state argument (+2)", {
+  "archive is the verb form: it writes the date with no state argument": async () => {
   const dir = project('shipped', {
     branch: 'feature/store',
     shipped: 'abcdef1',
@@ -563,9 +577,8 @@ test('archive is the verb form: it writes the date with no state argument', asyn
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('archive refuses an open task with E_ARCHIVE_BLOCKED and writes nothing', async () => {
+},
+  "archive refuses an open task with E_ARCHIVE_BLOCKED and writes nothing": async () => {
   const dir = project('shipped', { branch: 'feature/store', shipped: 'abcdef1' }, { marker: ' ' });
   try {
     const before = read(dir, 'specs/demo/intent.md');
@@ -577,9 +590,8 @@ test('archive refuses an open task with E_ARCHIVE_BLOCKED and writes nothing', a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the installed binary prints the refusal and exits with its code', () => {
+},
+  "the installed binary prints the refusal and exits with its code": () => {
   const dir = project('grilled');
   try {
     const missing = spawnSync(process.execPath, [CLI, 'status', 'missing', 'approved', '--dir', dir], {
@@ -592,7 +604,10 @@ test('the installed binary prints the refusal and exits with its code', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The light lane: the brief is the primary artifact, so every transition rewrites
 // its frontmatter and leaves the body — the bytes below the closing `---` —
@@ -707,7 +722,8 @@ function bodyOf(text) {
   return lines.slice(close + 1).join('\n');
 }
 
-test('status moves a light brief and leaves its body byte-identical', async () => {
+cases("status moves a light brief and leaves its body byte-identical (+2)", {
+  "status moves a light brief and leaves its body byte-identical": async () => {
   const dir = lightProject('grilled');
   try {
     const before = read(dir, 'specs/demo/brief.md');
@@ -724,9 +740,8 @@ test('status moves a light brief and leaves its body byte-identical', async () =
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('start records the branch and the started date in a light brief', async () => {
+},
+  "start records the branch and the started date in a light brief": async () => {
   const dir = lightProject('approved');
   try {
     const before = read(dir, 'specs/demo/brief.md');
@@ -744,9 +759,8 @@ test('start records the branch and the started date in a light brief', async () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('ship --commit records the sha in a light brief', async () => {
+},
+  "ship --commit records the sha in a light brief": async () => {
   const dir = lightProject('done', { branch: 'feature/store' });
   try {
     const before = read(dir, 'specs/demo/brief.md');
@@ -761,9 +775,13 @@ test('ship --commit records the sha in a light brief', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('status archived writes its date in a light brief whose State line is done', async () => {
+
+
+cases("status archived writes its date in a light brief whose State line is done (+2)", {
+  "status archived writes its date in a light brief whose State line is done": async () => {
   const dir = lightProject('shipped', {
     branch: 'feature/store',
     shipped: 'abcdef1',
@@ -784,9 +802,8 @@ test('status archived writes its date in a light brief whose State line is done'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('archive refuses a light brief whose plan holds a claimed task', async () => {
+},
+  "archive refuses a light brief whose plan holds a claimed task": async () => {
   const dir = lightProject('shipped', {
     branch: 'feature/store',
     shipped: 'abcdef1',
@@ -805,7 +822,23 @@ test('archive refuses a light brief whose plan holds a claimed task', async () =
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "status <slug> approved records who agreed and when, and writes no agreed_words": async () => {
+  const dir = project('grilled');
+  try {
+    const { code, stdout } = await command(dir, 'status', ['demo', 'approved', ...ATTESTATION]);
+    assert.equal(code, 0);
+    assert.equal(stdout, 'demo: grilled -> approved\n');
+    const text = read(dir, 'specs/demo/intent.md');
+    assert.match(text, /^agreed_by: alex$/m);
+    assert.match(text, /^agreed_at: \d{4}-\d{2}-\d{2}$/m);
+    assert.equal(/^agreed_words:/m.test(text), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
+
 
 
 // ---------------------------------------------------------------------------------------------
@@ -830,22 +863,9 @@ function withGitConfig(dir, file) {
   return { GIT_CONFIG_GLOBAL: file, GIT_CONFIG_NOSYSTEM: '1' };
 }
 
-test('status <slug> approved records who agreed and when, and writes no agreed_words', async () => {
-  const dir = project('grilled');
-  try {
-    const { code, stdout } = await command(dir, 'status', ['demo', 'approved', ...ATTESTATION]);
-    assert.equal(code, 0);
-    assert.equal(stdout, 'demo: grilled -> approved\n');
-    const text = read(dir, 'specs/demo/intent.md');
-    assert.match(text, /^agreed_by: alex$/m);
-    assert.match(text, /^agreed_at: \d{4}-\d{2}-\d{2}$/m);
-    assert.equal(/^agreed_words:/m.test(text), false);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
-test('status <slug> approved takes the git user.name when no --agreed-by is given', () => {
+cases("status <slug> approved takes the git user.name when no --agreed-by is given (+2)", {
+  "status <slug> approved takes the git user.name when no --agreed-by is given": () => {
   const dir = project('grilled');
   try {
     const env = withGitConfig(dir, gitConfig(dir, { name: 'Rita Reviewer', email: 'rita@example.test' }));
@@ -859,9 +879,8 @@ test('status <slug> approved takes the git user.name when no --agreed-by is give
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('status <slug> approved falls back to the git user.email when user.name is empty', () => {
+},
+  "status <slug> approved falls back to the git user.email when user.name is empty": () => {
   const dir = project('grilled');
   try {
     const env = withGitConfig(dir, gitConfig(dir, { name: '', email: 'only@example.test' }));
@@ -871,9 +890,8 @@ test('status <slug> approved falls back to the git user.email when user.name is 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('status <slug> approved with no flag and no git identity is R_NO_ATTESTATION', () => {
+},
+  "status <slug> approved with no flag and no git identity is R_NO_ATTESTATION": () => {
   const dir = project('grilled');
   try {
     const before = read(dir, 'specs/demo/intent.md');
@@ -887,9 +905,13 @@ test('status <slug> approved with no flag and no git identity is R_NO_ATTESTATIO
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('--agreed-words is an unknown flag at the boundary and writes nothing', () => {
+
+
+cases("--agreed-words is an unknown flag at the boundary and writes nothing (+2)", {
+  "--agreed-words is an unknown flag at the boundary and writes nothing": () => {
   const dir = project('grilled');
   try {
     const before = read(dir, 'specs/demo/intent.md');
@@ -900,9 +922,8 @@ test('--agreed-words is an unknown flag at the boundary and writes nothing', () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the attestation belongs only to the approval', async () => {
+},
+  "the attestation belongs only to the approval": async () => {
   const dir = project('draft');
   try {
     await assert.rejects(command(dir, 'status', ['demo', 'grilled', ...ATTESTATION]), (error) => {
@@ -916,9 +937,8 @@ test('the attestation belongs only to the approval', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the three owned states are refused with R_STATE_OWNED and name their verb', async () => {
+},
+  "the three owned states are refused with R_STATE_OWNED and name their verb": async () => {
   for (const [state, verb] of [['in-progress', 'start'], ['done', 'close'], ['shipped', 'ship']]) {
     const dir = project('approved', { branch: 'feature/store' });
     try {
@@ -934,9 +954,13 @@ test('the three owned states are refused with R_STATE_OWNED and name their verb'
       rmSync(dir, { recursive: true, force: true });
     }
   }
+},
 });
 
-test('start refuses a specification that is not approved with R_APPROVED', async () => {
+
+
+cases("start refuses a specification that is not approved with R_APPROVED (+2)", {
+  "start refuses a specification that is not approved with R_APPROVED": async () => {
   for (const status of ['draft', 'grilled']) {
     const dir = project(status);
     try {
@@ -958,9 +982,8 @@ test('start refuses a specification that is not approved with R_APPROVED', async
       rmSync(dir, { recursive: true, force: true });
     }
   }
-});
-
-test('start prints the wave it opens, with the bundle context prints and the claim line', async () => {
+},
+  "start prints the wave it opens, with the bundle context prints and the claim line": async () => {
   const dir = project('approved');
   try {
     git(dir, ['init', '-q']);
@@ -997,7 +1020,24 @@ test('start prints the wave it opens, with the bundle context prints and the cla
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "start prints every ready task of the wave, in block order": async () => {
+  const dir = project('approved');
+  try {
+    write(dir, 'specs/demo/tasks.md', twoWaveTasks());
+    const { code, stdout } = await command(dir, 'start', ['demo', '--branch', 'feature/store']);
+    assert.equal(code, 0);
+    assert.match(stdout, /^wave 0 \u00b7 2 open$/m);
+    assert.match(stdout, /^1\. Write the store$/m);
+    assert.match(stdout, /^2\. Write the reader$/m);
+    assert.equal(stdout.includes('3. Wire the command'), false, 'a blocked task is not in the batch');
+    assert.match(stdout, /^  claim: speclevel claim demo 2$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
+
 
 // A plan with two open tasks in its first wave and one waiting behind them.
 function twoWaveTasks() {
@@ -1035,21 +1075,6 @@ function twoWaveTasks() {
 `;
 }
 
-test('start prints every ready task of the wave, in block order', async () => {
-  const dir = project('approved');
-  try {
-    write(dir, 'specs/demo/tasks.md', twoWaveTasks());
-    const { code, stdout } = await command(dir, 'start', ['demo', '--branch', 'feature/store']);
-    assert.equal(code, 0);
-    assert.match(stdout, /^wave 0 \u00b7 2 open$/m);
-    assert.match(stdout, /^1\. Write the store$/m);
-    assert.match(stdout, /^2\. Write the reader$/m);
-    assert.equal(stdout.includes('3. Wire the command'), false, 'a blocked task is not in the batch');
-    assert.match(stdout, /^  claim: speclevel claim demo 2$/m);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 // The batch reads the same union: a task whose declared blocker is open is left out even though the
 // wave order derives nothing between the two.
@@ -1089,7 +1114,8 @@ function declaredBatchTasks() {
 `;
 }
 
-test('the start batch leaves out a task whose declared blocker is open', async () => {
+cases("the start batch leaves out a task whose declared blocker is open (+2)", {
+  "the start batch leaves out a task whose declared blocker is open": async () => {
   const dir = project('approved');
   try {
     write(dir, 'specs/demo/tasks.md', declaredBatchTasks());
@@ -1102,9 +1128,8 @@ test('the start batch leaves out a task whose declared blocker is open', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a wave with nothing ready prints one line and still performs the transition', async () => {
+},
+  "a wave with nothing ready prints one line and still performs the transition": async () => {
   const dir = project('approved', { branch: '' }, { marker: 'x' });
   try {
     const { code, stdout } = await command(dir, 'start', ['demo', '--branch', 'feature/store']);
@@ -1114,9 +1139,8 @@ test('a wave with nothing ready prints one line and still performs the transitio
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('start --json prints the batch object in the contract\'s key order', async () => {
+},
+  "start --json prints the batch object in the contract's key order": async () => {
   const dir = project('approved');
   try {
     write(dir, 'specs/demo/tasks.md', twoWaveTasks());
@@ -1143,9 +1167,13 @@ test('start --json prints the batch object in the contract\'s key order', async 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('start --json on an empty batch carries a null wave, no tasks and a null next', async () => {
+
+
+cases("start --json on an empty batch carries a null wave, no tasks and a null next (+2)", {
+  "start --json on an empty batch carries a null wave, no tasks and a null next": async () => {
   const dir = project('approved', {}, { marker: 'x' });
   try {
     const { lines } = await command(dir, 'start', ['demo', '--branch', 'feature/store'], true);
@@ -1162,9 +1190,8 @@ test('start --json on an empty batch carries a null wave, no tasks and a null ne
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('start refuses a specification with no plan with E_NO_PLAN, before any output', async () => {
+},
+  "start refuses a specification with no plan with E_NO_PLAN, before any output": async () => {
   // No tasks.md at all.
   const empty = mkdtempSync(path.join(tmpdir(), 'speclevel-transition-'));
   try {
@@ -1197,9 +1224,8 @@ test('start refuses a specification with no plan with E_NO_PLAN, before any outp
   } finally {
     rmSync(emptyPlan, { recursive: true, force: true });
   }
-});
-
-test('E_NO_PLAN comes first even on a specification that is already in progress', async () => {
+},
+  "E_NO_PLAN comes first even on a specification that is already in progress": async () => {
   const dir = project('in-progress', { branch: 'feature/store' });
   try {
     rmSync(path.join(dir, 'specs', 'demo', 'tasks.md'), { force: true });
@@ -1210,9 +1236,13 @@ test('E_NO_PLAN comes first even on a specification that is already in progress'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a repeated start on the same branch is a no-op that still prints the batch', async () => {
+
+
+cases("a repeated start on the same branch is a no-op that still prints the batch (+2)", {
+  "a repeated start on the same branch is a no-op that still prints the batch": async () => {
   const dir = project('in-progress', { branch: 'feature/store' });
   try {
     const before = read(dir, 'specs/demo/intent.md');
@@ -1224,9 +1254,8 @@ test('a repeated start on the same branch is a no-op that still prints the batch
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a start on another branch refuses with E_TRANSITION and prints no batch', async () => {
+},
+  "a start on another branch refuses with E_TRANSITION and prints no batch": async () => {
   const dir = project('in-progress', { branch: 'feature/store' });
   try {
     const sink = capture();
@@ -1242,9 +1271,8 @@ test('a start on another branch refuses with E_TRANSITION and prints no batch', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('ship refuses a specification that was never closed, naming close', async () => {
+},
+  "ship refuses a specification that was never closed, naming close": async () => {
   const dir = project('in-progress', { branch: 'feature/store' });
   try {
     await assert.rejects(command(dir, 'ship', ['demo', '--commit', 'abcdef1']), (error) => {
@@ -1257,4 +1285,5 @@ test('ship refuses a specification that was never closed, naming close', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

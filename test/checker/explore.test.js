@@ -4,6 +4,7 @@
 // Every case is an in-memory tree; nothing touches the disk.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { createMemoryTree } from '../../src/tree.js';
@@ -46,18 +47,17 @@ function lineOf(text, needle) {
   return text.split('\n').indexOf(needle) + 1;
 }
 
-test('a valid exploration file and its link report nothing', () => {
+cases("a valid exploration file and its link report nothing (+2)", {
+  "a valid exploration file and its link report nothing": () => {
   assert.deepEqual(check({ [FILE]: GOOD }), []);
-});
-
-test('an absent link checks nothing and reports nothing', () => {
+},
+  "an absent link checks nothing and reports nothing": () => {
   assert.deepEqual(checkExplore({ tree: createMemoryTree({ [FILE]: GOOD }), link: null }), []);
   assert.deepEqual(checkExplore({ tree: createMemoryTree({ [FILE]: GOOD }) }), []);
   assert.deepEqual(checkExplore(), []);
   assert.deepEqual(checkExplore({}), []);
-});
-
-test('a missing heading is one EXPLORE_BAD_SECTION at warn', () => {
+},
+  "a missing heading is one EXPLORE_BAD_SECTION at warn": () => {
   const findings = check({ [FILE]: GOOD.replace('## Read\n', '') });
 
   assert.deepEqual(codes(findings), ['EXPLORE_BAD_SECTION']);
@@ -65,9 +65,13 @@ test('a missing heading is one EXPLORE_BAD_SECTION at warn', () => {
   assert.equal(findings[0].file, FILE);
   assert.equal(findings[0].line, null);
   assert.match(findings[0].message, /## Read/);
+},
 });
 
-test('headings out of order are the same finding, pinned to the offending heading', () => {
+
+
+cases("headings out of order are the same finding, pinned to the offending heading (+2)", {
+  "headings out of order are the same finding, pinned to the offending heading": () => {
   const text = GOOD.replace('## Options', '## Swapped')
     .replace('## Recommendation', '## Options')
     .replace('## Swapped', '## Recommendation');
@@ -77,9 +81,8 @@ test('headings out of order are the same finding, pinned to the offending headin
   assert.equal(findings[0].severity, 'warn');
   assert.equal(findings[0].line, lineOf(text, '## Recommendation'));
   assert.match(findings[0].message, /out of order/);
-});
-
-test('an options table without the Risk column is EXPLORE_BAD_SECTION', () => {
+},
+  "an options table without the Risk column is EXPLORE_BAD_SECTION": () => {
   const text = GOOD.replace('| Option | Cost | Risk |', '| Option | Cost |');
   const findings = check({ [FILE]: text });
 
@@ -87,17 +90,20 @@ test('an options table without the Risk column is EXPLORE_BAD_SECTION', () => {
   assert.equal(findings[0].severity, 'warn');
   assert.equal(findings[0].line, lineOf(text, '| Option | Cost |'));
   assert.match(findings[0].message, /Risk/);
-});
-
-test('an options section with no table is EXPLORE_BAD_SECTION at the section heading', () => {
+},
+  "an options section with no table is EXPLORE_BAD_SECTION at the section heading": () => {
   const text = GOOD.replace('| Option | Cost | Risk |\n| --- | --- | --- |\n| Build it | A day | Nothing |\n', '');
   const findings = check({ [FILE]: text });
 
   assert.deepEqual(codes(findings), ['EXPLORE_BAD_SECTION']);
   assert.equal(findings[0].line, lineOf(text, '## Options'));
+},
 });
 
-test('every placeholder marker of the shared list is EXPLORE_PLACEHOLDER at its line', () => {
+
+
+cases("every placeholder marker of the shared list is EXPLORE_PLACEHOLDER at its line (+2)", {
+  "every placeholder marker of the shared list is EXPLORE_PLACEHOLDER at its line": () => {
   for (const marker of PLACEHOLDER_MARKERS) {
     const line = `Write ${marker} here.`;
     const text = `${GOOD}${line}\n`;
@@ -108,26 +114,28 @@ test('every placeholder marker of the shared list is EXPLORE_PLACEHOLDER at its 
     assert.equal(findings[0].file, FILE, marker);
     assert.equal(findings[0].line, lineOf(text, line), marker);
   }
-});
-
-test('a link to a missing exploration file is EXPLORE_LINK_UNKNOWN', () => {
+},
+  "a link to a missing exploration file is EXPLORE_LINK_UNKNOWN": () => {
   const findings = check({}, 'missing-one');
 
   assert.deepEqual(codes(findings), ['EXPLORE_LINK_UNKNOWN']);
   assert.equal(findings[0].severity, 'critical');
   assert.equal(findings[0].file, `${EXPLORE_DIR}/missing-one.md`);
-});
-
-test('a slug with an uppercase letter, a dot-dot or a separator is EXPLORE_BAD_SLUG', () => {
+},
+  "a slug with an uppercase letter, a dot-dot or a separator is EXPLORE_BAD_SLUG": () => {
   for (const value of ['Store-Admin', '..', '../escape', 'a/b']) {
     const findings = check({}, value);
 
     assert.deepEqual(codes(findings), ['EXPLORE_BAD_SLUG'], value);
     assert.equal(findings[0].severity, 'critical', value);
   }
+},
 });
 
-test('a Markdown file under specs/ carrying all four headings is EXPLORE_INSIDE_SPECS, once each', () => {
+
+
+cases("a Markdown file under specs/ carrying all four headings is EXPLORE_INSIDE_SPECS, once each (+2)", {
+  "a Markdown file under specs/ carrying all four headings is EXPLORE_INSIDE_SPECS, once each": () => {
   const findings = scanMisplacedExplore({
     tree: createMemoryTree({
       'specs/demo/intent.md': GOOD,
@@ -140,16 +148,14 @@ test('a Markdown file under specs/ carrying all four headings is EXPLORE_INSIDE_
   assert.deepEqual(codes(findings), ['EXPLORE_INSIDE_SPECS', 'EXPLORE_INSIDE_SPECS']);
   assert.deepEqual(findings.map((finding) => finding.file), ['specs/demo/intent.md', 'specs/other/notes.md']);
   assert.equal(findings[0].severity, 'critical');
-});
-
-test('a specification file carrying three headings reports nothing', () => {
+},
+  "a specification file carrying three headings reports nothing": () => {
   assert.deepEqual(
     scanMisplacedExplore({ tree: createMemoryTree({ 'specs/demo/intent.md': GOOD.replace('## Read\n', '') }) }),
     [],
   );
-});
-
-test('fenced headings carry nothing: the scan ignores a grammar quote, the link check misses them', () => {
+},
+  "fenced headings carry nothing: the scan ignores a grammar quote, the link check misses them": () => {
   const quoted = ['# Grammar', '', '```markdown', GOOD, '```', ''].join('\n');
   const unquoted = GOOD;
 
@@ -162,17 +168,21 @@ test('fenced headings carry nothing: the scan ignores a grammar quote, the link 
   const findings = check({ [FILE]: quoted });
   assert.deepEqual(codes(findings), ['EXPLORE_BAD_SECTION']);
   assert.match(findings[0].message, /missing "## Question", "## Options", "## Recommendation", "## Read"/);
+},
 });
 
-test('a placeholder inside a fence is not a placeholder', () => {
+
+
+cases("a placeholder inside a fence is not a placeholder (+1)", {
+  "a placeholder inside a fence is not a placeholder": () => {
   const quoted = `${GOOD}\`\`\`markdown\nWrite TODO here.\n\`\`\`\n`;
 
   assert.deepEqual(check({ [FILE]: quoted }), []);
   assert.deepEqual(codes(check({ [FILE]: `${GOOD}Write TODO here.\n` })), ['EXPLORE_PLACEHOLDER']);
-});
-
-test('the scan reads only the specification tree', () => {
+},
+  "the scan reads only the specification tree": () => {
   assert.deepEqual(scanMisplacedExplore({ tree: createMemoryTree({ 'explore.md': GOOD }) }), []);
   assert.deepEqual(scanMisplacedExplore({ tree: createMemoryTree({ 'specs/demo/intent.md': '# Intent\n' }) }), []);
   assert.deepEqual(scanMisplacedExplore({}), []);
+},
 });

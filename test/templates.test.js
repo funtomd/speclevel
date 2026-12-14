@@ -4,6 +4,7 @@
 // the files are read, and the one code input is the brief checker, whose own tests own its grammar.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -179,14 +180,14 @@ function filledBrief(text) {
   return filled;
 }
 
-test('the light lane declares a template and a skeleton for every new kind', () => {
+cases("the light lane declares a template and a skeleton for every new kind (+2)", {
+  "the light lane declares a template and a skeleton for every new kind": () => {
   for (const relative of DECLARED) {
     assert.ok(existsSync(at(relative)), `${relative} exists`);
     assert.ok(statSync(at(relative)).isFile(), `${relative} is a file`);
   }
-});
-
-test('the brief template is a deliberately red skeleton of the light lane', () => {
+},
+  "the brief template is a deliberately red skeleton of the light lane": () => {
   const text = read(path.join(TEMPLATES, 'brief.md'));
 
   assert.match(text, /^kind: light$/m, 'the brief declares the light lane');
@@ -239,9 +240,8 @@ test('the brief template is a deliberately red skeleton of the light lane', () =
     ],
     'a fresh brief is red by the three findings its contract names, one per acceptance item',
   );
-});
-
-test('the architecture template carries the seam section between the command surface and the data impact', () => {
+},
+  "the architecture template carries the seam section between the command surface and the data impact": () => {
   const text = read(path.join(TEMPLATES, 'architecture.md'));
 
   const start = text.indexOf('## Seams');
@@ -254,11 +254,15 @@ test('the architecture template carries the seam section between the command sur
     assert.match(section, new RegExp(`^- \\*\\*${field}\\.\\*\\* `, 'm'), `the example block carries ${field}`);
   }
   assert.match(section, /none \u2014 <reason>/, 'the template states the none form with its reason');
+},
 });
+
+
 
 // Item 5 of the flow/reliability unit: the test command has its own section, and the command surface
 // is optional, so neither has to stand in for the other.
-test('the architecture template carries a Verification table and an optional command surface', () => {
+cases("the architecture template carries a Verification table and an optional command surface (+2)", {
+  "the architecture template carries a Verification table and an optional command surface": () => {
   const text = read(path.join(TEMPLATES, 'architecture.md'));
 
   const verification = text.slice(text.indexOf('## Verification'), text.indexOf('## Seams'));
@@ -270,15 +274,13 @@ test('the architecture template carries a Verification table and an optional com
   const close = text.indexOf('-->', cli);
   assert.ok(open !== -1 && close > cli, 'the command surface sits inside an HTML comment');
   assert.match(text.slice(open, cli), /Optional/, 'the comment says the section is optional');
-});
-
-test('the intent template names the heavy lane from birth', () => {
+},
+  "the intent template names the heavy lane from birth": () => {
   const text = read(path.join(TEMPLATES, 'intent.md'));
   assert.match(text, /^kind: heavy$/m, 'the intent template declares the heavy lane');
   assert.match(text, /a light specification has no intent/, 'the template says which lane keeps no intent');
-});
-
-test('the retro template carries one mechanical and one judgement finding and passes the retro check', () => {
+},
+  "the retro template carries one mechanical and one judgement finding and passes the retro check": () => {
   const text = read(path.join(TEMPLATES, 'retro.md'));
 
   const parsed = parseRetro(text, 'retro.md');
@@ -307,9 +309,13 @@ test('the retro template carries one mechanical and one judgement finding and pa
     [],
     'the applied line is optional',
   );
+},
 });
 
-test('the rejected template carries one record with its reopen line and passes the register check', () => {
+
+
+cases("the rejected template carries one record with its reopen line and passes the register check (+2)", {
+  "the rejected template carries one record with its reopen line and passes the register check": () => {
   const text = read(path.join(TEMPLATES, 'rejected.md'));
 
   assert.match(text, /^# Rejected: \S.*$/m, 'the record carries its heading');
@@ -326,6 +332,20 @@ test('the rejected template carries one record with its reopen line and passes t
     [],
     'the template is a valid record',
   );
+},
+  "every block skeleton names what to fill in a comment before its content": () => {
+  for (const { file } of SKELETONS) {
+    const comment = namingComment(read(path.join(BLOCKS, file)));
+    for (const element of NAMED[file]) {
+      assert.match(comment, new RegExp(`\\b${element}\\b`, 'i'), `${file} names the ${element} element`);
+    }
+  }
+},
+  "a filled brief template passes the brief check with zero findings": () => {
+  const filled = filledBrief(read(path.join(TEMPLATES, 'brief.md')));
+  assert.ok(!hasMarker(filled), 'no placeholder marker survives the fill');
+  assert.deepEqual(checkBrief({ text: filled, file: 'brief.md', status: 'grilled', grill: false }), []);
+},
 });
 
 test(
@@ -344,20 +364,7 @@ test(
   },
 );
 
-test('every block skeleton names what to fill in a comment before its content', () => {
-  for (const { file } of SKELETONS) {
-    const comment = namingComment(read(path.join(BLOCKS, file)));
-    for (const element of NAMED[file]) {
-      assert.match(comment, new RegExp(`\\b${element}\\b`, 'i'), `${file} names the ${element} element`);
-    }
-  }
-});
 
-test('a filled brief template passes the brief check with zero findings', () => {
-  const filled = filledBrief(read(path.join(TEMPLATES, 'brief.md')));
-  assert.ok(!hasMarker(filled), 'no placeholder marker survives the fill');
-  assert.deepEqual(checkBrief({ text: filled, file: 'brief.md', status: 'grilled', grill: false }), []);
-});
 
 test(
   'the six block names are the rows of the brief contract table',

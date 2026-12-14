@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -33,7 +34,8 @@ function codesOf(findings) {
   return findings.map((finding) => finding.code);
 }
 
-test('parseSections returns level-two headings with their lines and bodies', () => {
+cases("parseSections returns level-two headings with their lines and bodies (+2)", {
+  "parseSections returns level-two headings with their lines and bodies": () => {
   const text = [
     '# Architecture',
     '',
@@ -54,9 +56,8 @@ test('parseSections returns level-two headings with their lines and bodies', () 
   ]);
 
   assert.deepEqual(parseSections(''), []);
-});
-
-test('parseContractRefs returns unique flat contracts paths in first-appearance order', () => {
+},
+  "parseContractRefs returns unique flat contracts paths in first-appearance order": () => {
   const text = [
     'See `contracts/cli.md` and `contracts/cli.md` again.',
     'Also `contracts/sub/x.md`, `contracts/../cli.md`, `docs/notes.md`, `contracts/noext`, `plain`.',
@@ -64,9 +65,8 @@ test('parseContractRefs returns unique flat contracts paths in first-appearance 
 
   assert.deepEqual(parseContractRefs(text), ['contracts/cli.md']);
   assert.deepEqual(parseContractRefs('nothing ticked here'), []);
-});
-
-test('a clean fixture with every section and one present referenced contract has no findings', () => {
+},
+  "a clean fixture with every section and one present referenced contract has no findings": () => {
   const text = `${ALL_SECTIONS}\n\n## Contracts\n\n` + '`contracts/cli.md`\n';
   const tree = createMemoryTree({
     'specs/x/architecture.md': text,
@@ -74,9 +74,13 @@ test('a clean fixture with every section and one present referenced contract has
   });
 
   assert.deepEqual(checkArchitecture({ text, tree, dir: 'specs/x' }), []);
+},
 });
 
-test('an absent architecture file is ARCH_MISSING at critical', () => {
+
+
+cases("an absent architecture file is ARCH_MISSING at critical (+2)", {
+  "an absent architecture file is ARCH_MISSING at critical": () => {
   for (const text of ['', null, undefined, 42, { kind: 'object' }]) {
     const findings = checkArchitecture({ text, tree: createMemoryTree({}), dir: 'specs/x' });
     assert.equal(findings.length, 1);
@@ -87,9 +91,8 @@ test('an absent architecture file is ARCH_MISSING at critical', () => {
     assert.equal(finding.file, 'architecture.md');
     assert.ok(finding.message.length > 0);
   }
-});
-
-test('required sections match by heading prefix and are case sensitive', () => {
+},
+  "required sections match by heading prefix and are case sensitive": () => {
   const prefixText = [
     '## Components in detail',
     '## Data Model',
@@ -115,9 +118,8 @@ test('required sections match by heading prefix and are case sensitive', () => {
     'Testing',
   ]);
   assert.deepEqual(HEAVY_SECTIONS, [...REQUIRED_SECTIONS, 'Verification', 'Seams']);
-});
-
-test('the command surface is optional and the verification section is demanded of a heavy one', () => {
+},
+  "the command surface is optional and the verification section is demanded of a heavy one": () => {
   const tree = createMemoryTree({});
   const noCli = [
     '## Components',
@@ -147,9 +149,13 @@ test('the command surface is optional and the verification section is demanded o
     [['ARCH_MISSING_SECTION', 'architecture.md has no "Verification" section']],
     'a command surface does not stand in for the section that proves the work',
   );
+},
 });
 
-test('the seam section is demanded only when the primary artifact declares kind: heavy', () => {
+
+
+cases("the seam section is demanded only when the primary artifact declares kind: heavy (+2)", {
+  "the seam section is demanded only when the primary artifact declares kind: heavy": () => {
   const text = ALL_SECTIONS;
   const tree = createMemoryTree({});
 
@@ -168,15 +174,13 @@ test('the seam section is demanded only when the primary artifact declares kind:
       `declared: ${String(declared)}`,
     );
   }
-});
-
-test('a heavy architecture that carries the section satisfies the extended set', () => {
+},
+  "a heavy architecture that carries the section satisfies the extended set": () => {
   const text = `${ALL_SECTIONS}\n\n## Seams\n\nnone \u2014 every behaviour is a unit test over a pure function.`;
 
   assert.deepEqual(checkArchitecture({ text, tree: createMemoryTree({}), dir: 'specs/x', declared: 'heavy' }), []);
-});
-
-test('one unreferenced contract among two is a single ARCH_UNREFERENCED_CONTRACT', () => {
+},
+  "one unreferenced contract among two is a single ARCH_UNREFERENCED_CONTRACT": () => {
   const text = `${ALL_SECTIONS}\n\n` + '`contracts/cli.md`\n';
   const tree = createMemoryTree({
     'specs/x/architecture.md': text,
@@ -196,9 +200,13 @@ test('one unreferenced contract among two is a single ARCH_UNREFERENCED_CONTRACT
   assert.equal(findings[0].file, 'specs/x/architecture.md');
   assert.equal(findings[0].line, null);
   assert.equal(findings[0].severity, 'critical');
+},
 });
 
-test('a reference to a missing contract is ARCH_UNKNOWN_CONTRACT at the reference line', () => {
+
+
+cases("a reference to a missing contract is ARCH_UNKNOWN_CONTRACT at the reference line (+2)", {
+  "a reference to a missing contract is ARCH_UNKNOWN_CONTRACT at the reference line": () => {
   const text = [
     '## Components',
     '## Data Model',
@@ -218,9 +226,8 @@ test('a reference to a missing contract is ARCH_UNKNOWN_CONTRACT at the referenc
   assert.equal(findings[0].code, 'ARCH_UNKNOWN_CONTRACT');
   assert.equal(findings[0].line, 7);
   assert.equal(findings[0].severity, 'warn');
-});
-
-test('findings are ordered by line (null first) then code', () => {
+},
+  "findings are ordered by line (null first) then code": () => {
   const text = ['## Components', '`contracts/ghost.md`'].join('\n');
   const tree = createMemoryTree({
     'specs/x/architecture.md': text,
@@ -243,14 +250,17 @@ test('findings are ordered by line (null first) then code', () => {
   for (const finding of findings) {
     assert.equal(finding.severity, severityOf(finding.code));
   }
-});
-
-test('an absent contracts directory cannot raise ARCH_UNREFERENCED_CONTRACT', () => {
+},
+  "an absent contracts directory cannot raise ARCH_UNREFERENCED_CONTRACT": () => {
   const tree = createMemoryTree({ 'specs/x/architecture.md': ALL_SECTIONS });
   assert.deepEqual(checkArchitecture({ text: ALL_SECTIONS, tree, dir: 'specs/x' }), []);
+},
 });
 
-test('a nested contract reference is prose, not a match for a flat contract', () => {
+
+
+cases("a nested contract reference is prose, not a match for a flat contract (+2)", {
+  "a nested contract reference is prose, not a match for a flat contract": () => {
   const text = `${ALL_SECTIONS}\n\n` + '`contracts/sub/x.md`\n';
   const tree = createMemoryTree({
     'specs/x/architecture.md': text,
@@ -261,9 +271,8 @@ test('a nested contract reference is prose, not a match for a flat contract', ()
   assert.deepEqual(codesOf(findings), ['ARCH_UNREFERENCED_CONTRACT']);
   assert.equal(findings[0].code, 'ARCH_UNREFERENCED_CONTRACT');
   assert.equal(findings[0].line, null);
-});
-
-test('an ascending contract path is prose, not a match for a flat contract', () => {
+},
+  "an ascending contract path is prose, not a match for a flat contract": () => {
   const text = `${ALL_SECTIONS}\n\n` + '`contracts/../cli.md`\n';
   const tree = createMemoryTree({
     'specs/x/architecture.md': text,
@@ -274,9 +283,8 @@ test('an ascending contract path is prose, not a match for a flat contract', () 
   assert.deepEqual(codesOf(findings), ['ARCH_UNREFERENCED_CONTRACT']);
   assert.equal(findings[0].code, 'ARCH_UNREFERENCED_CONTRACT');
   assert.equal(findings[0].line, null);
-});
-
-test('a reference written without .md is prose, not a reference', () => {
+},
+  "a reference written without .md is prose, not a reference": () => {
   const text = `${ALL_SECTIONS}\n\n` + '`contracts/cli`\n';
   const tree = createMemoryTree({
     'specs/x/architecture.md': text,
@@ -285,9 +293,13 @@ test('a reference written without .md is prose, not a reference', () => {
 
   const findings = checkArchitecture({ text, tree, dir: 'specs/x' });
   assert.deepEqual(codesOf(findings), ['ARCH_UNREFERENCED_CONTRACT']);
+},
 });
 
-test('a tree that throws is left alone', () => {
+
+
+cases("a tree that throws is left alone (+1)", {
+  "a tree that throws is left alone": () => {
   const tree = {
     list() {
       throw new Error('boom');
@@ -297,11 +309,11 @@ test('a tree that throws is left alone', () => {
     () => checkArchitecture({ text: ALL_SECTIONS, tree, dir: 'specs/x' }),
     /boom/,
   );
-});
-
-test('the checker imports no filesystem, child process or process global', () => {
+},
+  "the checker imports no filesystem, child process or process global": () => {
   const source = readFileSync(new URL('../../src/checker/architecture.js', import.meta.url), 'utf8');
   assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
   assert.equal(/\bprocess\b/.test(source), false);
   assert.equal(/\brequire\s*\(/.test(source), false);
+},
 });

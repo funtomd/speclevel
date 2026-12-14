@@ -35,7 +35,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-import { CATALOGUE } from '../src/findings.js';
+import { CATALOGUE, severityOf } from '../src/findings.js';
 import { createMemoryTree } from '../src/tree.js';
 import { checkTree } from '../src/checker/index.js';
 import { checkAssets } from '../src/checker/assets.js';
@@ -213,6 +213,19 @@ for (const name of CASES) {
         .filter((finding) => finding.code === code)
         .map((finding) => (finding.line === undefined ? null : finding.line));
       assert.deepEqual(sortLines(actual), sortLines(lines), `${name}: ${code} lines`);
+    }
+
+    for (const finding of findings) {
+      const softened = finding.code === 'INTENT_CHECK_FILE_MISSING'
+        || finding.code === 'INTENT_CHECK_TEST_MISSING';
+      assert.ok(
+        finding.severity === severityOf(finding.code) || (softened && finding.severity === 'warn'),
+        `${name}: ${finding.code} carries its catalogue severity`,
+      );
+      assert.ok(
+        typeof finding.message === 'string' && finding.message.trim() !== '',
+        `${name}: ${finding.code} carries its message`,
+      );
     }
   });
 }

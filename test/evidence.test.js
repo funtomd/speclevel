@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,15 +38,15 @@ function isIoError(filePath) {
   };
 }
 
-test('read returns null when no record exists and the path is evidence/<task>.json', () => {
+cases("read returns null when no record exists and the path is evidence/<task>.json (+2)", {
+  "read returns null when no record exists and the path is evidence/<task>.json": () => {
   withSpecDir((specDir) => {
     assert.equal(EVIDENCE_DIR, 'evidence');
     assert.equal(evidencePath(specDir, '14'), path.join(specDir, 'evidence', '14.json'));
     assert.equal(read(specDir, '14'), null);
   });
-});
-
-test('open then read round-trips every field and keeps the seven keys in order', () => {
+},
+  "open then read round-trips every field and keeps the seven keys in order": () => {
   withSpecDir((specDir) => {
     const written = open(specDir, '14', { owner: 'agent-4', claimCommit: 'abc1234', claimedAt: CLAIMED_AT });
     const expected = {
@@ -66,9 +67,8 @@ test('open then read round-trips every field and keeps the seven keys in order',
     const text = JSON.stringify(written);
     assert.ok(!text.includes(specDir), 'the record carries no absolute path');
   });
-});
-
-test('open refuses to replace a malformed existing record', () => {
+},
+  "open refuses to replace a malformed existing record": () => {
   withSpecDir((specDir) => {
     const filePath = writeRaw(specDir, '14', '{"task":"14",');
     const before = readFileSync(filePath);
@@ -78,9 +78,13 @@ test('open refuses to replace a malformed existing record', () => {
     );
     assert.deepEqual(readFileSync(filePath), before, 'the malformed file is left untouched');
   });
+},
 });
 
-test('complete sets doneAt and the file list while preserving the claim', () => {
+
+
+cases("complete sets doneAt and the file list while preserving the claim (+2)", {
+  "complete sets doneAt and the file list while preserving the claim": () => {
   withSpecDir((specDir) => {
     open(specDir, '14', { owner: 'agent-4', claimCommit: 'abc1234', claimedAt: CLAIMED_AT });
     const record = complete(specDir, '14', { doneAt: DONE_AT, files: ['src/evidence.js', 'test/evidence.test.js'] });
@@ -98,9 +102,8 @@ test('complete sets doneAt and the file list while preserving the claim', () => 
     });
     assert.deepEqual(read(specDir, '14'), record);
   });
-});
-
-test('complete never invents a missing claim commit', () => {
+},
+  "complete never invents a missing claim commit": () => {
   withSpecDir((specDir) => {
     writeRaw(specDir, '14', JSON.stringify({
       task: '14', owner: 'agent-4', claimedAt: CLAIMED_AT, claimCommit: '', doneAt: null, files: [],
@@ -108,9 +111,8 @@ test('complete never invents a missing claim commit', () => {
     const record = complete(specDir, '14', { doneAt: DONE_AT, files: [] });
     assert.equal(record.claimCommit, '');
   });
-});
-
-test('complete refuses a missing record and a record without an owner, writing nothing', () => {
+},
+  "complete refuses a missing record and a record without an owner, writing nothing": () => {
   withSpecDir((specDir) => {
     const absent = evidencePath(specDir, '14');
     assert.throws(() => complete(specDir, '14', { doneAt: DONE_AT, files: [] }), isIoError(absent));
@@ -123,9 +125,13 @@ test('complete refuses a missing record and a record without an owner, writing n
     assert.throws(() => complete(specDir, '15', { doneAt: DONE_AT, files: [] }), isIoError(filePath));
     assert.deepEqual(readFileSync(filePath), before, 'the refusal leaves the record byte-identical');
   });
+},
 });
 
-test('read reports a truncated, incomplete or wrongly typed record and leaves it byte-identical', () => {
+
+
+cases("read reports a truncated, incomplete or wrongly typed record and leaves it byte-identical (+2)", {
+  "read reports a truncated, incomplete or wrongly typed record and leaves it byte-identical": () => {
   withSpecDir((specDir) => {
     const malformed = [
       '{"task":"14","owner":"agent-4",',
@@ -140,9 +146,8 @@ test('read reports a truncated, incomplete or wrongly typed record and leaves it
       assert.deepEqual(readFileSync(filePath), before, 'a malformed record is never repaired');
     });
   });
-});
-
-test('isValid accepts the documented shape in both doneAt states', () => {
+},
+  "isValid accepts the documented shape in both doneAt states": () => {
   const base = { task: '14', owner: 'agent-4', claimedAt: CLAIMED_AT, claimCommit: 'abc1234', doneAt: null, files: [] };
   assert.equal(isValid(base), true);
   assert.equal(isValid({ ...base, doneAt: DONE_AT, files: ['src/evidence.js'] }), true);
@@ -150,9 +155,8 @@ test('isValid accepts the documented shape in both doneAt states', () => {
   assert.equal(isValid([]), false);
   assert.equal(isValid('record'), false);
   assert.equal(isValid({ ...base, extra: 1 }), false);
-});
-
-test('isValid rejects a wrong type in every field, one case per field', () => {
+},
+  "isValid rejects a wrong type in every field, one case per field": () => {
   const base = { task: '14', owner: 'agent-4', claimedAt: CLAIMED_AT, claimCommit: 'abc1234', doneAt: null, files: [] };
   const wrong = [
     { ...base, task: 14 },
@@ -169,9 +173,13 @@ test('isValid rejects a wrong type in every field, one case per field', () => {
   const { files, ...missing } = base;
   assert.equal(isValid(missing), false, 'a missing key is invalid');
   assert.equal(isValid({ ...missing, files }), true);
+},
 });
 
-test('release appends the attempt the run left and keeps the newest five', () => {
+
+
+cases("release appends the attempt the run left and keeps the newest five (+2)", {
+  "release appends the attempt the run left and keeps the newest five": () => {
   withSpecDir((specDir) => {
     open(specDir, '14', { owner: 'agent-4', claimCommit: 'abc1234', claimedAt: CLAIMED_AT });
     for (let round = 0; round < 6; round += 1) {
@@ -188,9 +196,8 @@ test('release appends the attempt the run left and keeps the newest five', () =>
     );
     assert.equal(record.owner, 'agent-4', 'the claim is untouched');
   });
-});
-
-test('a record written before attempts existed still reads, and gains one on the next write', () => {
+},
+  "a record written before attempts existed still reads, and gains one on the next write": () => {
   withSpecDir((specDir) => {
     writeRaw(specDir, '14', JSON.stringify({
       task: '14', owner: 'agent-4', claimedAt: CLAIMED_AT, claimCommit: 'abc1234', doneAt: null, files: [],
@@ -202,9 +209,8 @@ test('a record written before attempts existed still reads, and gains one on the
     const completed = complete(specDir, '14', { doneAt: DONE_AT, files: [] });
     assert.deepEqual(completed.attempts.map((attempt) => attempt.outcome), ['done']);
   });
-});
-
-test('release records nothing when there is no readable record to carry the attempt', () => {
+},
+  "release records nothing when there is no readable record to carry the attempt": () => {
   withSpecDir((specDir) => {
     assert.equal(release(specDir, '14', { at: CLAIMED_AT, reason: 'no record' }), null);
     assert.equal(existsSync(evidencePath(specDir, '14')), false, 'no record is created by a release');
@@ -212,7 +218,10 @@ test('release records nothing when there is no readable record to carry the atte
     writeRaw(specDir, '15', '{"task":"15",');
     assert.equal(release(specDir, '15', { at: CLAIMED_AT, reason: 'malformed' }), null, 'a fault is not a refusal');
   });
+},
 });
+
+
 
 test('isValid accepts a history of attempts and rejects one outside the shape', () => {
   const base = { task: '14', owner: 'agent-4', claimedAt: CLAIMED_AT, claimCommit: 'abc1234', doneAt: null, files: [] };

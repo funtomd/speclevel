@@ -3,6 +3,7 @@
 // purpose — `speclevel check .opencode/specs/a` — and for nothing else (Requirement 10).
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { createMemoryTree } from '../../src/tree.js';
@@ -12,7 +13,8 @@ function scan(files, path) {
   return scanLocations(createMemoryTree(files), { specsDir: 'specs', path });
 }
 
-test('a run with no named path scans nothing, whatever the tree holds', () => {
+cases("a run with no named path scans nothing, whatever the tree holds (+2)", {
+  "a run with no named path scans nothing, whatever the tree holds": () => {
   assert.deepEqual(
     scan({
       '.opencode/specs/a/intent.md': '# Intent\n',
@@ -23,9 +25,8 @@ test('a run with no named path scans nothing, whatever the tree holds', () => {
     }),
     [],
   );
-});
-
-test('a named path outside the root reports the artifacts inside it', () => {
+},
+  "a named path outside the root reports the artifacts inside it": () => {
   const findings = scan({
     '.opencode/specs/a/intent.md': '# Intent\n',
     '.opencode/specs/a/tasks.md': '# Tasks\n',
@@ -39,16 +40,19 @@ test('a named path outside the root reports the artifacts inside it', () => {
   assert.equal(findings[0].severity, 'critical');
   assert.equal(findings[0].line, null);
   assert.match(findings[0].message, /lives outside specs\//);
-});
-
-test('a named path that is one artifact file is reported by its own name', () => {
+},
+  "a named path that is one artifact file is reported by its own name": () => {
   const findings = scan({ 'docs/tasks.md': '# Tasks\n' }, 'docs/tasks.md');
 
   assert.deepEqual(findings.map((finding) => finding.file), ['docs/tasks.md']);
   assert.equal(findings[0].code, 'SPEC_OUTSIDE_ROOT');
+},
 });
 
-test('the agent configuration roots are exempt even when named', () => {
+
+
+cases("the agent configuration roots are exempt even when named (+2)", {
+  "the agent configuration roots are exempt even when named": () => {
   assert.deepEqual(
     scan({
       '.opencode/agents/tasks.md': '# Tasks\n',
@@ -57,9 +61,8 @@ test('the agent configuration roots are exempt even when named', () => {
     [],
   );
   assert.deepEqual(scan({ '.claude/agents/review.md': '# Review\n' }, '.claude'), []);
-});
-
-test('the specification root itself is never scanned', () => {
+},
+  "the specification root itself is never scanned": () => {
   assert.deepEqual(
     scan({
       'specs/demo/intent.md': '# Intent\n',
@@ -68,9 +71,8 @@ test('the specification root itself is never scanned', () => {
     }, 'specs'),
     [],
   );
-});
-
-test('an artifact family is recognised by its owning directory', () => {
+},
+  "an artifact family is recognised by its owning directory": () => {
   assert.equal(isArtifactPath('contracts/core.md'), true);
   assert.equal(isArtifactPath('specs/demo/amendments/001-fix.md'), true);
   assert.equal(isArtifactPath('docs/tasks.md'), true);
@@ -78,7 +80,10 @@ test('an artifact family is recognised by its owning directory', () => {
   assert.equal(isArtifactPath('src/checker/tasks.js'), false);
   assert.equal(isArtifactPath('assets/blocks/task.md'), false);
   assert.equal(isArtifactPath('README.md'), false);
+},
 });
+
+
 
 test('findings sort by file and the generated trees are skipped inside the named path', () => {
   const findings = scan({

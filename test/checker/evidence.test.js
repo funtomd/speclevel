@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -70,7 +71,8 @@ function only(findings) {
   return findings[0];
 }
 
-test('a done task without a record is TASK_EVIDENCE_MISSING on its line, at warn', () => {
+cases("a done task without a record is TASK_EVIDENCE_MISSING on its line, at warn (+2)", {
+  "a done task without a record is TASK_EVIDENCE_MISSING on its line, at warn": () => {
   const text = plan(block(3, 'x'), block(4, 'x'));
   const findings = checkEvidence({
     tasks: parseTasks(text),
@@ -86,9 +88,8 @@ test('a done task without a record is TASK_EVIDENCE_MISSING on its line, at warn
   assert.equal(finding.file, 'tasks.md');
   assert.equal(finding.line, lineOf(text, '- [x] 3.'));
   assert.match(finding.message, /specs\/demo\/evidence\/3\.json/);
-});
-
-test('an open task whose every output exists is TASK_ALREADY_IMPLEMENTED; a claim is not open', () => {
+},
+  "an open task whose every output exists is TASK_ALREADY_IMPLEMENTED; a claim is not open": () => {
   const text = plan(
     block(1, ' ', { outputs: ['src/a.js', 'src/b.js'] }),
     block(2, '~', { outputs: ['src/c.js'] }),
@@ -102,21 +103,23 @@ test('an open task whose every output exists is TASK_ALREADY_IMPLEMENTED; a clai
     findings.map((finding) => [finding.code, finding.file, finding.line, finding.severity]),
     [['TASK_ALREADY_IMPLEMENTED', 'tasks.md', lineOf(text, '- [ ] 1.'), 'info']],
   );
-});
-
-test('one output still missing leaves the open task alone', () => {
+},
+  "one output still missing leaves the open task alone": () => {
   const text = plan(block(1, ' ', { outputs: ['src/a.js', 'src/b.js'] }));
   const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf(['src/a.js']) });
   assert.deepEqual(findings, []);
+},
 });
 
-test('Outputs: none never counts as already implemented', () => {
+
+
+cases("Outputs: none never counts as already implemented (+2)", {
+  "Outputs: none never counts as already implemented": () => {
   const text = plan(block(1, ' ', { outputs: [] }));
   const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf(['src/task-1.js']) });
   assert.deepEqual(findings, []);
-});
-
-test('a manual task is exempt from both codes', () => {
+},
+  "a manual task is exempt from both codes": () => {
   const text = plan(
     block(1, 'x', { manual: true }),
     block(2, ' ', { manual: true, outputs: ['src/a.js'] }),
@@ -127,21 +130,23 @@ test('a manual task is exempt from both codes', () => {
     readEvidence: evidenceReader(),
   });
   assert.deepEqual(findings, []);
-});
-
-test('without a tree the drift finding cannot fire', () => {
+},
+  "without a tree the drift finding cannot fire": () => {
   const text = plan(block(1, ' ', { outputs: ['src/a.js'] }));
   const findings = checkEvidence({ tasks: parseTasks(text), readEvidence: evidenceReader() });
   assert.deepEqual(findings, []);
+},
 });
 
-test('without an evidence reader a done task is not reported', () => {
+
+
+cases("without an evidence reader a done task is not reported (+2)", {
+  "without an evidence reader a done task is not reported": () => {
   const text = plan(block(1, 'x'));
   const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf([]) });
   assert.deepEqual(findings, []);
-});
-
-test('findings come out in line order, one per task per code', () => {
+},
+  "findings come out in line order, one per task per code": () => {
   const text = plan(
     block(9, 'x'),
     block(10, 'x'),
@@ -161,7 +166,30 @@ test('findings come out in line order, one per task per code', () => {
       `tasks.md:${lineOf(text, '- [ ] 11.')}:TASK_ALREADY_IMPLEMENTED`,
     ],
   );
+},
+  "the renderer says TASK_ALREADY_IMPLEMENTED once for the tasks that trigger it": () => {
+  const text = plan(
+    block(1, ' ', { outputs: ['src/a.js'] }),
+    block(2, ' ', { outputs: ['src/b.js'] }),
+    block(3, ' ', { outputs: ['src/c.js'] }),
+  );
+  const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf(['src/a.js', 'src/b.js']) });
+
+  assert.equal(findings.length, 2, 'the missing output keeps task 3 out');
+
+  const report = createReport('0.0.0');
+  addSpecResult(report, 'specs/x', findings, { tasks: 3 });
+  sortReport(report);
+
+  const printed = renderText(report)
+    .split('\n')
+    .filter((line) => line.includes('TASK_ALREADY_IMPLEMENTED'));
+  assert.deepEqual(printed, [
+    `tasks.md:${lineOf(text, '- [ ] 1.')} TASK_ALREADY_IMPLEMENTED 2 tasks declare outputs that already exist`,
+  ]);
+},
 });
+
 
 test('the real plan reports every open task whose outputs all exist, and nothing else', { skip: LIVE_TASKS.missing || false }, () => {
   const text = LIVE_TASKS.text;
@@ -201,31 +229,11 @@ test('the real plan reports every open task whose outputs all exist, and nothing
 
 // The checker keeps one finding per task; only the text renderer collapses them. A task with an output
 // that does not exist contributes nothing, so the count names the tasks it actually applies to.
-test('the renderer says TASK_ALREADY_IMPLEMENTED once for the tasks that trigger it', () => {
-  const text = plan(
-    block(1, ' ', { outputs: ['src/a.js'] }),
-    block(2, ' ', { outputs: ['src/b.js'] }),
-    block(3, ' ', { outputs: ['src/c.js'] }),
-  );
-  const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf(['src/a.js', 'src/b.js']) });
-
-  assert.equal(findings.length, 2, 'the missing output keeps task 3 out');
-
-  const report = createReport('0.0.0');
-  addSpecResult(report, 'specs/x', findings, { tasks: 3 });
-  sortReport(report);
-
-  const printed = renderText(report)
-    .split('\n')
-    .filter((line) => line.includes('TASK_ALREADY_IMPLEMENTED'));
-  assert.deepEqual(printed, [
-    `tasks.md:${lineOf(text, '- [ ] 1.')} TASK_ALREADY_IMPLEMENTED 2 tasks declare outputs that already exist`,
-  ]);
-});
 
 // A task that changes an existing file says so on `Modifies:`. The file being there is then the
 // starting state of the task, not proof that its work is already done.
-test('a task that declares it modifies its output is not TASK_ALREADY_IMPLEMENTED', () => {
+cases("a task that declares it modifies its output is not TASK_ALREADY_IMPLEMENTED (+2)", {
+  "a task that declares it modifies its output is not TASK_ALREADY_IMPLEMENTED": () => {
   const text = plan(
     block(1, ' ', { outputs: ['src/a.js', 'src/b.js'], modifies: ['src/a.js', 'src/b.js'] }),
     block(2, ' ', { outputs: ['src/c.js'], modifies: ['src/c.js'] }),
@@ -235,19 +243,18 @@ test('a task that declares it modifies its output is not TASK_ALREADY_IMPLEMENTE
     tree: treeOf(['src/a.js', 'src/b.js', 'src/c.js']),
   });
   assert.deepEqual(findings, []);
-});
-
-test('a Modifies: line naming something else keeps the finding on the outputs it creates', () => {
+},
+  "a Modifies: line naming something else keeps the finding on the outputs it creates": () => {
   const text = plan(block(1, ' ', { outputs: ['src/a.js'], modifies: ['src/elsewhere.js'] }));
   const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf(['src/a.js']) });
   assert.deepEqual(
     findings.map((finding) => [finding.code, finding.line]),
     [['TASK_ALREADY_IMPLEMENTED', lineOf(text, '- [ ] 1.')]],
   );
-});
-
-test('one modified output still leaves an output that is missing alone', () => {
+},
+  "one modified output still leaves an output that is missing alone": () => {
   const text = plan(block(1, ' ', { outputs: ['src/a.js', 'src/b.js'], modifies: ['src/a.js'] }));
   const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf(['src/a.js']) });
   assert.deepEqual(findings, []);
+},
 });

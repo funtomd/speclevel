@@ -4,6 +4,7 @@
 // and on the module's own imports.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,39 +33,40 @@ function session(keys, { conventions = CONVENTIONS, marked = [] } = {}) {
   return result.then((selection) => ({ ...selection, drawn }));
 }
 
-test('the marks the session is told to mark are the selection a plain confirmation returns', async () => {
+cases("the marks the session is told to mark are the selection a plain confirmation returns (+2)", {
+  "the marks the session is told to mark are the selection a plain confirmation returns": async () => {
   const result = await session('\r', { marked: ['claude'] });
   assert.deepEqual(result.marked, ['claude'], 'the default mark is confirmed as it stands');
   assert.equal(result.confirmed, true);
   assert.ok(result.drawn.includes('claude'), 'the checklist names the conventions it lists');
   assert.ok(result.drawn.includes('[x] claude'), 'a default mark is drawn as one');
   assert.ok(result.drawn.includes('[ ] opencode'), 'a convention without a mark is drawn unmarked');
-});
-
-test('an arrow moves the pointer and a space removes a default mark', async () => {
+},
+  "an arrow moves the pointer and a space removes a default mark": async () => {
   const result = await session('\x1b[B \r', { marked: ['opencode', 'claude'] });
   assert.deepEqual(result.marked, ['opencode'], 'the second mark was removed by space');
   assert.equal(result.confirmed, true);
-});
-
-test('a space adds a mark the detection did not find', async () => {
+},
+  "a space adds a mark the detection did not find": async () => {
   const result = await session('\x1b[B \r', { marked: ['opencode'] });
   assert.deepEqual(result.marked, ['opencode', 'claude'], 'the moved-to row was added by space');
+},
 });
 
-test('a confirmed empty selection is a confirmation with nothing marked', async () => {
+
+
+cases("a confirmed empty selection is a confirmation with nothing marked (+2)", {
+  "a confirmed empty selection is a confirmation with nothing marked": async () => {
   const result = await session(' \r', { conventions: ['opencode'], marked: ['opencode'] });
   assert.deepEqual(result.marked, []);
   assert.equal(result.confirmed, true, 'an empty choice is a decision, not a cancellation');
-});
-
-test('an interrupt abandons the session and marks nothing', async () => {
+},
+  "an interrupt abandons the session and marks nothing": async () => {
   const result = await session('\x03', { marked: ['opencode', 'claude'] });
   assert.deepEqual(result.marked, []);
   assert.equal(result.confirmed, false, 'a cancellation is not a decision');
-});
-
-test('an input that ends without a confirmation abandons the session too', async () => {
+},
+  "an input that ends without a confirmation abandons the session too": async () => {
   const input = new PassThrough();
   input.isTTY = true;
   const result = runSelection({
@@ -77,7 +79,10 @@ test('an input that ends without a confirmation abandons the session too', async
   const selection = await result;
   assert.equal(selection.confirmed, false);
   assert.deepEqual(selection.marked, []);
+},
 });
+
+
 
 test('the session writes nothing and imports nothing that could', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-session-'));

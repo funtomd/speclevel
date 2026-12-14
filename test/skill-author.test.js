@@ -8,6 +8,7 @@
 // door to the same text.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -71,18 +72,17 @@ function wholeWord(name) {
   return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
 }
 
-test('the skill exists at its namespaced path and the bare-named copy is gone', () => {
+cases("the skill exists at its namespaced path and the bare-named copy is gone (+2)", {
+  "the skill exists at its namespaced path and the bare-named copy is gone": () => {
   assert.ok(existsSync(SKILL), 'the author skill is installed from the namespace');
   assert.equal(existsSync(RETIRED), false, 'assets/skills/author-spec.md must not survive as a second copy');
-});
-
-test('the skill declares its name, its description and the internal axis', () => {
+},
+  "the skill declares its name, its description and the internal axis": () => {
   assert.match(skill, /^---\nname: speclevel-author\ndescription: .+\ninvocation: internal\n---\n/);
   assert.match(skill, /^# Author a specification or a brief$/m);
   assert.ok(skill.length > 1800, `the skill is ${skill.length} characters`);
-});
-
-test('one procedure, two modes: spec writes the heavy suite and task or fix writes the brief', () => {
+},
+  "one procedure, two modes: spec writes the heavy suite and task or fix writes the brief": () => {
   for (const door of ['spec', 'task', 'fix']) {
     assert.ok(skill.includes(`\`${door} `), `the skill names the door \`${door} <argument>\``);
   }
@@ -93,9 +93,13 @@ test('one procedure, two modes: spec writes the heavy suite and task or fix writ
   assert.ok(skill.includes('brief'), 'the light mode names the brief');
   assert.ok(skill.includes('## Diagnosis'), 'the fix mode names the diagnosis block');
   assert.match(skill, /brief names no\s+task of its own/, 'the brief owns no task of its own');
+},
 });
 
-test('the subsets are documented as a narrowing tool, and each mode shows one whole-specification check', () => {
+
+
+cases("the subsets are documented as a narrowing tool, and each mode shows one whole-specification check (+2)", {
+  "the subsets are documented as a narrowing tool, and each mode shows one whole-specification check": () => {
   for (const subset of [...HEAVY_SUBSETS, ...LIGHT_SUBSETS]) {
     assert.ok(skill.includes(`--only=${subset}`), `the skill names --only=${subset}`);
   }
@@ -113,48 +117,79 @@ test('the subsets are documented as a narrowing tool, and each mode shows one wh
   }
   const heavyCommands = loop.split('\n').map((line) => line.replace(/#.*$/, '').trim()).filter(Boolean);
   assert.equal(heavyCommands[0], 'speclevel new store-admin', 'the loop opens on the skeleton');
-});
-
-test('the loop is a rule: every block, then one whole-specification check, then a fix in the block', () => {
+},
+  "the loop is a rule: every block, then one whole-specification check, then a fix in the block": () => {
   assert.match(skill, /Write every block of the artifact, then run one whole-specification check/);
   assert.match(skill, /the one check runs again/);
   assert.match(skill, /A finding a single block owns is fixed in that block/);
   assert.match(skill, /a subset re-runs just that check and nothing else/);
   assert.match(skill, /a tool for\s+reading a single finding, never a step of the loop/);
-});
-
-test('the loop block names the explicit grilled step and the review path beside it', () => {
+},
+  "the loop block names the explicit grilled step and the review path beside it": () => {
   const loop = fencedBlocks(skill).find((fence) => fence.includes('speclevel new <slug>'));
   assert.ok(loop, 'the heavy loop is the one the procedure opens with');
   assert.match(loop, /^speclevel status <slug> grilled/m, 'the loop names status <slug> grilled');
   assert.match(flatten(skill), /`review` opens the same state itself/, 'the loop says review opens it too');
   assert.match(flatten(skill), /already grilled/, 'a repeated step says already grilled');
+},
 });
 
-test('the prose rule keeps every path to the file and output lines', () => {
+
+
+cases("the prose rule keeps every path to the file and output lines (+2)", {
+  "the prose rule keeps every path to the file and output lines": () => {
   assert.match(skill, /`Files:`, `Outputs:` and `Inputs:`/, 'the carriers of a path are named');
   assert.ok(skill.includes('`PROSE_PATH`'), 'the path rule names its finding');
   assert.ok(skill.includes('`PROSE_CODE`'), 'the fenced-block rule names its finding');
   assert.ok(skill.includes('(check: <file> > <test name fragment>)'), 'an acceptance item carries its own reference and a test name');
   assert.match(skill, /names no file of\s+its own/, 'a task block describes behaviour, not files');
-});
-
-test('the derived-count rule is stated and a disagreement is DERIVED_MISMATCH', () => {
+},
+  "the derived-count rule is stated and a disagreement is DERIVED_MISMATCH": () => {
   assert.ok(skill.includes('DERIVED_MISMATCH'), 'the skill names the code');
   assert.match(skill, /A number that describes a list is never typed by hand/);
   assert.match(skill, /stated total that\s+disagrees\s+with the counted one/);
-});
-
-test('the skill keeps its own derived-count rule: no count of tasks, waves or contracts', () => {
+},
+  "the skill keeps its own derived-count rule: no count of tasks, waves or contracts": () => {
   assert.doesNotMatch(skill, COUNT_OF_LIST);
   assert.match(skill, /is referenced and never\s+counted/);
+},
 });
 
-test('the skill is an internal reference reached only through a verb, never an entry', () => {
+
+
+cases("the skill is an internal reference reached only through a verb, never an entry (+2)", {
+  "the skill is an internal reference reached only through a verb, never an entry": () => {
   assert.match(skill, /internal reference/);
   assert.match(skill, /reached only through a verb/);
   assert.match(skill, /never\s+an\s+entry/);
   assert.match(skill, /never loads itself/);
+},
+  "the rule is one paragraph: the sentence verbatim, then both mechanism names inside it": () => {
+  const block = ruleBlock(skill);
+  assert.ok(block, `the asset carries the paragraph that opens with the rule sentence: ${RULE_ASSET}`);
+  const wrapped = skill.replace(block, block.replace('closed set updates', 'closed\nset updates'));
+  const reworded = skill.replace(block, block.replace('names the values.', 'names the value.'));
+  const split = skill.replace(block, `${RULE_SENTENCE}\n\n${RULE_NAMES.join(' and ')}`);
+  const unnamed = skill.replace(block, RULE_SENTENCE);
+  const absent = skill.replace(block, 'The rule is gone.');
+  assert.equal(hasRule(skill), true, JSON.stringify(ruleMissing(skill)));
+  assert.deepEqual(
+    [wrapped, reworded, split, unnamed, absent].map(ruleMissing),
+    [
+      null,
+      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
+      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
+      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
+      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
+    ],
+  );
+},
+  "a ceiling is named once: the rule paragraph is its only statement in the asset": () => {
+  for (const ceiling of ['five', 'eight']) {
+    const named = skill.match(new RegExp(`\\b${ceiling}\\b`, 'g')) ?? [];
+    assert.equal(named.length, 1, `the asset states the ceiling "${ceiling}" ${named.length} times`);
+  }
+},
 });
 
 test('the skill stays inside the repository boundaries: no Cyrillic, no forbidden name', { skip: CONTRACT_LIVE.missing || false }, () => {
@@ -197,26 +232,6 @@ function hasRule(text) {
   return ruleMissing(text) === null;
 }
 
-test('the rule is one paragraph: the sentence verbatim, then both mechanism names inside it', () => {
-  const block = ruleBlock(skill);
-  assert.ok(block, `the asset carries the paragraph that opens with the rule sentence: ${RULE_ASSET}`);
-  const wrapped = skill.replace(block, block.replace('closed set updates', 'closed\nset updates'));
-  const reworded = skill.replace(block, block.replace('names the values.', 'names the value.'));
-  const split = skill.replace(block, `${RULE_SENTENCE}\n\n${RULE_NAMES.join(' and ')}`);
-  const unnamed = skill.replace(block, RULE_SENTENCE);
-  const absent = skill.replace(block, 'The rule is gone.');
-  assert.equal(hasRule(skill), true, JSON.stringify(ruleMissing(skill)));
-  assert.deepEqual(
-    [wrapped, reworded, split, unnamed, absent].map(ruleMissing),
-    [
-      null,
-      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
-      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
-      { asset: RULE_ASSET, missing: 'the mechanism names in the paragraph that holds the sentence' },
-      { asset: RULE_ASSET, missing: 'the rule sentence, verbatim' },
-    ],
-  );
-});
 
 // The rule of specs/task-width/contracts/width.md: one paragraph that opens with the contract's sentence
 // and names, inside that same paragraph, the counted set and the two findings standing alone leans on.
@@ -256,37 +271,37 @@ const WIDTH_NAMES = [
   'GRAPH_UNOWNED_INPUT',
 ];
 
-test('the width rule is the contract sentence, verbatim in one paragraph', { skip: WIDTH_LIVE.missing || false }, () => {
+test("the width rule is the contract sentence, verbatim in one paragraph (+1)", { skip: WIDTH_LIVE.missing || false }, async () => {
+  // the width rule is the contract sentence, verbatim in one paragraph
+  await (() => {
   const sentence = widthSentence(WIDTH_LIVE.text);
   assert.ok(paragraphStarting(skill, sentence), `the asset carries the width rule verbatim: ${WIDTH_ASSET}`);
-});
-
-test('the width paragraph names both codes, the counted set and the findings of standing alone', { skip: WIDTH_LIVE.missing || false }, () => {
+})();
+  // the width paragraph names both codes, the counted set and the findings of standing alone
+  await (() => {
   const block = paragraphStarting(skill, widthSentence(WIDTH_LIVE.text));
   assert.ok(block, `the asset carries the width rule paragraph: ${WIDTH_ASSET}`);
   for (const name of WIDTH_NAMES) {
     assert.ok(flatten(block).includes(name), `the width paragraph names "${name}"`);
   }
+})();
 });
 
-test('a ceiling is named once: the rule paragraph is its only statement in the asset', () => {
-  for (const ceiling of ['five', 'eight']) {
-    const named = skill.match(new RegExp(`\\b${ceiling}\\b`, 'g')) ?? [];
-    assert.equal(named.length, 1, `the asset states the ceiling "${ceiling}" ${named.length} times`);
-  }
-});
 
-test('the never list refuses to leave a block at a width that is a wave', () => {
+
+cases("the never list refuses to leave a block at a width that is a wave (+1)", {
+  "the never list refuses to leave a block at a width that is a wave": () => {
   const never = skill.slice(skill.indexOf('## What it never does'));
   assert.match(never, /never leaves a block wider than the critical ceiling/, 'the bullet forbids the width');
   assert.match(flatten(never), /at that width the block is a wave, not a task/, 'the bullet says what that width is');
-});
-
-// The plan is sliced by file: two blocks writing one file cannot each be verified alone, so the shape
-// of the plan moves, never the demand that each behaviour has a block.
-test('the skill states that a file has one writing block, sequenced instead of shared', () => {
+},
+  "the skill states that a file has one writing block, sequenced instead of shared": () => {
   const text = flatten(skill);
   assert.match(text, /Each file has one writing block\./, 'the sentence a plan is shaped by');
   assert.match(text, /the same path never appears on the `Outputs:` lines of two blocks/, 'the shared-outputs refusal');
   assert.match(text, /sequenced with `after`/, 'sequencing is the alternative the skill names');
+},
 });
+
+// The plan is sliced by file: two blocks writing one file cannot each be verified alone, so the shape
+// of the plan moves, never the demand that each behaviour has a block.

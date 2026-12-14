@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -15,13 +16,13 @@ import {
   rewriteState,
 } from '../src/markers.js';
 
-test('MARKERS is the fixed three-marker list', () => {
+cases("MARKERS is the fixed three-marker list (+2)", {
+  "MARKERS is the fixed three-marker list": () => {
   assert.deepEqual(MARKERS, [' ', '~', 'x']);
   assert.equal(Object.isFrozen(MARKERS), true);
   assert.deepEqual(TASK_TYPES, ['backend', 'ui', 'docs']);
-});
-
-test('a plain task parses every default field', () => {
+},
+  "a plain task parses every default field": () => {
   assert.deepEqual(parseTaskLine('- [ ] 7. Imperative title', 12), {
     number: '7',
     marker: ' ',
@@ -38,9 +39,8 @@ test('a plain task parses every default field', () => {
     title: 'Imperative title',
     line: 12,
   });
-});
-
-test('a task block reads `Modifies:` as the paths it changes rather than creates', () => {
+},
+  "a task block reads `Modifies:` as the paths it changes rather than creates": () => {
   const ticked = parseTaskLine(
     '- [ ] 8. Rework the reader\n  - Outputs: `src/a.js`, `src/b.js`\n  - Modifies: `src/a.js`',
     1,
@@ -55,28 +55,34 @@ test('a task block reads `Modifies:` as the paths it changes rather than creates
   // The word `none`, and the absent line, both declare that the task only creates.
   assert.deepEqual(parseTaskLine('- [ ] 10. Create\n  - Modifies: none', 1).modifies, []);
   assert.deepEqual(parseTaskLine('- [ ] 11. Create', 1).modifies, []);
+},
 });
 
-test('the number stays a string of digits', () => {
+
+
+cases("the number stays a string of digits (+2)", {
+  "the number stays a string of digits": () => {
   assert.equal(parseTaskLine('- [ ] 10. Tenth', 1).number, '10');
   assert.equal(typeof parseTaskLine('- [ ] 10. Tenth', 1).number, 'string');
-});
-
-test('an optional task keeps its marker and number', () => {
+},
+  "an optional task keeps its marker and number": () => {
   const marker = parseTaskLine('- [x]* 4. Optional step', 9);
   assert.equal(marker.marker, 'x');
   assert.equal(marker.number, '4');
   assert.equal(marker.title, 'Optional step');
-});
-
-test('a manual task strips `[M] ` from the title', () => {
+},
+  "a manual task strips `[M] ` from the title": () => {
   const marker = parseTaskLine('- [ ] 5. [M] Sign the contract', 3);
   assert.equal(marker.manual, true);
   assert.equal(marker.title, 'Sign the contract');
   assert.equal(parseTaskLine('- [ ] 5. Plain', 3).manual, false);
+},
 });
 
-test('a claimed line carries its owner and keeps the comment out of the title', () => {
+
+
+cases("a claimed line carries its owner and keeps the comment out of the title (+2)", {
+  "a claimed line carries its owner and keeps the comment out of the title": () => {
   const marker = parseTaskLine('- [~] 6. Do it <!-- owner: agent-3 -->', 1);
   assert.equal(marker.marker, '~');
   assert.equal(marker.owner, 'agent-3');
@@ -85,9 +91,8 @@ test('a claimed line carries its owner and keeps the comment out of the title', 
   const spaced = parseTaskLine('- [~] 6. Do it  <!-- owner: a-1 -->   ', 1);
   assert.equal(spaced.owner, 'a-1');
   assert.equal(spaced.title, 'Do it');
-});
-
-test('a malformed checkbox and a non-task line are both null', () => {
+},
+  "a malformed checkbox and a non-task line are both null": () => {
   for (const line of [
     '- [?] 3. Unknown marker',
     '- [] 3. No marker',
@@ -101,9 +106,8 @@ test('a malformed checkbox and a non-task line are both null', () => {
   ]) {
     assert.equal(parseTaskLine(line, 1), null, JSON.stringify(line));
   }
-});
-
-test('a block parses its Files, Outputs, Inputs, type, tests and references', () => {
+},
+  "a block parses its Files, Outputs, Inputs, type, tests and references": () => {
   const block = [
     '- [~] 7. Build the parser <!-- owner: agent-3 -->',
     '  - Files: `src/markers.js`, `src/checker/tasks.js`',
@@ -121,9 +125,13 @@ test('a block parses its Files, Outputs, Inputs, type, tests and references', ()
   assert.equal(marker.type, 'backend');
   assert.equal(marker.tests, 'yes');
   assert.deepEqual(marker.refs, ['7.1', '7.10', '22.8']);
+},
 });
 
-test('`none` is an empty list for Outputs and Inputs', () => {
+
+
+cases("`none` is an empty list for Outputs and Inputs (+2)", {
+  "`none` is an empty list for Outputs and Inputs": () => {
   const block = [
     '- [ ] 2. One',
     '  - Files: `src/a.js`',
@@ -133,9 +141,8 @@ test('`none` is an empty list for Outputs and Inputs', () => {
   const marker = parseTaskLine(block, 1);
   assert.deepEqual(marker.outputs, []);
   assert.deepEqual(marker.inputs, []);
-});
-
-test('a task block reads `_BlockedBy:` sorted numerically, as task numbers', () => {
+},
+  "a task block reads `_BlockedBy:` sorted numerically, as task numbers": () => {
   const block = [
     '- [ ] 4. Fourth',
     '  - _BlockedBy: 10, 2, 1_',
@@ -146,21 +153,23 @@ test('a task block reads `_BlockedBy:` sorted numerically, as task numbers', () 
   const none = parseTaskLine('- [ ] 5. Fifth\n  - _BlockedBy: none_', 1);
   assert.deepEqual(none.blockedBy, { ids: [], malformed: [] });
   assert.deepEqual(parseBlockedBy('7').ids, ['7']);
-});
-
-test('a brief reads `_BlockedBy:` in written order, with its `<spec>#<task>` ids intact', () => {
+},
+  "a brief reads `_BlockedBy:` in written order, with its `<spec>#<task>` ids intact": () => {
   const value = 'light-lane#10, store-admin#4';
   assert.deepEqual(parseBlockedBy(value, 'brief').ids, ['light-lane#10', 'store-admin#4']);
   assert.deepEqual(parseBlockedBy('none', 'brief'), { ids: [], malformed: [] });
+},
 });
 
-test('a malformed declared blocker is reported, never thrown', () => {
+
+
+cases("a malformed declared blocker is reported, never thrown (+2)", {
+  "a malformed declared blocker is reported, never thrown": () => {
   assert.deepEqual(parseBlockedBy('1, two_'), { ids: ['1'], malformed: ['two'] });
   assert.deepEqual(parseBlockedBy('store-admin, #4', 'brief'), { ids: [], malformed: ['store-admin', '#4'] });
   assert.deepEqual(parseBlockedBy('store-admin#4#5', 'brief').malformed, ['store-admin#4#5']);
-});
-
-test('an unknown _Type or _Tests value reads as null', () => {
+},
+  "an unknown _Type or _Tests value reads as null": () => {
   const block = [
     '- [ ] 2. One',
     '  - Files: `src/a.js`',
@@ -170,7 +179,21 @@ test('an unknown _Type or _Tests value reads as null', () => {
   const marker = parseTaskLine(block, 1);
   assert.equal(marker.type, null);
   assert.equal(marker.tests, null);
+},
+  "parseTaskBlock runs to the line before the next task or heading": () => {
+  const lines = TEXT.split('\n');
+
+  const first = parseTaskBlock(lines, 4);
+  assert.equal(first.start, 5);
+  assert.equal(first.end, 7);
+  assert.deepEqual(first.lines, ['- [ ] 1. First', '  - Files: `src/a.js`', '']);
+
+  const second = parseTaskBlock(lines, 7);
+  assert.equal(second.start, 8);
+  assert.equal(second.end, 10);
+},
 });
+
 
 const TEXT = [
   '# Plan',
@@ -190,20 +213,9 @@ const TEXT = [
   '```',
 ].join('\n');
 
-test('parseTaskBlock runs to the line before the next task or heading', () => {
-  const lines = TEXT.split('\n');
 
-  const first = parseTaskBlock(lines, 4);
-  assert.equal(first.start, 5);
-  assert.equal(first.end, 7);
-  assert.deepEqual(first.lines, ['- [ ] 1. First', '  - Files: `src/a.js`', '']);
-
-  const second = parseTaskBlock(lines, 7);
-  assert.equal(second.start, 8);
-  assert.equal(second.end, 10);
-});
-
-test('parseTasks returns order, item blocks and the line index', () => {
+cases("parseTasks returns order, item blocks and the line index (+2)", {
+  "parseTasks returns order, item blocks and the line index": () => {
   const parsed = parseTasks(TEXT);
 
   assert.deepEqual(parsed.order, ['1', '2']);
@@ -214,9 +226,8 @@ test('parseTasks returns order, item blocks and the line index', () => {
   assert.deepEqual(parsed.items.get('1').block, { start: 5, end: 7 });
   assert.deepEqual(parsed.items.get('2').block, { start: 8, end: 10 });
   assert.deepEqual(parsed.items.get('1').files, ['src/a.js']);
-});
-
-test('a fence hides task-shaped lines and never ends a block', () => {
+},
+  "a fence hides task-shaped lines and never ends a block": () => {
   const text = [
     '## Tasks',
     '',
@@ -242,27 +253,28 @@ test('a fence hides task-shaped lines and never ends a block', () => {
   assert.equal(parsed.items.has('99'), false);
   assert.deepEqual(parsed.items.get('1').block, { start: 3, end: 10 });
   assert.deepEqual(Array.from(parsed.byLine.keys()), [3, 11]);
-});
-
-test('a repeated number stays visible in byLine', () => {
+},
+  "a repeated number stays visible in byLine": () => {
   const parsed = parseTasks('- [ ] 1. First\n\n- [ ] 1. Again');
   assert.deepEqual(parsed.order, ['1']);
   assert.deepEqual(Array.from(parsed.byLine.keys()), [1, 3]);
+},
 });
 
-test('rewriteLine changes only the marker', () => {
+
+
+cases("rewriteLine changes only the marker (+2)", {
+  "rewriteLine changes only the marker": () => {
   assert.equal(rewriteLine('- [ ] 7. Keep  this   ', { marker: 'x' }), '- [x] 7. Keep  this   ');
   assert.equal(rewriteLine('- [ ]* 7. Optional', { marker: '~' }), '- [~]* 7. Optional');
-});
-
-test('rewriteLine changes the marker and appends the owner', () => {
+},
+  "rewriteLine changes the marker and appends the owner": () => {
   assert.equal(
     rewriteLine('- [ ] 7. Do it', { marker: '~', owner: 'agent-1' }),
     '- [~] 7. Do it <!-- owner: agent-1 -->',
   );
-});
-
-test('rewriteLine changes the owner alone and replaces an existing id', () => {
+},
+  "rewriteLine changes the owner alone and replaces an existing id": () => {
   assert.equal(
     rewriteLine('- [~] 7. Do it', { owner: 'agent-1' }),
     '- [~] 7. Do it <!-- owner: agent-1 -->',
@@ -271,17 +283,20 @@ test('rewriteLine changes the owner alone and replaces an existing id', () => {
     rewriteLine('- [~] 7. Do it <!-- owner: old -->', { owner: 'new' }),
     '- [~] 7. Do it <!-- owner: new -->',
   );
+},
 });
 
-test('rewriteLine removes the owner when it is null', () => {
+
+
+cases("rewriteLine removes the owner when it is null (+2)", {
+  "rewriteLine removes the owner when it is null": () => {
   assert.equal(rewriteLine('- [~] 7. Do it <!-- owner: old -->', { owner: null }), '- [~] 7. Do it');
   assert.equal(
     rewriteLine('- [x] 7. Do it <!-- owner: old -->', { marker: '~', owner: 'new' }),
     '- [~] 7. Do it <!-- owner: new -->',
   );
-});
-
-test('rewriteLine keeps trailing spaces outside the owner suffix', () => {
+},
+  "rewriteLine keeps trailing spaces outside the owner suffix": () => {
   assert.equal(
     rewriteLine('- [ ] 7. Do it   ', { owner: 'a' }),
     '- [ ] 7. Do it <!-- owner: a -->   ',
@@ -290,17 +305,32 @@ test('rewriteLine keeps trailing spaces outside the owner suffix', () => {
     rewriteLine('- [~] 7. Do it <!-- owner: a -->   ', { marker: 'x', owner: null }),
     '- [x] 7. Do it   ',
   );
-});
-
-test('rewriteLine leaves a non-task line untouched', () => {
+},
+  "rewriteLine leaves a non-task line untouched": () => {
   assert.equal(rewriteLine('plain prose  ', { marker: 'x', owner: 'a' }), 'plain prose  ');
+},
 });
 
-test('the parser imports no filesystem, child spawn or global object', () => {
+
+
+cases("the parser imports no filesystem, child spawn or global object (+2)", {
+  "the parser imports no filesystem, child spawn or global object": () => {
   const source = readFileSync(new URL('../src/markers.js', import.meta.url), 'utf8');
   assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
   assert.equal(/\bprocess\b/.test(source), false);
   assert.equal(/\brequire\s*\(/.test(source), false);
+},
+  "BRIEF_STATES is the closed three-state list": () => {
+  assert.deepEqual(BRIEF_STATES, ['open', 'claimed', 'done']);
+  assert.equal(Object.isFrozen(BRIEF_STATES), true);
+},
+  "a state line parses each value and its 1-based line": () => {
+  for (const state of ['open', 'claimed', 'done']) {
+    assert.deepEqual(parseStateLine(`State: ${state}`, 4), { state, owner: null, line: 4 });
+    assert.deepEqual(parseStateLine(`State:   ${state}   `, 1), { state, owner: null, line: 1 });
+  }
+  assert.equal(parseStateLine('State: open').line, null);
+},
 });
 
 const BRIEF_TEXT = [
@@ -316,20 +346,10 @@ const BRIEF_TEXT = [
 
 const CLAIMED_TEXT = BRIEF_TEXT.replace('State: open', 'State: claimed');
 
-test('BRIEF_STATES is the closed three-state list', () => {
-  assert.deepEqual(BRIEF_STATES, ['open', 'claimed', 'done']);
-  assert.equal(Object.isFrozen(BRIEF_STATES), true);
-});
 
-test('a state line parses each value and its 1-based line', () => {
-  for (const state of ['open', 'claimed', 'done']) {
-    assert.deepEqual(parseStateLine(`State: ${state}`, 4), { state, owner: null, line: 4 });
-    assert.deepEqual(parseStateLine(`State:   ${state}   `, 1), { state, owner: null, line: 1 });
-  }
-  assert.equal(parseStateLine('State: open').line, null);
-});
 
-test('a claimed state line carries its owner and keeps it out of the value', () => {
+cases("a claimed state line carries its owner and keeps it out of the value (+2)", {
+  "a claimed state line carries its owner and keeps it out of the value": () => {
   assert.deepEqual(parseStateLine('State: claimed <!-- owner: agent-3 -->', 1), {
     state: 'claimed',
     owner: 'agent-3',
@@ -340,14 +360,12 @@ test('a claimed state line carries its owner and keeps it out of the value', () 
     owner: 'a-1',
     line: 2,
   });
-});
-
-test('a value outside the vocabulary is returned, never thrown', () => {
+},
+  "a value outside the vocabulary is returned, never thrown": () => {
   assert.deepEqual(parseStateLine('State: weird', 9), { state: 'weird', owner: null, line: 9 });
   assert.equal(parseStateLine('State: opne', 1).state, 'opne');
-});
-
-test('a line that only mentions the state word is not a state line', () => {
+},
+  "a line that only mentions the state word is not a state line": () => {
   for (const line of [
     '- State: open',
     '  State: open',
@@ -361,16 +379,19 @@ test('a line that only mentions the state word is not a state line', () => {
   ]) {
     assert.equal(parseStateLine(line, 1), null, JSON.stringify(line));
   }
+},
 });
 
-test('rewriteState rewrites the one state line and leaves the rest untouched', () => {
+
+
+cases("rewriteState rewrites the one state line and leaves the rest untouched (+2)", {
+  "rewriteState rewrites the one state line and leaves the rest untouched": () => {
   const result = rewriteState(BRIEF_TEXT, { state: 'claimed' });
   assert.equal(result.line, 3);
   assert.equal(result.text, CLAIMED_TEXT);
   assert.equal(result.text.replace('State: claimed', 'State: open'), BRIEF_TEXT);
-});
-
-test('rewriteState keeps CRLF on every line', () => {
+},
+  "rewriteState keeps CRLF on every line": () => {
   const crlf = BRIEF_TEXT.split('\n').join('\r\n');
   const expected = CLAIMED_TEXT.replace('State: claimed', 'State: claimed <!-- owner: agent-3 -->');
   const result = rewriteState(crlf, { state: 'claimed', owner: 'agent-3' });
@@ -378,9 +399,8 @@ test('rewriteState keeps CRLF on every line', () => {
   assert.equal(result.line, 3);
   assert.equal(result.text, expected.split('\n').join('\r\n'));
   assert.equal(/(^|[^\r])\n/.test(result.text), false);
-});
-
-test('rewriteState sets, replaces and drops the owner suffix', () => {
+},
+  "rewriteState sets, replaces and drops the owner suffix": () => {
   assert.equal(
     rewriteState('State: open\n', { state: 'claimed', owner: 'agent-3' }).text,
     'State: claimed <!-- owner: agent-3 -->\n',
@@ -397,9 +417,13 @@ test('rewriteState sets, replaces and drops the owner suffix', () => {
     rewriteState('State: claimed <!-- owner: old -->\n', { state: 'done' }).text,
     'State: done <!-- owner: old -->\n',
   );
+},
 });
 
-test('rewriteState returns the text byte-identical when there is no state line', () => {
+
+
+cases("rewriteState returns the text byte-identical when there is no state line (+2)", {
+  "rewriteState returns the text byte-identical when there is no state line": () => {
   const text = '# Brief: one page\n\nNo state here.\n';
   const result = rewriteState(text, { state: 'done' });
   assert.deepEqual(result, { text, line: null });
@@ -407,15 +431,13 @@ test('rewriteState returns the text byte-identical when there is no state line',
 
   const prose = '# Brief: one page\n\nState: open because it is.\n';
   assert.deepEqual(rewriteState(prose, { state: 'claimed' }), { text: prose, line: null });
-});
-
-test('rewriteState rewrites only the first of two state lines', () => {
+},
+  "rewriteState rewrites only the first of two state lines": () => {
   const result = rewriteState('State: open\n\nState: done\n', { state: 'claimed' });
   assert.equal(result.line, 1);
   assert.equal(result.text, 'State: claimed\n\nState: done\n');
-});
-
-test('a State: line inside a fence is not the state line', () => {
+},
+  "a State: line inside a fence is not the state line": () => {
   const fencedOnly = ['# Brief: one page', '', '```md', 'State: open', '```', ''].join('\n');
   assert.deepEqual(rewriteState(fencedOnly, { state: 'claimed' }), {
     text: fencedOnly,
@@ -426,7 +448,10 @@ test('a State: line inside a fence is not the state line', () => {
   const result = rewriteState(both, { state: 'claimed' });
   assert.equal(result.line, 5);
   assert.equal(result.text, ['```', 'State: open is an example', '```', '', 'State: claimed', ''].join('\n'));
+},
 });
+
+
 
 test('rewriteState throws on a state outside the vocabulary', () => {
   assert.throws(() => rewriteState('State: open\n', { state: 'closed' }), TypeError);

@@ -8,8 +8,10 @@
 // rule's exemption for applied records must stay an integer-only exemption.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -215,7 +217,7 @@ function project(tracked) {
 }
 
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+  return runCli([...args, '--dir', dir], { cwd: dir });
 }
 
 function read(dir, ...parts) {
@@ -259,7 +261,8 @@ function inProject(tracked, body) {
   }
 }
 
-test('an untracked specification directory is applied with no commit and the one notice', () => {
+cases("an untracked specification directory is applied with no commit and the one notice (+2)", {
+  "an untracked specification directory is applied with no commit and the one notice": () => {
   inProject(false, (dir) => {
     assert.equal(git(dir, ['ls-files', '--', SPEC]), '', 'the index holds none of the tree');
     const commits = commitCount(dir);
@@ -282,9 +285,8 @@ test('an untracked specification directory is applied with no commit and the one
     assertApplied(dir);
     assert.equal(criticals(dir), before, `applying the amendment makes the tree no redder (before: ${before})`);
   });
-});
-
-test('a tracked specification directory is applied in exactly one commit of the three paths', () => {
+},
+  "a tracked specification directory is applied in exactly one commit of the three paths": () => {
   inProject(true, (dir) => {
     assert.notEqual(git(dir, ['ls-files', '--', SPEC]), '', 'the index holds the tree');
     const commits = commitCount(dir);
@@ -316,9 +318,8 @@ test('a tracked specification directory is applied in exactly one commit of the 
     assertApplied(dir);
     assert.equal(criticals(dir), before, `applying the amendment makes the tree no redder (before: ${before})`);
   });
-});
-
-test('an applied record whose revision is not an integer still exits with its finding', () => {
+},
+  "an applied record whose revision is not an integer still exits with its finding": () => {
   for (const tracked of [false, true]) {
     inProject(tracked, (dir) => {
       assert.equal(cli(dir, ['amend', 'apply', 'demo', '001']).status, 0);
@@ -331,4 +332,5 @@ test('an applied record whose revision is not an integer still exits with its fi
       assert.ok(codes.includes('AMENDMENT_UNKNOWN_REVISION'), codes.join(', '));
     });
   }
+},
 });

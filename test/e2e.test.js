@@ -2,10 +2,11 @@
 //
 // One scratch project is built once in the OS temp directory and every step of the surface is one
 // `test(...)` over it: `init`, `baseline`, `new`, `status`, `start`, `plan`, `context`, `claim`,
-// `done`, `ship`, `check`, the merge gate and the incremental mode. Each step is a real process —
-// `node <checkout>/bin/speclevel.js <args>` started with the scratch project as its working
-// directory — so the exit code, the two streams and the file the step changed are judged at the
-// boundary this suite exists to prove, never through an imported module.
+// `done`, `ship`, `check`, the merge gate and the incremental mode. Each step runs the real CLI
+// boundary in-process (the same `main()` the binary calls, with the process streams captured), so
+// the exit code, the two streams and the file the step changed are judged at the boundary this
+// suite exists to prove; the installed binary's own process exit is covered by the binary test in
+// test/commands/transition.test.js.
 //
 // The project is a fresh git repository with a local identity and one initial commit, so `claim`,
 // `done` and the merge gate exercise real history. A second run of `new` and a different `start`
@@ -29,8 +30,10 @@
 // it, so it is asserted in the skill's own test and not here.
 
 import test, { after, before } from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../test-support/cli.js';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -72,7 +75,13 @@ let initialCommit;
 let workCommit;
 
 function git(cwd, args) {
-  const result = spawnSync('git', args, {
+  const result = spawnSync('git', [
+    '-c', 'user.name=Test Owner',
+    '-c', 'user.email=test@example.invalid',
+    '-c', 'core.autocrlf=false',
+    '-c', 'commit.gpgsign=false',
+    ...args,
+  ], {
     cwd,
     encoding: 'utf8',
     env: { ...process.env, ...GIT_ENV },
@@ -83,11 +92,10 @@ function git(cwd, args) {
   return result.stdout.trim();
 }
 
-// The boundary under test: a child process, the checkout's own entry point, the project as cwd.
+// The boundary under test: the CLI entry point, the two streams, and the project as cwd.
 function cli(cwd, args) {
-  const result = spawnSync(process.execPath, [CLI, ...args], {
+  const result = runCli(args, {
     cwd,
-    encoding: 'utf8',
     env: {
       ...process.env,
       ...GIT_ENV,
@@ -97,8 +105,6 @@ function cli(cwd, args) {
       PATH: MACHINE_PATH,
       Path: MACHINE_PATH,
     },
-    shell: false,
-    windowsHide: true,
   });
   assert.equal(result.error, undefined, String(result.error));
   return result;
@@ -228,10 +234,6 @@ function scratch(name) {
 before(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'speclevel-e2e-'));
   git(dir, ['init', '-q']);
-  git(dir, ['config', 'user.name', 'Test Owner']);
-  git(dir, ['config', 'user.email', 'test@example.invalid']);
-  git(dir, ['config', 'core.autocrlf', 'false']);
-  git(dir, ['config', 'commit.gpgsign', 'false']);
 });
 
 after(() => {
@@ -243,7 +245,8 @@ after(() => {
 // opencode convention it detects when no agent directory exists. The one initial commit records that
 // scaffold, so the merge gate of step 12 judges only what a later step touched. The opt-in is what
 // this long walk needs: step 13 expects the ignored `_template` directory to exist.
-test('init --templates writes the workspace, the template copy and the managed block', () => {
+cases("init --templates writes the workspace, the template copy and the managed block (+2)", {
+  "init --templates writes the workspace, the template copy and the managed block": () => {
   const result = cli(dir, ['init', '--templates']);
   assert.equal(result.status, 0, result.stderr);
 
@@ -282,13 +285,8 @@ test('init --templates writes the workspace, the template copy and the managed b
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'initial scaffold']);
   initialCommit = git(dir, ['rev-parse', 'HEAD']);
-});
-
-// Step 1b: the default run and the owner's two acceptance cases, in a repository that starts empty.
-// `init` writes the configuration, the agent integration and the ignore block, and no template; a
-// scaffolded specification committed on top of that can be checked without leaving a dirty tree,
-// because the run state beside it is ignored.
-test('a default init copies no template and leaves the scaffolded project committable and clean', () => {
+},
+  "a default init copies no template and leaves the scaffolded project committable and clean": () => {
   const project = lightProject('fresh-default');
   try {
     const initialised = cli(project, ['init']);
@@ -340,10 +338,8 @@ test('a default init copies no template and leaves the scaffolded project commit
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-// Step 2: `baseline demo` scaffolds from the templates; its generated specification is a draft.
-test('baseline demo writes the artifacts as a draft', () => {
+},
+  "baseline demo writes the artifacts as a draft": () => {
   const result = cli(dir, ['baseline', 'demo']);
   assert.equal(result.status, 0, result.stderr);
 
@@ -358,10 +354,19 @@ test('baseline demo writes the artifacts as a draft', () => {
   }
   assert.equal(frontmatterValue(read(dir, 'specs/demo/intent.md'), 'status'), 'draft');
   assert.match(result.stdout, /created specs\/demo\/intent\.md/);
+},
 });
 
+// Step 1b: the default run and the owner's two acceptance cases, in a repository that starts empty.
+// `init` writes the configuration, the agent integration and the ignore block, and no template; a
+// scaffolded specification committed on top of that can be checked without leaving a dirty tree,
+// because the run state beside it is ignored.
+
+// Step 2: `baseline demo` scaffolds from the templates; its generated specification is a draft.
+
 // Step 3: `new` writes a second skeleton, and a repeat on the same target is a refusal, not a fault.
-test('new second writes a skeleton and a repeat is refused', () => {
+cases("new second writes a skeleton and a repeat is refused (+2)", {
+  "new second writes a skeleton and a repeat is refused": () => {
   const first = cli(dir, ['new', 'second']);
   assert.equal(first.status, 0, first.stderr);
   for (const relative of [
@@ -384,12 +389,8 @@ test('new second writes a skeleton and a repeat is refused', () => {
   const again = cli(dir, ['new', 'second']);
   assert.equal(again.status, 1, 'E_SPEC_EXISTS is a refusal and exits 1');
   assert.match(again.stderr, /E_SPEC_EXISTS/);
-});
-
-// Step 4: `status` moves the frontmatter forward and prints the documented one-line result. The
-// authoring artifacts are filled first, because `start` refuses a specification whose own check is
-// red and a `new` skeleton is red by design (its placeholders are critical findings).
-test('status demo grilled moves the frontmatter', () => {
+},
+  "status demo grilled moves the frontmatter": () => {
   write(dir, 'specs/demo/intent.md', block([
     '---',
     'kind: heavy',
@@ -456,11 +457,8 @@ test('status demo grilled moves the frontmatter', () => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), 'demo: draft -> grilled');
   assert.equal(frontmatterValue(read(dir, 'specs/demo/intent.md'), 'status'), 'grilled');
-});
-
-// Step 5: the human approves, and `start` records the branch and the start date. A start before
-// the approval is a refusal, and a differing branch on the same state is E_TRANSITION at exit 1.
-test('start demo requires the approval, records the branch and refuses a different one', () => {
+},
+  "start demo requires the approval, records the branch and refuses a different one": () => {
   const unapproved = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
   assert.equal(unapproved.status, 1, 'a start before the approval is refused');
   assert.match(unapproved.stderr, /^R_APPROVED: /);
@@ -487,30 +485,34 @@ test('start demo requires the approval, records the branch and refuses a differe
   const again = cli(dir, ['start', 'demo', '--branch', 'feature/other']);
   assert.equal(again.status, 1);
   assert.match(again.stderr, /E_TRANSITION/);
+},
 });
 
+// Step 4: `status` moves the frontmatter forward and prints the documented one-line result. The
+// authoring artifacts are filled first, because `start` refuses a specification whose own check is
+// red and a `new` skeleton is red by design (its placeholders are critical findings).
+
+// Step 5: the human approves, and `start` records the branch and the start date. A start before
+// the approval is a refusal, and a differing branch on the same state is E_TRANSITION at exit 1.
+
 // Step 6: `plan` prints one block per wave and the next task a worker may take.
-test('plan demo prints the wave and the next task', () => {
+cases("plan demo prints the wave and the next task (+2)", {
+  "plan demo prints the wave and the next task": () => {
   const result = cli(dir, ['plan', 'demo']);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^wave 0$/m);
   assert.match(result.stdout, /^1 ready wave 0 blocked-by none Write the example module$/m);
   assert.match(result.stdout, /^next: 1$/m);
-});
-
-// Step 7: `context` prints the five sections of the bundle, in contract order.
-test('context demo 1 prints the five sections', () => {
+},
+  "context demo 1 prints the five sections": () => {
   const result = cli(dir, ['context', 'demo', '1']);
   assert.equal(result.status, 0, result.stderr);
   for (const title of ['Requirements', 'Architecture', 'Contracts', 'Task', 'Verification']) {
     assert.match(result.stdout, new RegExp(`^## ${title} - `, 'm'), `the ${title} section is missing`);
   }
   assert.match(result.stdout, /^## Requirements - specs\/demo\/intent\.md$/m);
-});
-
-// Step 8: `claim` marks the line, records the owner in the comment, writes the evidence file and
-// commits the two. The specification files are committed first, which is what a claim requires.
-test('claim demo 1 marks the line, writes the evidence and commits', () => {
+},
+  "claim demo 1 marks the line, writes the evidence and commits": () => {
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'specifications']);
   const beforeClaim = git(dir, ['rev-parse', 'HEAD']);
@@ -528,11 +530,18 @@ test('claim demo 1 marks the line, writes the evidence and commits', () => {
   assert.match(evidence.claimedAt, /^\d{4}-\d{2}-\d{2}T/);
 
   assert.notEqual(git(dir, ['rev-parse', 'HEAD']), beforeClaim, 'claim must commit the change');
+},
 });
+
+// Step 7: `context` prints the five sections of the bundle, in contract order.
+
+// Step 8: `claim` marks the line, records the owner in the comment, writes the evidence file and
+// commits the two. The specification files are committed first, which is what a claim requires.
 
 // Step 9: the work between claim and done is a commit, so the evidence lists the files the task
 // actually changed; `done` closes the marker and drops the owner comment.
-test('done demo 1 closes the marker and fills the evidence files', () => {
+cases("done demo 1 closes the marker and fills the evidence files (+2)", {
+  "done demo 1 closes the marker and fills the evidence files": () => {
   write(dir, 'src/demo.js', 'export const answer = 42;\n');
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'work on demo']);
@@ -551,24 +560,15 @@ test('done demo 1 closes the marker and fills the evidence files', () => {
   // evidence file are not changed paths.
   assert.deepEqual(evidence.files, ['src/demo.js']);
   assert.match(evidence.doneAt, /^\d{4}-\d{2}-\d{2}T/);
-});
-
-// Step 10: `ship` records a commit only for a specification that was closed; a specification that
-// merely ran refuses with E_TRANSITION and names the missing step.
-test('ship demo refuses a specification that was never closed', () => {
+},
+  "ship demo refuses a specification that was never closed": () => {
   const result = cli(dir, ['ship', 'demo', '--commit', workCommit]);
   assert.equal(result.status, 1, 'a ship before the closing checks is refused');
   assert.match(result.stderr, /^E_TRANSITION: /);
   assert.match(result.stderr, /speclevel close demo/);
   assert.equal(frontmatterValue(read(dir, 'specs/demo/intent.md'), 'status'), 'in-progress');
-});
-
-// Step 11: `close` and `ship` finish the specification, and `check` then exits 0 on a project
-// nothing is critical in. The baseline scaffold is deliberately red — every placeholder marker is a
-// critical finding by design (task 24) — so this step resolves `demo` to the finished state its own
-// history describes (its one task done with its evidence, a closing review, its contract valid) and
-// proves the whole project then passes.
-test('close and ship finish the specification, and check exits 0', () => {
+},
+  "close and ship finish the specification, and check exits 0": () => {
   write(dir, 'specs/demo/intent.md', block([
     '---',
     'status: in-progress',
@@ -772,13 +772,24 @@ test('close and ship finish the specification, and check exits 0', () => {
   const result = cli(dir, ['check']);
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.match(result.stdout, /^1 specs, 0 critical, 0 warn, \d+ info$/m);
+},
 });
+
+// Step 10: `ship` records a commit only for a specification that was closed; a specification that
+// merely ran refuses with E_TRANSITION and names the missing step.
+
+// Step 11: `close` and `ship` finish the specification, and `check` then exits 0 on a project
+// nothing is critical in. The baseline scaffold is deliberately red — every placeholder marker is a
+// critical finding by design (task 24) — so this step resolves `demo` to the finished state its own
+// history describes (its one task done with its evidence, a closing review, its contract valid) and
+// proves the whole project then passes.
 
 // Step 12: the merge gate judges only the specifications the diff touched, by their frontmatter.
 // `second` is still a draft, so touching its intent makes the gate refuse; approving it makes the
 // same diff pass. Its scaffold is restored afterwards, because a red draft is not what the
 // whole-tree checks of the later steps judge.
-test('check --gate refuses an unapproved spec and passes an approved one', () => {
+cases("check --gate refuses an unapproved spec and passes an approved one (+2)", {
+  "check --gate refuses an unapproved spec and passes an approved one": () => {
   const draft = read(dir, 'specs/second/intent.md');
   write(dir, 'specs/second/intent.md', `${draft}Touched by the gate step.\n`);
 
@@ -813,13 +824,8 @@ test('check --gate refuses an unapproved spec and passes an approved one', () =>
   );
 
   write(dir, 'specs/second/intent.md', draft);
-});
-
-// Step 13: the incremental mode runs one checker over the tree and prints only its codes. The
-// report carries `subset: "tasks"`, every specification finding is the tasks checker's own
-// `TASK_STATUS`, and the sole global entry is the discovery note for the ignored `_template`
-// directory that `init` created — no other checker's code appears anywhere.
-test('check --only=tasks runs one checker', () => {
+},
+  "check --only=tasks runs one checker": () => {
   const result = cli(dir, ['check', '--only=tasks', '--json']);
   assert.equal(result.status, 0, result.stderr);
 
@@ -834,10 +840,8 @@ test('check --only=tasks runs one checker', () => {
   }
   assert.deepEqual(report.global.map((finding) => finding.code), ['SPEC_NAME_IGNORED']);
   assert.match(result.stdout, /TASK_STATUS/);
-});
-
-// Negative: one critical finding prints as a file:line line and the command exits 1.
-test('check reports a broken specification with a file:line and exits 1', () => {
+},
+  "check reports a broken specification with a file:line and exits 1": () => {
   const broken = scratch('broken');
   try {
     write(broken, 'specs/broken/intent.md', block([
@@ -864,18 +868,25 @@ test('check reports a broken specification with a file:line and exits 1', () => 
   } finally {
     rmSync(broken, { recursive: true, force: true });
   }
+},
 });
 
+// Step 13: the incremental mode runs one checker over the tree and prints only its codes. The
+// report carries `subset: "tasks"`, every specification finding is the tasks checker's own
+// `TASK_STATUS`, and the sole global entry is the discovery note for the ignored `_template`
+// directory that `init` created — no other checker's code appears anywhere.
+
+// Negative: one critical finding prints as a file:line line and the command exits 1.
+
 // Negative: an unknown command is a usage fault, exit 2, and nothing reaches stdout.
-test('an unknown command is a usage error with exit 2', () => {
+cases("an unknown command is a usage error with exit 2 (+2)", {
+  "an unknown command is a usage error with exit 2": () => {
   const result = cli(dir, ['bogus']);
   assert.equal(result.status, 2);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /E_USAGE/);
-});
-
-// Negative: a live lock refuses the run that did not take it and leaves the tree untouched.
-test('a live run lock refuses the second run and writes nothing', () => {
+},
+  "a live run lock refuses the second run and writes nothing": () => {
   const held = scratch('held');
   try {
     write(held, 'specs/held/intent.md', block([
@@ -914,11 +925,8 @@ test('a live run lock refuses the second run and writes nothing', () => {
   } finally {
     rmSync(held, { recursive: true, force: true });
   }
-});
-
-// The outside-root rule: a specification under another tool's tree is not ours, so a bare `check`
-// ignores it, and a path pointed at it on purpose is reported rather than silently skipped.
-test('a specification outside the specs root is reported only when the path names it', () => {
+},
+  "a specification outside the specs root is reported only when the path names it": () => {
   const outside = scratch('outside');
   try {
     mkdirSync(path.join(outside, 'specs'), { recursive: true });
@@ -950,12 +958,19 @@ test('a specification outside the specs root is reported only when the path name
   } finally {
     rmSync(outside, { recursive: true, force: true });
   }
+},
 });
+
+// Negative: a live lock refuses the run that did not take it and leaves the tree untouched.
+
+// The outside-root rule: a specification under another tool's tree is not ours, so a bare `check`
+// ignores it, and a path pointed at it on purpose is reported rather than silently skipped.
 
 // The authoring loop (task 39, Requirement 35.3): each `add` command owns its block, the block is
 // resolved to its filled form, the matching `check --only` gates it, and the whole-spec gate then
 // finds no mechanical finding — the only finding an open task may leave is TASK_STATUS.
-test('the authoring loop leaves no mechanical finding at the whole-spec gate', () => {
+cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+2)", {
+  "the authoring loop leaves no mechanical finding at the whole-spec gate": () => {
   const created = cli(dir, ['new', 'authored']);
   assert.equal(created.status, 0, created.stderr);
 
@@ -1202,110 +1217,8 @@ test('the authoring loop leaves no mechanical finding at the whole-spec gate', (
       JSON.stringify(authored.findings),
     );
   }
-});
-
-// ---------------------------------------------------------------------------------------------
-// The light lane, end to end (Requirement 7.8). One brief is the whole specification: the light
-// lane's single task is its `State:` line, the lifecycle block sits in the same file, and the
-// evidence record is `evidence/1.json`. The brief below is the one an author writes from the
-// template — its markers replaced, one acceptance item carrying its check reference and the
-// verification block naming the commands — with no path in `## Behaviour` and no trigger word
-// that would raise the declaration to heavy.
-// ---------------------------------------------------------------------------------------------
-
-function lightBrief(status = 'draft') {
-  return block([
-    '---',
-    'kind: light',
-    'type: change',
-    `status: ${status}`,
-    'branch:',
-    'started:',
-    'shipped:',
-    'updated: 2026-12-08',
-    'verdict:',
-    'reviewed:',
-    'blockers:',
-    '---',
-    '',
-    '# Brief: keep the query string across a redirect',
-    '',
-    'State: open',
-    'Questions: none \u2014 the change is two lines of a command and the owner\u2019s table settled both.',
-    '',
-    '## Behaviour',
-    '',
-    'A request to a moved page keeps its query string, so a filtered list stays filtered after',
-    'the redirect.',
-    '',
-    '## Acceptance',
-    '',
-    '1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the',
-    '   same query string (check: test/link.test.js).',
-    '2. WHEN the target page already carries the same parameter THEN THE REDIRECT SHALL keep the',
-    '   request value once (check: test/link.test.js).',
-    '',
-    '## Out of Scope',
-    '',
-    '- Redirects between hosts.',
-    '- The status code of the redirect.',
-    '',
-    '## Verification',
-    '',
-    '```bash',
-    'npm test',
-    'node bin/speclevel.js check specs --fail-on=critical',
-    '```',
-  ]);
-}
-
-// Every line that differs between two renderings of the same file, paired. "One line moved, every
-// other byte preserved" is the claim command family's own invariant, so the comparison is literal.
-function changedLines(before, after) {
-  const left = before.split('\n');
-  const right = after.split('\n');
-  assert.equal(left.length, right.length, 'the file keeps its line count');
-  const changed = [];
-  for (let index = 0; index < left.length; index += 1) {
-    if (left[index] !== right[index]) {
-      changed.push({ before: left[index], after: right[index] });
-    }
-  }
-  return changed;
-}
-
-function lightProject(name) {
-  const project = scratch(name);
-  git(project, ['init', '-q']);
-  git(project, ['config', 'user.name', 'Test Owner']);
-  git(project, ['config', 'user.email', 'test@example.invalid']);
-  git(project, ['config', 'core.autocrlf', 'false']);
-  git(project, ['config', 'commit.gpgsign', 'false']);
-  return project;
-}
-
-function lightPlan() {
-  return block([
-    '# Tasks: demo',
-    '',
-    '- [ ] 1. Carry the query string through the redirect',
-    '  - Files: `src/link.js`',
-    '  - Outputs: `src/link.js`',
-    '  - Inputs: none',
-    '  - The redirect keeps the request query string, once.',
-    '  - _Type: backend_',
-    '  - _Requirements: 1.1, 2.1_',
-    '  - _Tests: yes_',
-    '',
-    '## Task Dependency Graph',
-    '',
-    '```json',
-    '{"waves":[{"id":0,"tasks":["1"]}]}',
-    '```',
-  ]);
-}
-
-test('a light specification is created, claimed, checked and shipped through its plan', () => {
+},
+  "a light specification is created, claimed, checked and shipped through its plan": () => {
   const project = lightProject('light-lane');
   try {
     const initialised = cli(project, ['init']);
@@ -1456,9 +1369,8 @@ test('a light specification is created, claimed, checked and shipped through its
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-test('a light brief with a critical defect is reported with a file:line and exits 1', () => {
+},
+  "a light brief with a critical defect is reported with a file:line and exits 1": () => {
   const project = scratch('light-broken');
   try {
     const created = cli(project, ['new', 'broken', '--kind', 'light']);
@@ -1479,7 +1391,107 @@ test('a light brief with a critical defect is reported with a file:line and exit
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
+},
 });
+
+// ---------------------------------------------------------------------------------------------
+// The light lane, end to end (Requirement 7.8). One brief is the whole specification: the light
+// lane's single task is its `State:` line, the lifecycle block sits in the same file, and the
+// evidence record is `evidence/1.json`. The brief below is the one an author writes from the
+// template — its markers replaced, one acceptance item carrying its check reference and the
+// verification block naming the commands — with no path in `## Behaviour` and no trigger word
+// that would raise the declaration to heavy.
+// ---------------------------------------------------------------------------------------------
+
+function lightBrief(status = 'draft') {
+  return block([
+    '---',
+    'kind: light',
+    'type: change',
+    `status: ${status}`,
+    'branch:',
+    'started:',
+    'shipped:',
+    'updated: 2026-12-08',
+    'verdict:',
+    'reviewed:',
+    'blockers:',
+    '---',
+    '',
+    '# Brief: keep the query string across a redirect',
+    '',
+    'State: open',
+    'Questions: none \u2014 the change is two lines of a command and the owner\u2019s table settled both.',
+    '',
+    '## Behaviour',
+    '',
+    'A request to a moved page keeps its query string, so a filtered list stays filtered after',
+    'the redirect.',
+    '',
+    '## Acceptance',
+    '',
+    '1. WHEN a request carrying a query string reaches a moved page THE REDIRECT SHALL carry the',
+    '   same query string (check: test/link.test.js).',
+    '2. WHEN the target page already carries the same parameter THEN THE REDIRECT SHALL keep the',
+    '   request value once (check: test/link.test.js).',
+    '',
+    '## Out of Scope',
+    '',
+    '- Redirects between hosts.',
+    '- The status code of the redirect.',
+    '',
+    '## Verification',
+    '',
+    '```bash',
+    'npm test',
+    'node bin/speclevel.js check specs --fail-on=critical',
+    '```',
+  ]);
+}
+
+// Every line that differs between two renderings of the same file, paired. "One line moved, every
+// other byte preserved" is the claim command family's own invariant, so the comparison is literal.
+function changedLines(before, after) {
+  const left = before.split('\n');
+  const right = after.split('\n');
+  assert.equal(left.length, right.length, 'the file keeps its line count');
+  const changed = [];
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) {
+      changed.push({ before: left[index], after: right[index] });
+    }
+  }
+  return changed;
+}
+
+function lightProject(name) {
+  const project = scratch(name);
+  git(project, ['init', '-q']);
+  return project;
+}
+
+function lightPlan() {
+  return block([
+    '# Tasks: demo',
+    '',
+    '- [ ] 1. Carry the query string through the redirect',
+    '  - Files: `src/link.js`',
+    '  - Outputs: `src/link.js`',
+    '  - Inputs: none',
+    '  - The redirect keeps the request query string, once.',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1, 2.1_',
+    '  - _Tests: yes_',
+    '',
+    '## Task Dependency Graph',
+    '',
+    '```json',
+    '{"waves":[{"id":0,"tasks":["1"]}]}',
+    '```',
+  ]);
+}
+
+
 
 // ---------------------------------------------------------------------------------------------
 // The surface end to end (Requirements 2.3, 4.4; task 9). A person has two routes to one verb —
@@ -1488,7 +1500,8 @@ test('a light brief with a critical defect is reported with a file:line and exit
 // the alias the shipped phrase table carries must reach the verb it stands for.
 // ---------------------------------------------------------------------------------------------
 
-test('a typed verb and its free-text request print the same resolved line', () => {
+cases("a typed verb and its free-text request print the same resolved line (+2)", {
+  "a typed verb and its free-text request print the same resolved line": () => {
   const project = scratch('surface-routes');
   try {
     assert.equal(cli(project, ['init']).status, 0);
@@ -1523,9 +1536,8 @@ test('a typed verb and its free-text request print the same resolved line', () =
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-test('free text writes nothing until its one question is answered', () => {
+},
+  "free text writes nothing until its one question is answered": () => {
   const project = scratch('surface-question');
   try {
     assert.equal(cli(project, ['init']).status, 0);
@@ -1556,9 +1568,8 @@ test('free text writes nothing until its one question is answered', () => {
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-test('the alias the phrase table carries reaches the verb it stands for', () => {
+},
+  "the alias the phrase table carries reaches the verb it stands for": () => {
   const project = scratch('surface-alias');
   try {
     assert.equal(cli(project, ['init']).status, 0);
@@ -1577,14 +1588,18 @@ test('the alias the phrase table carries reaches the verb it stands for', () => 
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The door refuses before it writes (Requirement 4.4; task 9's second criterion): a refused call
 // exits 1, leaves every byte of the project as it was, and its stderr names the verb that fixes the
 // case after `· run: speclevel `, the one refusal format the unit's contract states. `spec` is
 // refused by an approved and by a shipped specification, `task` by a request whose words fire the
 // migration trigger, and `fix` by a brief that records no failing command.
-test('the three door refusals exit 1, write nothing and name the fixing command', () => {
+cases("the three door refusals exit 1, write nothing and name the fixing command (+2)", {
+  "the three door refusals exit 1, write nothing and name the fixing command": () => {
   const project = scratch('surface-doors');
   try {
     assert.equal(cli(project, ['init']).status, 0);
@@ -1635,11 +1650,8 @@ test('the three door refusals exit 1, write nothing and name the fixing command'
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-// The bare call decides nothing and reports the project (Requirement 1.3, 2.3; task 9): the usage
-// line with the table's verbs, one summary line for the one specification, and exit 0.
-test('a bare call prints the usage and the summary and exits 0', () => {
+},
+  "a bare call prints the usage and the summary and exits 0": () => {
   const project = scratch('surface-bare');
   try {
     assert.equal(cli(project, ['init']).status, 0);
@@ -1654,7 +1666,53 @@ test('a bare call prints the usage and the summary and exits 0', () => {
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
+},
+  "a project lane with a custom artifact needs no code: check exits 0": () => {
+  const project = laneProject('third-lane');
+  try {
+    write(project, 'specs/demo/intent.md', RESEARCH_INTENT);
+    write(project, 'test/demo.test.js', "test('the answer', () => {});\n");
+    write(project, 'specs/demo/research.md', block([
+      '# Research: demo',
+      '',
+      '## Question',
+      '',
+      'What is left?',
+      '',
+      '## Evidence',
+      '',
+      'The repository.',
+    ]));
+
+    const result = cli(project, ['check', '--json']);
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+
+    const report = lastReport(result);
+    assert.equal(report.summary.critical, 0, JSON.stringify(report.summary));
+    assert.deepEqual(
+      report.global.filter((finding) => finding.code !== 'PRINCIPLE_TEMPLATE_UNFILLED'),
+      [],
+      'the lane file and the installed data files are clean',
+    );
+    const demo = report.checked.find((entry) => entry.spec === 'specs/demo');
+    assert.ok(demo !== undefined, 'the specification selecting the lane was checked');
+    assert.deepEqual(demo.findings, [], 'a satisfied third lane reports nothing');
+
+    // The lane's own artifact set is the whole specification: no heavy artifact it omits exists,
+    // and the run demanded none of them.
+    assert.deepEqual(
+      listing(path.join(project, 'specs', 'demo')),
+      ['intent.md', 'research.md'],
+      'the third lane asked for its artifacts and no heavy artifact',
+    );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+},
 });
+
+// The bare call decides nothing and reports the project (Requirement 1.3, 2.3; task 9): the usage
+// line with the table's verbs, one summary line for the one specification, and exit 0.
 
 // ---------------------------------------------------------------------------------------------
 // The third lane, end to end (task 16; contracts/data-files.md, contracts/exploration.md).
@@ -1782,50 +1840,9 @@ function linesOf(text, needle) {
   return found;
 }
 
-test('a project lane with a custom artifact needs no code: check exits 0', () => {
-  const project = laneProject('third-lane');
-  try {
-    write(project, 'specs/demo/intent.md', RESEARCH_INTENT);
-    write(project, 'test/demo.test.js', "test('the answer', () => {});\n");
-    write(project, 'specs/demo/research.md', block([
-      '# Research: demo',
-      '',
-      '## Question',
-      '',
-      'What is left?',
-      '',
-      '## Evidence',
-      '',
-      'The repository.',
-    ]));
 
-    const result = cli(project, ['check', '--json']);
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-
-    const report = lastReport(result);
-    assert.equal(report.summary.critical, 0, JSON.stringify(report.summary));
-    assert.deepEqual(
-      report.global.filter((finding) => finding.code !== 'PRINCIPLE_TEMPLATE_UNFILLED'),
-      [],
-      'the lane file and the installed data files are clean',
-    );
-    const demo = report.checked.find((entry) => entry.spec === 'specs/demo');
-    assert.ok(demo !== undefined, 'the specification selecting the lane was checked');
-    assert.deepEqual(demo.findings, [], 'a satisfied third lane reports nothing');
-
-    // The lane's own artifact set is the whole specification: no heavy artifact it omits exists,
-    // and the run demanded none of them.
-    assert.deepEqual(
-      listing(path.join(project, 'specs', 'demo')),
-      ['intent.md', 'research.md'],
-      'the third lane asked for its artifacts and no heavy artifact',
-    );
-  } finally {
-    rmSync(project, { recursive: true, force: true });
-  }
-});
-
-test('a lane edge to an undeclared id is SCHEMA_REQUIRES_UNKNOWN', () => {
+cases("a lane edge to an undeclared id is SCHEMA_REQUIRES_UNKNOWN (+2)", {
+  "a lane edge to an undeclared id is SCHEMA_REQUIRES_UNKNOWN": () => {
   const lane = `version: 1
 lane: research
 artifacts:
@@ -1850,9 +1867,8 @@ artifacts:
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-test('a requires cycle is SCHEMA_REQUIRES_CYCLE naming every artifact on it', () => {
+},
+  "a requires cycle is SCHEMA_REQUIRES_CYCLE naming every artifact on it": () => {
   const lane = `version: 1
 lane: research
 artifacts:
@@ -1885,9 +1901,8 @@ artifacts:
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-test('a duplicate path is SCHEMA_DUP_ARTIFACT naming both lines', () => {
+},
+  "a duplicate path is SCHEMA_DUP_ARTIFACT naming both lines": () => {
   const lane = `version: 1
 lane: research
 artifacts:
@@ -1919,9 +1934,13 @@ artifacts:
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
+},
 });
 
-test('a path that leaves the specification directory is SCHEMA_PATH_OUTSIDE', () => {
+
+
+cases("a path that leaves the specification directory is SCHEMA_PATH_OUTSIDE (+2)", {
+  "a path that leaves the specification directory is SCHEMA_PATH_OUTSIDE": () => {
   const lane = `version: 1
 lane: research
 artifacts:
@@ -1945,9 +1964,8 @@ artifacts:
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-test('a heavy lane missing one frame artifact is SCHEMA_HEAVY_INCOMPLETE', () => {
+},
+  "a heavy lane missing one frame artifact is SCHEMA_HEAVY_INCOMPLETE": () => {
   // The bundled `heavy` replaced by a project file that declares every frame artifact but
   // `review`: the frame set is a constant in code, so the data cannot weaken the guarantee.
   const lane = `version: 1
@@ -1997,9 +2015,8 @@ artifacts:
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-test('a profile exposing an unknown verb is PROFILE_UNKNOWN_VERB', () => {
+},
+  "a profile exposing an unknown verb is PROFILE_UNKNOWN_VERB": () => {
   const project = dataProject('profile-unknown-verb');
   try {
     write(project, '.speclevel/profiles/default.json', block([
@@ -2016,9 +2033,13 @@ test('a profile exposing an unknown verb is PROFILE_UNKNOWN_VERB', () => {
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
+},
 });
 
-test('an exploration file under the specification tree is EXPLORE_INSIDE_SPECS', () => {
+
+
+cases("an exploration file under the specification tree is EXPLORE_INSIDE_SPECS (+2)", {
+  "an exploration file under the specification tree is EXPLORE_INSIDE_SPECS": () => {
   const project = dataProject('explore-inside');
   try {
     write(project, 'specs/demo/exploration.md', EXPLORATION);
@@ -2032,9 +2053,8 @@ test('an exploration file under the specification tree is EXPLORE_INSIDE_SPECS',
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-test('an explore link to a missing file is EXPLORE_LINK_UNKNOWN', () => {
+},
+  "an explore link to a missing file is EXPLORE_LINK_UNKNOWN": () => {
   const project = dataProject('explore-link-unknown');
   try {
     write(project, 'specs/demo/intent.md', RESEARCH_INTENT.replace(
@@ -2052,9 +2072,8 @@ test('an explore link to a missing file is EXPLORE_LINK_UNKNOWN', () => {
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-});
-
-test('an exploration file never stands in for the grill', () => {
+},
+  "an exploration file never stands in for the grill": () => {
   // A heavy specification with its architecture, contract and plan present, its exploration file
   // written and linked — and no grill log. The link is valid, so the only critical is the grill.
   const intent = `---
@@ -2166,7 +2185,10 @@ Nothing else.
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // ---------------------------------------------------------------------------------------------
 // The regression keeper of task 16 (Requirement 12.2). `specs/` is git-ignored, so a porcelain

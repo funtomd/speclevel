@@ -3,6 +3,7 @@
 // the gate's input is `git diff --name-only <base>`.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -77,7 +78,8 @@ function codesOf(report) {
   return report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code));
 }
 
-test('a touched approved specification with no blocker passes', async () => {
+cases("a touched approved specification with no blocker passes (+2)", {
+  "a touched approved specification with no blocker passes": async () => {
   const dir = repository();
   try {
     write(dir, 'specs/demo/intent.md', intent('approved', 0));
@@ -90,9 +92,8 @@ test('a touched approved specification with no blocker passes', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a touched specification that is not approved fails the gate', async () => {
+},
+  "a touched specification that is not approved fails the gate": async () => {
   const dir = repository();
   try {
     write(dir, 'specs/demo/intent.md', intent('grilled', 0));
@@ -105,9 +106,8 @@ test('a touched specification that is not approved fails the gate', async () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a touched specification with open blockers fails the gate', async () => {
+},
+  "a touched specification with open blockers fails the gate": async () => {
   const dir = repository();
   try {
     write(dir, 'specs/demo/intent.md', intent('approved', 2));
@@ -120,9 +120,13 @@ test('a touched specification with open blockers fails the gate', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a diff that touches no specification passes', async () => {
+
+
+cases("a diff that touches no specification passes (+2)", {
+  "a diff that touches no specification passes": async () => {
   const dir = repository();
   try {
     write(dir, 'README.md', '# Demo\n\nA changed line.\n');
@@ -135,11 +139,8 @@ test('a diff that touches no specification passes', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// A gate that cannot name its diff used to compare the working tree with HEAD: a clean checkout
-// produced an empty report and exit 0, so the merge gate passed by judging nothing.
-test('--gate without a base refuses instead of judging nothing', async () => {
+},
+  "--gate without a base refuses instead of judging nothing": async () => {
   const dir = repository();
   try {
     await assert.rejects(
@@ -161,9 +162,8 @@ test('--gate without a base refuses instead of judging nothing', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a base with an empty diff passes and says nothing changed', async () => {
+},
+  "a base with an empty diff passes and says nothing changed": async () => {
   const dir = repository();
   try {
     const lines = [];
@@ -178,9 +178,15 @@ test('a base with an empty diff passes and says nothing changed', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('the text output names each gated specification with its status and blockers', async () => {
+// A gate that cannot name its diff used to compare the working tree with HEAD: a clean checkout
+// produced an empty report and exit 0, so the merge gate passed by judging nothing.
+
+
+cases("the text output names each gated specification with its status and blockers (+2)", {
+  "the text output names each gated specification with its status and blockers": async () => {
   const dir = repository();
   try {
     write(dir, 'specs/demo/intent.md', intent('grilled', 1));
@@ -191,11 +197,8 @@ test('the text output names each gated specification with its status and blocker
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// Requirement 1.5: the report names the lane it judged, and the gate judges a
-// specification by its frontmatter without running a checker set of its own.
-test('the gate report names the heavy lane of the specification it judged', async () => {
+},
+  "the gate report names the heavy lane of the specification it judged": async () => {
   const dir = repository();
   try {
     write(dir, 'specs/demo/intent.md', intent('approved', 0));
@@ -208,7 +211,31 @@ test('the gate report names the heavy lane of the specification it judged', asyn
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "a light declaration whose diff adds a payment path is refused naming money": async () => {
+  const dir = lightRepository();
+  try {
+    write(dir, 'specs/demo/brief.md', brief('approved'));
+    write(dir, 'src/billing/total.js', 'export const total = 0;\n');
+    git(dir, ['add', 'src/billing/total.js']);
+
+    const { code, lines } = await gate(dir);
+    const report = reportOf(lines);
+    const finding = findingOf(report, 'KIND_UNDERSTATED');
+
+    assert.equal(code, 1);
+    assert.ok(finding, 'the gate reports KIND_UNDERSTATED');
+    assert.equal(finding.file, 'brief.md');
+    assert.match(finding.message, /money/);
+    assert.equal(report.checked[0].status, 'approved');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
+
+// Requirement 1.5: the report names the lane it judged, and the gate judges a
+// specification by its frontmatter without running a checker set of its own.
 
 // The light lane's primary artifact: the brief carries its own lifecycle block.
 // Its behaviour names no trigger word, so each case proves one fact at a time.
@@ -274,28 +301,9 @@ function findingOf(report, code) {
   return report.checked.flatMap((entry) => entry.findings).find((finding) => finding.code === code);
 }
 
-test('a light declaration whose diff adds a payment path is refused naming money', async () => {
-  const dir = lightRepository();
-  try {
-    write(dir, 'specs/demo/brief.md', brief('approved'));
-    write(dir, 'src/billing/total.js', 'export const total = 0;\n');
-    git(dir, ['add', 'src/billing/total.js']);
 
-    const { code, lines } = await gate(dir);
-    const report = reportOf(lines);
-    const finding = findingOf(report, 'KIND_UNDERSTATED');
-
-    assert.equal(code, 1);
-    assert.ok(finding, 'the gate reports KIND_UNDERSTATED');
-    assert.equal(finding.file, 'brief.md');
-    assert.match(finding.message, /money/);
-    assert.equal(report.checked[0].status, 'approved');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('the same payment path under a heavy declaration passes', async () => {
+cases("the same payment path under a heavy declaration passes (+2)", {
+  "the same payment path under a heavy declaration passes": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-gate-heavy-'));
   try {
     git(dir, ['init', '-q']);
@@ -317,9 +325,8 @@ test('the same payment path under a heavy declaration passes', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the gate report names the light lane a brief declares', async () => {
+},
+  "the gate report names the light lane a brief declares": async () => {
   const dir = repository();
   try {
     write(dir, 'specs/light/brief.md', lightBrief('draft'));
@@ -335,9 +342,8 @@ test('the gate report names the light lane a brief declares', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a diff that deletes a tracked path fires the deletion trigger', async () => {
+},
+  "a diff that deletes a tracked path fires the deletion trigger": async () => {
   const dir = lightRepository();
   try {
     write(dir, 'specs/demo/brief.md', brief('approved'));
@@ -353,5 +359,5 @@ test('a diff that deletes a tracked path fires the deletion trigger', async () =
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
-

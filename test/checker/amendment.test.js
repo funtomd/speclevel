@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -50,11 +51,11 @@ function lines(findings) {
   return findings.map((finding) => finding.line);
 }
 
-test('a clean amendment yields nothing', () => {
+cases("a clean amendment yields nothing (+2)", {
+  "a clean amendment yields nothing": () => {
   assert.deepEqual(check(), []);
-});
-
-test('a contract id in affects is accepted as written', () => {
+},
+  "a contract id in affects is accepted as written": () => {
   const fields = [
     'status: draft',
     'revision: 2',
@@ -62,9 +63,8 @@ test('a contract id in affects is accepted as written', () => {
     'evidence: src/cli.js:88 \u2014 the table cannot express the refusal',
   ];
   assert.deepEqual(check(fields), []);
-});
-
-test('an absent or empty evidence is AMENDMENT_NO_EVIDENCE at its field line', () => {
+},
+  "an absent or empty evidence is AMENDMENT_NO_EVIDENCE at its field line": () => {
   const absent = check(['status: draft', 'revision: 2', 'affects: 12']);
   assert.deepEqual(codes(absent), ['AMENDMENT_NO_EVIDENCE']);
   assert.deepEqual(lines(absent), [null]);
@@ -73,9 +73,13 @@ test('an absent or empty evidence is AMENDMENT_NO_EVIDENCE at its field line', (
   const empty = check(['status: draft', 'revision: 2', 'affects: 12', 'evidence:']);
   assert.deepEqual(codes(empty), ['AMENDMENT_NO_EVIDENCE']);
   assert.deepEqual(lines(empty), [5]);
+},
 });
 
-test('a status outside the four is AMENDMENT_BAD_STATUS at its line', () => {
+
+
+cases("a status outside the four is AMENDMENT_BAD_STATUS at its line (+2)", {
+  "a status outside the four is AMENDMENT_BAD_STATUS at its line": () => {
   const findings = check(['status: done', 'revision: 2', 'affects: 12', CLEAN[3]]);
   assert.deepEqual(codes(findings), ['AMENDMENT_BAD_STATUS']);
   assert.deepEqual(lines(findings), [2]);
@@ -84,24 +88,26 @@ test('a status outside the four is AMENDMENT_BAD_STATUS at its line', () => {
   for (const status of ['draft', 'approved', 'applied', 'rejected']) {
     assert.deepEqual(check([`status: ${status}`, 'revision: 2', 'affects: 12', CLEAN[3]]), [], status);
   }
-});
-
-test('an absent status is AMENDMENT_BAD_STATUS with no line', () => {
+},
+  "an absent status is AMENDMENT_BAD_STATUS with no line": () => {
   const findings = check(['revision: 2', 'affects: 12', CLEAN[3]]);
   assert.deepEqual(codes(findings), ['AMENDMENT_BAD_STATUS']);
   assert.deepEqual(lines(findings), [null]);
-});
-
-test('a file name outside NNN-<slug> is AMENDMENT_BAD_ID at line 1', () => {
+},
+  "a file name outside NNN-<slug> is AMENDMENT_BAD_ID at line 1": () => {
   for (const file of ['amendments/1-exit-table.md', 'amendments/001-Exit.md', 'amendments/001.md']) {
     const findings = check(CLEAN, { file });
     assert.deepEqual(codes(findings), ['AMENDMENT_BAD_ID'], file);
     assert.deepEqual(lines(findings), [1], file);
   }
   assert.deepEqual(check(CLEAN, { file: 'amendments/042-exit-table-2.md' }), []);
+},
 });
 
-test('a revision other than the current one is AMENDMENT_UNKNOWN_REVISION', () => {
+
+
+cases("a revision other than the current one is AMENDMENT_UNKNOWN_REVISION (+2)", {
+  "a revision other than the current one is AMENDMENT_UNKNOWN_REVISION": () => {
   const stale = check(['status: draft', 'revision: 1', 'affects: 12', CLEAN[3]]);
   assert.deepEqual(codes(stale), ['AMENDMENT_UNKNOWN_REVISION']);
   assert.deepEqual(lines(stale), [3]);
@@ -110,9 +116,8 @@ test('a revision other than the current one is AMENDMENT_UNKNOWN_REVISION', () =
   const notAnInteger = check(['status: draft', 'revision: two', 'affects: 12', CLEAN[3]]);
   assert.deepEqual(codes(notAnInteger), ['AMENDMENT_UNKNOWN_REVISION']);
   assert.deepEqual(lines(notAnInteger), [3]);
-});
-
-test('an applied or rejected amendment is exempt from the revision equality', () => {
+},
+  "an applied or rejected amendment is exempt from the revision equality": () => {
   for (const status of ['applied', 'rejected']) {
     assert.deepEqual(check([`status: ${status}`, 'revision: 1', 'affects: 12', CLEAN[3]]), [], status);
 
@@ -121,14 +126,17 @@ test('an applied or rejected amendment is exempt from the revision equality', ()
     assert.deepEqual(lines(notAnInteger), [3], status);
     assert.equal(notAnInteger[0].severity, 'critical', status);
   }
-});
-
-test('without a current revision the comparison is skipped', () => {
+},
+  "without a current revision the comparison is skipped": () => {
   const fields = ['status: draft', 'revision: 9', 'affects: 12', CLEAN[3]];
   assert.deepEqual(check(fields, { currentRevision: null }), []);
+},
 });
 
-test('an affects with no task and no contract id is AMENDMENT_NO_AFFECTS', () => {
+
+
+cases("an affects with no task and no contract id is AMENDMENT_NO_AFFECTS (+2)", {
+  "an affects with no task and no contract id is AMENDMENT_NO_AFFECTS": () => {
   const empty = check(['status: draft', 'revision: 2', 'affects:', CLEAN[3]]);
   assert.deepEqual(codes(empty), ['AMENDMENT_NO_AFFECTS']);
   assert.deepEqual(lines(empty), [4]);
@@ -141,22 +149,24 @@ test('an affects with no task and no contract id is AMENDMENT_NO_AFFECTS', () =>
   assert.deepEqual(codes(prose), ['AMENDMENT_NO_AFFECTS']);
   assert.deepEqual(lines(prose), [4]);
   assert.equal(prose[0].severity, 'critical');
-});
-
-test('a task number tasks.md does not define is AMENDMENT_UNKNOWN_TASK', () => {
+},
+  "a task number tasks.md does not define is AMENDMENT_UNKNOWN_TASK": () => {
   const findings = check(['status: draft', 'revision: 2', 'affects: 99', CLEAN[3]]);
   assert.deepEqual(codes(findings), ['AMENDMENT_UNKNOWN_TASK']);
   assert.deepEqual(lines(findings), [4]);
   assert.equal(findings[0].severity, 'critical');
-});
-
-test('two unknown task numbers yield one finding each at the affects line', () => {
+},
+  "two unknown task numbers yield one finding each at the affects line": () => {
   const findings = check(['status: draft', 'revision: 2', 'affects: 98, 99', CLEAN[3]]);
   assert.deepEqual(codes(findings), ['AMENDMENT_UNKNOWN_TASK', 'AMENDMENT_UNKNOWN_TASK']);
   assert.deepEqual(lines(findings), [4, 4]);
+},
 });
 
-test('a known task beside a contract id passes and an unknown one still fails', () => {
+
+
+cases("a known task beside a contract id passes and an unknown one still fails (+2)", {
+  "a known task beside a contract id passes and an unknown one still fails": () => {
   const mixed = check([
     'status: draft',
     'revision: 2',
@@ -172,14 +182,12 @@ test('a known task beside a contract id passes and an unknown one still fails', 
     CLEAN[3],
   ]);
   assert.deepEqual(known, []);
-});
-
-test('without a task list the unknown-task check is skipped', () => {
+},
+  "without a task list the unknown-task check is skipped": () => {
   const fields = ['status: draft', 'revision: 2', 'affects: 99', CLEAN[3]];
   assert.deepEqual(check(fields, { taskNumbers: null }), []);
-});
-
-test('findings sort by file, then line with the null line first, then code', () => {
+},
+  "findings sort by file, then line with the null line first, then code": () => {
   const findings = checkAmendments({
     files: [
       {
@@ -205,25 +213,28 @@ test('findings sort by file, then line with the null line first, then code', () 
       ['amendments/002-later.md', 'AMENDMENT_UNKNOWN_TASK', 4],
     ],
   );
+},
 });
 
-test('every finding takes its severity from the catalogue', () => {
+
+
+cases("every finding takes its severity from the catalogue (+2)", {
+  "every finding takes its severity from the catalogue": () => {
   const findings = check(['status: done', 'revision: 1', 'affects: 99, nope', 'evidence:']);
   assert.equal(findings.length, 4);
   for (const finding of findings) {
     assert.equal(finding.severity, severityOf(finding.code));
   }
-});
-
-test('an empty or malformed input yields nothing instead of throwing', () => {
+},
+  "an empty or malformed input yields nothing instead of throwing": () => {
   assert.deepEqual(checkAmendments(), []);
   assert.deepEqual(checkAmendments({ files: null }), []);
   assert.equal(checkAmendments({ files: [null, 42, { file: 'amendments/001-x.md' }] }).length, 4);
-});
-
-test('the checker imports no filesystem, child spawn or global object', () => {
+},
+  "the checker imports no filesystem, child spawn or global object": () => {
   const source = readFileSync(new URL('../../src/checker/amendment.js', import.meta.url), 'utf8');
   assert.equal(/from\s+['"]node:(?:fs(?:\/promises)?|child_process|process)['"]/.test(source), false);
   assert.equal(/\bprocess\b/.test(source), false);
   assert.equal(/\brequire\s*\(/.test(source), false);
+},
 });

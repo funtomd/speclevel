@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -62,43 +63,47 @@ function replaced(fixture, from, to) {
   return text;
 }
 
-test('a clean intent.md produces no finding', () => {
+cases("a clean intent.md produces no finding (+2)", {
+  "a clean intent.md produces no finding": () => {
   assert.deepEqual(checkIntent({ text: CLEAN }), []);
-});
-
-test('INTENT_MISSING: absent or empty text, at no line', () => {
+},
+  "INTENT_MISSING: absent or empty text, at no line": () => {
   for (const text of [undefined, null, '', '  \n\n']) {
     assert.deepEqual(pairs(checkIntent({ text })), [['INTENT_MISSING', null]]);
   }
-});
-
-test('INTENT_NO_SCOPE: no "## Scope" heading', () => {
+},
+  "INTENT_NO_SCOPE: no \"## Scope\" heading": () => {
   const text = replaced(CLEAN, '## Scope', '## Goal');
   assert.deepEqual(pairs(checkIntent({ text })), [['INTENT_NO_SCOPE', null]]);
+},
 });
 
-test('INTENT_NO_NON_GOALS: no "## Non-Goals" heading', () => {
+
+
+cases("INTENT_NO_NON_GOALS: no \"## Non-Goals\" heading (+2)", {
+  "INTENT_NO_NON_GOALS: no \"## Non-Goals\" heading": () => {
   const text = replaced(CLEAN, '## Non-Goals', '## Exclusions');
   assert.deepEqual(pairs(checkIntent({ text })), [['INTENT_NO_NON_GOALS', null]]);
-});
-
-test('INTENT_PLACEHOLDER: one finding per line, frontmatter included', () => {
+},
+  "INTENT_PLACEHOLDER: one finding per line, frontmatter included": () => {
   const frontmatter = `---\nnote: TBD\n---\n${CLEAN}`;
   assert.deepEqual(only(checkIntent({ text: frontmatter }), 'INTENT_PLACEHOLDER'), [['INTENT_PLACEHOLDER', 2]]);
   assert.deepEqual(only(checkIntent({ text: '# Intent\n\nTODO and FIXME\n' }), 'INTENT_PLACEHOLDER'), [['INTENT_PLACEHOLDER', 3]]);
-});
-
-test('INTENT_VAGUE_TERM: once per line and never on a line with a digit', () => {
+},
+  "INTENT_VAGUE_TERM: once per line and never on a line with a digit": () => {
   const text = '## Scope\n\nfast\n\nrobust and seamless\n\nThe fast path has 3 steps.\n\n## Non-Goals\n';
   assert.deepEqual(only(checkIntent({ text }), 'INTENT_VAGUE_TERM'), [['INTENT_VAGUE_TERM', 3], ['INTENT_VAGUE_TERM', 5]]);
+},
 });
 
-test('INTENT_NONE_FOUND: no "### Requirement <N>: <title>" heading at all', () => {
+
+
+cases("INTENT_NONE_FOUND: no \"### Requirement <N>: <title>\" heading at all (+2)", {
+  "INTENT_NONE_FOUND: no \"### Requirement <N>: <title>\" heading at all": () => {
   const text = '# Intent\n\n## Scope\n\nA tool.\n\n## Non-Goals\n\nNone.\n';
   assert.deepEqual(pairs(checkIntent({ text })), [['INTENT_NONE_FOUND', null]]);
-});
-
-test('INTENT_NO_AC: an empty or absent Acceptance Criteria section', () => {
+},
+  "INTENT_NO_AC: an empty or absent Acceptance Criteria section": () => {
   const text = `## Scope
 x
 
@@ -120,9 +125,8 @@ Some prose.
 1. WHEN it runs THEN it SHALL exit 0 (check: \`test/a.test.js\`).
 `;
   assert.deepEqual(only(checkIntent({ text }), 'INTENT_NO_AC'), [['INTENT_NO_AC', 7], ['INTENT_NO_AC', 11]]);
-});
-
-test('INTENT_AC_UNTESTABLE: a criterion without a check reference', () => {
+},
+  "INTENT_AC_UNTESTABLE: a criterion without a check reference": () => {
   const text = `## Scope
 x
 
@@ -138,18 +142,21 @@ y
 3. WHEN it is empty THEN it SHALL do nothing (check: ).
 `;
   assert.deepEqual(only(checkIntent({ text }), 'INTENT_AC_UNTESTABLE'), [['INTENT_AC_UNTESTABLE', 11], ['INTENT_AC_UNTESTABLE', 13]]);
+},
 });
 
-test('both lists match case-insensitively and only as whole words', () => {
+
+
+cases("both lists match case-insensitively and only as whole words (+2)", {
+  "both lists match case-insensitively and only as whole words": () => {
   assert.equal(only(checkIntent({ text: 'tbd\n' }), 'INTENT_PLACEHOLDER').length, 1);
   assert.deepEqual(only(checkIntent({ text: 'The tool is FAST.\n' }), 'INTENT_VAGUE_TERM'), [['INTENT_VAGUE_TERM', 1]]);
   assert.deepEqual(only(checkIntent({ text: '\u0411\u044B\u0441\u0442\u0440\u043E\n' }), 'INTENT_VAGUE_TERM'), [['INTENT_VAGUE_TERM', 1]]);
   assert.deepEqual(only(checkIntent({ text: 'examples/todo-cli/specs\n' }), 'INTENT_PLACEHOLDER'), []);
   assert.deepEqual(only(checkIntent({ text: 'The check is insecure.\n' }), 'INTENT_VAGUE_TERM'), []);
   assert.deepEqual(only(checkIntent({ text: 'Open ??? here.\n' }), 'INTENT_PLACEHOLDER'), [['INTENT_PLACEHOLDER', 1]]);
-});
-
-test('findings come sorted by line, null first, then by code', () => {
+},
+  "findings come sorted by line, null first, then by code": () => {
   const text = 'TBD\n\nThe tool is fast.\n';
   assert.deepEqual(pairs(checkIntent({ text })), [
     ['INTENT_NONE_FOUND', null],
@@ -158,18 +165,21 @@ test('findings come sorted by line, null first, then by code', () => {
     ['INTENT_PLACEHOLDER', 1],
     ['INTENT_VAGUE_TERM', 3],
   ]);
-});
-
-test('severity comes from the catalogue and the file argument is reported', () => {
+},
+  "severity comes from the catalogue and the file argument is reported": () => {
   const [finding] = checkIntent({ text: '', file: 'specs/x/intent.md' });
   assert.equal(finding.file, 'specs/x/intent.md');
   assert.equal(finding.severity, severityOf('INTENT_MISSING'));
   assert.equal(finding.severity, 'critical');
   assert.equal(severityOf('INTENT_NO_SCOPE'), 'warn');
   assert.equal(severityOf('INTENT_VAGUE_TERM'), 'info');
+},
 });
 
-test('parseRequirements reads numbers as strings, 1-based lines, references and headings', () => {
+
+
+cases("parseRequirements reads numbers as strings, 1-based lines, references and headings (+2)", {
+  "parseRequirements reads numbers as strings, 1-based lines, references and headings": () => {
   const { requirements, headings } = parseRequirements(CLEAN);
   assert.deepEqual(headings, { scope: 8, nonGoals: 12, outOfScope: null });
   assert.deepEqual(
@@ -180,9 +190,8 @@ test('parseRequirements reads numbers as strings, 1-based lines, references and 
     requirements[0].criteria.map((criterion) => [criterion.line, criterion.checkRef, criterion.hasNumber]),
     [[20, '`test/a.test.js` > a finding at the failing line', true]],
   );
-});
-
-test('a criterion block ends at the next heading and numbered prose outside it is ignored', () => {
+},
+  "a criterion block ends at the next heading and numbered prose outside it is ignored": () => {
   const text = `### Requirement 1: One
 
 #### Acceptance Criteria
@@ -202,11 +211,8 @@ test('a criterion block ends at the next heading and numbered prose outside it i
   const { requirements } = parseRequirements(text);
   assert.equal(requirements.length, 1);
   assert.deepEqual(requirements[0].criteria.map((criterion) => criterion.line), [5]);
-});
-
-// A criterion wrapped over two lines carries its proof on the continuation, and the parser now reads
-// the whole block. The boundary is the next item, so the next criterion's check is never stolen.
-test('a wrapped (check:) on the criterion continuation line is that criterion\'s check', () => {
+},
+  "a wrapped (check:) on the criterion continuation line is that criterion's check": () => {
   const text = `## Scope
 x
 
@@ -223,9 +229,15 @@ y
   assert.deepEqual(only(checkIntent({ text }), 'INTENT_AC_UNTESTABLE'), []);
   const { requirements } = parseRequirements(text);
   assert.equal(requirements[0].criteria[0].checkRef, '`test/a.test.js` > the name');
+},
 });
 
-test('a check written under the next criterion belongs to that criterion, never to the previous one', () => {
+
+// A criterion wrapped over two lines carries its proof on the continuation, and the parser now reads
+// the whole block. The boundary is the next item, so the next criterion's check is never stolen.
+
+cases("a check written under the next criterion belongs to that criterion, never to the previous one (+2)", {
+  "a check written under the next criterion belongs to that criterion, never to the previous one": () => {
   const text = `## Scope
 x
 
@@ -248,9 +260,8 @@ y
     requirements[0].criteria.map((criterion) => [criterion.line, criterion.checkRef]),
     [[11, null], [13, '`test/a.test.js`']],
   );
-});
-
-test('two criteria each carrying a check on its own continuation line both pass', () => {
+},
+  "two criteria each carrying a check on its own continuation line both pass": () => {
   const text = `## Scope
 x
 
@@ -267,9 +278,8 @@ y
    with the failing flag on the same line (check: test/b.test.js > E_USAGE).
 `;
   assert.deepEqual(only(checkIntent({ text }), 'INTENT_AC_UNTESTABLE'), []);
-});
-
-test('a criterion with no check anywhere in its block still fails', () => {
+},
+  "a criterion with no check anywhere in its block still fails": () => {
   const text = `## Scope
 x
 
@@ -284,9 +294,13 @@ y
    and that line SHALL name the specification.
 `;
   assert.deepEqual(only(checkIntent({ text }), 'INTENT_AC_UNTESTABLE'), [['INTENT_AC_UNTESTABLE', 11]]);
+},
 });
 
-test('the two word lists are frozen and hold the contract tokens', () => {
+
+
+cases("the two word lists are frozen and hold the contract tokens (+2)", {
+  "the two word lists are frozen and hold the contract tokens": () => {
   assert.equal(Object.isFrozen(PLACEHOLDER_MARKERS), true);
   assert.equal(Object.isFrozen(VAGUE_TERMS), true);
   assert.deepEqual([...PLACEHOLDER_MARKERS], ['NEEDS CLARIFICATION', 'TBD', 'TODO', 'FIXME', '???']);
@@ -295,22 +309,14 @@ test('the two word lists are frozen and hold the contract tokens', () => {
   for (const term of ['fast', 'user-friendly', 'performant']) {
     assert.equal(VAGUE_TERMS.includes(term), true);
   }
-});
-
-const CHECK_TREE = createMemoryTree({
-  'specs/demo/intent.md': CLEAN,
-  'test/a.test.js': "test('a finding at the failing line', () => {});\n",
-  'test/b.test.js': "test('exit 0', () => {});\n",
-});
-
-test('parseCheckTarget splits the file from the test-name fragment and strips backticks', () => {
+},
+  "parseCheckTarget splits the file from the test-name fragment and strips backticks": () => {
   assert.deepEqual(parseCheckTarget('`test/a.test.js` > a finding'), { file: 'test/a.test.js', test: 'a finding' });
   assert.deepEqual(parseCheckTarget('test/a.test.js'), { file: 'test/a.test.js', test: null });
   assert.deepEqual(parseCheckTarget('test/a.test.js >'), { file: 'test/a.test.js', test: null });
   assert.equal(parseCheckTarget(null), null);
-});
-
-test('a Windows-written or ./-prefixed check path resolves to the same file', () => {
+},
+  "a Windows-written or ./-prefixed check path resolves to the same file": () => {
   assert.deepEqual(parseCheckTarget('`.\\test\\a.test.js` > a finding'), {
     file: 'test/a.test.js',
     test: 'a finding',
@@ -325,13 +331,22 @@ test('a Windows-written or ./-prefixed check path resolves to the same file', ()
 
   const windows = replaced(CLEAN, '`test/a.test.js`', '`.\\test\\a.test.js`');
   assert.deepEqual(checkIntent({ text: windows, tree: CHECK_TREE }), []);
+},
 });
 
-test('a fragment that names a real test makes the criterion pass through the tree', () => {
+const CHECK_TREE = createMemoryTree({
+  'specs/demo/intent.md': CLEAN,
+  'test/a.test.js': "test('a finding at the failing line', () => {});\n",
+  'test/b.test.js': "test('exit 0', () => {});\n",
+});
+
+
+
+cases("a fragment that names a real test makes the criterion pass through the tree (+2)", {
+  "a fragment that names a real test makes the criterion pass through the tree": () => {
   assert.deepEqual(checkIntent({ text: CLEAN, tree: CHECK_TREE }), []);
-});
-
-test('INTENT_CHECK_UNNAMED: a check that names a file but no test, at warn', () => {
+},
+  "INTENT_CHECK_UNNAMED: a check that names a file but no test, at warn": () => {
   const text = replaced(
     CLEAN,
     '(check: `test/a.test.js` > a finding at the failing line)',
@@ -339,18 +354,21 @@ test('INTENT_CHECK_UNNAMED: a check that names a file but no test, at warn', () 
   );
   assert.deepEqual(only(checkIntent({ text }), 'INTENT_CHECK_UNNAMED'), [['INTENT_CHECK_UNNAMED', 20]]);
   assert.equal(severityOf('INTENT_CHECK_UNNAMED'), 'warn');
-});
-
-test('INTENT_CHECK_FILE_MISSING: the named check file does not exist, at critical', () => {
+},
+  "INTENT_CHECK_FILE_MISSING: the named check file does not exist, at critical": () => {
   const text = replaced(CLEAN, '`test/a.test.js`', '`test/missing.test.js`');
   assert.deepEqual(
     only(checkIntent({ text, tree: CHECK_TREE }), 'INTENT_CHECK_FILE_MISSING'),
     [['INTENT_CHECK_FILE_MISSING', 20]],
   );
   assert.equal(severityOf('INTENT_CHECK_FILE_MISSING'), 'critical');
+},
 });
 
-test('a criterion whose file an open task will write is silent, and critical once the task is done', () => {
+
+
+cases("a criterion whose file an open task will write is silent, and critical once the task is done (+2)", {
+  "a criterion whose file an open task will write is silent, and critical once the task is done": () => {
   const text = replaced(CLEAN, '`test/a.test.js`', '`test/future.test.js`');
 
   assert.deepEqual(
@@ -364,9 +382,8 @@ test('a criterion whose file an open task will write is silent, and critical onc
     ),
     [['INTENT_CHECK_FILE_MISSING', 20]],
   );
-});
-
-test('a check file no open task declares is INTENT_CHECK_FILE_MISSING at once', () => {
+},
+  "a check file no open task declares is INTENT_CHECK_FILE_MISSING at once": () => {
   const text = replaced(CLEAN, '`test/a.test.js`', '`test/future.test.js`');
   assert.deepEqual(
     only(
@@ -375,9 +392,8 @@ test('a check file no open task declares is INTENT_CHECK_FILE_MISSING at once', 
     ),
     [['INTENT_CHECK_FILE_MISSING', 20]],
   );
-});
-
-test('an existing file whose test an open task will add is silent, and TEST_MISSING once the task is done', () => {
+},
+  "an existing file whose test an open task will add is silent, and TEST_MISSING once the task is done": () => {
   const text = replaced(CLEAN, '> exit 0', '> a test the task will add');
 
   assert.deepEqual(
@@ -391,9 +407,13 @@ test('an existing file whose test an open task will add is silent, and TEST_MISS
     ),
     [['INTENT_CHECK_TEST_MISSING', 26]],
   );
+},
 });
 
-test('an existing file no task declares whose test is absent is TEST_MISSING at once', () => {
+
+
+cases("an existing file no task declares whose test is absent is TEST_MISSING at once (+2)", {
+  "an existing file no task declares whose test is absent is TEST_MISSING at once": () => {
   const text = replaced(CLEAN, '> exit 0', '> a test that is not there');
   assert.deepEqual(
     only(
@@ -402,18 +422,16 @@ test('an existing file no task declares whose test is absent is TEST_MISSING at 
     ),
     [['INTENT_CHECK_TEST_MISSING', 26]],
   );
-});
-
-test('INTENT_CHECK_TEST_MISSING: the named text is absent from the file, at critical', () => {
+},
+  "INTENT_CHECK_TEST_MISSING: the named text is absent from the file, at critical": () => {
   const text = replaced(CLEAN, '> a finding at the failing line', '> a test that is not there');
   assert.deepEqual(
     only(checkIntent({ text, tree: CHECK_TREE }), 'INTENT_CHECK_TEST_MISSING'),
     [['INTENT_CHECK_TEST_MISSING', 20]],
   );
   assert.equal(severityOf('INTENT_CHECK_TEST_MISSING'), 'critical');
-});
-
-test('a command check, (check: cmd: ...), names no file and no test', () => {
+},
+  "a command check, (check: cmd: ...), names no file and no test": () => {
   assert.deepEqual(parseCheckTarget('cmd: npm test'), { command: 'npm test', file: null, test: null });
 
   const text = replaced(
@@ -422,7 +440,10 @@ test('a command check, (check: cmd: ...), names no file and no test', () => {
     '(check: cmd: npm test)',
   );
   assert.deepEqual(checkIntent({ text, tree: CHECK_TREE }), []);
+},
 });
+
+
 
 test('a cmd: check that names no command is INTENT_CHECK_UNNAMED', () => {
   const text = replaced(

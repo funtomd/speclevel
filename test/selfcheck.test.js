@@ -8,8 +8,10 @@
 // the stream and the bytes the verb left behind.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -48,7 +50,8 @@ function claimsFor(text) {
 // `init` copies the shipped template, so the template is the fixture. The six statements are filled
 // defaults: an untouched copy is the project's own register, not an unfinished one, so no state
 // reports it and no slot survives into a fresh project.
-test('the shipped register is six filled defaults and reports nothing at any state', () => {
+cases("the shipped register is six filled defaults and reports nothing at any state (+2)", {
+  "the shipped register is six filled defaults and reports nothing at any state": () => {
   for (const status of ['draft', 'grilled', 'approved', 'in-progress', 'shipped']) {
     assert.deepEqual(
       codes(checkPrinciples({ text: TEMPLATE, file: 'principles.md', statuses: [status] })),
@@ -62,9 +65,8 @@ test('the shipped register is six filled defaults and reports nothing at any sta
     'a run over no specification at all reports nothing either',
   );
   assert.deepEqual(codes(checkPrinciples({ text: TEMPLATE, file: 'principles.md' })), []);
-});
-
-test('the shipped register holds no angle-bracket slot and no placeholder marker', () => {
+},
+  "the shipped register holds no angle-bracket slot and no placeholder marker": () => {
   const rules = parseRules(TEMPLATE);
   assert.equal(rules.length, 6, 'six rules, one per slot');
   for (const rule of rules) {
@@ -77,9 +79,8 @@ test('the shipped register holds no angle-bracket slot and no placeholder marker
     assert.notEqual(rule.statement.trim(), '', `rule ${rule.number} states nothing`);
   }
   assert.match(TEMPLATE, /<!-- These are defaults; replace the ones this project decides differently/);
-});
-
-test('a project that edits a rule keeps the per-rule guarantee: a slot it writes is a finding', () => {
+},
+  "a project that edits a rule keeps the per-rule guarantee: a slot it writes is a finding": () => {
   const edited = TEMPLATE.replace(
     'every caller acts in one role, and the change keeps each role inside what it may do.',
     '<state who may act, and in which role>',
@@ -91,9 +92,13 @@ test('a project that edits a rule keeps the per-rule guarantee: a slot it writes
     assert.deepEqual(codes(findings), ['PRINCIPLE_PLACEHOLDER'], status);
     assert.deepEqual(findings.map((finding) => finding.line), [line]);
   }
+},
 });
 
-test('a rule whose statement was deleted is a finding at its line', () => {
+
+
+cases("a rule whose statement was deleted is a finding at its line (+2)", {
+  "a rule whose statement was deleted is a finding at its line": () => {
   const deleted = TEMPLATE.replace(
     'the project adds a dependency only once it has agreed to keep it.',
     '',
@@ -101,17 +106,13 @@ test('a rule whose statement was deleted is a finding at its line', () => {
   const findings = checkPrinciples({ text: deleted, file: 'principles.md' });
   assert.deepEqual(codes(findings), ['PRINCIPLE_PLACEHOLDER']);
   assert.match(findings[0].message, /principle 1 \(Dependencies\) has no statement/);
-});
-
-test('quoting a template slot in a comment reports nothing', () => {
+},
+  "quoting a template slot in a comment reports nothing": () => {
   const quoted = `<!-- the old slot was: <state this project's dependency rule> -->\n${TEMPLATE}`;
 
   assert.deepEqual(codes(checkPrinciples({ text: quoted, file: 'principles.md' })), []);
-});
-
-// The measurement item 4 answers: `PRINCIPLE_TEMPLATE_UNFILLED` greeted every new project. A project
-// `init` and `new` built from the shipped templates reports no `PRINCIPLE_*` finding at all.
-test('a fresh project built from the templates reports no PRINCIPLE finding', () => {
+},
+  "a fresh project built from the templates reports no PRINCIPLE finding": () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-register-'));
   try {
     const init = cli(dir, ['init']);
@@ -128,51 +129,54 @@ test('a fresh project built from the templates reports no PRINCIPLE finding', ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
+// The measurement item 4 answers: `PRINCIPLE_TEMPLATE_UNFILLED` greeted every new project. A project
+// `init` and `new` built from the shipped templates reports no `PRINCIPLE_*` finding at all.
 
 // ---------------------------------------------------------------------------------------------
 // 2. A criterion that names a test is bound.
 // ---------------------------------------------------------------------------------------------
 
-test('a closed set with a bare check reference is bound', () => {
+cases("a closed set with a bare check reference is bound (+2)", {
+  "a closed set with a bare check reference is bound": () => {
   const text = 'The queue emits `done` and `idle` - exactly these two events '
     + '(check: app/src/app/tasks.service.spec.ts > adds the task with priority).';
 
   // The measured defect: the reference names a file and a test, and the old reading of a span did not
   // recognise the bare form, so the rule demanded a `bound:` the criterion did not need.
   assert.deepEqual(codes(claimsFor(text)), []);
-});
-
-test('a closed set with a backticked check reference is bound', () => {
+},
+  "a closed set with a backticked check reference is bound": () => {
   const text = 'The queue emits `done` and `idle` - exactly these two events (check: `test/queue.test.js`).';
   const findings = claimsFor(text);
 
   // A backticked reference resolves against a tree this run does not provide, so the declaration rule
   // may speak; the claim rule itself is silent, which is what this test is about.
   assert.equal(codes(findings).includes('CLAIM_UNBOUND'), false);
-});
-
-test('a closed set with a bound declaration is bound', () => {
+},
+  "a closed set with a bound declaration is bound": () => {
   const findings = claimsFor('The queue emits `done` and `idle` (bound: src/queue.js::emit).');
 
   // The declaration resolves against a tree the run did not provide; the claim rule itself is silent.
   assert.equal(codes(findings).includes('CLAIM_UNBOUND'), false);
+},
 });
 
-test('a closed set that names neither a test nor a module reports once, naming both forms', () => {
+
+
+cases("a closed set that names neither a test nor a module reports once, naming both forms (+2)", {
+  "a closed set that names neither a test nor a module reports once, naming both forms": () => {
   const findings = claimsFor('The queue emits `done` and `idle` - exactly these two events.');
   const claim = findings.filter((finding) => finding.code === 'CLAIM_UNBOUND');
 
   assert.equal(claim.length, 1);
   assert.match(claim[0].message, /names neither a test nor a module that owns it/);
   assert.match(claim[0].message, /\(check: <test path>\) or \(bound: <path>\)/);
-});
-
-// ---------------------------------------------------------------------------------------------
-// 3. A declaration is not prose.
-// ---------------------------------------------------------------------------------------------
-
-test('a task block reports a bare path in prose and not a path inside a declaration', () => {
+},
+  "a task block reports a bare path in prose and not a path inside a declaration": () => {
   const block = [
     '- [ ] 1. Print the answer',
     '  - Files: `src/demo.js`',
@@ -183,9 +187,8 @@ test('a task block reports a bare path in prose and not a path inside a declarat
 
   assert.deepEqual(findings.map((finding) => `${finding.code}@${finding.line}`), ['PROSE_PATH@4']);
   assert.match(findings[0].message, /path `src\/x\.ts` appears outside/);
-});
-
-test('a task block reports no path inside a check reference', () => {
+},
+  "a task block reports no path inside a check reference": () => {
   const block = [
     '- [ ] 1. Print the answer',
     '  - Files: `src/demo.js`',
@@ -193,9 +196,17 @@ test('a task block reports no path inside a check reference', () => {
   ].join('\n');
 
   assert.deepEqual(checkTaskBlock(block), []);
+},
 });
 
-test('a brief reports a bare path and not the one inside a declaration', () => {
+// ---------------------------------------------------------------------------------------------
+// 3. A declaration is not prose.
+// ---------------------------------------------------------------------------------------------
+
+
+
+cases("a brief reports a bare path and not the one inside a declaration (+2)", {
+  "a brief reports a bare path and not the one inside a declaration": () => {
   const brief = [
     '## Behaviour',
     '',
@@ -209,6 +220,41 @@ test('a brief reports a bare path and not the one inside a declaration', () => {
 
   assert.deepEqual(findings.map((finding) => finding.code), ['PROSE_PATH']);
   assert.equal(findings[0].line, 3);
+},
+  "review --scope refuses a draft with the state refusal and writes nothing": () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', ROUND);
+    const result = cli(dir, ['review', 'demo', '--scope', SCOPE, '--agreed-by', 'alex']);
+
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(
+      result.stderr,
+      /^E_REVIEW_STATE: review demo: the status is "draft", earlier than "grilled"/,
+    );
+    assert.equal(status(dir), 'draft', 'the refused round wrote no field');
+    assert.equal(read(dir, 'specs/demo/intent.md').includes('verdict:'), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "review --scope on a grilled specification records the round and approves it": () => {
+  const dir = project();
+  try {
+    const opened = cli(dir, ['review', 'demo']);
+    assert.equal(opened.status, 0, opened.stderr);
+    assert.equal(status(dir), 'grilled');
+
+    write(dir, 'specs/demo/review.md', ROUND);
+    const recorded = cli(dir, ['review', 'demo', '--scope', SCOPE, '--agreed-by', 'alex']);
+
+    assert.equal(recorded.status, 0, recorded.stderr);
+    assert.match(recorded.stdout, /round 1 \u00b7 verdict APPROVED .* status approved$/m);
+    assert.equal(status(dir), 'approved');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -397,9 +443,8 @@ function project() {
 }
 
 function cli(dir, args) {
-  const result = spawnSync(process.execPath, [CLI, ...args, '--dir', dir], {
+  const result = runCli([...args, '--dir', dir], {
     cwd: dir,
-    encoding: 'utf8',
     env: { ...process.env, ...GIT_ENV, SPECLEVEL_OWNER: '' },
   });
   return result;
@@ -409,41 +454,7 @@ function status(dir) {
   return /^status:\s*(.*)$/m.exec(read(dir, 'specs/demo/intent.md'))?.[1] ?? null;
 }
 
-test('review --scope refuses a draft with the state refusal and writes nothing', () => {
-  const dir = project();
-  try {
-    write(dir, 'specs/demo/review.md', ROUND);
-    const result = cli(dir, ['review', 'demo', '--scope', SCOPE, '--agreed-by', 'alex']);
 
-    assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.match(
-      result.stderr,
-      /^E_REVIEW_STATE: review demo: the status is "draft", earlier than "grilled"/,
-    );
-    assert.equal(status(dir), 'draft', 'the refused round wrote no field');
-    assert.equal(read(dir, 'specs/demo/intent.md').includes('verdict:'), false);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('review --scope on a grilled specification records the round and approves it', () => {
-  const dir = project();
-  try {
-    const opened = cli(dir, ['review', 'demo']);
-    assert.equal(opened.status, 0, opened.stderr);
-    assert.equal(status(dir), 'grilled');
-
-    write(dir, 'specs/demo/review.md', ROUND);
-    const recorded = cli(dir, ['review', 'demo', '--scope', SCOPE, '--agreed-by', 'alex']);
-
-    assert.equal(recorded.status, 0, recorded.stderr);
-    assert.match(recorded.stdout, /round 1 \u00b7 verdict APPROVED .* status approved$/m);
-    assert.equal(status(dir), 'approved');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 test('the start and claim bundles print the contract an Inputs line names, and name the held ones when none is', () => {
   const dir = project();

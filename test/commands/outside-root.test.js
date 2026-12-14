@@ -5,6 +5,7 @@
 // `new`, `list`, `claim`, `start` and `close` all read.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -83,7 +84,8 @@ function foreignTree(dir) {
   write(dir, '.kiro/specs/other/brief.md', '# Brief: other\n');
 }
 
-test('a bare check of specs/ reports no SPEC_OUTSIDE_ROOT beside another tool\'s tree', async () => {
+cases("a bare check of specs/ reports no SPEC_OUTSIDE_ROOT beside another tool's tree (+2)", {
+  "a bare check of specs/ reports no SPEC_OUTSIDE_ROOT beside another tool's tree": async () => {
   const dir = cleanProject();
   try {
     foreignTree(dir);
@@ -95,9 +97,8 @@ test('a bare check of specs/ reports no SPEC_OUTSIDE_ROOT beside another tool\'s
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a path pointed at outside the root is reported, naming what it holds', async () => {
+},
+  "a path pointed at outside the root is reported, naming what it holds": async () => {
   const dir = cleanProject();
   try {
     foreignTree(dir);
@@ -115,9 +116,8 @@ test('a path pointed at outside the root is reported, naming what it holds', asy
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a project that has only specs/ reports exactly what it reported before', async () => {
+},
+  "a project that has only specs/ reports exactly what it reported before": async () => {
   const dir = cleanProject();
   try {
     const { code, payload } = await command(checkRun, 'check', dir, ['specs', '--all']);
@@ -126,9 +126,13 @@ test('a project that has only specs/ reports exactly what it reported before', a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a configured specsDir is the root check, new and list read', async () => {
+
+
+cases("a configured specsDir is the root check, new and list read (+2)", {
+  "a configured specsDir is the root check, new and list read": async () => {
   const dir = cleanProject('specs-v2');
   try {
     write(dir, '.speclevel/config.json', CONFIG.replace('%s', 'specs-v2'));
@@ -154,9 +158,8 @@ test('a configured specsDir is the root check, new and list read', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the project\'s own root rule follows the configured root', async () => {
+},
+  "the project's own root rule follows the configured root": async () => {
   const dir = cleanProject('specs-v2');
   try {
     write(dir, '.speclevel/config.json', CONFIG.replace('%s', 'specs-v2'));
@@ -168,7 +171,25 @@ test('the project\'s own root rule follows the configured root', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "start and close succeed in a checkout that hosts another tool's specs": async () => {
+  const dir = approvedProject();
+  try {
+    foreignTree(dir);
+
+    const started = await command(transitionRun, 'start', dir, ['demo', '--branch', 'feature/demo']);
+    assert.equal(started.code, 0, started.stdout);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+
+    const closed = await command(closeRun, 'close', dir, ['demo']);
+    assert.equal(closed.code, 0, closed.stdout);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
+
 
 // The live case, reduced: a specification is approved, started and closed while another tool's tree
 // sits in the same checkout. Both verbs run the in-process check, so either refusal shows here.
@@ -335,20 +356,3 @@ function approvedProject() {
   write(dir, 'principles.md', PRINCIPLES_MECHANICAL);
   return dir;
 }
-
-test('start and close succeed in a checkout that hosts another tool\'s specs', async () => {
-  const dir = approvedProject();
-  try {
-    foreignTree(dir);
-
-    const started = await command(transitionRun, 'start', dir, ['demo', '--branch', 'feature/demo']);
-    assert.equal(started.code, 0, started.stdout);
-    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
-
-    const closed = await command(closeRun, 'close', dir, ['demo']);
-    assert.equal(closed.code, 0, closed.stdout);
-    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});

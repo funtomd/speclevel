@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -71,12 +72,12 @@ const CLEAN_GRAPH = [
 const TWO_WAVES = '{"waves": [{"id": 0, "tasks": ["1"]}, {"id": 1, "tasks": ["2"]}]}';
 const SAME_WAVE = '{"waves": [{"id": 0, "tasks": ["1", "2"]}], "after": {"2": ["1"]}}';
 
-test('a graph that agrees with the file produces no finding', () => {
+cases("a graph that agrees with the file produces no finding (+2)", {
+  "a graph that agrees with the file produces no finding": () => {
   const text = doc([1, 2, 3], CLEAN_GRAPH);
   assert.deepEqual(checkGraph({ text }), []);
-});
-
-test('every owned code keeps the severity of the contract table', () => {
+},
+  "every owned code keeps the severity of the contract table": () => {
   const expected = {
     GRAPH_NO_HEADING: 'warn',
     GRAPH_NO_JSON: 'critical',
@@ -99,7 +100,18 @@ test('every owned code keeps the severity of the contract table', () => {
   for (const [code, severity] of Object.entries(expected)) {
     assert.equal(severityOf(code), severity, code);
   }
+},
+  "a missing heading is one warning and nothing else": () => {
+  const text = doc([1, 2]);
+  const [finding] = checkGraph({ text });
+  assert.equal(finding.code, 'GRAPH_NO_HEADING');
+  assert.equal(finding.severity, 'warn');
+  assert.equal(finding.line, null);
+  assert.equal(codes(checkGraph({ text })).length, 1);
+  assert.deepEqual(findGraphBlock(text), { found: false });
+},
 });
+
 
 test('the real specification graph produces no finding at all', { skip: LIVE_TASKS.missing || false }, () => {
   const text = LIVE_TASKS.text;
@@ -134,25 +146,16 @@ test('the real specification graph produces no finding at all', { skip: LIVE_TAS
   }
 });
 
-test('a missing heading is one warning and nothing else', () => {
-  const text = doc([1, 2]);
-  const [finding] = checkGraph({ text });
-  assert.equal(finding.code, 'GRAPH_NO_HEADING');
-  assert.equal(finding.severity, 'warn');
-  assert.equal(finding.line, null);
-  assert.equal(codes(checkGraph({ text })).length, 1);
-  assert.deepEqual(findGraphBlock(text), { found: false });
-});
 
-test('the section body runs to the next level-two heading', () => {
+cases("the section body runs to the next level-two heading (+2)", {
+  "the section body runs to the next level-two heading": () => {
   const text = [`# Plan`, '', `${GRAPH_HEADING}`, '', 'body line', '', '## Notes', '', 'notes'].join('\n');
   const blockFound = findGraphBlock(text);
   assert.equal(blockFound.found, true);
   assert.equal(blockFound.startLine, 3);
   assert.equal(blockFound.text.trim(), 'body line');
-});
-
-test('a heading without an object reports GRAPH_NO_JSON at the heading line', () => {
+},
+  "a heading without an object reports GRAPH_NO_JSON at the heading line": () => {
   const text = [`# Plan`, '', `${GRAPH_HEADING}`, '', 'The graph is described in prose.'].join('\n');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_NO_JSON');
@@ -163,86 +166,95 @@ test('a heading without an object reports GRAPH_NO_JSON at the heading line', ()
   assert.equal(graph.error, 'no-json');
   assert.equal(graph.line, 3);
   assert.equal(graph.json, null);
-});
-
-test('unbalanced braces report GRAPH_UNCLOSED_JSON, never GRAPH_INVALID_JSON', () => {
+},
+  "unbalanced braces report GRAPH_UNCLOSED_JSON, never GRAPH_INVALID_JSON": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1", "2"]}]');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_UNCLOSED_JSON');
   assert.equal(finding.line, parseGraph(text).line);
   assert.equal(parseGraph(text).error, 'unclosed');
+},
 });
 
-test('balanced braces around bad JSON report GRAPH_INVALID_JSON, never GRAPH_UNCLOSED_JSON', () => {
+
+
+cases("balanced braces around bad JSON report GRAPH_INVALID_JSON, never GRAPH_UNCLOSED_JSON (+2)", {
+  "balanced braces around bad JSON report GRAPH_INVALID_JSON, never GRAPH_UNCLOSED_JSON": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1", "2"],}]}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_INVALID_JSON');
   assert.equal(parseGraph(text).error, 'invalid');
-});
-
-test('a parsed object whose waves is not an array is GRAPH_INVALID_JSON at its line', () => {
+},
+  "a parsed object whose waves is not an array is GRAPH_INVALID_JSON at its line": () => {
   const text = doc([1, 2], '{"waves": {"0": ["1", "2"]}}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_INVALID_JSON');
   assert.equal(finding.line, parseGraph(text).line);
   assert.equal(parseGraph(text).error, 'shape');
-});
-
-test('a brace and a quote inside a JSON string do not unbalance the scan', () => {
+},
+  "a brace and a quote inside a JSON string do not unbalance the scan": () => {
   const graph = '{"waves": [{"id": 0, "tasks": ["1", "2"], "note": "one } and { brace"}]}';
   const text = doc([1, 2], graph);
   assert.deepEqual(checkGraph({ text }), []);
   assert.equal(parseGraph(text).error, null);
+},
 });
 
-test('a wave that names a task the file does not define is GRAPH_UNKNOWN_TASK', () => {
+
+
+cases("a wave that names a task the file does not define is GRAPH_UNKNOWN_TASK (+2)", {
+  "a wave that names a task the file does not define is GRAPH_UNKNOWN_TASK": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1", "2", "9"]}]}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_UNKNOWN_TASK');
   assert.equal(finding.line, parseGraph(text).line);
   assert.match(finding.message, /wave 0/);
   assert.match(finding.message, /task 9/);
-});
-
-test('a task in two waves is GRAPH_TASK_IN_MULTIPLE_WAVES naming both wave ids', () => {
+},
+  "a task in two waves is GRAPH_TASK_IN_MULTIPLE_WAVES naming both wave ids": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1", "2"]}, {"id": 1, "tasks": ["1"]}]}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_TASK_IN_MULTIPLE_WAVES');
   assert.equal(finding.line, lineOf(text, '- [ ] 1.'));
   assert.match(finding.message, /wave 0/);
   assert.match(finding.message, /wave 1/);
-});
-
-test('a task in no wave is GRAPH_TASK_UNASSIGNED at the task line', () => {
+},
+  "a task in no wave is GRAPH_TASK_UNASSIGNED at the task line": () => {
   const text = doc([1, 2, 3], '{"waves": [{"id": 0, "tasks": ["1", "2"]}]}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_TASK_UNASSIGNED');
   assert.equal(finding.line, lineOf(text, '- [ ] 3.'));
+},
 });
 
-test('blocks written against the wave order are GRAPH_BLOCK_ORDER at the late block', () => {
+
+
+cases("blocks written against the wave order are GRAPH_BLOCK_ORDER at the late block (+2)", {
+  "blocks written against the wave order are GRAPH_BLOCK_ORDER at the late block": () => {
   const text = doc([2, 1, 3], '{"waves": [{"id": 0, "tasks": ["1", "2", "3"]}]}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_BLOCK_ORDER');
   assert.equal(finding.line, lineOf(text, '- [ ] 1.'));
   assert.match(finding.message, /task 2/);
-});
-
-test('an after value that is not an object is GRAPH_AFTER_NOT_OBJECT', () => {
+},
+  "an after value that is not an object is GRAPH_AFTER_NOT_OBJECT": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1", "2"]}], "after": []}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_AFTER_NOT_OBJECT');
   assert.equal(finding.line, parseGraph(text).line);
-});
-
-test('an after value that is not an array is GRAPH_AFTER_NOT_ARRAY at its task', () => {
+},
+  "an after value that is not an array is GRAPH_AFTER_NOT_ARRAY at its task": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1", "2"]}], "after": {"2": "1"}}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_AFTER_NOT_ARRAY');
   assert.equal(finding.line, lineOf(text, '- [ ] 2.'));
+},
 });
 
-test('an after edge that names an unknown task is GRAPH_AFTER_UNKNOWN_TASK', () => {
+
+
+cases("an after edge that names an unknown task is GRAPH_AFTER_UNKNOWN_TASK (+2)", {
+  "an after edge that names an unknown task is GRAPH_AFTER_UNKNOWN_TASK": () => {
   const value = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1", "2"]}], "after": {"2": ["9"]}}');
   const valueFinding = only(checkGraph({ text: value }));
   assert.equal(valueFinding.code, 'GRAPH_AFTER_UNKNOWN_TASK');
@@ -252,23 +264,25 @@ test('an after edge that names an unknown task is GRAPH_AFTER_UNKNOWN_TASK', () 
   const keyFinding = only(checkGraph({ text: key }));
   assert.equal(keyFinding.code, 'GRAPH_AFTER_UNKNOWN_TASK');
   assert.equal(keyFinding.line, parseGraph(key).line);
-});
-
-test('a task declared after itself is GRAPH_AFTER_SELF and not a cycle', () => {
+},
+  "a task declared after itself is GRAPH_AFTER_SELF and not a cycle": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1", "2"]}], "after": {"2": ["2"]}}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_AFTER_SELF');
   assert.equal(finding.line, lineOf(text, '- [ ] 2.'));
-});
-
-test('an after edge pointing at a later wave is GRAPH_AFTER_CONTRADICTS_WAVES', () => {
+},
+  "an after edge pointing at a later wave is GRAPH_AFTER_CONTRADICTS_WAVES": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1"]}, {"id": 1, "tasks": ["2"]}], "after": {"1": ["2"]}}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_AFTER_CONTRADICTS_WAVES');
   assert.equal(finding.line, lineOf(text, '- [ ] 1.'));
+},
 });
 
-test('two after edges that close a cycle are one GRAPH_AFTER_CYCLE naming both tasks', () => {
+
+
+cases("two after edges that close a cycle are one GRAPH_AFTER_CYCLE naming both tasks (+2)", {
+  "two after edges that close a cycle are one GRAPH_AFTER_CYCLE naming both tasks": () => {
   const text = doc(
     [1, 2],
     '{"waves": [{"id": 0, "tasks": ["1", "2"]}], "after": {"1": ["2"], "2": ["1"]}}',
@@ -276,29 +290,30 @@ test('two after edges that close a cycle are one GRAPH_AFTER_CYCLE naming both t
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_AFTER_CYCLE');
   assert.match(finding.message, /task[s]? 1, 2/);
-});
-
-test('an after edge the waves already require is GRAPH_AFTER_REDUNDANT', () => {
+},
+  "an after edge the waves already require is GRAPH_AFTER_REDUNDANT": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1"]}, {"id": 1, "tasks": ["2"]}], "after": {"2": ["1"]}}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_AFTER_REDUNDANT');
   assert.equal(finding.severity, 'info');
   assert.equal(finding.line, lineOf(text, '- [ ] 2.'));
-});
-
-test('a same-wave after edge is legal and not redundant', () => {
+},
+  "a same-wave after edge is legal and not redundant": () => {
   assert.deepEqual(checkGraph({ text: doc([1, 2], SAME_WAVE) }), []);
+},
 });
 
-test('a dependsOn naming a wave this file lacks is GRAPH_WAVE_UNKNOWN_DEPENDS_ON', () => {
+
+
+cases("a dependsOn naming a wave this file lacks is GRAPH_WAVE_UNKNOWN_DEPENDS_ON (+2)", {
+  "a dependsOn naming a wave this file lacks is GRAPH_WAVE_UNKNOWN_DEPENDS_ON": () => {
   const text = doc([1, 2], '{"waves": [{"id": 0, "tasks": ["1"]}, {"id": 1, "tasks": ["2"], "dependsOn": [9]}]}');
   const finding = only(checkGraph({ text }));
   assert.equal(finding.code, 'GRAPH_WAVE_UNKNOWN_DEPENDS_ON');
   assert.equal(finding.severity, 'warn');
   assert.equal(finding.line, parseGraph(text).line);
-});
-
-test('waves that depend on each other are GRAPH_WAVE_CYCLE', () => {
+},
+  "waves that depend on each other are GRAPH_WAVE_CYCLE": () => {
   const text = doc(
     [1, 2],
     '{"waves": [{"id": 0, "tasks": ["1"], "dependsOn": [1]}, {"id": 1, "tasks": ["2"], "dependsOn": [0]}]}',
@@ -311,9 +326,8 @@ test('waves that depend on each other are GRAPH_WAVE_CYCLE', () => {
   const loop = only(checkGraph({ text: self }));
   assert.equal(loop.code, 'GRAPH_WAVE_CYCLE');
   assert.match(loop.message, /waves 0/);
-});
-
-test('the two consumption codes belong to another task and are never produced', () => {
+},
+  "the two consumption codes belong to another task and are never produced": () => {
   const forward = doc([1, 2], TWO_WAVES).replace(
     '- [ ] 1. Task 1\n  - Files: `src/task-1.js`\n  - Outputs: `out-1.js`\n  - Inputs: `src/findings.js`',
     '- [ ] 1. Task 1\n  - Files: `src/task-1.js`\n  - Outputs: `out-1.js`\n  - Inputs: `out-2.js`',
@@ -325,7 +339,10 @@ test('the two consumption codes belong to another task and are never produced', 
     '- Inputs: `nothing-provides.js`',
   );
   assert.deepEqual(checkGraph({ text: unowned }), []);
+},
 });
+
+
 
 test('tasks passed in are reused instead of a second parse', () => {
   // The text holds two tasks; the passed-in result holds a third, so the

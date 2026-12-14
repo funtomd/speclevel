@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -50,7 +51,8 @@ test('the trigger table matches the contract table, row for row', { skip: CONTRA
   assert.equal(new Set(declared).size, declared.length, 'shipped trigger ids are unique');
 });
 
-test('the table carries the breadth limit and one pattern list per matching row', () => {
+cases("the table carries the breadth limit and one pattern list per matching row (+2)", {
+  "the table carries the breadth limit and one pattern list per matching row": () => {
   const table = laneTable();
   assert.equal(table.breadthLimit, 5);
 
@@ -68,51 +70,55 @@ test('the table carries the breadth limit and one pattern list per matching row'
     assert.ok(row, `${id} is in the table`);
     assert.equal(row.patterns, undefined, `${id} carries no pattern list`);
   }
-});
-
-test('heavy with no fact says nothing about its lane', () => {
+},
+  "heavy with no fact says nothing about its lane": () => {
   const result = laneVerdict('heavy', laneFacts());
   assert.equal(result.declared, 'heavy');
   assert.equal(result.verdict, 'heavy');
   assert.equal(result.understated, false);
   assert.deepEqual(result.triggers, []);
-});
-
-test('light with no fact is light', () => {
+},
+  "light with no fact is light": () => {
   const result = laneVerdict('light', laneFacts());
   assert.equal(result.verdict, 'light');
   assert.equal(result.understated, false);
   assert.deepEqual(result.triggers, []);
+},
 });
 
-test('light beside one contract file is heavy and understated', () => {
+
+
+cases("light beside one contract file is heavy and understated (+2)", {
+  "light beside one contract file is heavy and understated": () => {
   const result = laneVerdict('light', laneFacts({ contracts: 1 }));
   assert.equal(result.verdict, 'heavy');
   assert.equal(result.understated, true);
   assert.deepEqual(result.triggers, [
     { id: 'contract', fact: 'contracts/ (1 file)', source: 'spec' },
   ]);
-});
-
-test('heavy beside the same fired trigger is never understated', () => {
+},
+  "heavy beside the same fired trigger is never understated": () => {
   const result = laneVerdict('heavy', laneFacts({ contracts: 2 }));
   assert.equal(result.verdict, 'heavy');
   assert.equal(result.understated, false);
   assert.deepEqual(result.triggers, [
     { id: 'contract', fact: 'contracts/ (2 files)', source: 'spec' },
   ]);
-});
-
-test('an unknown declaration behaves as heavy and never throws', () => {
+},
+  "an unknown declaration behaves as heavy and never throws": () => {
   for (const declared of [null, undefined, 'lite', '', 'Light']) {
     const result = laneVerdict(declared, laneFacts());
     assert.equal(result.verdict, 'heavy');
     assert.equal(result.understated, false);
     assert.deepEqual(result.triggers, []);
   }
+},
 });
 
-test('six paths fire breadth and five do not', () => {
+
+
+cases("six paths fire breadth and five do not (+2)", {
+  "six paths fire breadth and five do not": () => {
   const five = laneFacts({ evidence: { paths: ['a', 'b', 'c', 'd', 'e'] } });
   const calm = laneVerdict('light', five);
   assert.equal(calm.verdict, 'light');
@@ -123,9 +129,8 @@ test('six paths fire breadth and five do not', () => {
   assert.equal(raised.verdict, 'heavy');
   assert.equal(raised.understated, true);
   assert.deepEqual(raised.triggers, [{ id: 'breadth', fact: '6 paths', source: 'evidence' }]);
-});
-
-test('the same declaration after the trigger is gone is light again', () => {
+},
+  "the same declaration after the trigger is gone is light again": () => {
   const raised = laneVerdict('light', laneFacts({ evidence: { paths: ['src/billing/total.js'] } }));
   assert.equal(raised.verdict, 'heavy');
   assert.deepEqual(raised.triggers.map((trigger) => trigger.id), ['money']);
@@ -134,16 +139,19 @@ test('the same declaration after the trigger is gone is light again', () => {
   assert.equal(calm.verdict, 'light');
   assert.equal(calm.understated, false);
   assert.deepEqual(calm.triggers, []);
-});
-
-test('a money path from evidence reports its evidence source', () => {
+},
+  "a money path from evidence reports its evidence source": () => {
   const result = laneVerdict('light', laneFacts({ evidence: { paths: ['src/billing/total.js'] } }));
   assert.deepEqual(result.triggers, [
     { id: 'money', fact: 'src/billing/total.js', source: 'evidence' },
   ]);
+},
 });
 
-test('the same path measured by the diff is attributed to the diff', () => {
+
+
+cases("the same path measured by the diff is attributed to the diff (+2)", {
+  "the same path measured by the diff is attributed to the diff": () => {
   const facts = laneFacts({
     evidence: { paths: ['src/billing/total.js'] },
     diff: { paths: ['src/billing/total.js'] },
@@ -155,25 +163,27 @@ test('the same path measured by the diff is attributed to the diff', () => {
   assert.deepEqual(result.triggers, [
     { id: 'money', fact: 'src/billing/total.js', source: 'diff' },
   ]);
-});
-
-test('a word match reports the specification source and matches a prefix', () => {
+},
+  "a word match reports the specification source and matches a prefix": () => {
   const money = laneVerdict('light', laneFacts({ words: ['payment'] }));
   assert.deepEqual(money.triggers, [{ id: 'money', fact: 'payment', source: 'spec' }]);
 
   const auth = laneVerdict('light', laneFacts({ words: ['permissions'] }));
   assert.deepEqual(auth.triggers, [{ id: 'auth', fact: 'permissions', source: 'spec' }]);
-});
-
-test('a deletion from the diff reports the diff source', () => {
+},
+  "a deletion from the diff reports the diff source": () => {
   const result = laneVerdict('light', laneFacts({ diff: { deletions: ['src/old.js'] } }));
   assert.equal(result.verdict, 'heavy');
   assert.deepEqual(result.triggers, [
     { id: 'deletion', fact: 'src/old.js', source: 'diff' },
   ]);
+},
 });
 
-test('an unmeasured source is null, absent from measured, and fires nothing', () => {
+
+
+cases("an unmeasured source is null, absent from measured, and fires nothing (+2)", {
+  "an unmeasured source is null, absent from measured, and fires nothing": () => {
   const facts = laneFacts();
   assert.equal(facts.contracts, null);
   assert.equal(facts.words, null);
@@ -185,16 +195,14 @@ test('an unmeasured source is null, absent from measured, and fires nothing', ()
 
   assert.deepEqual(laneVerdict('light', facts).triggers, []);
   assert.deepEqual(laneVerdict('heavy', facts).triggers, []);
-});
-
-test('a measured zero is a fact but the contract row does not fire', () => {
+},
+  "a measured zero is a fact but the contract row does not fire": () => {
   const facts = laneFacts({ contracts: 0 });
   assert.equal(facts.contracts, 0);
   assert.deepEqual(facts.measured, ['spec']);
   assert.deepEqual(laneVerdict('light', facts).triggers, []);
-});
-
-test('laneFacts collapses duplicates, sorts and normalises backslashes', () => {
+},
+  "laneFacts collapses duplicates, sorts and normalises backslashes": () => {
   const facts = laneFacts({
     evidence: { paths: ['src\\b.js', 'src/a.js', 'src/b.js'] },
     diff: { paths: ['src/a.js'] },
@@ -208,4 +216,5 @@ test('laneFacts collapses duplicates, sorts and normalises backslashes', () => {
   const deleted = laneFacts({ diff: { deletions: ['b\\old.js', 'a/old.js', 'a/old.js'] } });
   assert.deepEqual(deleted.deletions, ['a/old.js', 'b/old.js']);
   assert.deepEqual(deleted.sources.deletions, { 'a/old.js': 'diff', 'b/old.js': 'diff' });
+},
 });

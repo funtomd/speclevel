@@ -4,6 +4,7 @@
 // Every refusal is asserted twice: the error it raises and the file it leaves untouched.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdirSync } from 'node:fs';
@@ -196,7 +197,8 @@ function capture() {
   return { lines, out: (text) => lines.push(text) };
 }
 
-test('a repeated start on the same branch is a no-op that still prints the batch', async () => {
+cases("a repeated start on the same branch is a no-op that still prints the batch (+2)", {
+  "a repeated start on the same branch is a no-op that still prints the batch": async () => {
   const dir = project('in-progress', { branch: 'feature/store', started: '2026-12-06' });
   try {
     const before = readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8');
@@ -213,9 +215,8 @@ test('a repeated start on the same branch is a no-op that still prints the batch
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a start on a foreign branch is E_TRANSITION with nothing on stdout and no write', async () => {
+},
+  "a start on a foreign branch is E_TRANSITION with nothing on stdout and no write": async () => {
   const dir = project('in-progress', { branch: 'feature/store', started: '2026-12-06' });
   try {
     const before = readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8');
@@ -233,9 +234,8 @@ test('a start on a foreign branch is E_TRANSITION with nothing on stdout and no 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('start refuses with R_CHECK when the check reports a critical finding, and writes nothing', async () => {
+},
+  "start refuses with R_CHECK when the check reports a critical finding, and writes nothing": async () => {
   const dir = project('approved');
   // The heavy lane requires architecture.md; its absence is a critical finding.
   rmSync(path.join(dir, 'specs/demo/architecture.md'));
@@ -258,9 +258,13 @@ test('start refuses with R_CHECK when the check reports a critical finding, and 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a start on an approved specification whose check is green opens the batch', async () => {
+
+
+cases("a start on an approved specification whose check is green opens the batch (+2)", {
+  "a start on an approved specification whose check is green opens the batch": async () => {
   const dir = project('approved');
   try {
     const sink = capture();
@@ -273,9 +277,8 @@ test('a start on an approved specification whose check is green opens the batch'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a start accepts a specification whose lane falls back to the bundled heavy lane', async () => {
+},
+  "a start accepts a specification whose lane falls back to the bundled heavy lane": async () => {
   // No `.speclevel/`: `heavy` is declared only by the bundle, so `start` resolves it as `check` does.
   const dir = project('approved', { workflow: 'heavy' });
   try {
@@ -287,9 +290,8 @@ test('a start accepts a specification whose lane falls back to the bundled heavy
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a start accepts a lane selected by the configured default workflow', async () => {
+},
+  "a start accepts a lane selected by the configured default workflow": async () => {
   // No `workflow` and no `.speclevel/schema/`: the config's lane is declared only by the bundle.
   const dir = project('approved');
   try {
@@ -300,7 +302,10 @@ test('a start accepts a lane selected by the configured default workflow', async
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The frozen claim whose span names a path that exists nowhere and no task outputs: the paragraph
 // is bound, so it is not `CLAIM_UNBOUND`, and the binding resolves nowhere, which is the critical
@@ -363,7 +368,8 @@ function pairProject({ demoDeclared = null, otherDeclared = null, started = '202
   return dir;
 }
 
-test('start refuses with R_CHECK when the plan owes a declaration, and writes nothing', async () => {
+cases("start refuses with R_CHECK when the plan owes a declaration, and writes nothing (+2)", {
+  "start refuses with R_CHECK when the plan owes a declaration, and writes nothing": async () => {
   // `demo` consumes a path `other` outputs and declares no sibling: the pair is the consumer's
   // obligation, so the project-level critical the normal form raises at `specs/demo/tasks.md` is
   // what refuses the start.
@@ -387,9 +393,8 @@ test('start refuses with R_CHECK when the plan owes a declaration, and writes no
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a declared unit starts while the sibling that owes the other pair is the one refused', async () => {
+},
+  "a declared unit starts while the sibling that owes the other pair is the one refused": async () => {
   // One tree, two pairs: `demo` declares `other`, so its own pair is silent and it opens; `other`
   // declares nothing, so its own start is the refusal — a targeted run compares the consumer it
   // names and no sibling's pair (contracts/normal-form.md, "Shape 4").
@@ -414,9 +419,8 @@ test('a declared unit starts while the sibling that owes the other pair is the o
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a unit started before the cut-off starts whatever its text carries', async () => {
+},
+  "a unit started before the cut-off starts whatever its text carries": async () => {
   // Both criticals are planted — the unresolved binding and the undeclared pair — and neither is
   // read: a unit started before the constant is not judged (contracts/normal-form.md, "The
   // cut-off").
@@ -430,9 +434,13 @@ test('a unit started before the cut-off starts whatever its text carries', async
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('start refuses with R_CHECK when a binding resolves nowhere, and writes nothing', async () => {
+
+
+cases("start refuses with R_CHECK when a binding resolves nowhere, and writes nothing (+1)", {
+  "start refuses with R_CHECK when a binding resolves nowhere, and writes nothing": async () => {
   // The span exists, so the claim is bound; the path it names is absent from the tree and output by
   // no task, which is `BINDING_UNRESOLVED` (contracts/normal-form.md, "## Errors").
   const dir = project('approved', { started: '2026-12-15' });
@@ -456,9 +464,8 @@ test('start refuses with R_CHECK when a binding resolves nowhere, and writes not
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an archive accepts a specification whose lane falls back to the bundled heavy lane', async () => {
+},
+  "an archive accepts a specification whose lane falls back to the bundled heavy lane": async () => {
   // The archive runs the same pass as `start`: with no `.speclevel/` the lane resolves from the
   // bundled files, never SCHEMA_UNKNOWN_LANE (contracts/lifecycle.md).
   const dir = project('shipped', {
@@ -480,5 +487,5 @@ test('an archive accepts a specification whose lane falls back to the bundled he
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
-

@@ -4,8 +4,10 @@
 // Every case builds a throwaway git repository in an OS temp directory and spawns the real binary.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -64,14 +66,15 @@ function repository() {
 }
 
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+  return runCli([...args, '--dir', dir], { cwd: dir });
 }
 
 function retro(dir) {
   return readFileSync(path.join(dir, RETRO), 'utf8');
 }
 
-test('the reading form prints one line per finding, with the edits a rule needs', () => {
+cases("the reading form prints one line per finding, with the edits a rule needs (+2)", {
+  "the reading form prints one line per finding, with the edits a rule needs": () => {
   const dir = repository();
   try {
     const result = cli(dir, ['retro', 'demo']);
@@ -87,9 +90,8 @@ test('the reading form prints one line per finding, with the edits a rule needs'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a specification with no retro prints nothing and exits 0, and an unknown one is E_SPEC_NOT_FOUND', () => {
+},
+  "a specification with no retro prints nothing and exits 0, and an unknown one is E_SPEC_NOT_FOUND": () => {
   const dir = repository();
   try {
     const empty = cli(dir, ['retro', 'other']);
@@ -104,9 +106,8 @@ test('a specification with no retro prints nothing and exits 0, and an unknown o
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--json prints one object with the findings array', () => {
+},
+  "--json prints one object with the findings array": () => {
   const dir = repository();
   try {
     const result = cli(dir, ['retro', 'demo', '--json']);
@@ -122,9 +123,13 @@ test('--json prints one object with the findings array', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('apply stamps one finding, changes one line and commits one path', () => {
+
+
+cases("apply stamps one finding, changes one line and commits one path (+2)", {
+  "apply stamps one finding, changes one line and commits one path": () => {
   const dir = repository();
   try {
     const commits = Number(git(dir, ['rev-list', '--count', 'HEAD']).trim());
@@ -146,9 +151,8 @@ test('apply stamps one finding, changes one line and commits one path', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an index that names no finding, or one already applied, is E_USAGE and writes nothing', () => {
+},
+  "an index that names no finding, or one already applied, is E_USAGE and writes nothing": () => {
   const dir = repository();
   try {
     const absent = cli(dir, ['retro', 'apply', 'demo', '9']);
@@ -165,9 +169,8 @@ test('an index that names no finding, or one already applied, is E_USAGE and wri
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a tree carrying another change is E_DIRTY at exit 1 and nothing is written', () => {
+},
+  "a tree carrying another change is E_DIRTY at exit 1 and nothing is written": () => {
   const dir = repository();
   try {
     write(dir, 'notes.md', 'draft\n');
@@ -178,7 +181,10 @@ test('a tree carrying another change is E_DIRTY at exit 1 and nothing is written
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 test('a commit git cannot make is E_GIT at exit 2 and the file is restored', () => {
   const dir = repository();

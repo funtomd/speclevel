@@ -7,6 +7,7 @@
 // specifications.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -76,7 +77,8 @@ async function notFound(argv, dir) {
   );
 }
 
-test('a path that names a project root supplies its own specs directory', async () => {
+cases("a path that names a project root supplies its own specs directory (+2)", {
+  "a path that names a project root supplies its own specs directory": async () => {
   const dir = project();
   try {
     write(dir, 'examples/todo-cli/specs/demo/intent.md', INTENT);
@@ -89,9 +91,8 @@ test('a path that names a project root supplies its own specs directory', async 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test("a path run ignores --specs-dir and still finds the folder's own specifications", async () => {
+},
+  "a path run ignores --specs-dir and still finds the folder's own specifications": async () => {
   const dir = project();
   try {
     // The subfolder carries its own `specs/` and the project root carries none, exactly as a clean
@@ -108,9 +109,8 @@ test("a path run ignores --specs-dir and still finds the folder's own specificat
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a path that names one specification is the target, with no configured root on disk', async () => {
+},
+  "a path that names one specification is the target, with no configured root on disk": async () => {
   const dir = project();
   try {
     write(dir, 'examples/todo-cli/specs/demo/intent.md', INTENT);
@@ -121,9 +121,13 @@ test('a path that names one specification is the target, with no configured root
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a path that names a specifications directory is the search', async () => {
+
+
+cases("a path that names a specifications directory is the search (+2)", {
+  "a path that names a specifications directory is the search": async () => {
   const dir = project();
   try {
     write(dir, 'my-specs/demo/intent.md', INTENT);
@@ -134,9 +138,8 @@ test('a path that names a specifications directory is the search', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a run with no path still demands the configured root: E_NOT_FOUND', async () => {
+},
+  "a run with no path still demands the configured root: E_NOT_FOUND": async () => {
   const dir = project();
   try {
     // No `specs/` directory at all, and no positional path to resolve.
@@ -144,9 +147,8 @@ test('a run with no path still demands the configured root: E_NOT_FOUND', async 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a path that supplies no search still demands the configured root: E_NOT_FOUND', async () => {
+},
+  "a path that supplies no search still demands the configured root: E_NOT_FOUND": async () => {
   const dir = project();
   try {
     // The path names the project root and no root is configured. The path resolves to nothing of
@@ -156,18 +158,21 @@ test('a path that supplies no search still demands the configured root: E_NOT_FO
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a configured root named by --specs-dir that does not exist is E_NOT_FOUND', async () => {
+
+
+cases("a configured root named by --specs-dir that does not exist is E_NOT_FOUND (+2)", {
+  "a configured root named by --specs-dir that does not exist is E_NOT_FOUND": async () => {
   const dir = project();
   try {
     await notFound(['--specs-dir', 'missing'], dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a path run ignores --specs-dir that repeats the path and checks the specifications it names', async () => {
+},
+  "a path run ignores --specs-dir that repeats the path and checks the specifications it names": async () => {
   const dir = project();
   try {
     // The reproduction, `check specs --specs-dir specs`. The path names the specifications
@@ -184,9 +189,8 @@ test('a path run ignores --specs-dir that repeats the path and checks the specif
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a path run ignores --specs-dir naming nothing on disk', async () => {
+},
+  "a path run ignores --specs-dir naming nothing on disk": async () => {
   const dir = project();
   try {
     // The flag is not consulted on a path run: it may name something that does not exist and the
@@ -200,9 +204,13 @@ test('a path run ignores --specs-dir naming nothing on disk', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a path run reads the specs directory from the project config, not only from --specs-dir', async () => {
+
+
+cases("a path run reads the specs directory from the project config, not only from --specs-dir (+2)", {
+  "a path run reads the specs directory from the project config, not only from --specs-dir": async () => {
   const dir = project();
   try {
     // The project configures another root; `specs/` does not exist, so a run that read only the flag
@@ -217,9 +225,8 @@ test('a path run reads the specs directory from the project config, not only fro
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test("a path that names a project root reads that project's own configured root", async () => {
+},
+  "a path that names a project root reads that project's own configured root": async () => {
   const dir = project();
   try {
     // The path is a project of its own, so the root it holds is the one its own config names. The
@@ -238,16 +245,18 @@ test("a path that names a project root reads that project's own configured root"
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a path that does not exist is E_NOT_FOUND', async () => {
+},
+  "a path that does not exist is E_NOT_FOUND": async () => {
   const dir = project();
   try {
     await notFound(['examples/ghost'], dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The lane and profile data files, the artifact selecting one, and the exploration link
 // (`contracts/data-files.md`, "Selection at run time"; `contracts/exploration.md`).
@@ -285,7 +294,8 @@ function newCodes(report) {
     .filter((code) => /^(SCHEMA|SECTION|PROFILE|EXPLORE)_/.test(code));
 }
 
-test('a declared lane selects its own checkers and checks its custom artifact', async () => {
+cases("a declared lane selects its own checkers and checks its custom artifact (+2)", {
+  "a declared lane selects its own checkers and checks its custom artifact": async () => {
   const dir = project();
   try {
     write(dir, '.speclevel/schema/research.yaml', RESEARCH_LANE);
@@ -313,9 +323,8 @@ test('a declared lane selects its own checkers and checks its custom artifact', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a custom artifact resolves against every declared lane, not only the selected one', async () => {
+},
+  "a custom artifact resolves against every declared lane, not only the selected one": async () => {
   const dir = project();
   try {
     write(dir, '.speclevel/schema/research.yaml', RESEARCH_LANE);
@@ -335,9 +344,8 @@ test('a custom artifact resolves against every declared lane, not only the selec
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a lane file that does not parse is SCHEMA_INVALID in global[] and the run completes', async () => {
+},
+  "a lane file that does not parse is SCHEMA_INVALID in global[] and the run completes": async () => {
   const dir = project();
   try {
     // A tab is outside the restricted subset, so the lane loader refuses the whole file.
@@ -354,9 +362,13 @@ test('a lane file that does not parse is SCHEMA_INVALID in global[] and the run 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a project profile naming an unknown verb is PROFILE_UNKNOWN_VERB', async () => {
+
+
+cases("a project profile naming an unknown verb is PROFILE_UNKNOWN_VERB (+2)", {
+  "a project profile naming an unknown verb is PROFILE_UNKNOWN_VERB": async () => {
   const dir = project();
   try {
     write(dir, '.speclevel/profiles/default.json', '{"version":1,"name":"default","verbs":["init","teleport"]}\n');
@@ -371,9 +383,8 @@ test('a project profile naming an unknown verb is PROFILE_UNKNOWN_VERB', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a tree with no project data files yields no finding from the new families', async () => {
+},
+  "a tree with no project data files yields no finding from the new families": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/intent.md', INTENT);
@@ -383,9 +394,8 @@ test('a tree with no project data files yields no finding from the new families'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the default tree judges the bundled heavy lane, so an approved specification needs its review ledger', async () => {
+},
+  "the default tree judges the bundled heavy lane, so an approved specification needs its review ledger": async () => {
   const dir = project();
   try {
     // No `.speclevel/schema/`: the lane falls back to the bundled `heavy`, whose review artifact is
@@ -402,7 +412,10 @@ test('the default tree judges the bundled heavy lane, so an approved specificati
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The light lane's primary artifact: the brief carries the lifecycle block, and the bundled lane
 // requires no review ledger (`specs/light-lane/contracts/lanes.md`, "The light lane").
@@ -461,7 +474,8 @@ artifacts:
     sections: []
 `;
 
-test('the default tree judges a light specification against the bundled light lane, so no review ledger is required', async () => {
+cases("the default tree judges a light specification against the bundled light lane, so no review ledger is required (+2)", {
+  "the default tree judges a light specification against the bundled light lane, so no review ledger is required": async () => {
   const dir = project();
   try {
     // The case the heavy-only resolution got wrong: `kind: light` fell back to the bundled `heavy`
@@ -477,9 +491,8 @@ test('the default tree judges a light specification against the bundled light la
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a light lane that declares the review ledger requires it, so the decision reads the lane object', async () => {
+},
+  "a light lane that declares the review ledger requires it, so the decision reads the lane object": async () => {
   const dir = project();
   try {
     write(dir, '.speclevel/schema/light.yaml', LIGHT_LANE_WITH_REVIEW);
@@ -495,9 +508,8 @@ test('a light lane that declares the review ledger requires it, so the decision 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--only accepts an id the bundled lane declares in a tree with no project lane files', async () => {
+},
+  "--only accepts an id the bundled lane declares in a tree with no project lane files": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/intent.md', INTENT);
@@ -507,9 +519,13 @@ test('--only accepts an id the bundled lane declares in a tree with no project l
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('an explore link to a missing file is EXPLORE_LINK_UNKNOWN', async () => {
+
+
+cases("an explore link to a missing file is EXPLORE_LINK_UNKNOWN (+2)", {
+  "an explore link to a missing file is EXPLORE_LINK_UNKNOWN": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/intent.md', INTENT.replace('kind: heavy', 'kind: heavy\nexplore: ghost'));
@@ -522,9 +538,8 @@ test('an explore link to a missing file is EXPLORE_LINK_UNKNOWN', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a misplaced exploration file is EXPLORE_INSIDE_SPECS once per run', async () => {
+},
+  "a misplaced exploration file is EXPLORE_INSIDE_SPECS once per run": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/intent.md', INTENT);
@@ -538,9 +553,8 @@ test('a misplaced exploration file is EXPLORE_INSIDE_SPECS once per run', async 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--only amendments keeps its frozen meaning and an id no lane declares is E_USAGE', async () => {
+},
+  "--only amendments keeps its frozen meaning and an id no lane declares is E_USAGE": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/intent.md', INTENT);
@@ -562,7 +576,10 @@ test('--only amendments keeps its frozen meaning and an id no lane declares is E
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The merge gate judges the recorded round, not only the frontmatter and the lane
 // (`specs/schema-profiles-explore/contracts/record.md:101`: "`check --gate` refuses the specification
@@ -617,7 +634,8 @@ async function gate(dir) {
   return { code, report: events[events.length - 1].report };
 }
 
-test('--gate refuses a specification whose recorded scope is a delta', async () => {
+cases("--gate refuses a specification whose recorded scope is a delta (+2)", {
+  "--gate refuses a specification whose recorded scope is a delta": async () => {
   const dir = gateRepository('intent.md');
   try {
     const { code, report } = await gate(dir);
@@ -630,9 +648,8 @@ test('--gate refuses a specification whose recorded scope is a delta', async () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('--gate passes a specification whose recorded scope is complete', async () => {
+},
+  "--gate passes a specification whose recorded scope is complete": async () => {
   const dir = gateRepository('intent.md, tasks.md, src/demo.js');
   try {
     const { code, report } = await gate(dir);
@@ -642,11 +659,8 @@ test('--gate passes a specification whose recorded scope is complete', async () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The self-review note is the one finding `--strict` escalates without a warning being present: a
-// project that forbids self-closing turns the observation into the failure of the same switch.
-test('a self-closed review is an info finding a plain run passes and --strict fails', async () => {
+},
+  "a self-closed review is an info finding a plain run passes and --strict fails": async () => {
   const dir = fileURLToPath(new URL('../fixtures/review-self-closed', import.meta.url));
 
   const plain = await check(dir, ['--file', 'specs/demo/review.md']);
@@ -661,9 +675,15 @@ test('a self-closed review is an info finding a plain run passes and --strict fa
   assert.equal(strict.code, 1);
   const [escalated] = strict.report.checked.flatMap((entry) => entry.findings);
   assert.equal(escalated.severity, 'warn');
+},
 });
 
-test('--strict fails the run on a warning while --fail-on=critical passes it', async () => {
+
+// The self-review note is the one finding `--strict` escalates without a warning being present: a
+// project that forbids self-closing turns the observation into the failure of the same switch.
+
+cases("--strict fails the run on a warning while --fail-on=critical passes it (+2)", {
+  "--strict fails the run on a warning while --fail-on=critical passes it": async () => {
   const dir = project();
   try {
     cpSync(CLEAN_FIXTURE, dir, { recursive: true });
@@ -683,6 +703,46 @@ test('--strict fails the run on a warning while --fail-on=critical passes it', a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
+  "a specification one requirement over the size guard warns, and --strict is what fails it": async () => {
+  const dir = project();
+  try {
+    cpSync(CLEAN_FIXTURE, dir, { recursive: true });
+    write(dir, 'specs/demo/intent.md', largeIntent(13));
+    write(dir, 'specs/demo/tasks.md', largeTasks(13));
+
+    const relaxed = await check(dir, []);
+    assert.equal(relaxed.code, 0, JSON.stringify(relaxed.report.summary));
+    const sized = relaxed.report.checked
+      .flatMap((entry) => entry.findings)
+      .filter((finding) => finding.code === 'SPEC_TOO_LARGE');
+    assert.equal(sized.length, 1, 'thirteen requirements are one finding');
+    assert.equal(sized[0].severity, 'warn');
+    assert.match(sized[0].message, /13 requirements, more than 12/);
+
+    const strict = await check(dir, ['--strict']);
+    assert.equal(strict.code, 1, '--strict fails the run on the size warning');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "a specification at the ceiling carries no size finding": async () => {
+  const dir = project();
+  try {
+    cpSync(CLEAN_FIXTURE, dir, { recursive: true });
+    write(dir, 'specs/demo/intent.md', largeIntent(12));
+    write(dir, 'specs/demo/tasks.md', largeTasks(12));
+
+    const { report } = await check(dir, []);
+
+    assert.equal(
+      report.checked.flatMap((entry) => entry.findings).filter((finding) => finding.code === 'SPEC_TOO_LARGE').length,
+      0,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
 });
 
 // The size guard at the authoring door: a specification one requirement over the ceiling is a
@@ -712,44 +772,3 @@ function largeTasks(count) {
     + '## Task Dependency Graph\n\n'
     + '```json\n{"waves":[{"id":1,"tasks":[1]}]}\n```\n';
 }
-
-test('a specification one requirement over the size guard warns, and --strict is what fails it', async () => {
-  const dir = project();
-  try {
-    cpSync(CLEAN_FIXTURE, dir, { recursive: true });
-    write(dir, 'specs/demo/intent.md', largeIntent(13));
-    write(dir, 'specs/demo/tasks.md', largeTasks(13));
-
-    const relaxed = await check(dir, []);
-    assert.equal(relaxed.code, 0, JSON.stringify(relaxed.report.summary));
-    const sized = relaxed.report.checked
-      .flatMap((entry) => entry.findings)
-      .filter((finding) => finding.code === 'SPEC_TOO_LARGE');
-    assert.equal(sized.length, 1, 'thirteen requirements are one finding');
-    assert.equal(sized[0].severity, 'warn');
-    assert.match(sized[0].message, /13 requirements, more than 12/);
-
-    const strict = await check(dir, ['--strict']);
-    assert.equal(strict.code, 1, '--strict fails the run on the size warning');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a specification at the ceiling carries no size finding', async () => {
-  const dir = project();
-  try {
-    cpSync(CLEAN_FIXTURE, dir, { recursive: true });
-    write(dir, 'specs/demo/intent.md', largeIntent(12));
-    write(dir, 'specs/demo/tasks.md', largeTasks(12));
-
-    const { report } = await check(dir, []);
-
-    assert.equal(
-      report.checked.flatMap((entry) => entry.findings).filter((finding) => finding.code === 'SPEC_TOO_LARGE').length,
-      0,
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});

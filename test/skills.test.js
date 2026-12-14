@@ -7,6 +7,7 @@
 // which reads this file as its input. Nothing here executes what the skill documents.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -42,24 +43,23 @@ function section(text, heading) {
   return body.join('\n');
 }
 
-test('the entry declares itself as the user-invocable skill named speclevel', () => {
+cases("the entry declares itself as the user-invocable skill named speclevel (+2)", {
+  "the entry declares itself as the user-invocable skill named speclevel": () => {
   assert.ok(front.ok, 'the entry opens with a frontmatter block');
   assert.equal(front.fields.name, 'speclevel');
   assert.ok((front.fields.description ?? '').trim().length > 0, 'the description is non-empty');
   assert.equal(front.fields.invocation, 'user', 'the entry carries the user invocation value');
   assert.ok(skill.length > 1200, `the entry is ${skill.length} characters`);
   assert.match(skill, /^# speclevel$/m);
-});
-
-test('free text goes through the resolution and is never classified by the entry', () => {
+},
+  "free text goes through the resolution and is never classified by the entry": () => {
   const request = section(skill, '## The request');
   assert.ok(request.includes('speclevel resolve'), 'the entry calls the resolution');
   assert.match(request, /classify nothing yourself/, 'the entry classifies no text of its own');
   assert.match(request, /prints one resolved line/, 'the resolution prints the one line');
   assert.match(request, /print that line/, 'the entry prints the resolved line');
-});
-
-test('the inferred command is confirmed by exactly one question and nothing is created first', () => {
+},
+  "the inferred command is confirmed by exactly one question and nothing is created first": () => {
   const request = section(skill, '## The request');
   assert.match(request, /asks? exactly one question/, 'one question, not a conversation');
   assert.match(request, /carries both/, 'the question carries the verb and the slug');
@@ -71,25 +71,27 @@ test('the inferred command is confirmed by exactly one question and nothing is c
     request.includes('creates nothing until the question is answered'),
     'nothing is created before the answer',
   );
+},
 });
 
-test('a typed command runs at once and asks nothing', () => {
+
+
+cases("a typed command runs at once and asks nothing (+2)", {
+  "a typed command runs at once and asks nothing": () => {
   const request = section(skill, '## The request');
   assert.ok(request.includes('speclevel <verb> <argument>'), 'the entry reads the typed form');
   assert.match(request, /run that command and print the line it printed/);
   assert.match(request, /Ask nothing/);
-});
-
-test('the batch is printed exactly as the command printed it, and the first row is claimed', () => {
+},
+  "the batch is printed exactly as the command printed it, and the first row is claimed": () => {
   const dispatch = section(skill, '## Dispatch, and the batch');
   assert.match(dispatch, /exactly\s+as the command\s+printed it/, 'the batch is printed verbatim');
   assert.match(dispatch, /claim line of the first row/, 'the first row is the one that is claimed');
   assert.match(dispatch, /read the bundle that line\s+carries/, "the claimed row's bundle is read");
   assert.match(dispatch, /never (choose|pick) a task/i, 'the entry picks no task of its own');
   assert.match(dispatch, /never reorder the rows/i, 'the entry reorders no row');
-});
-
-test('reading verbs and moving verbs are named, and the two sets never swap', () => {
+},
+  "reading verbs and moving verbs are named, and the two sets never swap": () => {
   const reading = section(skill, '## Reading is not moving');
   for (const verb of ['`list`', '`show`', '`status <slug>`']) {
     assert.ok(reading.includes(verb), `the read-only set names ${verb}`);
@@ -99,18 +101,21 @@ test('reading verbs and moving verbs are named, and the two sets never swap', ()
   }
   assert.match(reading, /write[s]? nothing/, 'the read-only verbs write nothing');
   assert.match(reading, /never\s+(interchanged|swapped)/, 'the two sets are never interchanged');
+},
 });
 
-test('the two sentences gate the approval and the start', () => {
+
+
+cases("the two sentences gate the approval and the start (+2)", {
+  "the two sentences gate the approval and the start": () => {
   const sentences = section(skill, '## The two sentences');
   assert.ok(sentences.includes('I agree with the specification'), 'the approval sentence is quoted');
   assert.match(sentences, /without it the entry does not approve/i);
   assert.ok(sentences.includes('"begin"'), 'the start sentence is quoted');
   assert.match(sentences, /without it the entry does not\s+start/i);
   assert.match(sentences, /never invents his decision/);
-});
-
-test('the entry dispatches through the verb row and names no internal skill by hand', () => {
+},
+  "the entry dispatches through the verb row and names no internal skill by hand": () => {
   const dispatch = section(skill, '## Dispatch, and the batch');
   assert.match(dispatch, /skill the verb's row names/, 'the row names the skill to load');
   assert.match(dispatch, /and no other/);
@@ -119,11 +124,11 @@ test('the entry dispatches through the verb row and names no internal skill by h
     /speclevel-(format|author|grill|execute|review)/,
     'a hand-written list of internal skills would be a second list of the set',
   );
-});
-
-test('the entry stays inside the repository boundaries: no Cyrillic', () => {
+},
+  "the entry stays inside the repository boundaries: no Cyrillic": () => {
   // The closed forbidden-name list is asserted over every tracked file by test/packaging.test.js,
   // which scans this asset with the rest of the tree.
   assert.doesNotMatch(skill, /[\u0400-\u04FF]/u);
   assert.doesNotMatch(skill, /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/u, 'no control characters');
+},
 });

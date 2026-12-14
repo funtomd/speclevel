@@ -7,8 +7,10 @@
 // against it; nothing here touches the repository's own specification.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -172,7 +174,7 @@ function repository() {
 }
 
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+  return runCli([...args, '--dir', dir], { cwd: dir });
 }
 
 function read(dir, ...parts) {
@@ -230,7 +232,8 @@ function inRepository(body) {
   }
 }
 
-test('amend apply moves revision and updated, reopens the done task and appends the new wave', () => {
+cases("amend apply moves revision and updated, reopens the done task and appends the new wave (+2)", {
+  "amend apply moves revision and updated, reopens the done task and appends the new wave": () => {
   inRepository((dir) => {
     const before = commitCount(dir);
     const intentBefore = read(dir, SPEC, 'intent.md');
@@ -279,9 +282,8 @@ test('amend apply moves revision and updated, reopens the done task and appends 
 
     assert.match(read(dir, SPEC, 'amendments', '001-demo.md'), /^status: applied$/m);
   });
-});
-
-test('amend apply prints the contract payload with --json and only it', () => {
+},
+  "amend apply prints the contract payload with --json and only it": () => {
   inRepository((dir) => {
     const result = cli(dir, ['amend', 'apply', 'demo', '001', '--json']);
     assert.equal(result.status, 0, result.stderr);
@@ -295,9 +297,8 @@ test('amend apply prints the contract payload with --json and only it', () => {
       added: [9, 10],
     });
   });
-});
-
-test('amend apply commits only the tracked subset and leaves an untracked path out', () => {
+},
+  "amend apply commits only the tracked subset and leaves an untracked path out": () => {
   inRepository((dir) => {
     // 005 exists on disk but was never added, so the index holds two of the three files.
     writeSpec(dir, path.join('amendments', '005-some.md'), AMENDMENT);
@@ -311,9 +312,13 @@ test('amend apply commits only the tracked subset and leaves an untracked path o
     assert.equal(git(dir, ['ls-files', '--', 'specs/demo/amendments/005-some.md']), '');
     assert.match(read(dir, SPEC, 'amendments', '005-some.md'), /^status: applied$/m);
   });
+},
 });
 
-test('amend apply with nothing tracked writes the tree, makes no commit and prints one notice', () => {
+
+
+cases("amend apply with nothing tracked writes the tree, makes no commit and prints one notice (+2)", {
+  "amend apply with nothing tracked writes the tree, makes no commit and prints one notice": () => {
   inRepository((dir) => {
     git(dir, ['rm', '-r', '-q', '--cached', '--', SPEC]);
     const commits = commitCount(dir);
@@ -331,9 +336,8 @@ test('amend apply with nothing tracked writes the tree, makes no commit and prin
     assert.match(read(dir, SPEC, 'tasks.md'), /^- \[ \] 9\. Add the first new module$/m);
     assert.match(read(dir, SPEC, 'amendments', '001-demo.md'), /^status: applied$/m);
   });
-});
-
-test('a second run is E_AMEND_APPLIED and a draft is E_AMEND_NOT_APPROVED', () => {
+},
+  "a second run is E_AMEND_APPLIED and a draft is E_AMEND_NOT_APPROVED": () => {
   inRepository((dir) => {
     assert.equal(cli(dir, ['amend', 'apply', 'demo', '001']).status, 0);
 
@@ -348,18 +352,21 @@ test('a second run is E_AMEND_APPLIED and a draft is E_AMEND_NOT_APPROVED', () =
     assert.equal(draft.stdout, '');
     assert.match(draft.stderr, /^E_AMEND_NOT_APPROVED: /);
   });
-});
-
-test('a missing amendment number is E_AMEND_NOT_FOUND exit 2', () => {
+},
+  "a missing amendment number is E_AMEND_NOT_FOUND exit 2": () => {
   inRepository((dir) => {
     const result = cli(dir, ['amend', 'apply', 'demo', '999']);
     assert.equal(result.status, 2);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /^E_AMEND_NOT_FOUND: /);
   });
+},
 });
 
-test('a new-task block without Outputs: is E_AMEND_BAD_TASKS and leaves the tree untouched', () => {
+
+
+cases("a new-task block without Outputs: is E_AMEND_BAD_TASKS and leaves the tree untouched (+2)", {
+  "a new-task block without Outputs: is E_AMEND_BAD_TASKS and leaves the tree untouched": () => {
   inRepository((dir) => {
     writeSpec(
       dir,
@@ -376,9 +383,8 @@ test('a new-task block without Outputs: is E_AMEND_BAD_TASKS and leaves the tree
     assert.deepEqual(snapshot(dir), before);
     assert.equal(commitCount(dir), commits);
   });
-});
-
-test('a new-task block that repeats an existing output is E_AMEND_BAD_TASKS and writes nothing', () => {
+},
+  "a new-task block that repeats an existing output is E_AMEND_BAD_TASKS and writes nothing": () => {
   inRepository((dir) => {
     writeSpec(
       dir,
@@ -396,9 +402,8 @@ test('a new-task block that repeats an existing output is E_AMEND_BAD_TASKS and 
     assert.deepEqual(snapshot(dir), before);
     assert.equal(commitCount(dir), commits);
   });
-});
-
-test('a form other than apply is a usage error', () => {
+},
+  "a form other than apply is a usage error": () => {
   inRepository((dir) => {
     for (const args of [
       ['amend', 'demo', '001'],
@@ -411,4 +416,5 @@ test('a form other than apply is a usage error', () => {
       assert.match(result.stderr, /^E_USAGE: /, args.join(' '));
     }
   });
+},
 });

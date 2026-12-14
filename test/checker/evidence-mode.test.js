@@ -6,6 +6,7 @@
 // existed must keep passing.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -148,7 +149,8 @@ function checkArtifact(files, artifact) {
   return report.checked[0].findings;
 }
 
-test('the frontmatter reader defaults an absent mode to optional and reports an unknown value', () => {
+cases("the frontmatter reader defaults an absent mode to optional and reports an unknown value (+2)", {
+  "the frontmatter reader defaults an absent mode to optional and reports an unknown value": () => {
   assert.deepEqual(EVIDENCE_MODES, ['required', 'optional']);
   assert.deepEqual(evidenceMode(INTENT), { mode: 'optional', value: null, line: null });
   assert.equal(evidenceMode(withField(INTENT, 'evidence: required')).mode, 'required');
@@ -157,9 +159,8 @@ test('the frontmatter reader defaults an absent mode to optional and reports an 
     value: 'sometimes',
     line: 3,
   });
-});
-
-test('optional: an observable is a proof and a criterion with no proof is still critical', () => {
+},
+  "optional: an observable is a proof and a criterion with no proof is still critical": () => {
   assert.deepEqual(checkIntent({ text: OBSERVABLE, evidence: 'optional' }), []);
   assert.deepEqual(pairs(checkIntent({ text: NO_PROOF, evidence: 'optional' }), 'INTENT_AC_UNTESTABLE'), [
     ['INTENT_AC_UNTESTABLE', 'critical', lineOf(NO_PROOF, '1. WHEN')],
@@ -170,9 +171,8 @@ test('optional: an observable is a proof and a criterion with no proof is still 
   assert.deepEqual(pairs(checkIntent({ text: empty, evidence: 'optional' }), 'INTENT_AC_UNTESTABLE'), [
     ['INTENT_AC_UNTESTABLE', 'critical', lineOf(empty, '1. WHEN')],
   ]);
-});
-
-test('optional: a check whose file or fragment is not there yet is a warning, required keeps it critical', () => {
+},
+  "optional: a check whose file or fragment is not there yet is a warning, required keeps it critical": () => {
   for (const [text, code] of [
     [MISSING_FILE, 'INTENT_CHECK_FILE_MISSING'],
     [MISSING_FRAGMENT, 'INTENT_CHECK_TEST_MISSING'],
@@ -184,16 +184,19 @@ test('optional: a check whose file or fragment is not there yet is a warning, re
       [code, 'critical', lineOf(text, '1. WHEN')],
     ]);
   }
+},
 });
 
-test('optional: a task without _Tests: passes, required keeps TASK_NO_TESTS critical', () => {
+
+
+cases("optional: a task without _Tests: passes, required keeps TASK_NO_TESTS critical (+2)", {
+  "optional: a task without _Tests: passes, required keeps TASK_NO_TESTS critical": () => {
   assert.deepEqual(pairs(checkTasks({ text: TASKS, requirementNumbers: ['1'], evidence: 'optional' }), 'TASK_NO_TESTS'), []);
   assert.deepEqual(pairs(checkTasks({ text: TASKS, requirementNumbers: ['1'], evidence: 'required' }), 'TASK_NO_TESTS'), [
     ['TASK_NO_TESTS', 'critical', 3],
   ]);
-});
-
-test('a _Tests: value outside yes, no and mvp is TASK_NO_TESTS in either mode; a placeholder is not', () => {
+},
+  "a _Tests: value outside yes, no and mvp is TASK_NO_TESTS in either mode; a placeholder is not": () => {
   const illegal = TASKS.replace('  - _Requirements: 1.1_', '  - _Requirements: 1.1_\n  - _Tests: maybe_');
   for (const evidence of ['optional', 'required']) {
     assert.deepEqual(
@@ -211,9 +214,8 @@ test('a _Tests: value outside yes, no and mvp is TASK_NO_TESTS in either mode; a
       `an unanswered slot is not an illegal value (evidence: ${evidence})`,
     );
   }
-});
-
-test('optional: a heavy architecture without Testing and Seams passes, required demands both', () => {
+},
+  "optional: a heavy architecture without Testing and Seams passes, required demands both": () => {
   const tree = createMemoryTree({});
   assert.deepEqual(
     checkArchitecture({ text: ARCHITECTURE, tree, dir: 'specs/x', declared: 'heavy', evidence: 'optional' }),
@@ -227,9 +229,13 @@ test('optional: a heavy architecture without Testing and Seams passes, required 
       ['ARCH_MISSING_SECTION', 'architecture.md has no "Seams" section'],
     ],
   );
+},
 });
 
-test('the light lane takes any proof too, and a brief item with none is critical', () => {
+
+
+cases("the light lane takes any proof too, and a brief item with none is critical (+2)", {
+  "the light lane takes any proof too, and a brief item with none is critical": () => {
   assert.deepEqual(checkBrief({ text: BRIEF, file: 'brief.md' }), []);
 
   const noProof = BRIEF.replace('(observable: the answer line appears)', '');
@@ -239,9 +245,8 @@ test('the light lane takes any proof too, and a brief item with none is critical
       .map((finding) => [finding.code, finding.severity]),
     [['BRIEF_AC_UNTESTABLE', 'critical']],
   );
-});
-
-test('the pipeline reads the mode from intent.md: absent is optional, required keeps the critical', () => {
+},
+  "the pipeline reads the mode from intent.md: absent is optional, required keeps the critical": () => {
   const absent = checkArtifact({
     'specs/demo/intent.md': MISSING_FILE,
     'test/demo.test.js': '',
@@ -259,9 +264,8 @@ test('the pipeline reads the mode from intent.md: absent is optional, required k
     pairs(required, 'INTENT_CHECK_FILE_MISSING'),
     [['INTENT_CHECK_FILE_MISSING', 'critical', lineOf(requiredText, '1. WHEN')]],
   );
-});
-
-test('the pipeline drives TASK_NO_TESTS and ARCH_MISSING_SECTION from the mode it reads', () => {
+},
+  "the pipeline drives TASK_NO_TESTS and ARCH_MISSING_SECTION from the mode it reads": () => {
   const tasks = checkArtifact({
     'specs/demo/intent.md': INTENT,
     'specs/demo/tasks.md': TASKS,
@@ -288,9 +292,13 @@ test('the pipeline drives TASK_NO_TESTS and ARCH_MISSING_SECTION from the mode i
     requiredArchitecture.filter((finding) => finding.code === 'ARCH_MISSING_SECTION').length,
     2,
   );
+},
 });
 
-test('an unknown mode is a finding on the primary artifact, and the run falls back to optional', () => {
+
+
+cases("an unknown mode is a finding on the primary artifact, and the run falls back to optional (+1)", {
+  "an unknown mode is a finding on the primary artifact, and the run falls back to optional": () => {
   const unknownText = withField(MISSING_FILE, 'evidence: sometimes');
   const heavy = checkArtifact({
     'specs/demo/intent.md': unknownText,
@@ -312,9 +320,8 @@ test('an unknown mode is a finding on the primary artifact, and the run falls ba
     ['brief.md'],
     'the light lane reads brief.md as its primary artifact',
   );
-});
-
-test('--strict fails on the warning the optional mode produces', async () => {
+},
+  "--strict fails on the warning the optional mode produces": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-evidence-'));
   mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
   writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), MISSING_FILE);
@@ -345,4 +352,5 @@ test('--strict fails on the warning the optional mode produces', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

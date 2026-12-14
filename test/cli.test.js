@@ -3,8 +3,10 @@
 // suite never needs a second Node install.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -26,7 +28,7 @@ const COMMANDS = verbCommands();
 const OLD_NODE = '18.19.0';
 
 function cli(args) {
-  return spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: 'utf8' });
+  return runCli(args, { cwd: ROOT });
 }
 
 // The sink pair `main` accepts as `deps.io`, plus the concatenated text each one received.
@@ -42,14 +44,14 @@ function sink() {
   };
 }
 
-test('--version prints the manifest version as one semver line', () => {
+cases("--version prints the manifest version as one semver line (+2)", {
+  "--version prints the manifest version as one semver line": () => {
   const result = cli(['--version']);
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
   assert.equal(result.stdout, `${manifest.version}\n`);
-});
-
-test('--help names the seventeen command forms and the global flags', () => {
+},
+  "--help names the seventeen command forms and the global flags": () => {
   const result = cli(['--help']);
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
@@ -59,9 +61,8 @@ test('--help names the seventeen command forms and the global flags', () => {
   for (const flag of ['--dir', '--json', '--help', '--version']) {
     assert.ok(result.stdout.includes(flag), `--help omits ${flag}`);
   }
-});
-
-test('--help lists exactly the table\'s verbs and no other command word', () => {
+},
+  "--help lists exactly the table's verbs and no other command word": () => {
   const result = cli(['--help']);
   const words = [];
   for (const line of result.stdout.split(/\r?\n/)) {
@@ -71,29 +72,27 @@ test('--help lists exactly the table\'s verbs and no other command word', () => 
     }
   }
   assert.deepEqual(words, COMMANDS);
+},
 });
 
-test('the raise usage line names all five --kind values', () => {
+
+
+cases("the raise usage line names all five --kind values (+2)", {
+  "the raise usage line names all five --kind values": () => {
   const result = cli(['--help']);
   const line = result.stdout.split(/\r?\n/).find((entry) => entry.includes('speclevel raise'));
   assert.notEqual(line, undefined, '--help has no raise line');
   for (const kind of ['deviation', 'amendment', 'scope-change', 'heavy', 'light']) {
     assert.ok(line.includes(kind), `the raise usage line omits ${kind}`);
   }
-});
-
-test('an unknown command is a usage error on stderr', () => {
+},
+  "an unknown command is a usage error on stderr": () => {
   const result = cli(['nope']);
   assert.equal(result.status, 2);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /^E_USAGE: unknown command 'nope'/);
-});
-
-// The table names only verbs that run, and the dispatch's set is the table's set. Two observations
-// replace the hand lists this file used to carry: a command no row names is refused with the list,
-// and every command the table carries is accepted — the boundary answers from its own command and
-// never "unknown command". `test/verbs.test.js` proves each row's module exists and exports `run`.
-test('a command no row names answers with the table\'s list, and every row is accepted', async () => {
+},
+  "a command no row names answers with the table's list, and every row is accepted": async () => {
   const unknown = cli(['frobnicate']);
   assert.equal(unknown.status, 2, 'a word no row carries is refused');
   assert.equal(unknown.stdout, '');
@@ -122,20 +121,23 @@ test('a command no row names answers with the table\'s list, and every row is ac
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('an unknown flag after the command is a usage error on stderr', () => {
+
+// The table names only verbs that run, and the dispatch's set is the table's set. Two observations
+// replace the hand lists this file used to carry: a command no row names is refused with the list,
+// and every command the table carries is accepted — the boundary answers from its own command and
+// never "unknown command". `test/verbs.test.js` proves each row's module exists and exports `run`.
+
+cases("an unknown flag after the command is a usage error on stderr (+2)", {
+  "an unknown flag after the command is a usage error on stderr": () => {
   const result = cli(['check', '--bogus']);
   assert.equal(result.status, 2);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /^E_USAGE: unknown flag '--bogus'/);
-});
-
-// `--help` is a global flag, so every verb accepts it and prints its own usage line and flags at exit
-// 0, before the Node gate, the profile gate or any command module. `--help` short-circuits the flag
-// check: a later unknown flag is never reached, which is the last assertion below (without `--help`
-// the same flag is still a usage error, the test above).
-test('every verb accepts --help and prints its usage line and its flags', () => {
+},
+  "every verb accepts --help and prints its usage line and its flags": () => {
   for (const command of COMMANDS) {
     const row = findVerb(command);
     const result = cli([command, '--help']);
@@ -150,62 +152,72 @@ test('every verb accepts --help and prints its usage line and its flags', () => 
 
   const refused = cli(['plan', 'demo', '--help', '--bogus']);
   assert.equal(refused.status, 0, '--help short-circuits before the unknown flag');
-});
-
-test('a global flag is accepted before the command', () => {
+},
+  "a global flag is accepted before the command": () => {
   const result = cli(['--json', '--version']);
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
   assert.equal(result.stdout, `${manifest.version}\n`);
+},
 });
 
-test('the Node gate refuses a command with E_NODE_VERSION on stderr and nothing on stdout', async () => {
+// `--help` is a global flag, so every verb accepts it and prints its own usage line and flags at exit
+// 0, before the Node gate, the profile gate or any command module. `--help` short-circuits the flag
+// check: a later unknown flag is never reached, which is the last assertion below (without `--help`
+// the same flag is still a usage error, the test above).
+
+
+cases("the Node gate refuses a command with E_NODE_VERSION on stderr and nothing on stdout (+2)", {
+  "the Node gate refuses a command with E_NODE_VERSION on stderr and nothing on stdout": async () => {
   const captured = sink();
   const code = await main(['check'], { nodeVersion: OLD_NODE, io: captured.io });
   assert.equal(code, 2);
   assert.equal(captured.out(), '');
   assert.match(captured.err(), /^E_NODE_VERSION:/);
-});
-
-test('--version runs ahead of the Node gate', async () => {
+},
+  "--version runs ahead of the Node gate": async () => {
   const captured = sink();
   const code = await main(['--version'], { nodeVersion: OLD_NODE, io: captured.io });
   assert.equal(code, 0);
   assert.equal(captured.err(), '');
   assert.equal(captured.out(), `${manifest.version}\n`);
-});
-
-test('--help runs ahead of the Node gate', async () => {
+},
+  "--help runs ahead of the Node gate": async () => {
   const captured = sink();
   const code = await main(['--help'], { nodeVersion: OLD_NODE, io: captured.io });
   assert.equal(code, 0);
   assert.equal(captured.err(), '');
   assert.match(captured.out(), /^speclevel\n/);
+},
 });
 
-test('an unknown command is rejected ahead of the Node gate', async () => {
+
+
+cases("an unknown command is rejected ahead of the Node gate (+2)", {
+  "an unknown command is rejected ahead of the Node gate": async () => {
   const captured = sink();
   const code = await main(['nope'], { nodeVersion: OLD_NODE, io: captured.io });
   assert.equal(code, 2);
   assert.equal(captured.out(), '');
   assert.match(captured.err(), /^E_USAGE: unknown command 'nope'/);
-});
-
-test('--version after a global flag is still the version form', async () => {
+},
+  "--version after a global flag is still the version form": async () => {
   const captured = sink();
   const code = await main(['--json', '--version'], { nodeVersion: OLD_NODE, io: captured.io });
   assert.equal(code, 0);
   assert.equal(captured.err(), '');
   assert.equal(captured.out(), `${manifest.version}\n`);
-});
-
-test('an unknown flag before --version stays a usage error', async () => {
+},
+  "an unknown flag before --version stays a usage error": async () => {
   const captured = sink();
   const code = await main(['--bogus', '--version'], { nodeVersion: OLD_NODE, io: captured.io });
   assert.equal(code, 2);
   assert.equal(captured.out(), '');
   assert.match(captured.err(), /^E_USAGE: unknown flag '--bogus'/);
+},
 });
+
+
 
 // A throwaway project with one specification, so the bare call has a state to report.
 function tmpProject() {
@@ -232,7 +244,8 @@ function writeConfig(dir, profile) {
   writeFileSync(path.join(dir, '.speclevel', 'config.json'), `${JSON.stringify({ version: 1, profile })}\n`);
 }
 
-test('a bare call prints the usage and one summary line per specification, and exits 0', async () => {
+cases("a bare call prints the usage and one summary line per specification, and exits 0 (+2)", {
+  "a bare call prints the usage and one summary line per specification, and exits 0": async () => {
   const dir = tmpProject();
   try {
     const captured = sink();
@@ -248,9 +261,8 @@ test('a bare call prints the usage and one summary line per specification, and e
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a bare call lists the injected table\'s verbs, so the usage line cannot disagree with the dispatch', async () => {
+},
+  "a bare call lists the injected table's verbs, so the usage line cannot disagree with the dispatch": async () => {
   const { verbTable } = await import('../src/verbs.js');
   const table = verbTable();
   const withoutPlan = { ...table, verbs: table.verbs.filter((row) => row.command !== 'plan') };
@@ -266,9 +278,8 @@ test('a bare call lists the injected table\'s verbs, so the usage line cannot di
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a bare call in a project with no specification root reports zero and exits 0', async () => {
+},
+  "a bare call in a project with no specification root reports zero and exits 0": async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-cli-empty-'));
   try {
     const captured = sink();
@@ -279,9 +290,13 @@ test('a bare call in a project with no specification root reports zero and exits
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a missing argument is E_USAGE and exit 2, never a question', async () => {
+
+
+cases("a missing argument is E_USAGE and exit 2, never a question (+2)", {
+  "a missing argument is E_USAGE and exit 2, never a question": async () => {
   const dir = tmpProject();
   try {
     const captured = sink();
@@ -293,9 +308,8 @@ test('a missing argument is E_USAGE and exit 2, never a question', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an unknown verb answers with the table\'s own verb list and exit 2', async () => {
+},
+  "an unknown verb answers with the table's own verb list and exit 2": async () => {
   const captured = sink();
   const code = await main(['frobnicate'], { io: captured.io });
   assert.equal(code, 2);
@@ -304,12 +318,8 @@ test('an unknown verb answers with the table\'s own verb list and exit 2', async
   for (const name of COMMANDS) {
     assert.ok(captured.err().includes(name), `the verb list omits ${name}`);
   }
-});
-
-// The synthetic row rides an exposed command with `probe` as its alias: the profile gates the
-// command token, and a verb no bundled profile lists is refused before its module is imported, so a
-// row of its own name would prove the gate and never the dispatch.
-test('the dispatch follows an injected table: a row added is accepted, a row removed is unknown', async () => {
+},
+  "the dispatch follows an injected table: a row added is accepted, a row removed is unknown": async () => {
   const { verbTable } = await import('../src/verbs.js');
   const table = verbTable();
   const withoutPlan = { ...table, verbs: table.verbs.filter((row) => row.command !== 'plan') };
@@ -346,13 +356,20 @@ test('the dispatch follows an injected table: a row added is accepted, a row rem
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
+// The synthetic row rides an exposed command with `probe` as its alias: the profile gates the
+// command token, and a verb no bundled profile lists is refused before its module is imported, so a
+// row of its own name would prove the gate and never the dispatch.
 
 // The archive row names the transition module, which answers for the verb: the installed binary runs
 // the transition and prints its answer (here, the guard's own refusal or the moved line), never
 // `E_INTERNAL` for a module that does not exist. No profile flag: the fallback `expanded` must expose
 // a verb the human surface hides.
-test('archive runs the transition module rather than a missing one', () => {
+cases("archive runs the transition module rather than a missing one (+2)", {
+  "archive runs the transition module rather than a missing one": () => {
   const dir = tmpProject();
   try {
     const result = cli(['archive', 'demo', '--dir', dir]);
@@ -364,11 +381,8 @@ test('archive runs the transition module rather than a missing one', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The profile in force: the flag, then the `profile` key, then the bundled `expanded`. `schema` is the
-// observation at each level, because `expanded` exposes it and `default` hides it.
-test('the flag beats the configuration profile, which beats the expanded fallback', () => {
+},
+  "the flag beats the configuration profile, which beats the expanded fallback": () => {
   const dir = tmpProject();
   try {
     const byFallback = cli(['schema', '--dir', dir]);
@@ -386,9 +400,8 @@ test('the flag beats the configuration profile, which beats the expanded fallbac
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an unknown profile name is E_PROFILE_NOT_FOUND and exit 2', async () => {
+},
+  "an unknown profile name is E_PROFILE_NOT_FOUND and exit 2": async () => {
   const dir = tmpProject();
   try {
     const captured = sink();
@@ -399,12 +412,18 @@ test('an unknown profile name is E_PROFILE_NOT_FOUND and exit 2', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The profile in force: the flag, then the `profile` key, then the bundled `expanded`. `schema` is the
+// observation at each level, because `expanded` exposes it and `default` hides it.
+
 
 // A chosen name that maps to a file which exists but cannot be read or parsed is E_DATA_FILE naming
 // the file; only a name no file declares is E_PROFILE_NOT_FOUND (`contracts/data-files.md`, Errors).
 // A directory in the file's place is the unreadable case the platform raises for every reader.
-test('a chosen profile file that cannot be read is E_DATA_FILE naming it', async () => {
+cases("a chosen profile file that cannot be read is E_DATA_FILE naming it (+2)", {
+  "a chosen profile file that cannot be read is E_DATA_FILE naming it": async () => {
   const dir = tmpProject();
   try {
     mkdirSync(path.join(dir, '.speclevel', 'profiles', 'wide.json'), { recursive: true });
@@ -417,9 +436,8 @@ test('a chosen profile file that cannot be read is E_DATA_FILE naming it', async
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a configuration-named profile file that does not parse is E_DATA_FILE naming it', async () => {
+},
+  "a configuration-named profile file that does not parse is E_DATA_FILE naming it": async () => {
   const dir = tmpProject();
   try {
     writeProfile(dir, 'wide', ['schema']);
@@ -434,11 +452,8 @@ test('a configuration-named profile file that does not parse is E_DATA_FILE nami
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The fallback name is resolved the same way: a broken file it picks is E_DATA_FILE, while a broken
-// file nobody selects stays the `check` run's finding and never fails the boundary.
-test('a broken profile file is E_DATA_FILE only when the resolution picks it', () => {
+},
+  "a broken profile file is E_DATA_FILE only when the resolution picks it": () => {
   const dir = tmpProject();
   try {
     const profiles = path.join(dir, '.speclevel', 'profiles');
@@ -456,11 +471,17 @@ test('a broken profile file is E_DATA_FILE only when the resolution picks it', (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
+// The fallback name is resolved the same way: a broken file it picks is E_DATA_FILE, while a broken
+// file nobody selects stays the `check` run's finding and never fails the boundary.
 
 // Requirement 10.2: the command surface exposes no exploration verb in either profile, so neither
 // bundled profile lists one and `--help` - which prints the whole table - lists one nowhere.
-test('neither bundled profile and no --help line exposes an exploration verb', () => {
+cases("neither bundled profile and no --help line exposes an exploration verb (+2)", {
+  "neither bundled profile and no --help line exposes an exploration verb": () => {
   const dir = new URL('../assets/profiles/', import.meta.url);
   const names = readdirSync(dir).filter((entry) => entry.endsWith('.json'));
   assert.ok(names.length > 0, 'no bundled profile was read');
@@ -473,9 +494,8 @@ test('neither bundled profile and no --help line exposes an exploration verb', (
   const help = cli(['--help']);
   assert.equal(help.status, 0);
   assert.equal(help.stdout.includes('explore'), false, '--help lists an exploration verb');
-});
-
-test('a hidden verb under --json prints the refusal object and nothing on stdout', async () => {
+},
+  "a hidden verb under --json prints the refusal object and nothing on stdout": async () => {
   const dir = tmpProject();
   try {
     const captured = sink();
@@ -489,9 +509,8 @@ test('a hidden verb under --json prints the refusal object and nothing on stdout
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('schema is hidden under default and reachable under expanded', () => {
+},
+  "schema is hidden under default and reachable under expanded": () => {
   const dir = tmpProject();
   try {
     const hidden = cli(['--profile', 'default', 'schema', '--dir', dir]);
@@ -504,7 +523,10 @@ test('schema is hidden under default and reachable under expanded', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 test('--help prints the same full table with and without --profile', () => {
   const plain = cli(['--help']);

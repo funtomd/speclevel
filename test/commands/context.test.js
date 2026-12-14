@@ -5,8 +5,10 @@
 // proof covers the command boundary as well as the builder behind it.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -146,7 +148,7 @@ function inProject(body) {
 }
 
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+  return runCli([...args, '--dir', dir], { cwd: dir });
 }
 
 // `specs/demo/evidence/<task>.json` as `claim` and `done` write it.
@@ -167,7 +169,8 @@ function evidenceRecord(files) {
   }, null, 2);
 }
 
-test('the five sections appear in order and each heading names its source file', () => {
+cases("the five sections appear in order and each heading names its source file (+2)", {
+  "the five sections appear in order and each heading names its source file": () => {
   inProject((dir) => {
     const result = cli(dir, ['context', 'demo', '35']);
     assert.equal(result.status, 0, result.stderr);
@@ -188,9 +191,8 @@ test('the five sections appear in order and each heading names its source file',
       cursor = at + heading.length;
     }
   });
-});
-
-test('only the requirement the task names is cut, and 1.2 selects its criterion inside it', () => {
+},
+  "only the requirement the task names is cut, and 1.2 selects its criterion inside it": () => {
   inProject((dir) => {
     const out = cli(dir, ['context', 'demo', '35']).stdout;
     assert.match(out, /### Requirement 1: First behaviour/);
@@ -204,27 +206,29 @@ test('only the requirement the task names is cut, and 1.2 selects its criterion 
       'criterion 1.1 belongs to no task that names only 1.2',
     );
   });
-});
-
-test('architecture is Overview plus only the section that mentions a task file', () => {
+},
+  "architecture is Overview plus only the section that mentions a task file": () => {
   inProject((dir) => {
     const out = cli(dir, ['context', 'demo', '35']).stdout;
     assert.match(out, /## Overview/);
     assert.match(out, /## Components/);
     assert.doesNotMatch(out, /## Unrelated/);
   });
+},
 });
 
-test('only the named contract is included and the unrelated one is not', () => {
+
+
+cases("only the named contract is included and the unrelated one is not (+2)", {
+  "only the named contract is included and the unrelated one is not": () => {
   inProject((dir) => {
     const out = cli(dir, ['context', 'demo', '35']).stdout;
     assert.match(out, /# Contract: cli/);
     assert.doesNotMatch(out, /# Contract: other/);
     assert.doesNotMatch(out, /unrelated and must not appear/);
   });
-});
-
-test('verification lists the fenced commands and only the criteria the task names', () => {
+},
+  "verification lists the fenced commands and only the criteria the task names": () => {
   inProject((dir) => {
     const out = cli(dir, ['context', 'demo', '35']).stdout;
     assert.match(out, /node --test test\/a\.test\.js/);
@@ -235,11 +239,8 @@ test('verification lists the fenced commands and only the criteria the task name
     assert.doesNotMatch(out, /test\/second\.test\.js/);
     assert.doesNotMatch(out, /`test\/a\.test\.js`/, 'criterion 1.1 is not one of the task\'s checks');
   });
-});
-
-// The defect this case exists for: a task that names one criterion of a requirement printed the
-// checks of its sibling criteria too, so `claim` handed the worker another task's verification.
-test('one task\'s bundle never carries another task\'s check or file', () => {
+},
+  "one task's bundle never carries another task's check or file": () => {
   inProject((dir) => {
     const mine = cli(dir, ['context', 'demo', '35']).stdout;
     const other = cli(dir, ['context', 'demo', '4']).stdout;
@@ -248,14 +249,20 @@ test('one task\'s bundle never carries another task\'s check or file', () => {
     assert.doesNotMatch(mine, /test\/fourth\.test\.js/, 'task 35 must not name task 4\'s check');
     assert.doesNotMatch(other, /test\/b\.test\.js/, 'task 4 must not name task 35\'s check');
   });
+},
 });
+
+
+// The defect this case exists for: a task that names one criterion of a requirement printed the
+// checks of its sibling criteria too, so `claim` handed the worker another task's verification.
 
 // The defect the cell measured: `start` printed `## Contracts - specs/<spec>/contracts/` and, immediately
 // under it, "no contract is named by this task". A task that names none now names what the
 // specification holds, and a specification that holds none prints no heading at all.
 const HELD_NOTE = 'no contract is named by this task; the specification holds contracts/cli.md, contracts/other.md';
 
-test('a task with no contract names what the specification holds, and 4.1 selects requirement 4', () => {
+cases("a task with no contract names what the specification holds, and 4.1 selects requirement 4 (+2)", {
+  "a task with no contract names what the specification holds, and 4.1 selects requirement 4": () => {
   inProject((dir) => {
     const result = cli(dir, ['context', 'demo', '4']);
     assert.equal(result.status, 0, result.stderr);
@@ -264,20 +271,16 @@ test('a task with no contract names what the specification holds, and 4.1 select
     assert.match(result.stdout, /^## Contracts - specs\/demo\/contracts\/$/m);
     assert.ok(result.stdout.includes(HELD_NOTE), 'the note names every contract the specification holds');
   });
-});
-
-test('a specification that holds no contract prints no contract heading', () => {
+},
+  "a specification that holds no contract prints no contract heading": () => {
   inProject((dir) => {
     rmSync(path.join(dir, 'specs', 'demo', 'contracts'), { recursive: true, force: true });
     const out = cli(dir, ['context', 'demo', '4']).stdout;
     assert.doesNotMatch(out, /## Contracts/, 'a heading over nothing is what the cell measured as a contradiction');
     assert.match(out, /## Task - specs\/demo\/tasks.md/, 'the other sections still print');
   });
-});
-
-// The bench read "no contract is named" while the task's `Inputs:` line named one that exists: the
-// contract is a file the task reads, so the bundle prints it whichever line names it.
-test('a contract named on the Inputs line is printed in the contract section', () => {
+},
+  "a contract named on the Inputs line is printed in the contract section": () => {
   inProject((dir) => {
     const tasks = TASKS.replace(
       '- [ ] 4. Second fixture task\n  - Files: `src/one.js`\n  - Outputs: `src/one.js`\n  - Inputs: none',
@@ -295,12 +298,18 @@ test('a contract named on the Inputs line is printed in the contract section', (
     const lines = json.stdout.trimEnd().split('\n');
     assert.deepEqual(JSON.parse(lines[lines.length - 1]).contracts, ['contracts/other.md']);
   });
+},
 });
+
+
+// The bench read "no contract is named" while the task's `Inputs:` line named one that exists: the
+// contract is a file the task reads, so the bundle prints it whichever line names it.
 
 // The defect this case exists for: the verification list was headed by the architecture, so the
 // command that proves the task and the heading that claimed where it came from both disagreed with
 // `tasks.md`, which is where a task's own verification commands live.
-test('the task\'s own verification commands come first, and the heading names tasks.md', () => {
+cases("the task's own verification commands come first, and the heading names tasks.md (+2)", {
+  "the task's own verification commands come first, and the heading names tasks.md": () => {
   inProject((dir) => {
     const tasks = `${TASKS}\n## Verification\n\n\`\`\`bash\nnode --test test/own.test.js\n\`\`\`\n`;
     writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
@@ -321,9 +330,8 @@ test('the task\'s own verification commands come first, and the heading names ta
       'echo done',
     ]);
   });
-});
-
-test('--json prints one payload that validates against the bundle schema', () => {
+},
+  "--json prints one payload that validates against the bundle schema": () => {
   inProject((dir) => {
     const result = cli(dir, ['context', 'demo', '35', '--json']);
     assert.equal(result.status, 0, result.stderr);
@@ -347,9 +355,8 @@ test('--json prints one payload that validates against the bundle schema', () =>
       '`test/c.test.js`',
     ]);
   });
-});
-
-test('an evidence record replaces the task Files line in the bundle and the JSON', () => {
+},
+  "an evidence record replaces the task Files line in the bundle and the JSON": () => {
   inProject((dir) => {
     writeEvidence(dir, '35', evidenceRecord(['src/recorded.js', 'src/other.js']));
 
@@ -367,9 +374,13 @@ test('an evidence record replaces the task Files line in the bundle and the JSON
     assert.match(markdown.stdout, /files from evidence\/35\.json/);
     assert.doesNotMatch(markdown.stdout, /- Files: `contracts\/cli\.md`/);
   });
+},
 });
 
-test('an evidence record with an empty file list falls back to the task block', () => {
+
+
+cases("an evidence record with an empty file list falls back to the task block (+2)", {
+  "an evidence record with an empty file list falls back to the task block": () => {
   inProject((dir) => {
     writeEvidence(dir, '35', evidenceRecord([]));
 
@@ -380,9 +391,8 @@ test('an evidence record with an empty file list falls back to the task block', 
     assert.deepEqual(payload.files, ['contracts/cli.md', 'src/one.js', 'src/two.js']);
     assert.doesNotMatch(result.stdout, /files from evidence/);
   });
-});
-
-test('a malformed evidence record falls back to the task block without failing', () => {
+},
+  "a malformed evidence record falls back to the task block without failing": () => {
   inProject((dir) => {
     writeEvidence(dir, '35', '{"task":"35","owner":"tester","files":"not-an-array"}\n');
 
@@ -392,9 +402,8 @@ test('a malformed evidence record falls back to the task block without failing',
     assert.match(result.stdout, /- Files: `contracts\/cli\.md`, `src\/one\.js`, `src\/two\.js`/);
     assert.doesNotMatch(result.stdout, /files from evidence/);
   });
-});
-
-test('--out writes the bundle to the file and prints nothing on stdout', () => {
+},
+  "--out writes the bundle to the file and prints nothing on stdout": () => {
   inProject((dir) => {
     const expected = cli(dir, ['context', 'demo', '35']);
     assert.equal(expected.status, 0, expected.stderr);
@@ -406,9 +415,13 @@ test('--out writes the bundle to the file and prints nothing on stdout', () => {
     assert.ok(existsSync(target), '--out did not write the file');
     assert.equal(readFileSync(target, 'utf8'), expected.stdout);
   });
+},
 });
 
-test('an unknown task and an unknown spec are exit 2 and write nothing', () => {
+
+
+cases("an unknown task and an unknown spec are exit 2 and write nothing (+1)", {
+  "an unknown task and an unknown spec are exit 2 and write nothing": () => {
   inProject((dir) => {
     const missingTask = cli(dir, ['context', 'demo', '999']);
     assert.equal(missingTask.status, 2);
@@ -420,13 +433,13 @@ test('an unknown task and an unknown spec are exit 2 and write nothing', () => {
     assert.equal(missingSpec.stdout, '');
     assert.match(missingSpec.stderr, /^E_SPEC_NOT_FOUND: /);
   });
-});
-
-test('a missing positional argument is E_USAGE', () => {
+},
+  "a missing positional argument is E_USAGE": () => {
   inProject((dir) => {
     const result = cli(dir, ['context', 'demo']);
     assert.equal(result.status, 2);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /^E_USAGE: /);
   });
+},
 });

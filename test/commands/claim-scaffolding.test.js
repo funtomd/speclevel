@@ -11,8 +11,10 @@
 // removes the directory afterwards.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -41,9 +43,8 @@ function git(cwd, args) {
 }
 
 function cli(dir, args) {
-  const result = spawnSync(process.execPath, [CLI, ...args, '--dir', dir], {
+  const result = runCli([...args, '--dir', dir], {
     cwd: dir,
-    encoding: 'utf8',
     env: { ...process.env, ...GIT_ENV, SPECLEVEL_OWNER: '' },
   });
   assert.equal(result.error, undefined, String(result.error));
@@ -88,7 +89,8 @@ function deliverOneFile(dir) {
   assert.equal(done.status, 0, done.stderr);
 }
 
-test('done records the one file a task wrote, not the scaffolding init left untracked', () => {
+cases("done records the one file a task wrote, not the scaffolding init left untracked (+2)", {
+  "done records the one file a task wrote, not the scaffolding init left untracked": () => {
   withProject((dir) => {
     const record = installScaffolding(dir);
     assert.ok(record.paths.includes('principles.md'), 'the record names the rule set it wrote');
@@ -99,9 +101,8 @@ test('done records the one file a task wrote, not the scaffolding init left untr
 
     assert.deepEqual(evidence(dir, '1').files, ['src/demo.js']);
   });
-});
-
-test('a path in the manifest the task also modified stays the specification\'s', () => {
+},
+  "a path in the manifest the task also modified stays the specification's": () => {
   withProject((dir) => {
     installScaffolding(dir);
     assert.equal(cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1']).status, 0);
@@ -113,9 +114,8 @@ test('a path in the manifest the task also modified stays the specification\'s',
 
     assert.deepEqual(evidence(dir, '1').files, ['src/demo.js']);
   });
-});
-
-test('an unknown entry in the manifest is ignored, never fatal', () => {
+},
+  "an unknown entry in the manifest is ignored, never fatal": () => {
   withProject((dir) => {
     const record = installScaffolding(dir);
     // A record written by a release that planned a path this project does not carry.
@@ -128,9 +128,13 @@ test('an unknown entry in the manifest is ignored, never fatal', () => {
 
     assert.deepEqual(evidence(dir, '1').files, ['src/demo.js'], 'the task\'s own file is still recorded');
   });
+},
 });
 
-test('a project with no install record keeps today\'s behaviour and lists the untracked paths', () => {
+
+
+cases("a project with no install record keeps today's behaviour and lists the untracked paths (+1)", {
+  "a project with no install record keeps today's behaviour and lists the untracked paths": () => {
   withProject((dir) => {
     assert.equal(cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1']).status, 0);
     mkdirSync(path.join(dir, 'src'));
@@ -142,9 +146,8 @@ test('a project with no install record keeps today\'s behaviour and lists the un
     // project never ran `init` and so never received its ignore block.
     assert.deepEqual(evidence(dir, '1').files, ['.speclevel/history.jsonl', 'notes.md', 'src/demo.js']);
   });
-});
-
-test('an evidence record written before the change still reads', () => {
+},
+  "an evidence record written before the change still reads": () => {
   // The change is which paths `done` writes, not the record's shape: a file that already lists the
   // scaffolding is read back byte for byte.
   withProject((dir) => {
@@ -156,4 +159,5 @@ test('an evidence record written before the change still reads', () => {
 
     assert.deepEqual(readEvidence(path.join(dir, 'specs', 'demo'), '1').files, older.files);
   });
+},
 });

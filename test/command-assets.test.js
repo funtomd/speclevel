@@ -12,6 +12,7 @@
 // from the shipped table, which is the only list of them.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -67,60 +68,72 @@ function namedVerbs(body) {
   return [...body.matchAll(/\bspeclevel\s+([a-z][a-z0-9-]*)/g)].map((match) => match[1]);
 }
 
-for (const asset of assets) {
-  test(`${asset.label} declares a description and takes $ARGUMENTS`, () => {
-    assert.ok(asset.front.ok, 'the file opens with a frontmatter block');
+test('every command asset declares a description, takes $ARGUMENTS, names only known verbs and carries no verb table', () => {
+  for (const asset of assets) {
+    assert.ok(asset.front.ok, `${asset.label}: the file opens with a frontmatter block`);
     assert.ok(
       (asset.front.fields.description ?? '').trim().length > 0,
-      'the description is present and non-empty',
+      `${asset.label}: the description is present and non-empty`,
     );
-    assert.ok(asset.body.includes('$ARGUMENTS'), 'the body takes $ARGUMENTS');
-    assert.match(asset.body, /^# /m, 'the body opens on a heading');
-  });
+    assert.ok(asset.body.includes('$ARGUMENTS'), `${asset.label}: the body takes $ARGUMENTS`);
+    assert.match(asset.body, /^# /m, `${asset.label}: the body opens on a heading`);
 
-  test(`${asset.label} names no verb the table does not carry`, () => {
     const named = namedVerbs(asset.body);
-    assert.ok(named.length > 0, 'the file names at least one command');
+    assert.ok(named.length > 0, `${asset.label}: the file names at least one command`);
     for (const verb of named) {
-      assert.ok(VERBS.has(verb), `the file names "${verb}", which the table does not carry`);
+      assert.ok(VERBS.has(verb), `${asset.label}: the file names "${verb}", which the table does not carry`);
     }
     assert.ok(
       asset.body.includes('speclevel resolve'),
-      'a first word that is no verb goes to the resolution',
+      `${asset.label}: a first word that is no verb goes to the resolution`,
     );
-    assert.ok(asset.body.includes('first word'), 'the first word decides between the two routes');
-    assert.ok(asset.body.includes('entry skill'), 'the body dispatches through the entry skill');
-  });
+    assert.ok(asset.body.includes('first word'), `${asset.label}: the first word decides between the two routes`);
+    assert.ok(asset.body.includes('entry skill'), `${asset.label}: the body dispatches through the entry skill`);
 
-  test(`${asset.label} carries no verb table of its own`, () => {
     const rows = asset.body
       .split('\n')
       .filter((line) => line.trimStart().startsWith('|'));
     for (const row of rows) {
-      const named = [...VERBS].filter((verb) =>
+      const rowVerbs = [...VERBS].filter((verb) =>
         new RegExp(`(^|[^\\p{L}\\p{N}_-])${verb}(?![\\p{L}\\p{N}_-])`, 'u').test(row),
       );
       assert.ok(
-        named.length < 2,
-        `the row "${row.trim()}" carries a verb list: ${named.join(', ')}`,
+        rowVerbs.length < 2,
+        `${asset.label}: the row "${row.trim()}" carries a verb list: ${rowVerbs.join(', ')}`,
       );
     }
     assert.match(asset.body, /carries no verb list of its own/);
-  });
-}
+  }
+});
 
-test('the two command files carry one body, in each convention own frontmatter', () => {
+cases("the two command files carry one body, in each convention own frontmatter (+2)", {
+  "the two command files carry one body, in each convention own frontmatter": () => {
   const normalize = (text) => text.trim().replace(/\r\n/g, '\n');
   assert.equal(
     normalize(opencode.body),
     normalize(claude.body),
     'the convention changes the frontmatter, not the instruction',
   );
+},
+  "the opencode file carries the description field only": () => {
+  assert.deepEqual(Object.keys(opencode.front.fields).sort(), ['description']);
+},
+  "the opencode gate command pins the reviewing agent and asks for a child session": () => {
+  assert.ok(opencodeGate.front.ok, 'the gate command opens with a frontmatter block');
+  assert.deepEqual(
+    Object.keys(opencodeGate.front.fields).sort(),
+    ['agent', 'description', 'subagent'],
+    'the gate command carries the description, the agent and the child-session request and no other field',
+  );
+  assert.equal(opencodeGate.front.fields.agent, 'speclevel-review', 'the field names the reviewing agent');
+  assert.equal(opencodeGate.front.fields.subagent, 'true', 'the field requests a child session');
+  assert.ok(
+    (opencodeGate.front.fields.description ?? '').trim().length > 0,
+    'the palette lists the gate command with a description',
+  );
+},
 });
 
-test('the opencode file carries the description field only', () => {
-  assert.deepEqual(Object.keys(opencode.front.fields).sort(), ['description']);
-});
 
 test('the claude file carries exactly the documented set the measurement records', {
   skip: CORPUS_MISSING,
@@ -168,22 +181,9 @@ test('the claude file carries exactly the documented set the measurement records
   assert.match(measured, /2026-12-09/, 'the measurement records the day it was read');
 });
 
-test('the opencode gate command pins the reviewing agent and asks for a child session', () => {
-  assert.ok(opencodeGate.front.ok, 'the gate command opens with a frontmatter block');
-  assert.deepEqual(
-    Object.keys(opencodeGate.front.fields).sort(),
-    ['agent', 'description', 'subagent'],
-    'the gate command carries the description, the agent and the child-session request and no other field',
-  );
-  assert.equal(opencodeGate.front.fields.agent, 'speclevel-review', 'the field names the reviewing agent');
-  assert.equal(opencodeGate.front.fields.subagent, 'true', 'the field requests a child session');
-  assert.ok(
-    (opencodeGate.front.fields.description ?? '').trim().length > 0,
-    'the palette lists the gate command with a description',
-  );
-});
 
-test('the claude gate command carries the two recorded fields and no third one', () => {
+cases("the claude gate command carries the two recorded fields and no third one (+2)", {
+  "the claude gate command carries the two recorded fields and no third one": () => {
   assert.deepEqual(
     Object.keys(claudeGate.front.fields).sort(),
     ['argument-hint', 'description'],
@@ -197,9 +197,8 @@ test('the claude gate command carries the two recorded fields and no third one',
     !Object.hasOwn(claudeGate.front.fields, 'agent'),
     'the page lists an agent field for a command without saying what it does, so the isolation travels in the body',
   );
-});
-
-test('the claude gate command dispatches in the sentence the requirement quotes', () => {
+},
+  "the claude gate command dispatches in the sentence the requirement quotes": () => {
   assert.ok(claudeGate.body.includes('$ARGUMENTS'), 'the body takes $ARGUMENTS');
   assert.ok(
     claudeGate.body.includes(CLAUDE_DISPATCH),
@@ -210,35 +209,34 @@ test('the claude gate command dispatches in the sentence the requirement quotes'
     opencodeGate.body.replace(/\r\n/g, '\n').trim(),
     'the claude command carries the dispatch its harness needs instead of the opencode body',
   );
-});
-
-for (const asset of gateAssets) {
-  test(`${asset.label} asks for one read-only round, appended, and one verdict line`, () => {
-    assert.ok(asset.front.ok, 'the file opens with a frontmatter block');
-    assert.ok(
-      (asset.front.fields.description ?? '').trim().length > 0,
-      'the description is present and non-empty',
-    );
-    assert.ok(asset.body.includes('$ARGUMENTS'), 'the body takes $ARGUMENTS');
-    assert.match(asset.body, /^# /m, 'the body opens on a heading');
-    assert.match(asset.body, /read-only/i, 'the round is read-only');
-    assert.match(asset.body, /append/i, 'the round is appended to the specification');
-    assert.match(asset.body, /one verdict line/i, 'the answer is one verdict line');
-  });
-
-  test(`${asset.label} carries no verb table of its own`, () => {
-    assert.equal(asset.body.includes('|'), false, 'the gate command carries no table row of any kind');
-    assert.equal(
-      [...asset.body.matchAll(/\bspeclevel\s+([a-z][a-z0-9-]*)/g)].length,
-      0,
-      'the gate command runs no other verb: the review is the round it starts',
-    );
-  });
-}
-
-test('the command assets stay inside the repository boundaries: no Cyrillic', () => {
+},
+  "the command assets stay inside the repository boundaries: no Cyrillic": () => {
   // The closed forbidden-name list is asserted over every tracked file by test/packaging.test.js.
   for (const asset of [...assets, ...gateAssets]) {
     assert.doesNotMatch(asset.text, /[\u0400-\u04FF]/u, `${asset.label} carries Cyrillic`);
+  }
+},
+});
+
+
+test('every gate command asset asks for one read-only round and carries no verb table of its own', () => {
+  for (const asset of gateAssets) {
+    assert.ok(asset.front.ok, `${asset.label}: the file opens with a frontmatter block`);
+    assert.ok(
+      (asset.front.fields.description ?? '').trim().length > 0,
+      `${asset.label}: the description is present and non-empty`,
+    );
+    assert.ok(asset.body.includes('$ARGUMENTS'), `${asset.label}: the body takes $ARGUMENTS`);
+    assert.match(asset.body, /^# /m, `${asset.label}: the body opens on a heading`);
+    assert.match(asset.body, /read-only/i, `${asset.label}: the round is read-only`);
+    assert.match(asset.body, /append/i, `${asset.label}: the round is appended to the specification`);
+    assert.match(asset.body, /one verdict line/i, `${asset.label}: the answer is one verdict line`);
+
+    assert.equal(asset.body.includes('|'), false, `${asset.label}: the gate command carries no table row of any kind`);
+    assert.equal(
+      [...asset.body.matchAll(/\bspeclevel\s+([a-z][a-z0-9-]*)/g)].length,
+      0,
+      `${asset.label}: the gate command runs no other verb: the review is the round it starts`,
+    );
   }
 });

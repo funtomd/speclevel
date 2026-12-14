@@ -4,8 +4,10 @@
 // a throwaway project in an OS temp directory, so the proof covers the command boundary too.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -22,7 +24,7 @@ function withProject(body) {
   }
 }
 
-const cli = (dir, args) => spawnSync(process.execPath, [CLI, 'schema', ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+const cli = (dir, args) => runCli(['schema', ...args, '--dir', dir], { cwd: dir });
 
 function write(dir, relative, text) {
   const file = path.join(dir, ...relative.split('/'));
@@ -67,7 +69,8 @@ const PROJECT_LANE = [
   '',
 ].join('\n');
 
-test('no argument lists both bundled lanes, and a lane prints its records with every field', () => {
+cases("no argument lists both bundled lanes, and a lane prints its records with every field (+2)", {
+  "no argument lists both bundled lanes, and a lane prints its records with every field": () => {
   withProject((dir) => {
     const all = cli(dir, []);
     assert.equal(all.status, 0, all.stderr);
@@ -82,9 +85,8 @@ test('no argument lists both bundled lanes, and a lane prints its records with e
     assert.equal(lines[0], 'intent  path=intent.md  kind=file  required=true  requires=  sections=');
     assert.equal(lines[2], 'contracts  path=contracts  kind=dir  required=true  requires=architecture  sections=');
   });
-});
-
-test('--json prints exactly the contract object, key by key', () => {
+},
+  "--json prints exactly the contract object, key by key": () => {
   withProject((dir) => {
     const result = cli(dir, ['--json']);
 
@@ -104,9 +106,8 @@ test('--json prints exactly the contract object, key by key', () => {
       ],
     });
   });
-});
-
-test('a project file replaces the bundled lane of the same name, reports source project and writes nothing', () => {
+},
+  "a project file replaces the bundled lane of the same name, reports source project and writes nothing": () => {
   withProject((dir) => {
     write(dir, '.speclevel/schema/heavy.yaml', PROJECT_LANE);
     const before = tree(dir);
@@ -123,9 +124,13 @@ test('a project file replaces the bundled lane of the same name, reports source 
     assert.equal(cli(dir, ['missing']).status, 2);
     assert.deepEqual(tree(dir), before);
   });
+},
 });
 
-test('an unknown lane is E_SCHEMA_NOT_FOUND at exit 2', () => {
+
+
+cases("an unknown lane is E_SCHEMA_NOT_FOUND at exit 2 (+1)", {
+  "an unknown lane is E_SCHEMA_NOT_FOUND at exit 2": () => {
   withProject((dir) => {
     for (const lane of ['research-first', '../heavy']) {
       const result = cli(dir, [lane]);
@@ -134,9 +139,8 @@ test('an unknown lane is E_SCHEMA_NOT_FOUND at exit 2', () => {
       assert.match(result.stderr, /^E_SCHEMA_NOT_FOUND: /);
     }
   });
-});
-
-test('an unparsable project file is E_DATA_FILE at exit 2, and the lane it does not declare still reads', () => {
+},
+  "an unparsable project file is E_DATA_FILE at exit 2, and the lane it does not declare still reads": () => {
   withProject((dir) => {
     write(dir, '.speclevel/schema/light.yaml', '\tversion: 1\n');
 
@@ -146,4 +150,5 @@ test('an unparsable project file is E_DATA_FILE at exit 2, and the lane it does 
     assert.match(broken.stderr, /^E_DATA_FILE: /);
     assert.equal(cli(dir, ['heavy']).status, 0, 'a lane the broken file does not declare still reads');
   });
+},
 });

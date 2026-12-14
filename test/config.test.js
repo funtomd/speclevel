@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,7 +37,8 @@ function assertConfigError(content) {
   }
 }
 
-test('readConfig returns a fresh copy of the defaults when the file is absent', () => {
+cases("readConfig returns a fresh copy of the defaults when the file is absent (+2)", {
+  "readConfig returns a fresh copy of the defaults when the file is absent": () => {
   const root = tempRoot();
   try {
     const first = readConfig(root);
@@ -56,9 +58,8 @@ test('readConfig returns a fresh copy of the defaults when the file is absent', 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-test('readConfig reads a valid file and copies its agents list', () => {
+},
+  "readConfig reads a valid file and copies its agents list": () => {
   const root = tempRoot();
   try {
     writeConfig(root, JSON.stringify({ version: 1, specsDir: 'docs/specs', agents: ['opencode', 'other'] }));
@@ -69,9 +70,8 @@ test('readConfig reads a valid file and copies its agents list', () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-test('readConfig applies the document defaults for an omitted specsDir and agents', () => {
+},
+  "readConfig applies the document defaults for an omitted specsDir and agents": () => {
   const root = tempRoot();
   try {
     writeConfig(root, JSON.stringify({ version: 1 }));
@@ -79,9 +79,13 @@ test('readConfig applies the document defaults for an omitted specsDir and agent
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+},
 });
 
-test('readConfig rejects every invalid configuration with E_CONFIG', () => {
+
+
+cases("readConfig rejects every invalid configuration with E_CONFIG (+2)", {
+  "readConfig rejects every invalid configuration with E_CONFIG": () => {
   const cases = [
     '{ not json',
     JSON.stringify(null),
@@ -99,9 +103,8 @@ test('readConfig rejects every invalid configuration with E_CONFIG', () => {
   for (const content of cases) {
     assertConfigError(content);
   }
-});
-
-test('readConfig reads the optional profile and defaultWorkflow names back', () => {
+},
+  "readConfig reads the optional profile and defaultWorkflow names back": () => {
   const root = tempRoot();
   try {
     const longest = `a${'b'.repeat(31)}`; // a 32-char body is the accepted maximum
@@ -116,9 +119,8 @@ test('readConfig reads the optional profile and defaultWorkflow names back', () 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-test('readConfig ignores an unknown key beside the optional names', () => {
+},
+  "readConfig ignores an unknown key beside the optional names": () => {
   const root = tempRoot();
   try {
     writeConfig(root, JSON.stringify({ version: 1, profile: 'fast', defaultWorkflow: 'light', colour: 'blue' }));
@@ -126,9 +128,13 @@ test('readConfig ignores an unknown key beside the optional names', () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+},
 });
 
-test('readConfig leaves the optional names out when they are absent', () => {
+
+
+cases("readConfig leaves the optional names out when they are absent (+2)", {
+  "readConfig leaves the optional names out when they are absent": () => {
   const root = tempRoot();
   try {
     writeConfig(root, JSON.stringify({ version: 1 }));
@@ -140,24 +146,25 @@ test('readConfig leaves the optional names out when they are absent', () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-test('readConfig rejects a malformed profile or defaultWorkflow with E_CONFIG', () => {
+},
+  "readConfig rejects a malformed profile or defaultWorkflow with E_CONFIG": () => {
   const values = ['', 'Fast', 'fastLane', '1fast', '-fast', 'a_b', `a${'b'.repeat(32)}`, null, 42, ['fast']];
   for (const key of ['profile', 'defaultWorkflow']) {
     for (const value of values) {
       assertConfigError(JSON.stringify({ version: 1, [key]: value }));
     }
   }
-});
-
-test('resolveSpecsDir applies flag, then config, then specs', () => {
+},
+  "resolveSpecsDir applies flag, then config, then specs": () => {
   assert.equal(resolveSpecsDir({ flag: 'from-flag', config: { specsDir: 'from-config' } }), 'from-flag');
   assert.equal(resolveSpecsDir({ config: { specsDir: 'from-config' } }), 'from-config');
   assert.equal(resolveSpecsDir({ flag: 'from-flag', config: {} }), 'from-flag');
   assert.equal(resolveSpecsDir({}), 'specs');
   assert.equal(resolveSpecsDir(), 'specs');
+},
 });
+
+
 
 test('resolveSpecsDir treats an empty string as absent', () => {
   assert.equal(resolveSpecsDir({ flag: '', config: { specsDir: 'from-config' } }), 'from-config');

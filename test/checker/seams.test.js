@@ -3,6 +3,7 @@
 // the architecture checker's rule; this file judges the body alone.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 
 import { severityOf } from '../../src/findings.js';
@@ -29,21 +30,20 @@ const BLOCK = [
   '- **Status.** confirmed',
 ];
 
-test('a well-formed block and the `none` form produce no finding', () => {
+cases("a well-formed block and the `none` form produce no finding (+2)", {
+  "a well-formed block and the `none` form produce no finding": () => {
   assert.deepEqual(checkSeams({ text: architecture(BLOCK) }), []);
   assert.deepEqual(
     checkSeams({ text: architecture([`none ${DASH} every behaviour is a unit test over a pure function.`]) }),
     [],
   );
-});
-
-test('a file with no Seams section is not this checker to report', () => {
+},
+  "a file with no Seams section is not this checker to report": () => {
   assert.deepEqual(checkSeams({ text: '# Architecture\n\n## Components\n\none\n' }), []);
   assert.deepEqual(checkSeams({ text: '' }), []);
   assert.deepEqual(checkSeams({}), []);
-});
-
-test('a block that lacks a field is reported at its heading line', () => {
+},
+  "a block that lacks a field is reported at its heading line": () => {
   const text = architecture(BLOCK.filter((line) => !line.includes('**Misses.')));
   const [finding] = checkSeams({ text });
 
@@ -53,18 +53,21 @@ test('a block that lacks a field is reported at its heading line', () => {
   assert.equal(finding.file, 'architecture.md');
   assert.equal(finding.line, lineOf(text, '### Seam 1'));
   assert.match(finding.message, /Misses/);
+},
 });
 
-test('a status outside the pair is reported at its heading line', () => {
+
+
+cases("a status outside the pair is reported at its heading line (+2)", {
+  "a status outside the pair is reported at its heading line": () => {
   const text = architecture(BLOCK.map((line) => line.replace('confirmed', 'settled')));
   const findings = checkSeams({ text });
 
   assert.equal(findings.length, 1);
   assert.equal(findings[0].line, lineOf(text, '### Seam 1'));
   assert.match(findings[0].message, /settled/);
-});
-
-test('a fifth bold-prefixed field is ignored and completes nothing', () => {
+},
+  "a fifth bold-prefixed field is ignored and completes nothing": () => {
   const withExtra = architecture([
     '### Seam 1: the verb door',
     '',
@@ -85,9 +88,8 @@ test('a fifth bold-prefixed field is ignored and completes nothing', () => {
     '- **Status.** confirmed',
   ]);
   assert.equal(checkSeams({ text: withoutMisses }).length, 1);
-});
-
-test('a broken block beside a valid one is reported once', () => {
+},
+  "a broken block beside a valid one is reported once": () => {
   const text = architecture([
     ...BLOCK,
     '',
@@ -101,9 +103,13 @@ test('a broken block beside a valid one is reported once', () => {
 
   assert.equal(findings.length, 1);
   assert.equal(findings[0].line, lineOf(text, '### Seam 2'));
+},
 });
 
-test('a second block with a number already used is reported at its heading', () => {
+
+
+cases("a second block with a number already used is reported at its heading (+2)", {
+  "a second block with a number already used is reported at its heading": () => {
   const text = architecture([
     ...BLOCK,
     '',
@@ -118,9 +124,8 @@ test('a second block with a number already used is reported at its heading', () 
 
   assert.equal(findings.length, 1);
   assert.equal(findings[0].line, lineOf(text, 'again'));
-});
-
-test('a heading off the shape is reported at its own line', () => {
+},
+  "a heading off the shape is reported at its own line": () => {
   const offShape = architecture([
     '### Seam one: the verb door',
     '- **Interface.** `speclevel task`.',
@@ -142,17 +147,20 @@ test('a heading off the shape is reported at its own line', () => {
   ]);
   assert.equal(checkSeams({ text: zero }).length, 1);
   assert.equal(checkSeams({ text: zero })[0].line, lineOf(zero, '### Seam 0'));
-});
-
-test('an empty section is reported at the section heading line', () => {
+},
+  "an empty section is reported at the section heading line": () => {
   const text = architecture([]);
   const findings = checkSeams({ text });
 
   assert.equal(findings.length, 1);
   assert.equal(findings[0].line, 7, 'the "## Seams" heading');
+},
 });
 
-test('prose with no block is cited at the first offending line, never at the heading', () => {
+
+
+cases("prose with no block is cited at the first offending line, never at the heading (+2)", {
+  "prose with no block is cited at the first offending line, never at the heading": () => {
   const text = architecture([
     'The command prints one answer.',
     'Nothing else is involved.',
@@ -162,9 +170,8 @@ test('prose with no block is cited at the first offending line, never at the hea
   assert.equal(findings.length, 1);
   assert.equal(findings[0].line, lineOf(text, 'The command prints one answer.'));
   assert.notEqual(findings[0].line, lineOf(text, '## Seams'));
-});
-
-test('a bare `none` and an empty reason each cite their own line', () => {
+},
+  "a bare `none` and an empty reason each cite their own line": () => {
   for (const body of ['none', `none ${DASH}`]) {
     const text = architecture([body]);
     const findings = checkSeams({ text });
@@ -172,12 +179,12 @@ test('a bare `none` and an empty reason each cite their own line', () => {
     assert.equal(findings.length, 1, body);
     assert.equal(findings[0].line, lineOf(text, body));
   }
-});
-
-test('a `none` line beside seam blocks is cited at its own line', () => {
+},
+  "a `none` line beside seam blocks is cited at its own line": () => {
   const text = architecture([...BLOCK, '', `none ${DASH} no boundary is involved.`]);
   const findings = checkSeams({ text });
 
   assert.equal(findings.length, 1);
   assert.equal(findings[0].line, lineOf(text, `none ${DASH}`));
+},
 });

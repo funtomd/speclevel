@@ -8,8 +8,10 @@
 // Every case builds a throwaway project in an OS temp directory and calls the command module.
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { runCli } from '../../test-support/cli.js';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -25,7 +27,7 @@ const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
 // The real binary, for the cases whose subject is the command boundary: the boundary is what lifts the
 // global `--json` out of a verb's arguments.
 function cli(dir, args) {
-  return spawnSync(process.execPath, [CLI, ...args, '--dir', dir], { cwd: dir, encoding: 'utf8' });
+  return runCli([...args, '--dir', dir], { cwd: dir });
 }
 
 function write(dir, file, text) {
@@ -81,7 +83,8 @@ State: open
   return dir;
 }
 
-test('the text round prints the dispatch line, names the gate command and writes nothing', async () => {
+cases("the text round prints the dispatch line, names the gate command and writes nothing (+2)", {
+  "the text round prints the dispatch line, names the gate command and writes nothing": async () => {
   const dir = project();
   try {
     const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
@@ -93,13 +96,8 @@ test('the text round prints the dispatch line, names the gate command and writes
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// Requirement 14.4: the head of the line is the frozen one and the tail names the gate command. No
-// branch prints the line that loads the skill any more, so the prohibition is asserted on the load
-// form itself and on every branch: the command's own name shares the word "speclevel" with the skill
-// it replaced, and a test that searched for that word would pass on the wrong file.
-test('no branch prints the load-skill line, the closing round included', async () => {
+},
+  "no branch prints the load-skill line, the closing round included": async () => {
   const dir = project();
   try {
     for (const [argv, expected] of [
@@ -118,13 +116,8 @@ test('no branch prints the load-skill line, the closing round included', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The closing round and its refusals are `test/commands/review-close.test.js`'s: the command now
-// writes the round it used to only announce, so the old "writes nothing" case moved with the
-// behaviour instead of being left here as a second owner.
-
-test('a closing round of a specification that is not in-progress is E_REVIEW_STATE at exit 1', async () => {
+},
+  "a closing round of a specification that is not in-progress is E_REVIEW_STATE at exit 1": async () => {
   const dir = project();
   try {
     const sink = capture();
@@ -138,12 +131,24 @@ test('a closing round of a specification that is not in-progress is E_REVIEW_STA
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// Requirement 14.4: the head of the line is the frozen one and the tail names the gate command. No
+// branch prints the line that loads the skill any more, so the prohibition is asserted on the load
+// form itself and on every branch: the command's own name shares the word "speclevel" with the skill
+// it replaced, and a test that searched for that word would pass on the wrong file.
+
+// The closing round and its refusals are `test/commands/review-close.test.js`'s: the command now
+// writes the round it used to only announce, so the old "writes nothing" case moved with the
+// behaviour instead of being left here as a second owner.
+
 
 // `review` is the verb that opens the text gate, so a `draft` is moved to `grilled` here — the one
 // write a text round makes — under the same grill lock `status <spec> grilled` applies. The refusal
 // stays for a status that is no lifecycle state at all.
-test('a text round moves a draft to grilled, and a critical grill still refuses the move', async () => {
+cases("a text round moves a draft to grilled, and a critical grill still refuses the move (+2)", {
+  "a text round moves a draft to grilled, and a critical grill still refuses the move": async () => {
   const dir = project();
   try {
     write(dir, 'specs/draft/grill.md', `# Grill: demo
@@ -188,9 +193,8 @@ test('a text round moves a draft to grilled, and a critical grill still refuses 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a text round refuses a status the lifecycle does not know', async () => {
+},
+  "a text round refuses a status the lifecycle does not know": async () => {
   const dir = project();
   try {
     write(dir, 'specs/odd/intent.md', intent('shipping'));
@@ -205,9 +209,8 @@ test('a text round refuses a status the lifecycle does not know', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an artifact that does not parse is E_REVIEW_STATE, never a guess', async () => {
+},
+  "an artifact that does not parse is E_REVIEW_STATE, never a guess": async () => {
   const dir = project();
   try {
     const sink = capture();
@@ -221,9 +224,13 @@ test('an artifact that does not parse is E_REVIEW_STATE, never a guess', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a repeated --close is E_REVIEW_KIND at exit 1', async () => {
+
+
+cases("a repeated --close is E_REVIEW_KIND at exit 1 (+2)", {
+  "a repeated --close is E_REVIEW_KIND at exit 1": async () => {
   const dir = project();
   try {
     const sink = capture();
@@ -237,9 +244,8 @@ test('a repeated --close is E_REVIEW_KIND at exit 1', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a light specification is reviewed through its brief, the primary artifact of its lane', async () => {
+},
+  "a light specification is reviewed through its brief, the primary artifact of its lane": async () => {
   const dir = project();
   try {
     const { code, stdout } = await review(dir, ['briefed']);
@@ -248,9 +254,8 @@ test('a light specification is reviewed through its brief, the primary artifact 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('an unknown name answers E_SPEC_NOT_FOUND at exit 2', async () => {
+},
+  "an unknown name answers E_SPEC_NOT_FOUND at exit 2": async () => {
   const dir = project();
   try {
     const sink = capture();
@@ -263,11 +268,15 @@ test('an unknown name answers E_SPEC_NOT_FOUND at exit 2', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The review row of `contracts/cli.md` carries `--close` and nothing else on the kind axis, so `--text`
 // is not a flag the row accepts. The global `--json` is: it prints the same result as one payload line.
-test('review refuses --text as an unknown flag and advertises no kind flag but --close', async () => {
+cases("review refuses --text as an unknown flag and advertises no kind flag but --close (+2)", {
+  "review refuses --text as an unknown flag and advertises no kind flag but --close": async () => {
   const dir = project();
   try {
     assert.deepEqual(findVerb('review').flags, [
@@ -287,12 +296,8 @@ test('review refuses --text as an unknown flag and advertises no kind flag but -
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The global `--json` reached every verb but this one: the door printed a sentence where the caller
-// asked for a payload. It now prints the one result line like the rest, and the text form is unchanged.
-// The call goes through the real boundary, because lifting `--json` out of the arguments is its job.
-test('review --json prints one payload line with the artifact and the kind', () => {
+},
+  "review --json prints one payload line with the artifact and the kind": () => {
   const dir = project();
   try {
     const opened = cli(dir, ['review', 'demo']);
@@ -324,10 +329,8 @@ test('review --json prints one payload line with the artifact and the kind', () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// A refusal is a refusal in both forms: the payload never stands in for the error.
-test('review --json reports a refusal as the refusal it is', () => {
+},
+  "review --json reports a refusal as the refusal it is": () => {
   const dir = project();
   try {
     const result = cli(dir, ['review', 'nope', '--json']);
@@ -337,12 +340,20 @@ test('review --json reports a refusal as the refusal it is', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The global `--json` reached every verb but this one: the door printed a sentence where the caller
+// asked for a payload. It now prints the one result line like the rest, and the text form is unchanged.
+// The call goes through the real boundary, because lifting `--json` out of the arguments is its job.
+
+// A refusal is a refusal in both forms: the payload never stands in for the error.
 
 // Item 2 of the speed loop: `review` records its own round. The agent writes the round; when it is
 // APPROVED with zero blockers and the caller passes the scope, the same verb copies the fields and
 // moves the status, so the loop needs no separate `record`.
-test('review copies an APPROVED round into the fields and moves a grilled specification to approved', async () => {
+cases("review copies an APPROVED round into the fields and moves a grilled specification to approved (+2)", {
+  "review copies an APPROVED round into the fields and moves a grilled specification to approved": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', [
@@ -367,12 +378,8 @@ test('review copies an APPROVED round into the fields and moves a grilled specif
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// A round that exists and is not an approval is recorded too: the frontmatter is what the merge gate
-// reads, so a `CHANGES REQUESTED` round left only in the ledger would make the next `review` start
-// from fields that describe a round nobody recorded. Its status stays where it was.
-test('review --scope records a CHANGES REQUESTED round and leaves the status alone', async () => {
+},
+  "review --scope records a CHANGES REQUESTED round and leaves the status alone": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', [
@@ -397,11 +404,8 @@ test('review --scope records a CHANGES REQUESTED round and leaves the status alo
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The reason the recording exists: the merge gate reads those fields, so a recorded round that is not
-// an approval is refused there by its own blocker count instead of merging on an empty frontmatter.
-test('the recorded verdict and blocker count are what the merge gate reads', async () => {
+},
+  "the recorded verdict and blocker count are what the merge gate reads": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', [
@@ -425,10 +429,19 @@ test('the recorded verdict and blocker count are what the merge gate reads', asy
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
+// A round that exists and is not an approval is recorded too: the frontmatter is what the merge gate
+// reads, so a `CHANGES REQUESTED` round left only in the ledger would make the next `review` start
+// from fields that describe a round nobody recorded. Its status stays where it was.
+
+// The reason the recording exists: the merge gate reads those fields, so a recorded round that is not
+// an approval is refused there by its own blocker count instead of merging on an empty frontmatter.
+
 // The door says so when a round it did not record exists: one line, and the verb that writes it.
-test('the plain door names review <spec> --scope when the ledger holds a round that is not approved', async () => {
+cases("the plain door names review <spec> --scope when the ledger holds a round that is not approved (+2)", {
+  "the plain door names review <spec> --scope when the ledger holds a round that is not approved": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', [
@@ -448,12 +461,8 @@ test('the plain door names review <spec> --scope when the ledger holds a round t
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The measurement this refusal answers: `--scope` printed the door line and exited 0 while the
-// frontmatter stayed empty, so the caller believed a round was recorded. A round the command cannot
-// copy is `E_REVIEW_NOT_RECORDED` naming why, and nothing is written.
-test('review --scope refuses E_REVIEW_NOT_RECORDED when the ledger holds no round', async () => {
+},
+  "review --scope refuses E_REVIEW_NOT_RECORDED when the ledger holds no round": async () => {
   const dir = project();
   try {
     const before = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
@@ -473,11 +482,8 @@ test('review --scope refuses E_REVIEW_NOT_RECORDED when the ledger holds no roun
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// A round file no reader can make a round of — here a heading with no verdict under it, the shape a
-// file that was not UTF-8 arrives in — is the same refusal, with its own reason.
-test('review --scope refuses a round it cannot read as a round', async () => {
+},
+  "review --scope refuses a round it cannot read as a round": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', '## Round 1 \u2014 2026-12-09 \u2014 speclevel-review\n\nnothing was written here\n');
@@ -496,7 +502,15 @@ test('review --scope refuses a round it cannot read as a round', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+// The measurement this refusal answers: `--scope` printed the door line and exited 0 while the
+// frontmatter stayed empty, so the caller believed a round was recorded. A round the command cannot
+// copy is `E_REVIEW_NOT_RECORDED` naming why, and nothing is written.
+
+// A round file no reader can make a round of — here a heading with no verdict under it, the shape a
+// file that was not UTF-8 arrives in — is the same refusal, with its own reason.
 
 // The scope flag takes every honest spelling through `review` too: the door command parses its own
 // argv, so the root-relative, split and repeated forms are proved here as well as through `record`.
@@ -519,20 +533,19 @@ async function recordsWith(scopeArgs) {
   }
 }
 
-test('review records a project-root-relative --scope', async () => {
+cases("review records a project-root-relative --scope (+2)", {
+  "review records a project-root-relative --scope": async () => {
   const { code, stdout, text } = await recordsWith(['specs/demo/intent.md, specs/demo/review.md']);
   assert.equal(code, 0, stdout);
   assert.match(stdout, /status approved$/m);
   assert.match(text, /^scope: intent\.md, review\.md$/m, 'the stored scope is normalised');
-});
-
-test('review records an unquoted --scope split into separate arguments', async () => {
+},
+  "review records an unquoted --scope split into separate arguments": async () => {
   const { code, stdout } = await recordsWith(['intent.md', 'review.md']);
   assert.equal(code, 0, stdout);
   assert.match(stdout, /status approved$/m);
-});
-
-test('review accumulates a repeated --scope', async () => {
+},
+  "review accumulates a repeated --scope": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', APPROVED_ROUND);
@@ -542,7 +555,10 @@ test('review accumulates a repeated --scope', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
 
 // The same table `record` reads, through the door: the two verbs share one parser and one normaliser,
 // so a spelling an agent types must reach the same set whichever verb it names.
@@ -571,7 +587,8 @@ for (const [name, entries] of REVIEW_SPELLINGS) {
   });
 }
 
-test('review takes an inline --scope=a,b as one set', async () => {
+cases("review takes an inline --scope=a,b as one set (+2)", {
+  "review takes an inline --scope=a,b as one set": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', APPROVED_ROUND);
@@ -582,9 +599,8 @@ test('review takes an inline --scope=a,b as one set', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('review still refuses a scope that genuinely omits a path', async () => {
+},
+  "review still refuses a scope that genuinely omits a path": async () => {
   const dir = project();
   try {
     write(dir, 'specs/demo/review.md', APPROVED_ROUND);
@@ -602,12 +618,8 @@ test('review still refuses a scope that genuinely omits a path', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The recording path judges the state: an APPROVED round copied onto a `draft` would approve a
-// specification that was never grilled, so the verb's own state refusal stops it before a byte is
-// written - the same code and shape every other state refusal of this verb uses.
-test('review --scope on a draft refuses E_REVIEW_STATE and writes nothing', async () => {
+},
+  "review --scope on a draft refuses E_REVIEW_STATE and writes nothing": async () => {
   const dir = project();
   try {
     write(dir, 'specs/draft/review.md', APPROVED_ROUND);
@@ -627,7 +639,13 @@ test('review --scope on a draft refuses E_REVIEW_STATE and writes nothing', asyn
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
+
+
+// The recording path judges the state: an APPROVED round copied onto a `draft` would approve a
+// specification that was never grilled, so the verb's own state refusal stops it before a byte is
+// written - the same code and shape every other state refusal of this verb uses.
 
 // `--close` opens the closing round and `--scope` records a text round; a scope beside `--close`
 // would be dropped silently, so the combination is a usage error naming both flags.

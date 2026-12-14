@@ -1,6 +1,7 @@
 // Run-state proofs: the lock, the stage pair and the --watch tail (Requirement 25).
 
 import test from 'node:test';
+import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
@@ -38,7 +39,8 @@ function ageFile(file, ms) {
   utimesSync(file, when, when);
 }
 
-test('begin writes the four-field header and end removes the lock', () => {
+cases("begin writes the four-field header and end removes the lock (+2)", {
+  "begin writes the four-field header and end removes the lock": () => {
   const dir = tempDir();
   try {
     const before = Date.now();
@@ -64,9 +66,8 @@ test('begin writes the four-field header and end removes the lock', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a live lock refuses the second begin and leaves the held run untouched', () => {
+},
+  "a live lock refuses the second begin and leaves the held run untouched": () => {
   const dir = tempDir();
   try {
     const held = begin(dir, { command: 'check' });
@@ -93,9 +94,8 @@ test('a live lock refuses the second begin and leaves the held run untouched', (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a stale or broken-but-old lock is reclaimed and the new run owns the log', () => {
+},
+  "a stale or broken-but-old lock is reclaimed and the new run owns the log": () => {
   const dir = tempDir();
   try {
     writeFileSync(path.join(dir, LOG_FILE), '{"event":"stage","name":"old","state":"finished"}\n');
@@ -121,9 +121,13 @@ test('a stale or broken-but-old lock is reclaimed and the new run owns the log',
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a fresh empty or unparsable lock is treated as live and never reclaimed', () => {
+
+
+cases("a fresh empty or unparsable lock is treated as live and never reclaimed (+2)", {
+  "a fresh empty or unparsable lock is treated as live and never reclaimed": () => {
   const dir = tempDir();
   try {
     writeFileSync(lockPath(dir), '');
@@ -144,9 +148,8 @@ test('a fresh empty or unparsable lock is treated as live and never reclaimed', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('begin publishes the header whole and leaves no temp file behind', () => {
+},
+  "begin publishes the header whole and leaves no temp file behind": () => {
   const dir = tempDir();
   try {
     // A stale lock forces the reclaim path, and the publish right after it must still
@@ -163,9 +166,8 @@ test('begin publishes the header whole and leaves no temp file behind', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a fresh begin claims the lock exclusively and starts with an empty log', () => {
+},
+  "a fresh begin claims the lock exclusively and starts with an empty log": () => {
   const dir = tempDir();
   try {
     // No lock and no log: the exclusive create has nobody to race and succeeds.
@@ -182,9 +184,13 @@ test('a fresh begin claims the lock exclusively and starts with an empty log', (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('isLocked reports only a live lock', () => {
+
+
+cases("isLocked reports only a live lock (+2)", {
+  "isLocked reports only a live lock": () => {
   const dir = tempDir();
   try {
     assert.equal(isLocked(dir), false, 'no lock file');
@@ -203,9 +209,8 @@ test('isLocked reports only a live lock', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('stage prints and logs the start and finish pair around fn', async () => {
+},
+  "stage prints and logs the start and finish pair around fn": async () => {
   const dir = tempDir();
   try {
     begin(dir, { command: 'check' });
@@ -239,9 +244,8 @@ test('stage prints and logs the start and finish pair around fn', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('stage counts a number, an array or a findings array, and zero otherwise', async () => {
+},
+  "stage counts a number, an array or a findings array, and zero otherwise": async () => {
   const dir = tempDir();
   try {
     const run = { specDir: dir, out: () => {} };
@@ -261,9 +265,13 @@ test('stage counts a number, an array or a findings array, and zero otherwise', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('stage records a failed outcome as finished with ok:false and re-throws the same error', async () => {
+
+
+cases("stage records a failed outcome as finished with ok:false and re-throws the same error (+2)", {
+  "stage records a failed outcome as finished with ok:false and re-throws the same error": async () => {
   const dir = tempDir();
   try {
     const out = [];
@@ -297,9 +305,8 @@ test('stage records a failed outcome as finished with ok:false and re-throws the
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('watch prints events appended after it starts and resolves when the lock goes', async () => {
+},
+  "watch prints events appended after it starts and resolves when the lock goes": async () => {
   const dir = tempDir();
   try {
     begin(dir, { command: 'check' });
@@ -319,9 +326,8 @@ test('watch prints events appended after it starts and resolves when the lock go
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('watch prints the documented start line with the target and the finish line', async () => {
+},
+  "watch prints the documented start line with the target and the finish line": async () => {
   const dir = tempDir();
   try {
     begin(dir, { command: 'check' });
@@ -342,9 +348,13 @@ test('watch prints the documented start line with the target and the finish line
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('watch with json forwards each event as the raw line from the log', async () => {
+
+
+cases("watch with json forwards each event as the raw line from the log (+2)", {
+  "watch with json forwards each event as the raw line from the log": async () => {
   const dir = tempDir();
   try {
     begin(dir, { command: 'check' });
@@ -364,9 +374,8 @@ test('watch with json forwards each event as the raw line from the log', async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a run ends with its exit code and the watcher resolves with it', async () => {
+},
+  "a run ends with its exit code and the watcher resolves with it": async () => {
   const dir = tempDir();
   try {
     begin(dir, { command: 'check' });
@@ -390,9 +399,8 @@ test('a run ends with its exit code and the watcher resolves with it', async () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a failing run resolves with its own exit code, not 0', async () => {
+},
+  "a failing run resolves with its own exit code, not 0": async () => {
   const dir = tempDir();
   try {
     const run = begin(dir, { command: 'check' });
@@ -415,9 +423,13 @@ test('a failing run resolves with its own exit code, not 0', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });
 
-test('a timeout resolves 1 while the lock is still held', async () => {
+
+
+cases("a timeout resolves 1 while the lock is still held (+1)", {
+  "a timeout resolves 1 while the lock is still held": async () => {
   const held = tempDir();
   try {
     begin(held, { command: 'check' });
@@ -427,9 +439,8 @@ test('a timeout resolves 1 while the lock is still held', async () => {
   } finally {
     rmSync(held, { recursive: true, force: true });
   }
-});
-
-test('events and the lock carry no absolute path and no host name', async () => {
+},
+  "events and the lock carry no absolute path and no host name": async () => {
   const dir = tempDir();
   try {
     const run = begin(dir, { command: 'check', args: ['specs/store-admin'] });
@@ -451,4 +462,5 @@ test('events and the lock carry no absolute path and no host name', async () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+},
 });

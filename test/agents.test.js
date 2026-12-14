@@ -8,6 +8,7 @@
 // the installer: the convention rows, the block, and the agent asset it installs.
 
 import test from 'node:test';
+import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -38,7 +39,8 @@ function readAsset(relativePath) {
 
 const CONVENTION_IDS = ['opencode', 'claude', 'codex'];
 
-test('AGENTS holds one row per convention, in order, with every path, its binary and both instruction files', () => {
+cases("AGENTS holds one row per convention, in order, with every path, its binary and both instruction files (+2)", {
+  "AGENTS holds one row per convention, in order, with every path, its binary and both instruction files": () => {
   assert.equal(Object.isFrozen(AGENTS), true);
   assert.deepEqual(
     AGENTS.map((row) => row.id),
@@ -69,27 +71,29 @@ test('AGENTS holds one row per convention, in order, with every path, its binary
     commandsDir: null,
   });
   assert.equal(byId('emacs'), null);
-});
-
-// The block is one per project, so every convention writes the same two files: the agent may be any
-// of the three, and a rule that depended on a detected directory would be lost with the directory.
-test('every convention writes both instruction files', () => {
+},
+  "every convention writes both instruction files": () => {
   for (const row of AGENTS) {
     assert.deepEqual(row.instructionsFiles, ['AGENTS.md', 'CLAUDE.md'], `${row.id} writes both files`);
   }
-});
-
-// The automatic choice obeys the detection: every convention it names, in the order it named them,
-// and the opencode convention only when it names none — the silent default, now stated by the report.
-test('auto with an empty detection installs only the opencode convention', () => {
+},
+  "auto with an empty detection installs only the opencode convention": () => {
   const rows = resolveConventions({ requested: 'auto', detected: [] });
   assert.deepEqual(
     rows.map((row) => row.id),
     ['opencode'],
   );
+},
 });
 
-test('auto installs every convention the detection names, in the detection order', () => {
+// The block is one per project, so every convention writes the same two files: the agent may be any
+// of the three, and a rule that depended on a detected directory would be lost with the directory.
+
+// The automatic choice obeys the detection: every convention it names, in the order it named them,
+// and the opencode convention only when it names none — the silent default, now stated by the report.
+
+cases("auto installs every convention the detection names, in the detection order (+2)", {
+  "auto installs every convention the detection names, in the detection order": () => {
   const rows = resolveConventions({
     requested: 'auto',
     detected: [
@@ -101,9 +105,8 @@ test('auto installs every convention the detection names, in the detection order
     rows.map((row) => row.id),
     ['claude', 'opencode'],
   );
-});
-
-test('an explicit id and all are the only other non-empty answers, and none is empty', () => {
+},
+  "an explicit id and all are the only other non-empty answers, and none is empty": () => {
   assert.deepEqual(
     resolveConventions({ requested: 'codex' }).map((row) => row.id),
     ['codex'],
@@ -113,20 +116,23 @@ test('an explicit id and all are the only other non-empty answers, and none is e
     CONVENTION_IDS,
   );
   assert.deepEqual(resolveConventions({ requested: 'none' }), []);
-});
-
-// The config records which conventions were installed, and `update` reinstalls exactly those: an id
-// this release does not know is dropped rather than guessed at.
-test('the conventions a config names are read back by id, unknown ids dropped', () => {
+},
+  "the conventions a config names are read back by id, unknown ids dropped": () => {
   assert.deepEqual(
     conventionsOf(['claude', 'emacs', 'claude']).map((row) => row.id),
     ['claude'],
   );
   assert.deepEqual(conventionsOf([]), []);
   assert.deepEqual(conventionsOf(undefined), []);
+},
 });
 
-test('an unknown convention id is a usage error', () => {
+
+// The config records which conventions were installed, and `update` reinstalls exactly those: an id
+// this release does not know is dropped rather than guessed at.
+
+cases("an unknown convention id is a usage error (+2)", {
+  "an unknown convention id is a usage error": () => {
   const isUsageError = (error) => {
     assert.ok(error instanceof CliError, 'a usage fault is a CliError');
     assert.equal(error.code, 'E_USAGE');
@@ -135,9 +141,8 @@ test('an unknown convention id is a usage error', () => {
   };
   assert.throws(() => resolveConventions({ requested: 'emacs' }), isUsageError);
   assert.throws(() => managedBlock('emacs'), isUsageError);
-});
-
-test('the managed block points at that convention skill, at check and at the verbs', () => {
+},
+  "the managed block points at that convention skill, at check and at the verbs": () => {
   for (const id of CONVENTION_IDS) {
     const block = managedBlock(id);
     assert.ok(block.includes(`${byId(id).skillsDir}/speclevel/SKILL.md`), `${id} names its skill path`);
@@ -155,18 +160,21 @@ test('the managed block points at that convention skill, at check and at the ver
     codex.replaceAll('.codex', ''),
     'the three blocks differ only by the skill path',
   );
-});
-
-// The last line is a fact about the machine, so it appears and disappears with the fact rather than
-// being written once.
-test('the install line is the block\'s last line, and only while the command is missing', () => {
+},
+  "the install line is the block's last line, and only while the command is missing": () => {
   const present = managedBlock('opencode', { commandMissing: false });
   const missing = managedBlock('opencode', { commandMissing: true });
   assert.equal(present.includes('npm i -g speclevel'), false, 'an installed command needs no advice');
   assert.ok(missing.endsWith(MISSING_COMMAND_LINE), 'the missing command adds the last line');
+},
 });
 
-test('a text without a managed block receives one after a blank line', () => {
+
+// The last line is a fact about the machine, so it appears and disappears with the fact rather than
+// being written once.
+
+cases("a text without a managed block receives one after a blank line (+2)", {
+  "a text without a managed block receives one after a blank line": () => {
   const block = '## Specifications\n\nRun `speclevel check`.';
   const source = '# Project\n\nKeep every byte of this line.';
   const result = upsertManagedBlock(source, block);
@@ -174,32 +182,31 @@ test('a text without a managed block receives one after a blank line', () => {
   assert.ok(result.startsWith(`${source}\n\n${MANAGED_START}\n`), 'the source is preserved and separated');
   assert.ok(result.includes(block), 'the block body is written verbatim');
   assert.ok(result.endsWith(`${MANAGED_END}\n`), 'the closing marker stands on its own line and ends the text');
-});
-
-test('upserting the same block twice leaves the text unchanged', () => {
+},
+  "upserting the same block twice leaves the text unchanged": () => {
   const block = managedBlock('opencode');
   const once = upsertManagedBlock('Intro line.\n', block);
   const twice = upsertManagedBlock(once, block);
   assert.equal(twice, once);
-});
-
-test('a stale block is replaced and every byte outside it is preserved', () => {
+},
+  "a stale block is replaced and every byte outside it is preserved": () => {
   const before = 'Leading paragraph.\n';
   const after = '\nTrailing paragraph, untouched.\n';
   const stale = [before, MANAGED_START, 'stale instruction', MANAGED_END, after].join('');
   const result = upsertManagedBlock(stale, '## Fresh');
   assert.equal(result, [before, MANAGED_START, '\n## Fresh\n', MANAGED_END, after].join(''));
   assert.equal(result.includes('stale instruction'), false);
+},
 });
 
-test('an empty text becomes the block alone', () => {
+
+
+cases("an empty text becomes the block alone (+2)", {
+  "an empty text becomes the block alone": () => {
   const result = upsertManagedBlock('', 'body');
   assert.equal(result, `${MANAGED_START}\nbody\n${MANAGED_END}\n`);
-});
-
-// A project the base release set up carries its own pair. It ends the run with one block and this
-// tool's markers, and nothing outside the old region changes.
-test('a block the base release wrote is replaced in place and its markers rewritten', () => {
+},
+  "a block the base release wrote is replaced in place and its markers rewritten": () => {
   const before = '# House rules\n\nBe brief.\n\n';
   const after = '\n## Later section\n\nKept.\n';
   const legacy = [before, LEGACY_START, '## Specifications with speclevel', '', 'old advice', LEGACY_END, after].join('\n');
@@ -211,11 +218,8 @@ test('a block the base release wrote is replaced in place and its markers rewrit
   assert.equal(result.includes(LEGACY_END), false, 'the old end marker is gone');
   assert.equal(result.split(MANAGED_START).length - 1, 1, 'exactly one block remains');
   assert.equal(result.includes('old advice'), false, 'the old body is gone');
-});
-
-// A file that carries both pairs - a block written by this tool and a stale one it did not touch -
-// is the same edit applied twice: the second run leaves one block.
-test('a file carrying both pairs ends with exactly one block', () => {
+},
+  "a file carrying both pairs ends with exactly one block": () => {
   const block = managedBlock('opencode');
   const twice = [
     LEGACY_START,
@@ -231,9 +235,17 @@ test('a file carrying both pairs ends with exactly one block', () => {
   assert.equal(result.split(MANAGED_START).length - 1, 1, 'one block of this tool remains');
   assert.equal(result.includes(LEGACY_START), false, 'the stale pair is gone');
   assert.equal(result.includes('old advice'), false, 'the stale body is gone');
+},
 });
 
-test('the reviewing agent declares itself and stays read-only', () => {
+// A project the base release set up carries its own pair. It ends the run with one block and this
+// tool's markers, and nothing outside the old region changes.
+
+// A file that carries both pairs - a block written by this tool and a stale one it did not touch -
+// is the same edit applied twice: the second run leaves one block.
+
+cases("the reviewing agent declares itself and stays read-only (+2)", {
+  "the reviewing agent declares itself and stays read-only": () => {
   const text = readAsset('assets/agents/review.md');
   const lines = text.split('\n');
 
@@ -262,11 +274,8 @@ test('the reviewing agent declares itself and stays read-only', () => {
     assert.ok(text.includes(verdict), `the instruction names the ${verdict} verdict`);
   }
   assert.equal(/[\u0400-\u04FF]/.test(text), false, 'the instruction is English');
-});
-
-// The entry is one asset, installed for every convention: three shipped copies were three sources of
-// one text, so they leave the tree in the commit that installs the entry in their place.
-test('the per-convention copies of the entry are gone', () => {
+},
+  "the per-convention copies of the entry are gone": () => {
   const root = fileURLToPath(new URL('../assets/skills/', import.meta.url));
   for (const id of CONVENTION_IDS) {
     assert.equal(
@@ -276,7 +285,17 @@ test('the per-convention copies of the entry are gone', () => {
     );
   }
   assert.ok(existsSync(path.join(root, 'entry', 'SKILL.md')), 'the one entry it is installed from exists');
+},
+  "every shipped text asset carries no carriage return": () => {
+  const files = textAssets();
+  assert.ok(files.length > 20, `the walk read ${files.length} text assets`);
+  const offenders = files.filter((file) => readBytes(file).includes(0x0d));
+  assert.deepEqual(offenders.map(relativeToPackage), [], 'every asset is LF');
+},
 });
+
+// The entry is one asset, installed for every convention: three shipped copies were three sources of
+// one text, so they leave the tree in the commit that installs the entry in their place.
 
 // The shipped text assets, judged against the bytes the package carries. These read the file bytes
 // raw — never through the normaliser above — because a carriage return in the tree is exactly the
@@ -336,12 +355,6 @@ function frontmatterOf(text) {
   return { close, fields };
 }
 
-test('every shipped text asset carries no carriage return', () => {
-  const files = textAssets();
-  assert.ok(files.length > 20, `the walk read ${files.length} text assets`);
-  const offenders = files.filter((file) => readBytes(file).includes(0x0d));
-  assert.deepEqual(offenders.map(relativeToPackage), [], 'every asset is LF');
-});
 
 test('every skill asset opens with a named, described and closed frontmatter block', () => {
   const files = skillAssets();
