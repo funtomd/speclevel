@@ -194,6 +194,17 @@ cases("the deletion path rule reads a remove-action path as a name while a stron
       { id: 'deletion', fact: 'src/delete-account.js', source: 'evidence' },
     ]);
   },
+  "a delete-action path stays light while a delete-item path fires": () => {
+    const refactor = laneVerdict('light', laneFacts({ evidence: { paths: ['src/delete-action.js'] } }));
+    assert.equal(refactor.verdict, 'light');
+    assert.deepEqual(refactor.triggers, []);
+
+    const deletion = laneVerdict('light', laneFacts({ evidence: { paths: ['src/delete-item.js'] } }));
+    assert.equal(deletion.verdict, 'heavy');
+    assert.deepEqual(deletion.triggers, [
+      { id: 'deletion', fact: 'src/delete-item.js', source: 'evidence' },
+    ]);
+  },
   "a bare remove word fires only when a data object is measured beside it": () => {
     const bare = laneVerdict('light', laneFacts({ words: ['remove', 'action'] }));
     assert.equal(bare.verdict, 'light');

@@ -499,6 +499,23 @@ cases("the deletion trigger reads remove-action wording as a refactor and data r
       );
     }
   },
+  "every deletion word is skipped as a noun or name while verbs still fire": () => {
+    const deletionWords = ['delete', 'purge', 'truncate', 'destroy', 'unlink', 'wipe', 'remove'];
+    const names = ['action', 'method', 'function', 'handler', 'case', 'operation', 'of'];
+    for (const word of deletionWords) {
+      assert.equal(wordsOf(`A ${word} names an unknown id.`).includes(word), false, `a ${word}`);
+      assert.equal(wordsOf(`The ${word} leaves items unchanged.`).includes(word), false, `the ${word}`);
+      for (const name of names) {
+        assert.equal(wordsOf(`The ${word} ${name} is unchanged.`).includes(word), false, `${word} ${name}`);
+      }
+    }
+    assert.equal(wordsOf('A refactor of the delete action keeps items unchanged.').includes('delete'), false);
+    assert.equal(wordsOf('Delete the item record.').includes('delete'), true);
+    assert.equal(wordsOf('Delete completed tasks.').includes('delete'), true);
+    assert.equal(wordsOf('Purge all records.').includes('purge'), true);
+    assert.equal(wordsOf('Wipe the data.').includes('wipe'), true);
+    assert.equal(wordsOf('Truncate the log file.').includes('truncate'), true);
+  },
   "a diff that deletes a file still fires deletion beside clean words": () => {
     const facts = laneFacts({
       contracts: 0,

@@ -620,9 +620,10 @@ function tokensOf(text) {
 }
 
 // The one tokenizer every word fact reads: ordinary words are kept as written, and a deletion word
-// is kept only when the shared deletion rule accepts it in its clause - a strong verb always, or
-// `remove` as a verb with a data object. "remove the method" is a refactor, "removes the completed
-// tasks" is a deletion, and "delete the item record" is a deletion.
+// is kept only when the shared deletion rule accepts it in its clause - skipped as a noun or name
+// (`a delete`, `delete action`), otherwise a strong verb fires and `remove` needs a data object.
+// "remove the method" is a refactor, "removes the completed tasks" is a deletion, and
+// "delete the item record" is a deletion.
 export function wordsOf(text) {
   const row = deletionRow();
   const patterns = (Array.isArray(row.patterns) ? row.patterns : []).map((pattern) => String(pattern).toLowerCase());

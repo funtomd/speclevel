@@ -99,9 +99,8 @@ export function matchesWord(patterns, word) {
 }
 
 // The deletion row's word rule, shared by the brief tokenizer and the verdict so both read one rule:
-// the strong verbs fire on their own, while `remove` fires only as a verb whose direct object is
-// data. A remove that names a method, action or other thing (`the remove method`, `a remove action`,
-// `remove of`) is a name, not a deletion.
+// every deletion word is skipped when it names a noun (`a delete`, `delete action`), the strong
+// verbs fire otherwise on their own, and `remove` also needs a data direct object.
 const REMOVE_FORMS = /^remov(?:e|es|ed|ing|al)$/;
 const REMOVE_FOLLOWERS = Object.freeze([
   'action', 'method', 'function', 'handler', 'case', 'operation', 'of',
@@ -154,12 +153,21 @@ function followerIsName(token) {
   return REMOVE_FOLLOWERS.some((word) => token === word || token === `${word}s`);
 }
 
-// Whether one token of a clause is a real deletion trigger: strong verbs unconditionally, `remove`
-// only as a verb followed by a data direct object and not used as a noun or name.
+// Whether one token of a clause is a real deletion trigger: no deletion word when it is used as a
+// noun or name (an article before it, or a name word after it); otherwise strong verbs fire, and
+// `remove` only as a verb followed by a data direct object.
 export function isDeletionTriggerAt(row, tokens, index) {
   const { strong, objects } = deletionRowOf(row ?? {});
   const token = String(tokens[index] ?? '').toLowerCase();
   if (!matchesWord(lowerList(row?.patterns ?? []), token)) {
+    return false;
+  }
+  const leader = index > 0 ? String(tokens[index - 1] ?? '').toLowerCase() : '';
+  if (REMOVE_LEADERS.includes(leader)) {
+    return false;
+  }
+  const follower = index + 1 < tokens.length ? String(tokens[index + 1] ?? '').toLowerCase() : '';
+  if (followerIsName(follower)) {
     return false;
   }
   if (isStrongDeletionWord(strong, token)) {
@@ -168,12 +176,7 @@ export function isDeletionTriggerAt(row, tokens, index) {
   if (!REMOVE_FORMS.test(token)) {
     return false;
   }
-  const leader = index > 0 ? String(tokens[index - 1] ?? '').toLowerCase() : '';
-  if (REMOVE_LEADERS.includes(leader)) {
-    return false;
-  }
-  const follower = index + 1 < tokens.length ? String(tokens[index + 1] ?? '').toLowerCase() : '';
-  if (follower === '' || followerIsName(follower)) {
+  if (follower === '') {
     return false;
   }
   let cursor = index + 1;
