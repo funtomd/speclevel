@@ -32,8 +32,8 @@ speclevel review <slug>                      # the reviewing agent writes the ro
 speclevel start <slug> --branch <branch>
 speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
 speclevel done <slug> <task>
-speclevel review <slug> --close --owner <name>  # the closing round, once every task is done
-speclevel close <slug>                       # the last step, which reads the round above
+speclevel review <slug> --close --owner <name>  # optional closing round, once every task is done
+speclevel close <slug>                       # the last step; writes the closing round if absent
 ```
 
 The light lane runs the same loop at its own weight, and `close` is the last step there too.
@@ -193,10 +193,11 @@ Report the failing command verbatim - the command line, its exit code and its ou
 not evidence, a worker's word is not evidence, and "it should work" is not evidence: only a green
 verification closes a task, and a red one releases it.
 
-When every task is done, `review <spec> --close --owner <name>` opens the closing round - written by
-an agent other than the last task's owner - and `close <spec>` follows it. When no second reviewer
-exists, `close <spec> --self-review --reason "<why>"` closes the specification and records the reason,
-and stamps the closing round itself; `check --strict` fails on that record by design, so a solo run
+When every task is done, `close <spec>` closes from the last APPROVED text round plus the
+mechanical facts and writes the closing round itself; `review <spec> --close --owner <name>` remains
+the optional path when a project wants the closing read. When no second reviewer exists,
+`close <spec> --self-review --reason "<why>"` closes the specification and records the reason, and
+stamps the closing round itself; `check --strict` fails on that record by design, so a solo run
 reaches `done` and never strict-green.
 
 ### The report a task returns

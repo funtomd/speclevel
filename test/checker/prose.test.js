@@ -290,6 +290,17 @@ cases("a counting paragraph that names nothing is one SET_UNVALUED at the count 
 
 
 
+test('a paragraph that counts a set and states a closed set names both requirements once', () => {
+  const text = block([
+    'The report settles three names and the set is frozen.',
+  ]);
+  const findings = checkSetParagraphs(text, 'intent.md', 'normative');
+  assert.deepEqual(outline(findings), [['SET_UNVALUED', 1]]);
+  assert.match(findings[0].message, /names no values/);
+  assert.match(findings[0].message, /closed set with no binding/);
+  assert.match(findings[0].message, /\(check: <test path>\) or \(bound: <path>\)/);
+});
+
 cases("a noun outside the list and a preposition after the count are both silent (+2)", {
   "a noun outside the list and a preposition after the count are both silent": () => {
   assert.deepEqual(

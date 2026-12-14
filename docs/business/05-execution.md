@@ -52,7 +52,7 @@ flowchart TD
   TR -->|"no"| WR["Write status in-progress, branch and started"]
   WR --> BATCH["Batch: the wave of the next task"]
   NOP --> BATCH
-  BATCH --> ROW["One row per ready task: Files, Outputs, Inputs, the bundle, the claim line"]
+  BATCH --> ROW["One row per ready task: Files, Outputs, Inputs, the claim line"]
   BATCH -->|"nothing ready"| EMPTY["no task is ready to claim"]
 ```
 
@@ -100,11 +100,12 @@ the task and is still open, fills the evidence from `git diff --name-only CLAIM.
 marker to `[x]`, and commits `tasks.md` with the evidence file. `release` returns `[~]` to `[ ]` and
 keeps the evidence record as it stands. A claim is not evidence, a worker's word is not evidence, and
 only a green verification closes a task. When the plan hands out no further task and every block is
-`[x]`, the loop's last two steps are `review <spec> --close --owner <name>` (the closing round) and
-then `close <spec>`: until `close` runs, `check` reports `LIFECYCLE_STATUS_DRIFT` while every task is
-done and the status is still `in-progress`, and `close` is what clears that finding. When no second
-reviewer exists, `close <spec> --self-review --reason "<why>"` is the one call that stamps the closing
-round itself. A claim refuses a specification whose status is `draft`,
+`[x]`, `review <spec> --close --owner <name>` remains the optional closing read; `close <spec>`
+closes from the last APPROVED text round plus the mechanical facts and writes the closing round
+itself. Until `close` runs, `check` reports `LIFECYCLE_STATUS_DRIFT` while every task is done and the
+status is still `in-progress`, and `close` is what clears that finding.
+`close <spec> --self-review --reason "<why>"` records the reason when no second reviewer exists. A
+claim refuses a specification whose status is `draft`,
 `grilled` or `approved` — earlier than `in-progress` (`E_NOT_STARTED`): a task cannot be claimed before
 a branch is recorded, in both lanes. Preflight stops only on a missing file: a source that changed
 since the review (`D_PREFLIGHT_STALE_SOURCE`) and a specification older than fourteen days

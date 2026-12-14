@@ -175,15 +175,12 @@ Missing context: `contracts/review.md` cites a table that does not exist in the 
 
 ### A stage round
 
-A round reviewing one stage of the walk carries `- kind: stage:<name>` under its heading (for
-example `- kind: stage:requirements`) and a verdict line with `0 blockers` when it approves. It
-judges only that stage's material plus what the stage depends on - the request and its criteria for
-`requirements`, the question log for `clarify`, the architecture for `design`, the contract files
-for `contracts`, the plan for `tasks` - and does not re-read the whole specification unless the
-stage's dependencies are in question. Every blocker is cited with `file:line`. The recording command
-reads that round: `speclevel stage <name> requirements --agent` refuses without a round of the
-matching kind and a verdict with `0 blockers`, and the human approves with `--human --note "<why>"`
-before the next stage opens.
+A stage round is optional: `speclevel stage <name> <stage> --agent` is recorded when
+`check --stage <stage>` reports no critical, the mechanical gate, and needs no `stage:<name>`
+round. A project that writes one anyway still has it accepted. A round reviewing one stage of the
+walk carries `- kind: stage:<name>` under its heading (for example `- kind: stage:requirements`)
+and a verdict line with `0 blockers` when it approves. Every blocker is cited with `file:line`, and
+the human approves with `--human --note "<why>"` before the next stage opens.
 
 ### The closing round
 
@@ -195,8 +192,10 @@ frontmatter field of the specification: the state a closing round enables is wri
 not by a review. A round without a verdict is a closing review nobody judged, and `close` refuses
 it.
 
-When no second reviewer exists, `close <name> --self-review --reason "<why>"` closes and records the
-reason in the closing round, and `check --strict` fails on that record.
+A closing round is optional: `close <name>` closes from the last APPROVED text round plus the
+mechanical facts and writes the closing round itself. When no second reviewer exists,
+`close <name> --self-review --reason "<why>"` closes and records the reason in the closing round and
+writes the stamp, and `check --strict` fails on that record.
 
 ```markdown
 ## Round 3 — 2026-12-09 — speclevel-review
@@ -212,7 +211,7 @@ reason in the closing round, and `check --strict` fails on that record.
 Before the line, run the one verb that writes the verdict where the merge gate reads it:
 
 ```
-speclevel review <name> --scope <paths> --agreed-by <identity>
+speclevel review <name> --scope --agreed-by <identity>
 ```
 
 The round is already in the ledger, so the same `review` verb you opened the gate with now copies it,
@@ -223,11 +222,10 @@ review found it, so no round is ever left only in the ledger. `speclevel record 
 remains the explicit verb for a round written by hand or by another agent; the normal flow needs
 `review` alone.
 
-`<paths>` is every path this round read: each artifact of the specification, every file under
-`contracts/`, and every path an amendment fragment supersedes — the one definition the checker compares
-against. A task's own output is never part of it: the code a round approves may not exist yet, and a file
-the task creates afterwards is guarded by `done` and its evidence record, so a correct review can never be
-called narrow by the code it led to.
+With no paths, `--scope` takes the specification's own scope: each artifact of the specification,
+every file under `contracts/`, every path an amendment fragment supersedes and the outputs of the
+tasks the round read — the checker computes it, so no path is retyped. An explicit path list still
+wins when given.
 The verb copies the verdict, the date and the blocker count out
 of the last round; it takes none of them from a flag and refuses a round it cannot copy. It checks
 the scope before it writes: one that leaves out a required path is `E_RECORD_SCOPE_NARROW`, naming

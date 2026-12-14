@@ -22,10 +22,11 @@ stage-intent: human
 stage-requirements: agent
 ```
 
-The value is the furthest approval reached: `agent` when the agent has reviewed that stage and
-recorded a round of kind `stage:<name>` with a verdict and zero blockers, `human` when the human
-read the agent's review and approved it with `--note "<why>"`. An absent line means the stage is not
-started.
+The value is the furthest approval reached: `agent` when `check --stage <name>` reports no critical
+and the stage is recorded with `--agent`, `human` when the human read the stage and approved it with
+`--note "<why>"`. The stages are an authoring and gate order; the agent's semantic review is one walk
+over the complete specification before `start`, and a `stage:<name>` round is optional. An absent
+line means the stage is not started.
 
 ## 9.2 The two approvals
 
@@ -33,8 +34,7 @@ started.
 flowchart TD
   N["Next stage not started"] --> AUTH["Author the stage material"]
   AUTH --> CHK["speclevel check --stage <stage> <spec>"]
-  CHK --> REV["speclevel review <spec>: the agent writes a round kind: stage:<stage>"]
-  REV --> AG["speclevel stage <spec> <stage> --agent"]
+  CHK -->|"no critical"| AG["speclevel stage <spec> <stage> --agent"]
   AG --> ASK{"Does this stage require the human?"}
   ASK -->|"no: every stage except requirements"| NEXT["The next stage opens"]
   ASK -->|"yes: requirements, or every stage under walk"| HU["speclevel stage <spec> <stage> --human --note \"<why>\""]

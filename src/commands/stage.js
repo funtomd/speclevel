@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
 import { checkClarifyMarkers, checkGrill } from '../checker/grill.js';
-import { parseRounds, REVIEW_VERDICTS } from '../checker/review.js';
+import { parseRounds } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter, removeFields, setFields } from '../frontmatter.js';
@@ -27,12 +27,10 @@ import {
   stateLabel,
 } from '../stages.js';
 import { createTree } from '../tree.js';
-import { specLane } from '../checker/index.js';
+import { checkTree, specLane } from '../checker/index.js';
+import { projectDataFor } from './check.js';
 
 const REVIEW_FILE = 'review.md';
-const LEVEL_TWO = /^##(?:\s|$)/;
-const VERDICT_LINE = /^\*\*Verdict:\s*([A-Z ]+)\*\*/;
-const FIELD_LINE = /^\s*(?:-\s*)?([A-Za-z_-]+):\s*(.*)$/;
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -97,52 +95,6 @@ function findSpec(tree, specsDir, specName) {
 
 function today() {
   return new Date().toISOString().slice(0, 10);
-}
-
-// The blocker count of one round: the `- blockers: <n>` field when the round carries it, else the
-// `N blockers` tail of the verdict line, and 0 when neither states a count.
-function roundBlockers(text, line) {
-  const lines = String(text ?? '').split(/\r?\n/);
-  let field = null;
-  for (let index = line; index < lines.length; index += 1) {
-    const current = lines[index].replace(/\r$/, '');
-    if (LEVEL_TWO.test(current)) {
-      break;
-    }
-    const verdict = VERDICT_LINE.exec(current);
-    if (verdict !== null) {
-      const tail = current.slice(current.indexOf('**', current.indexOf('**Verdict') + 2) + 2);
-      const match = /(\d+)\s+blockers?\b/.exec(tail);
-      if (match !== null && field === null) {
-        field = Number.parseInt(match[1], 10);
-      }
-      continue;
-    }
-    const match = FIELD_LINE.exec(current);
-    if (match !== null && match[1].toLowerCase() === 'blockers') {
-      const value = match[2].trim();
-      return /^\d+$/.test(value) ? Number.parseInt(value, 10) : Number.NaN;
-    }
-  }
-  return field === null ? 0 : field;
-}
-
-// The last round of kind `stage:<name>` with a verdict from the closed vocabulary and zero blockers.
-function stageRound(reviewText, stageName) {
-  const rounds = parseRounds(typeof reviewText === 'string' ? reviewText : '')
-    .filter((round) => round.kind === `stage:${stageName}`);
-  if (rounds.length === 0) {
-    return null;
-  }
-  const round = rounds[rounds.length - 1];
-  if (round.verdict === null || !REVIEW_VERDICTS.includes(round.verdict)) {
-    return null;
-  }
-  const blockers = roundBlockers(reviewText, round.line);
-  if (blockers !== 0) {
-    return null;
-  }
-  return round;
 }
 
 function lastRoundNumber(reviewText) {
@@ -392,12 +344,38 @@ export async function run(name, argv, globals = {}) {
         );
       }
     }
-    const round = stageRound(reviewText, stageName);
-    if (round === null) {
+    const artifact = artifactOfStage(lane, stageName);
+    const data = projectDataFor(rootDir, tree);
+    const { report } = checkTree({
+      rootDir,
+      specsDir,
+      options: {
+        tree,
+        artifact,
+        all: true,
+        target: spec.dir,
+        specPathOf: (dir) => path.resolve(rootDir, dir),
+        lanes: data.lanes,
+        profiles: data.profiles,
+        bundledLanes: data.bundledLanes,
+        defaultWorkflow: data.defaultWorkflow,
+        stages: data.stages,
+      },
+    });
+    const critical = report.checked
+      .flatMap((entry) => entry.findings)
+      .concat(report.global)
+      .filter((finding) => finding.severity === 'critical');
+    if (critical.length > 0) {
+      const first = critical[0];
+      const where = first.line === null || first.line === undefined
+        ? String(first.file)
+        : `${first.file}:${first.line}`;
       throw refusal(
-        'E_STAGE_NO_ROUND',
-        `stage ${stageName}: review.md holds no round of kind stage:${stageName} with a verdict and 0 blockers`,
-        `speclevel review ${slug}`,
+        'E_STAGE_CHECK',
+        `stage ${stageName}: check --stage ${stageName} reports a critical finding: `
+          + `${where} ${first.code}: ${first.message}`,
+        `speclevel check --stage ${stageName} ${slug}`,
       );
     }
     writeAtomic(primaryPath, setFields(text, { [`stage-${stageName}`]: 'agent', updated: today() }));

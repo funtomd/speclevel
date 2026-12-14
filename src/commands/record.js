@@ -53,12 +53,16 @@ function refusal(code, description) {
 // honest spelling of the same set; `scopePaths` flattens each entry on commas and spaces.
 // Returns the raw entries and the index of the last token consumed. Exported so `review` reads its
 // scope by the same rule.
-export function consumeScope(tokens, index) {
+export function consumeScope(tokens, index, options = {}) {
+  const allowEmpty = options !== null && typeof options === 'object' && options.allowEmpty === true;
   const token = String(tokens[index] ?? '');
   const equals = token.indexOf('=');
   if (equals !== -1) {
     const inline = token.slice(equals + 1);
     if (inline === '') {
+      if (allowEmpty) {
+        return { entries: [], last: index };
+      }
       throw usage("missing value for '--scope'");
     }
     return { entries: [inline], last: index };
@@ -70,6 +74,9 @@ export function consumeScope(tokens, index) {
     cursor += 1;
   }
   if (entries.length === 0) {
+    if (allowEmpty) {
+      return { entries: [], last: index };
+    }
     throw usage("missing value for '--scope'");
   }
   return { entries, last: cursor - 1 };

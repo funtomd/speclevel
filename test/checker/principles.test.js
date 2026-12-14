@@ -680,6 +680,28 @@ const MARKED = `# Principles
 
 
 
+test('an unwritten Constitution Check is one finding naming the block, and the template ships no placeholder marker', () => {
+  const missing = checkConstitution({ tasks: planWith(''), principles: MARKED });
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].code, 'CONSTITUTION_UNANSWERED');
+  assert.match(missing[0].message, /Constitution Check/);
+  const template = readFileSync(path.join(ROOT, 'assets', 'templates', 'tasks.md'), 'utf8');
+  const section = template.slice(template.indexOf('## Constitution Check'));
+  const lines = section.split(/\r?\n/).filter((line) => /^\s*-\s*\d+\.\s/.test(line));
+  assert.ok(lines.length > 0, 'the template carries the rule answer lines');
+  for (const line of lines) {
+    assert.doesNotMatch(line, /<[^<>]+>/, 'a shipped answer line carries no placeholder marker');
+  }
+  const answers = checkConstitution({
+    tasks: template,
+    principles: readFileSync(path.join(ROOT, 'assets', 'templates', 'principles.md'), 'utf8'),
+  });
+  assert.ok(answers.length <= 1, `the fresh template reports at most one finding, got ${answers.length}`);
+  if (answers.length === 1) {
+    assert.match(answers[0].message, /Constitution Check/);
+  }
+});
+
 cases("a light lane answers only the marked rules, and a heavy lane answers all of them (+1)", {
   "a light lane answers only the marked rules, and a heavy lane answers all of them": () => {
   const floor = '- 1. pass\n- 3. pass\n- 4. pass';

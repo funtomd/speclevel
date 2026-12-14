@@ -360,29 +360,37 @@ cases("the subset path finishes a 2000-line file under a second and imports no n
     assert.equal(events.slice(0, -1).some((event) => event.event === 'report'), false);
     assert.equal(events[events.length - 1].event, 'report');
 
-    // --refs files the marker that names no specification in global[].
+    // A specification-scoped run reports findings about that specification only; the project-level
+    // reference scan stays on the project-scoped run.
     assert.equal(
       report.global.some((finding) => finding.code === 'REF_UNKNOWN_SPEC' && finding.file === 'src/app.js'),
-      true,
+      false,
     );
 
     // Without --all the draft is skipped: it stays in checked[] with no finding.
     assert.equal(report.summary.specs, 0);
     assert.deepEqual(report.checked[0].findings, []);
-    assert.equal(code, 1, 'the critical reference decides the exit code');
+    assert.equal(code, 0, 'no specification finding decides the exit code');
 
     // end: the run event is the log's last line and the lock is gone.
     const logged = readFileSync(logFile, 'utf8')
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line));
-    assert.deepEqual(logged[logged.length - 1], { event: 'run', state: 'finished', exitCode: 1 });
+    assert.deepEqual(logged[logged.length - 1], { event: 'run', state: 'finished', exitCode: 0 });
     assert.equal(existsSync(runFile), false);
 
     // --all validates the draft and reports its findings.
     const all = await check(dir, ['specs/demo', '--all']);
     assert.equal(all.report.summary.specs, 1);
     assert.ok(all.report.checked[0].findings.length > 0);
+
+    // The project-scoped run keeps the global reference finding.
+    const project = await check(dir, ['specs', '--refs']);
+    assert.equal(
+      project.report.global.some((finding) => finding.code === 'REF_UNKNOWN_SPEC' && finding.file === 'src/app.js'),
+      true,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

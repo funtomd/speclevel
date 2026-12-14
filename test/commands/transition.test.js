@@ -993,7 +993,7 @@ cases("start refuses a specification that is not approved with R_APPROVED (+2)",
     }
   }
 },
-  "start prints the wave it opens, with the bundle context prints and the claim line": async () => {
+  "start prints the wave and the task list without the bundle, ending on the claim line": async () => {
   const dir = project('approved');
   try {
     git(dir, ['init', '-q']);
@@ -1011,19 +1011,9 @@ cases("start refuses a specification that is not approved with R_APPROVED (+2)",
     assert.equal(lines[4], '  Files: src/demo.js');
     assert.equal(lines[5], '  Outputs: src/demo.js');
     assert.equal(lines[6], '  Inputs: none');
-    assert.equal(lines[7], '  bundle:');
     assert.match(stdout, /^  claim: speclevel claim demo 1$/m);
-
-    const context = spawnSync(
-      process.execPath,
-      [CLI, 'context', 'demo', '1', '--dir', dir],
-      { encoding: 'utf8' },
-    );
-    assert.equal(context.status, 0, context.stderr);
-    const start = stdout.indexOf('  bundle:\n') + '  bundle:\n'.length;
-    const end = stdout.indexOf('\n  claim: ', start);
-    assert.equal(stdout.slice(start, end), context.stdout.replace(/\n$/, ''),
-      'the batch quotes the context command byte for byte');
+    assert.equal(stdout.includes('  bundle:'), false, 'start prints no bundle');
+    assert.equal(stdout.includes('## Task -'), false, 'the bundle body stays with claim');
 
     assert.equal(git(dir, ['rev-parse', 'HEAD']).trim(), head,
       'start writes the artifact and commits nothing');

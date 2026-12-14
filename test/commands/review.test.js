@@ -455,7 +455,7 @@ cases("the plain door names review <spec> --scope when the ledger holds a round 
     assert.equal(code, 0);
     assert.equal(
       stdout,
-      'review demo \u00b7 round 3 \u00b7 verdict BLOCKED \u00b7 record it with speclevel review demo --scope <paths>\n',
+      'review demo \u00b7 round 3 \u00b7 verdict BLOCKED \u00b7 record it with speclevel review demo --scope\n',
     );
     assert.equal(readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8'), before);
   } finally {
@@ -649,6 +649,32 @@ cases("review takes an inline --scope=a,b as one set (+2)", {
 
 // `--close` opens the closing round and `--scope` records a text round; a scope beside `--close`
 // would be dropped silently, so the combination is a usage error naming both flags.
+test('review --scope with no paths records the specification scope including task outputs', async () => {
+  const dir = project();
+  try {
+    write(dir, 'specs/demo/review.md', APPROVED_ROUND);
+    write(dir, 'specs/demo/tasks.md', [
+      '# Tasks: demo',
+      '',
+      '- [ ] 1. Do the work',
+      '  - Files: `src/demo.js`',
+      '  - Outputs: `src/demo.js`',
+      '  - Inputs: none',
+      '  - _Type: backend_',
+      '  - _Requirements: 1.1_',
+      '  - _Tests: yes_',
+      '',
+    ].join('\n'));
+    const result = await review(dir, ['demo', '--scope', '--agreed-by', 'alex']);
+    assert.equal(result.code, 0, result.stdout);
+    const text = readFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), 'utf8');
+    assert.match(text, /^scope: intent\.md, tasks\.md, src\/demo\.js$/m);
+    assert.match(text, /^status: approved$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('review --close --scope is E_USAGE naming both flags', async () => {
   const dir = project();
   try {

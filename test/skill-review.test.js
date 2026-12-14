@@ -183,7 +183,7 @@ cases("step 2 judges the links between the artifacts in the same pass (+2)", {
 cases("step 5 records the round through the verb and returns one line (+2)", {
   "step 5 records the round through the verb and returns one line": () => {
   assert.ok(skill.includes(RETURN_SHAPE));
-  assert.ok(skill.includes('speclevel review <name> --scope <paths>'), 'step 5 records through the review verb');
+  assert.ok(skill.includes('speclevel review <name> --scope --agreed-by <identity>'), 'step 5 records through the review verb without retyped paths');
   assert.ok(skill.includes('speclevel record <name> --scope <paths>'), 'record stays the explicit verb for a hand round');
   const step = section(skill, '## Step 5 — Record the round and return one line').join('\n');
   assert.match(step, /copies the verdict, the date and the blocker count out\s+of the last round/i);
@@ -193,7 +193,8 @@ cases("step 5 records the round through the verb and returns one line (+2)", {
   const step = section(skill, '## Step 5 — Record the round and return one line').join('\n');
   assert.match(step, /every file under\s+`contracts\/`/i);
   assert.match(step, /every path an amendment fragment supersedes/i);
-  assert.match(step, /A task's own output is never part of it/i);
+  assert.match(step, /outputs of the\s+tasks the round read/i);
+  assert.match(step, /explicit path list still\s+wins/i);
   assert.match(step, /`E_RECORD_SCOPE_NARROW`/);
 },
   "an amendment is reviewed as a delta, not as a second whole-specification pass": () => {

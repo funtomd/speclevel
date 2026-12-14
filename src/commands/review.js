@@ -50,6 +50,7 @@ import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
 import { parseRounds } from '../checker/review.js';
+import { specificationScopePaths } from '../checker/record.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
@@ -114,6 +115,7 @@ function emitResult(out, json, payload, text) {
 function parseArgs(argv) {
   const positionals = [];
   const scopeEntries = [];
+  let scopeGiven = false;
   let specsDir;
   let owner;
   let agreedBy;
@@ -167,7 +169,8 @@ function parseArgs(argv) {
       continue;
     }
     if (token === '--scope' || token.startsWith('--scope=')) {
-      const { entries, last } = consumeScope(tokens, index);
+      scopeGiven = true;
+      const { entries, last } = consumeScope(tokens, index, { allowEmpty: true });
       scopeEntries.push(...entries);
       index = last;
       continue;
@@ -197,7 +200,7 @@ function parseArgs(argv) {
     }
     positionals.push(token);
   }
-  return { positionals, specsDir, owner, scope: scopeEntries.length > 0 ? scopeEntries : undefined, agreedBy, kind: kind ?? KIND_TEXT, selfReview, reason };
+  return { positionals, specsDir, owner, scope: scopeEntries.length > 0 ? scopeEntries : undefined, scopeGiven, agreedBy, kind: kind ?? KIND_TEXT, selfReview, reason };
 }
 
 function pickName(positionals) {
@@ -307,10 +310,10 @@ function unapprovedRound(reviewText) {
 }
 
 // The line the door prints over a round it did not record: the round it sees, and the command that
-// writes it. The `--scope` verb names the paths the round read, so the caller supplies them.
+// writes it. `--scope` with no paths takes the specification's own scope, so no path is retyped.
 function unapprovedLine(slug, round) {
   return `review ${slug} \u00b7 round ${round.number} \u00b7 verdict ${round.verdict}`
-    + ` \u00b7 record it with speclevel review ${slug} --scope <paths>\n`;
+    + ` \u00b7 record it with speclevel review ${slug} --scope\n`;
 }
 
 // The reason `--self-review` carries: mandatory, non-empty, and on one line, because it lands on one
@@ -341,13 +344,13 @@ export async function run(name, argv, globals = {}) {
   const out = typeof options.out === 'function' ? options.out : (text) => process.stdout.write(text);
   const rootDir = typeof options.dir === 'string' && options.dir !== '' ? options.dir : '.';
 
-  const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, agreedBy, kind, selfReview, reason } = parseArgs(argv);
+  const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, scopeGiven, agreedBy, kind, selfReview, reason } = parseArgs(argv);
   const specName = pickName(positionals);
 
   // `--scope` records a text round and `--close` opens the closing round; the two are different
   // acts, and a closing round writes no field of the specification, so a scope beside `--close`
   // would be dropped silently. It is refused instead, naming both flags.
-  if (kind === KIND_CLOSE && scopeFlag !== undefined) {
+  if (kind === KIND_CLOSE && scopeGiven) {
     throw usage("review takes one kind: '--close' and '--scope' cannot be combined");
   }
   // The self-review exception belongs to the closing round alone: a text round is never written by
@@ -411,7 +414,7 @@ export async function run(name, argv, globals = {}) {
     // it — and a round it cannot copy is a refusal, never a door line: the frontmatter stays empty, so
     // an exit 0 would report a recording that did not happen. A draft is refused here rather than
     // moved: a recorded round on a draft would open a gate no round was let through.
-    if (scopeFlag !== undefined) {
+    if (scopeGiven) {
       if (status === 'draft') {
         throw draftRefusal(specName);
       }
@@ -423,7 +426,9 @@ export async function run(name, argv, globals = {}) {
         }
         throw error;
       }
-      const scope = scopePaths(scopeFlag);
+      const scope = scopeFlag !== undefined
+        ? scopePaths(scopeFlag)
+        : specificationScopePaths({ dir: spec.dir, files: spec.files, tree });
       const line = recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' });
       emitResult(out, json, { ...resultPayload(specName, kind, artifact), record: line.trim() }, line);
       return EXIT_OK;
@@ -452,7 +457,7 @@ export async function run(name, argv, globals = {}) {
     // door, and the merge gate reads the fields only once they are copied.
     const pending = unapprovedRound(spec.files.review);
     if (pending !== null) {
-      const fix = `speclevel review ${specName} --scope <paths>`;
+      const fix = `speclevel review ${specName} --scope`;
       emitResult(
         out,
         json,

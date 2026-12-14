@@ -336,16 +336,19 @@ cases("close refuses a specification its own check reports critical, with E_CLOS
     rmSync(dir, { recursive: true, force: true });
   }
 },
-  "close refuses a log with no closing round with E_CLOSE_NO_REVIEW": async () => {
+  "close writes the closing round itself from the last APPROVED text round": async () => {
   const dir = cleanProject({ review: review('spec-review', 'text') });
   try {
     const sink = capture();
-    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
-      assert.equal(error.code, 'E_CLOSE_NO_REVIEW');
-      assert.match(error.description, /run: speclevel close demo --self-review --reason <why>/);
-      return true;
-    });
-    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+    const code = await closeRun('close', ['demo'], { dir, out: sink.out });
+    assert.equal(code, 0, sink.lines.join(''));
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
+    const log = read(dir, 'specs/demo/review.md');
+    assert.match(log, /^## Round 3 \u2014 \d{4}-\d{2}-\d{2} \u2014 speclevel close$/m);
+    assert.match(log, /^- kind: close$/m);
+    assert.match(log, /^- reviewer: alex$/m);
+    assert.match(log, /^\*\*Verdict: APPROVED\*\* \u00b7 0 blockers$/m);
+    assert.equal(log.includes('- self-review:'), false, 'a plain close records no self-review reason');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -373,17 +376,13 @@ cases("close refuses a specification its own check reports critical, with E_CLOS
 
 
 cases("close refuses a closing review written by the last task's own author (+2)", {
-  "close refuses a closing review written by the last task's own author": async () => {
+  "close accepts an APPROVED closing round regardless of its author": async () => {
   const dir = cleanProject({ review: review('alex') });
   try {
     const sink = capture();
-    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
-      assert.equal(error.code, 'E_CLOSE_SELF_REVIEW');
-      assert.match(error.description, /alex/);
-      assert.match(error.description, /task 1/);
-      return true;
-    });
-    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+    const code = await closeRun('close', ['demo'], { dir, out: sink.out });
+    assert.equal(code, 0, sink.lines.join(''));
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -509,16 +508,13 @@ cases("a round with no kind reads text, and a closing round needs its reviewer (
     rmSync(dir, { recursive: true, force: true });
   }
 },
-  "a stamped round written by the author still refuses without --self-review": async () => {
+  "a stamped round written by the author closes without --self-review": async () => {
   const dir = cleanProject({ review: review('alex', 'close', 'one session') });
   try {
     const sink = capture();
-    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
-      assert.equal(error.code, 'E_CLOSE_SELF_REVIEW');
-      assert.match(error.description, /run: speclevel close demo --self-review --reason <why>/);
-      return true;
-    });
-    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+    const code = await closeRun('close', ['demo'], { dir, out: sink.out });
+    assert.equal(code, 0, sink.lines.join(''));
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -531,33 +527,22 @@ cases("a round with no kind reads text, and a closing round needs its reviewer (
 
 // The defect the cell measured: the printed advice named `review --close`, which that same call
 // refuses because the closing round already exists. Each line is invoked here as printed.
-cases("every printed run: line is a command the next call accepts (+2)", {
-  "every printed run: line is a command the next call accepts": async () => {
+cases("close closes from either state without a second review round (+2)", {
+  "close closes from either state without a second review round": async () => {
   const noRound = cleanProject({ review: review('spec-review', 'text') });
   try {
-    let tokens;
-    await assert.rejects(closeRun('close', ['demo'], { dir: noRound, out: () => {} }), (error) => {
-      assert.equal(error.code, 'E_CLOSE_NO_REVIEW');
-      tokens = printedRun(error.description);
-      return true;
-    });
-    const result = await invokePrinted(noRound, tokens);
-    assert.equal(result.code, 0, `"${tokens.join(' ')}" was refused`);
+    const result = await command(noRound, ['demo']);
+    assert.equal(result.code, 0, result.stdout);
     assert.match(read(noRound, 'specs/demo/review.md'), /^- kind: close$/m);
+    assert.match(read(noRound, 'specs/demo/intent.md'), /^status: done$/m);
   } finally {
     rmSync(noRound, { recursive: true, force: true });
   }
 
   const authorRound = cleanProject({ review: review('alex') });
   try {
-    let tokens;
-    await assert.rejects(closeRun('close', ['demo'], { dir: authorRound, out: () => {} }), (error) => {
-      assert.equal(error.code, 'E_CLOSE_SELF_REVIEW');
-      tokens = printedRun(error.description);
-      return true;
-    });
-    const result = await invokePrinted(authorRound, tokens);
-    assert.equal(result.code, 0, `"${tokens.join(' ')}" was refused`);
+    const result = await command(authorRound, ['demo']);
+    assert.equal(result.code, 0, result.stdout);
     assert.match(read(authorRound, 'specs/demo/intent.md'), /^status: done$/m);
   } finally {
     rmSync(authorRound, { recursive: true, force: true });

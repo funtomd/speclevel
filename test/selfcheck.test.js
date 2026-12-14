@@ -462,7 +462,7 @@ function status(dir) {
 
 
 
-test('the start and claim bundles print the contract an Inputs line names, and name the held ones when none is', () => {
+test('claim prints the contract an Inputs line names, and names the held ones when none is', () => {
   const dir = project();
   try {
     assert.equal(cli(dir, ['review', 'demo']).status, 0);
@@ -473,21 +473,18 @@ test('the start and claim bundles print the contract an Inputs line names, and n
 
     const started = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
     assert.equal(started.status, 0, started.stdout + started.stderr);
-    assert.match(started.stdout, /^## Contracts - specs\/demo\/contracts\/core\.md$/m, 'start prints the contract');
-    assert.match(started.stdout, /One command that prints an answer\./, 'the contract body is the file');
-    const note = 'no contract is named by this task; the specification holds contracts/core.md';
-    assert.ok(started.stdout.includes(note), 'the task that names none names what the specification holds');
+    assert.equal(started.stdout.includes('## Contracts -'), false, 'start prints no bundle');
 
     const claimed = cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1']);
     assert.equal(claimed.status, 0, claimed.stderr);
     assert.match(claimed.stdout, /^## Contracts - specs\/demo\/contracts\/core\.md$/m, 'claim prints the contract');
     assert.match(claimed.stdout, /One command that prints an answer\./);
 
+    const note = 'no contract is named by this task; the specification holds contracts/core.md';
     const unbound = cli(dir, ['claim', 'demo', '2', '--owner', 'agent-1']);
     assert.equal(unbound.status, 0, unbound.stderr);
     const held = `## Contracts - specs/demo/contracts/\n\n${note}`;
-    assert.ok(started.stdout.includes(held), 'start prints the heading over the held contracts');
-    assert.ok(unbound.stdout.includes(held), 'claim prints the same two lines, byte for byte');
+    assert.ok(unbound.stdout.includes(held), 'claim prints the heading over the held contracts');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

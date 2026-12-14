@@ -518,23 +518,22 @@ function joinList(values) {
   return values.length === 0 ? 'none' : values.join(', ');
 }
 
-// One row of the text batch: the title at column 0, the three lines at two spaces, the bundle
-// marker, the bundle verbatim and the claim line that ends the row (contracts/cli.md).
-function renderRow({ slug, row, task, bundleText }) {
+// One row of the text batch: the title at column 0, the three lines at two spaces and the claim
+// line that ends the row and names the next command. The bundle is `claim`'s to print once, so the
+// batch carries the task list, the wave and the next command without repeating it.
+function renderRow({ slug, row, task }) {
   return [
     `${row.number}. ${row.title}`,
     `  Files: ${joinList(task.files)}`,
     `  Outputs: ${joinList(task.outputs)}`,
     `  Inputs: ${joinList(task.inputs)}`,
-    '  bundle:',
-    bundleText,
     `  claim: speclevel claim ${slug} ${row.number}`,
   ].join('\n');
 }
 
 // The whole batch after the transition line: the header, one blank line and the rows separated by
 // blank lines, or the one line that says nothing is ready.
-function renderBatch({ slug, from, wave, rows, tasks, bundles }) {
+function renderBatch({ slug, from, wave, rows, tasks }) {
   const lines = [`${slug}: ${from} -> in-progress`];
   if (rows.length === 0) {
     lines.push('no task is ready to claim');
@@ -545,7 +544,6 @@ function renderBatch({ slug, from, wave, rows, tasks, bundles }) {
     slug,
     row,
     task: tasks.get(row.number),
-    bundleText: bundles.get(row.number),
   }));
   lines.push(rendered.join('\n\n'));
   return `${lines.join('\n')}\n`;
@@ -712,18 +710,18 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, confi
 
   const taskText = readIfExists(tasksFile);
   const { wave, rows } = batchRows(plan);
-  const bundles = new Map();
-  for (const row of rows) {
-    bundles.set(row.number, bundleFor({
-      specAbsolute: spec.absolute,
-      specDirRelative: spec.relative,
-      slug: wanted.specName,
-      task: plan.items.get(row.number),
-      taskText,
-    }));
-  }
 
   if (json) {
+    const bundles = new Map();
+    for (const row of rows) {
+      bundles.set(row.number, bundleFor({
+        specAbsolute: spec.absolute,
+        specDirRelative: spec.relative,
+        slug: wanted.specName,
+        task: plan.items.get(row.number),
+        taskText,
+      }));
+    }
     const payload = startPayload({
       slug: wanted.specName,
       branch: wanted.branch,
@@ -738,19 +736,12 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, confi
     return EXIT_OK;
   }
 
-  const rendered = new Map();
-  for (const [number, payload] of bundles) {
-    const text = renderBundle(payload);
-    rendered.set(number, text.endsWith('\n') ? text.slice(0, -1) : text);
-  }
-
   out(renderBatch({
     slug: wanted.specName,
     from: result.from,
     wave,
     rows,
     tasks: plan.items,
-    bundles: rendered,
   }));
   return EXIT_OK;
 }

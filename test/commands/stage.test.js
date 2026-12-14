@@ -87,6 +87,8 @@ function lightProject({ stages = {}, status = 'in-progress' } = {}) {
 
 # Brief: keep the query string
 
+State: open
+
 ## Behaviour
 
 A moved page keeps its query string.
@@ -94,6 +96,16 @@ A moved page keeps its query string.
 ## Acceptance
 
 1. WHEN a request carries a query string THE REDIRECT SHALL keep it (check: test/link.test.js).
+
+## Out of Scope
+
+Nothing beyond the redirect.
+
+## Verification
+
+\`\`\`bash
+npm test
+\`\`\`
 `;
   write(dir, 'specs/demo/brief.md', brief);
   write(dir, 'specs/demo/tasks.md', '# Tasks: demo\n\n- [ ] 1. Keep it\n  - Files: `src/link.js`\n  - Outputs: `src/link.js`\n  - Inputs: none\n  - _Type: backend_\n  - _Requirements: 1.1_\n  - _Tests: yes_\n');
@@ -190,11 +202,23 @@ cases("the table for a fresh heavy specification names all six stages in order a
 },
 });
 
-cases("--agent refuses without a matching round, refuses out of order, and records with one (+3)", {
-  "--agent refuses without a matching round": async () => {
+cases("--agent records on a clean stage check without a round, refuses out of order, and records with one (+3)", {
+  "--agent records on a clean stage check without a round": async () => {
   const dir = heavyProject({ status: 'draft' });
   try {
-    await rejectsStage(dir, ['demo', 'intent', '--agent'], 'E_STAGE_NO_ROUND', /stage:intent/);
+    const { code, stdout } = await stage(dir, ['demo', 'intent', '--agent']);
+    assert.equal(code, 0, stdout);
+    assert.match(read(dir, 'specs/demo/intent.md'), /^stage-intent: agent$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "--agent refuses when the stage check reports a critical finding": async () => {
+  const dir = heavyProject({ status: 'draft' });
+  try {
+    const intentPath = path.join(dir, 'specs', 'demo', 'intent.md');
+    writeFileSync(intentPath, `${readFileSync(intentPath, 'utf8')}\nNEEDS CLARIFICATION: name the caller.\n`);
+    await rejectsStage(dir, ['demo', 'intent', '--agent'], 'E_STAGE_CHECK', /INTENT_PLACEHOLDER/);
     assert.equal(read(dir, 'specs/demo/intent.md').includes('stage-intent:'), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -209,7 +233,7 @@ cases("--agent refuses without a matching round, refuses out of order, and recor
     rmSync(dir, { recursive: true, force: true });
   }
 },
-  "--agent records with a matching round and refuses when already human": async () => {
+  "--agent still accepts a stage round when present and refuses when already human": async () => {
   const dir = heavyProject({ status: 'draft' });
   write(dir, 'specs/demo/review.md', stageRound('intent'));
   try {
@@ -403,7 +427,7 @@ cases("a light specification has its four stages and the same verbs work (+2)", 
 },
 });
 
-test('the bundle prints source first for context and start, and nothing extra when source is absent', async () => {
+test('start prints the task list without the bundle and context prints source first', async () => {
   const stages = Object.fromEntries(HEAVY_STAGES.map((name) => [name, 'human']));
   const dir = heavyProject({ status: 'approved', stages });
   const intentPath = path.join(dir, 'specs', 'demo', 'intent.md');
@@ -417,9 +441,10 @@ test('the bundle prints source first for context and start, and nothing extra wh
     const startedCode = await transitionRun('start', ['demo', '--branch', 'feature/demo'], { dir, out: started.out });
     assert.equal(startedCode, 0, started.lines.join(''));
     const startText = started.lines.join('');
-    assert.ok(startText.includes(source), 'start prints the request');
-    assert.ok(startText.indexOf(source) < startText.indexOf('## Requirements -'), 'the request comes before the requirements');
-    assert.match(startText, /^## Request - specs\/demo\/intent\.md$/m);
+    assert.match(startText, /^wave \d+ \u00b7 \d+ open$/m);
+    assert.match(startText, /^1\. /m);
+    assert.match(startText, /^  claim: speclevel claim demo 1$/m);
+    assert.equal(startText.includes('## Request -'), false, 'start prints no bundle');
 
     const outFile = path.join(dir, 'bundle.md');
     const ctxCaptured = capture();

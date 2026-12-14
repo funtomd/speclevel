@@ -42,6 +42,13 @@ function marks(findings) {
   return findings.map((finding) => `${finding.code}@${finding.line}`);
 }
 
+test('a counted set with a frozen claim and no binding is one combined finding', () => {
+  const findings = run('The report settles three names and the set is frozen.');
+  assert.deepEqual(marks(findings), ['SET_UNVALUED@1']);
+  assert.match(findings[0].message, /names no values/);
+  assert.match(findings[0].message, /closed set with no binding/);
+});
+
 cases("a frozen claim fires once at its paragraph start and a span silences it (+2)", {
   "a frozen claim fires once at its paragraph start and a span silences it": () => {
   assert.deepEqual(

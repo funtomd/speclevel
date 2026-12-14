@@ -882,9 +882,11 @@ export function checkConstitution(options = {}) {
 
   const known = new Set(rules.map((rule) => String(rule.number)));
   const answered = new Set();
+  const entryFindings = [];
+  let validAnswers = 0;
   for (const entry of section.entries) {
     if (!known.has(entry.number)) {
-      findings.push(
+      entryFindings.push(
         makeFinding(
           'CONSTITUTION_UNANSWERED',
           file,
@@ -900,9 +902,10 @@ export function checkConstitution(options = {}) {
     answered.add(entry.number);
     const templateWaiver = entry.waived && TEMPLATE_PLACEHOLDER.test(entry.reason);
     if (entry.pass || (entry.waived && entry.reason !== '' && !templateWaiver)) {
+      validAnswers += 1;
       continue;
     }
-    findings.push(
+    entryFindings.push(
       makeFinding(
         'CONSTITUTION_UNANSWERED',
         file,
@@ -916,6 +919,20 @@ export function checkConstitution(options = {}) {
     );
   }
 
+  // A section nobody has written yet is one finding naming the block, not one line per rule.
+  if (validAnswers === 0) {
+    const ids = required.map((rule) => String(rule.number)).join(', ');
+    return [
+      makeFinding(
+        'CONSTITUTION_UNANSWERED',
+        file,
+        section.line,
+        `the Constitution Check section is not written yet; answer rules ${ids} with "pass" or "waived: <reason>"`,
+      ),
+    ];
+  }
+
+  findings.push(...entryFindings);
   for (const rule of required) {
     if (!answered.has(String(rule.number))) {
       findings.push(

@@ -7,8 +7,8 @@ Sources: `src/commands/close.js`, `src/commands/transition.js`, `src/lifecycle.j
 
 `close` is the specification-level counterpart of `done`. It runs three mechanical checks and three
 review checks, in this order, and refuses before writing a single byte. Five of them print a line of
-their own; the closing verdict is the sixth gate and is refused with its own code before the reviewer
-comparison.
+their own; a closing round already present must carry an `APPROVED` verdict, and `close` writes the
+round itself when none exists.
 
 ```mermaid
 flowchart TD
@@ -18,13 +18,12 @@ flowchart TD
   EV -->|"no"| R2["E_CLOSE_NO_EVIDENCE"]
   EV -->|"yes"| CK{"check reports 0 critical?"}
   CK -->|"no"| R3["E_CLOSE_CHECK: names the first critical file and line"]
-  CK -->|"yes"| RV{"review.md holds a round of kind close with a reviewer?"}
-  RV -->|"no"| R4["E_CLOSE_NO_REVIEW: close spec --self-review --reason <why>"]
+  CK -->|"yes"| RV{"review.md holds a round of kind close?"}
+  RV -->|"no"| WR["Write the closing round from the last APPROVED text round"]
   RV -->|"yes"| VD{"The closing round's verdict is APPROVED?"}
   VD -->|"no"| R5["E_CLOSE_VERDICT: /speclevel-review spec"]
-  VD -->|"yes"| SR{"That reviewer is someone other than the owner of the highest done task?"}
-  SR -->|"no"| R6["E_CLOSE_SELF_REVIEW: close spec --self-review --reason <why>"]
-  SR -->|"yes"| D["Write status done and print the five lines"]
+  VD -->|"yes"| D["Write status done and print the five lines"]
+  WR --> D
 ```
 
 A manual task is closed by a person editing its marker: no verb may claim, complete or release a
@@ -33,12 +32,12 @@ reviewer (`kind: close`) and carry an `APPROVED` verdict; a closing round withou
 with `CHANGES REQUESTED` or `BLOCKED`, proves nothing and does not count.
 
 The order matters: nobody is asked to commission a review of a specification that still has open
-tasks. When no second reviewer exists, `close <spec> --self-review --reason "<why>"` closes the
-specification and records the reason in the closing round, and `check --strict` fails on that record.
-A specification with no closing round at all gets the round written by that same call - kind `close`,
-the last done task's owner as its reviewer, the reason as its stamp, the verdict the flag stands for -
-so one command closes from either state, and `close` without the flag refuses with the advice that
-names it.
+tasks. A specification with no closing round at all gets the round written by `close` itself - kind
+`close`, the last done task's owner as its reviewer, and an APPROVED verdict from the last APPROVED
+text round plus the mechanical facts - so one command closes. When no second reviewer exists,
+`close <spec> --self-review --reason "<why>"` records the reason as the round's stamp, and
+`check --strict` fails on that record. A project that wants the closing read can still write the
+closing round through `review --close`.
 
 ## 6.2 `ship`: the commit, and nothing else
 

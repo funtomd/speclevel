@@ -1086,12 +1086,22 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     ));
   }
 
+  const unique = [];
+  const seenFindings = new Set();
+  for (const finding of Array.isArray(findings) ? findings : []) {
+    const key = [finding.code, finding.file, finding.line ?? '', finding.message].join('\u0000');
+    if (!seenFindings.has(key)) {
+      seenFindings.add(key);
+      unique.push(finding);
+    }
+  }
+
   return {
     spec: specDir,
     status,
     lane,
     validated: true,
-    findings: Array.isArray(findings) ? findings : [],
+    findings: unique,
     tasks,
   };
 }

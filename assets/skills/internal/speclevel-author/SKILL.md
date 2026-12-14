@@ -24,27 +24,28 @@ lane, in order:
 speclevel new <slug>
 speclevel spec <slug>                        # write one stage of the artifact, then check it
 speclevel check --stage intent specs/<slug>  # validate only that stage's material
-speclevel stage <slug> intent --agent        # record the agent review of that stage
+speclevel stage <slug> intent --agent        # record the stage when that check has no critical
 speclevel check --stage requirements specs/<slug>
-speclevel stage <slug> requirements --agent  # after review.md holds a round kind: stage:requirements
+speclevel stage <slug> requirements --agent  # the mechanical gate, no review round required
 speclevel stage <slug> requirements --human --note "<why>"   # the human checkpoint
 speclevel status <slug> grilled              # or `review` below, which opens the same gate itself
-speclevel review <slug>                      # the reviewing agent writes the round
+speclevel review <slug>                      # the reviewing agent writes one whole-specification round
 speclevel start <slug> --branch <branch>
 speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
 speclevel done <slug> <task>
-speclevel review <slug> --close --owner <name>  # the closing round, once every task is done
+speclevel review <slug> --close --owner <name>  # optional closing round, once every task is done
 speclevel close <slug>                       # after the last task
 ```
 
-The stage walk replaces the single author-everything pass with one stage at a time: author one
-stage, run `check --stage <name>`, ask the agent review for that stage (a round of kind
-`stage:<name>` with zero blockers), wait for the human on `requirements` (or on every stage under
-`"stages": "walk"`), then move to the next stage with `speclevel stage <slug> <name> --agent`.
-**The human's approval is what opens the next step** - the tool refuses `--agent` for a later stage
-until the earlier stage has reached its level - and that is why the number of fix rounds falls: a
-wrong criterion is caught and approved while it is still one stage, before anything is built on it.
-The light lane walks its own four stages (`intent`, `requirements`, `clarify`, `tasks`) the same way.
+The stages are an authoring and gate order, not a model pass: author one stage, run
+`check --stage <name>`, record `stage <slug> <name> --agent` when that check reports no critical,
+wait for the human on `requirements` (or on every stage under `"stages": "walk"`), then move to the
+next stage. **The human signs `requirements` and that approval opens the next step** - the tool
+refuses `--agent` for a later stage until the earlier stage has reached its level. The agent's
+semantic review is one walk over the complete specification before `start`, never one per stage: a
+stage round (`kind: stage:<name>`) is still accepted when a project writes one, but a stage needs no
+round of its own. The light lane walks its own four stages (`intent`, `requirements`, `clarify`,
+`tasks`) the same way.
 
 `status <slug> grilled` is the explicit step that opens the text gate; `review` opens the same state
 itself when the specification is still a `draft`, under the same grill lock, so a loop that runs
@@ -52,12 +53,15 @@ itself when the specification is still a `draft`, under the same grill lock, so 
 later answers `<slug>: already grilled` and writes nothing. The two paths reach one state; they differ
 only in whether the author names the move.
 
+Only a critical reopens an edit round; a warn is recorded and read, not chased, unless `--strict`
+says otherwise.
+
 The light lane runs the same loop at its own weight: `speclevel new <slug> --kind light`, then
 `speclevel task <slug>` or `speclevel fix <slug>` writes the brief and its plan, and the same
 `check --all`, `status <slug> grilled` or `review`, `start`, per task `claim --next` then work then
-`done`, and `review --close` then `close <slug>` after the last task. When no second reviewer exists,
-`close <slug> --self-review --reason "<why>"` closes the specification in one call and records the
-reason.
+`done`, and `close <slug>` after the last task. The closing round is written by `close` itself from
+the last APPROVED text round; when no second reviewer exists,
+`close <slug> --self-review --reason "<why>"` records the reason in one call.
 
 Three verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `check`
 runs only as `check --all`, never per block and never as a substitute for reading a finding, and the
@@ -196,8 +200,9 @@ counted.
 ## A worked loop
 
 The library's one loop is `new`, author every block, `check --all`, `review` (the agent writes the
-round), `start`, then per task `claim` (prints the bundle), work and `done`. This skill writes every
-block and runs the one check; the review and execution skills take it from there.
+round), `start`, then per task `claim` (prints the bundle), work and `done`. `start` prints the task
+list, the wave and the next command; `claim` prints the bundle once. This skill writes every block
+and runs the one check; the review and execution skills take it from there.
 
 The heavy lane: one command to open the skeleton, one to open the author, then one whole-specification
 check, run once, when all blocks are written:

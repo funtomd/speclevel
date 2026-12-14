@@ -603,10 +603,11 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
           strict,
         },
       });
-      const findings = [
-        ...result.report.checked.flatMap((entry) => entry.findings),
-        ...result.report.global,
-      ];
+      const findings = result.report.checked.flatMap((entry) => entry.findings);
+      // A specification-scoped run reports findings about that specification only; project-level
+      // findings stay on a project-scoped run (`check specs`).
+      result.report.global = [];
+      summarize(result.report);
       return { ...result, findings };
     });
     if (json) {
