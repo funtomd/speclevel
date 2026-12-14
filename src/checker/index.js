@@ -38,7 +38,7 @@ import { checkExplore, scanMisplacedExplore } from './explore.js';
 import { discoverSpecs, isSpecDir, normalizeSpecsDir, primaryArtifact, readSpecFiles, specStatus } from './discover.js';
 import { scanLocations } from './location.js';
 import { checkRefs } from './refs.js';
-import { checkPrinciples, checkConstitution, parseRules } from './principles.js';
+import { checkPrinciples, checkPrincipleScopes, checkConstitution, parseRules } from './principles.js';
 import { checkIntent, parseRequirements } from './intent.js';
 import { countTotals, checkDerived } from './derived.js';
 import { checkLifecycle, checkAttestation } from './lifecycle.js';
@@ -645,11 +645,18 @@ function runOne(name, context) {
       // the one checker entry carries them: a specification with no recorded scope reports nothing
       // here, and the merge gate's `GATE_NOT_APPROVED` owns the absence of a record.
       return [
-        ...checkReview({ text: files.review }),
+        ...checkReview({ text: files.review, strict: context.strict === true }),
         ...checkRecord({ dir, files, tree }),
       ];
     case 'principles':
-      return checkPrinciples({ text: principlesText, file: 'principles.md', tree });
+      // The register's one warning waits for approval; a spec-scoped run judges one specification, so
+      // its own state is what the register waits for.
+      return checkPrinciples({
+        text: principlesText,
+        file: 'principles.md',
+        tree,
+        statuses: context.status === null || context.status === undefined ? [] : [context.status],
+      });
     case 'derived':
       return checkDerived({
         texts: artifactEntries,
@@ -703,6 +710,8 @@ function runOne(name, context) {
           : amendmentEntries.filter((entry) => entry.file === context.amendmentFile),
         currentRevision: revisionOf(context.primary.text),
         taskNumbers: new Set(taskSet.order.map(String)),
+        status: context.status,
+        intent: files.intent ?? null,
       });
       // The register is the family's second grammar and lives in a subdirectory its amendment reader
       // never descends into, so the family's own dispatch reads it here: `--only=amendments` reads
@@ -1012,6 +1021,8 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     contractFile: artifact === 'contracts' ? file : null,
     amendmentFile: artifact === 'amendments' ? file : null,
     specNames: Array.isArray(opts.specNames) ? opts.specNames : null,
+    // The `--strict` switch, read by the one checker with a finding to escalate (`REVIEW_SELF_CLOSED`).
+    strict: opts.strict === true,
   };
 
   let findings;
@@ -1030,6 +1041,14 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       file: 'tasks.md',
       principles: principlesText,
       lane,
+    }));
+    // A rule's `Scope:` is judged against the paths this specification's tasks name: a scope that
+    // matches nothing is a rule filtered out of every task here, and a register whose rules carry no
+    // scope, or a specification whose plan has no tasks, reports nothing.
+    findings.push(...checkPrincipleScopes({
+      principles: principlesText,
+      tasks: taskSet.items,
+      file: 'principles.md',
     }));
     // The exploration link is a property of the specification, judged on the full run only; an
     // incremental run stays one checker and one `subset`.
@@ -1144,12 +1163,15 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
   // The project-level bucket. A plain run reports the outside-root scan, the
   // repository principles and, when asked, the source references; an incremental
   // run reports only its own artifact, so `principles` is the one project-level
-  // checker it can name.
+  // checker it can name. The register's one warning is a project-level finding that
+  // waits for approval, so the checker receives the states of the specifications
+  // this run judged and says nothing before one of them is `approved`.
+  const statuses = specs.map((spec) => spec.status);
   if (artifact === 'principles') {
-    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree }));
+    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses }));
   } else if (artifact === null) {
     addGlobalFindings(report, scanLocations(tree, { specsDir }));
-    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree }));
+    addGlobalFindings(report, checkPrinciples({ text: readText(tree, 'principles.md'), file: 'principles.md', tree, statuses }));
     // The installed surface is the project's, not one specification's: the files an install leaves in
     // the project root are judged once and land in the project-wide bucket (`contracts/cli.md`).
     addGlobalFindings(report, checkAssets({ tree }));
@@ -1195,6 +1217,7 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           lanes: opts.lanes,
           bundledLanes: opts.bundledLanes,
           defaultWorkflow: opts.defaultWorkflow,
+          strict: opts.strict === true,
         },
       });
       addSpecResult(report, spec.dir, result.findings, {

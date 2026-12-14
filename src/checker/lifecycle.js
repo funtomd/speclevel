@@ -240,6 +240,21 @@ export function checkLifecycle(options = {}) {
     );
   }
 
+  // `source:` holds the request the specification was written from, so a later reader compares a
+  // criterion against the words it answers. The field is context, not a gate: a specification
+  // written before it existed carries no field and reports nothing, while a field an author left
+  // empty is a placeholder.
+  if (Object.hasOwn(fields, 'source') && fields.source === '') {
+    findings.push(
+      makeFinding(
+        'SOURCE_MISSING',
+        file,
+        lineOf('source'),
+        'the "source" field is empty; paste the request it was written from, verbatim',
+      ),
+    );
+  }
+
   const doneTasks = driftTaskCount(status, tasks);
   if (doneTasks !== null) {
     findings.push(

@@ -30,6 +30,7 @@ test('a plain task parses every default field', () => {
     files: [],
     outputs: [],
     inputs: [],
+    modifies: [],
     blockedBy: { ids: [], malformed: [] },
     type: null,
     tests: null,
@@ -37,6 +38,23 @@ test('a plain task parses every default field', () => {
     title: 'Imperative title',
     line: 12,
   });
+});
+
+test('a task block reads `Modifies:` as the paths it changes rather than creates', () => {
+  const ticked = parseTaskLine(
+    '- [ ] 8. Rework the reader\n  - Outputs: `src/a.js`, `src/b.js`\n  - Modifies: `src/a.js`',
+    1,
+  );
+  assert.deepEqual(ticked.modifies, ['src/a.js']);
+  assert.deepEqual(ticked.outputs, ['src/a.js', 'src/b.js']);
+
+  // The plain comma-separated form reads the same way, so a list without backticks is not lost.
+  const plain = parseTaskLine('- [ ] 9. Rework\n  - Modifies: src/a.js, src/b.js', 1);
+  assert.deepEqual(plain.modifies, ['src/a.js', 'src/b.js']);
+
+  // The word `none`, and the absent line, both declare that the task only creates.
+  assert.deepEqual(parseTaskLine('- [ ] 10. Create\n  - Modifies: none', 1).modifies, []);
+  assert.deepEqual(parseTaskLine('- [ ] 11. Create', 1).modifies, []);
 });
 
 test('the number stays a string of digits', () => {

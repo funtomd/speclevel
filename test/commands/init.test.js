@@ -26,6 +26,7 @@ import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 import { readAssetText, run, withLf } from '../../src/commands/init.js';
+import { AGENTS } from '../../src/agents/conventions.js';
 
 const CLI = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
 const ASSET = (relativePath) => readFileSync(new URL(`../../assets/${relativePath}`, import.meta.url));
@@ -92,6 +93,7 @@ const IGNORE_BLOCK = [
   '# speclevel: start',
   'specs/*/.run.json',
   'specs/*/.run.jsonl',
+  '.speclevel/history.jsonl',
   '# speclevel: end',
 ].join('\n');
 
@@ -163,9 +165,10 @@ function isReport(line) {
   return line.startsWith('found ') || line.startsWith('forced ') || line === NOTHING_FOUND;
 }
 
+// The plan's own lines: the report lines and the machine's notes are not part of it.
 function planned(result) {
   return lines(result)
-    .filter((line) => !isReport(line))
+    .filter((line) => !isReport(line) && !line.startsWith('note: '))
     .map((line) => line.replace(/^plan: /, '').split(' ').slice(1).join(' '));
 }
 
@@ -274,7 +277,12 @@ test('the block carries the install line only while the command is missing', () 
     assert.equal(missing.status, 0, missing.stderr);
     const block = () => readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
     assert.ok(block().includes('npm i -g speclevel'), 'the block names the missing command');
-    assert.match(missing.stderr, /npm i -g speclevel/, 'the report names the missing command too');
+    assert.match(
+      lines(missing).join('\n'),
+      /^note: the speclevel command is not installed/m,
+      'the report names the missing command too, on the result stream',
+    );
+    assert.equal(missing.stderr, '', 'a note about the machine is not a fault on stderr');
 
     // The line follows the fact: the same project, run with the command on PATH, loses it.
     const present = runInit(dir);
@@ -525,8 +533,8 @@ test('a project initialised this way reports no PRINCIPLES_MISSING', () => {
     const report = JSON.parse(checked.stdout).report;
     assert.deepEqual(
       [...new Set(report.global.map((finding) => finding.code))],
-      ['PRINCIPLE_PLACEHOLDER'],
-      'the skeleton is a valid register with its placeholders still in place',
+      [],
+      'a project with no approved specification reads clean, because the register warning waits for approval',
     );
 
     // The same run reports the finding when the file is gone, so the assertion above has a subject.
@@ -1088,6 +1096,22 @@ test('--json prints one result object carrying the same plan', () => {
   }
 });
 
+// The result stream is the payload alone, so a machine note is left out of both streams rather than
+// written where a shell would report it as a failure.
+test('--json prints the payload alone and leaves the machine note off both streams for a host without commands', () => {
+  const dir = project();
+  try {
+    const result = runInit(dir, ['--agent=codex', '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    const printed = lines(result);
+    assert.equal(printed.length, 1, 'the payload is the only line');
+    assert.equal(JSON.parse(printed[0]).event, 'result');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('an invalid existing config is E_CONFIG and nothing is written', () => {
   const dir = project();
   try {
@@ -1434,10 +1458,53 @@ test('--agent=codex writes no command file and prints the $speclevel form', () =
     );
     assert.equal(existsSync(path.join(dir, '.codex', 'commands')), false);
     assert.match(
-      result.stderr,
+      lines(result).join('\n'),
       /^note: codex has no slash commands; invoke the entry skill as `\$speclevel`/m,
       'the invocation form is explained instead',
     );
+    assert.equal(result.stderr, '', 'the explanation is a result line, not a fault');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A host without a command directory is a fact about that host, not a failed run: the note travels on
+// stdout once, because a shell reports a native command's stderr write as a failure even at exit 0.
+test('init exits 0 and explains the invocation once for every host with no command directory', () => {
+  const hosts = AGENTS.filter((row) => row.commandsDir === null);
+  assert.ok(hosts.length > 0, 'the table carries at least one host without a command directory');
+  for (const row of hosts) {
+    const dir = project();
+    try {
+      const result = runInit(dir, [`--agent=${row.id}`]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stderr, '', `${row.id}: the note is not a fault on stderr`);
+      assert.equal(
+        lines(result).filter((line) => line.startsWith(`note: ${row.id} has no slash commands`)).length,
+        1,
+        `${row.id}: the note appears once, on the result stream`,
+      );
+      assert.ok(
+        existsSync(path.join(dir, row.skillsDir, 'speclevel', 'SKILL.md')),
+        `${row.id}: the entry skill it points at is written`,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+// A real fault keeps exiting non-zero: a directory where a planned file belongs cannot be read or
+// replaced, so the run stops with E_IO before writing anything.
+test('a genuine I/O fault still exits non-zero and writes nothing', () => {
+  const dir = project();
+  try {
+    mkdirSync(path.join(dir, '.gitignore'));
+    const result = runInit(dir);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /^E_IO: /);
+    assert.equal(result.stdout, '');
+    assert.equal(existsSync(path.join(dir, 'AGENTS.md')), false, 'the run wrote nothing');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -44,6 +44,35 @@ function isContractRef(target) {
   return name !== '.' && name !== '..';
 }
 
+// A contract one of the task's lines names, as the specification-relative path the bundle reads:
+// `contracts/<name>.md` as written, or rooted at the project (`specs/<spec>/contracts/<name>.md`), the
+// same two spellings the scope comparison accepts. Anything else names no contract of this unit.
+export function contractRefOf(target, specDir) {
+  const raw = asText(target).replace(/\\/g, '/').replace(/^\.\//, '');
+  const dir = normalizeDir(specDir);
+  const at = dir === '' ? -1 : raw.indexOf(`${dir}/`);
+  const path = at === -1 ? raw : raw.slice(at + dir.length + 1);
+  return isContractRef(path) ? path : null;
+}
+
+// The contracts a task names, on its `Files:` line and on its `Inputs:` line - both are paths it
+// reads, so both count - in the order it names them and without duplicates. The one rule the bundle
+// builders of `context`, `claim` and `start` all read a task's contracts by.
+export function taskContractRefs(task, specDir) {
+  const named = [
+    ...(task && Array.isArray(task.files) ? task.files : []),
+    ...(task && Array.isArray(task.inputs) ? task.inputs : []),
+  ];
+  const refs = [];
+  for (const target of named) {
+    const ref = contractRefOf(target, specDir);
+    if (ref !== null && !refs.includes(ref)) {
+      refs.push(ref);
+    }
+  }
+  return refs;
+}
+
 // The task's own lines `block.start..block.end`, 1-based and inclusive, as one
 // LF-normalised string.
 function taskBlockText(taskText, task) {
@@ -100,45 +129,74 @@ function taskBlockWithEvidence(blockText, evidence) {
   return out.join('\n');
 }
 
-// The requirement numbers a task names. `4.1` selects block 4 and a bare `3`
-// selects block 3, so the integer before the first dot is the identity.
-function requirementNumbers(blockText, task) {
-  const numbers = new Set();
+// The task's own `_Requirements:` references, keyed by the requirement each names: a reference that
+// carries a criterion number (`4.2`) means that one criterion, and a bare `4` means the whole
+// requirement with every criterion it holds. A block with no `_Requirements:` line falls back to the
+// refs the marker reader parsed, under the same rule.
+function requirementSelection(blockText, task) {
+  const selection = new Map();
+  const add = (ref) => {
+    const match = /^(\d+)(?:\.(\d+)[a-z]?)?$/.exec(String(ref).trim());
+    if (match === null) {
+      return;
+    }
+    if (match[2] === undefined) {
+      selection.set(match[1], null);
+      return;
+    }
+    const known = selection.get(match[1]);
+    if (known === null) {
+      return;
+    }
+    if (known === undefined) {
+      selection.set(match[1], new Set([match[2]]));
+    } else {
+      known.add(match[2]);
+    }
+  };
   for (const raw of splitLines(blockText)) {
     const match = REQUIREMENTS_FIELD.exec(stripCr(raw));
     if (match === null) {
       continue;
     }
-    const value = match[1].trim().replace(/_$/, '');
-    for (const part of value.split(',')) {
-      const number = /^\s*(\d+)/.exec(part);
-      if (number !== null) {
-        numbers.add(number[1]);
-      }
+    for (const part of match[1].trim().replace(/_$/, '').split(',')) {
+      add(part);
     }
   }
-  if (numbers.size === 0 && task && Array.isArray(task.refs)) {
+  if (selection.size === 0 && task && Array.isArray(task.refs)) {
     for (const ref of task.refs) {
-      const number = /^(\d+)/.exec(String(ref));
-      if (number !== null) {
-        numbers.add(number[1]);
-      }
+      add(ref);
     }
   }
-  return numbers;
+  return selection;
+}
+
+// The list number a criterion line carries, or null when the line is not a numbered criterion.
+function criterionNumber(line) {
+  const match = /^\s*(\d+)\.\s+\S/.exec(line);
+  return match === null ? null : match[1];
 }
 
 // Every selected `### Requirement N:` block, cut from its heading to the next
-// `### ` or `## ` heading, with its acceptance criteria unchanged.
-function selectRequirements(intentText, numbers) {
-  if (numbers.size === 0) {
+// `### ` or `## ` heading, with its acceptance criteria unchanged. A requirement the task names by
+// a criterion keeps only the criteria it names in the body and in `checks`; the whole block is kept
+// when the reference is bare, so a task never carries a criterion of another task's work.
+function selectRequirements(intentText, selection) {
+  if (selection.size === 0) {
     return [];
   }
   const { requirements } = parseRequirements(intentText);
   const lines = splitLines(intentText);
   const selected = [];
   for (const requirement of requirements) {
-    if (!numbers.has(String(requirement.number))) {
+    if (!selection.has(String(requirement.number))) {
+      continue;
+    }
+    const wanted = selection.get(String(requirement.number));
+    const criteria = wanted === null
+      ? requirement.criteria
+      : requirement.criteria.filter((criterion) => wanted.has(criterionNumber(criterion.text)));
+    if (wanted !== null && criteria.length === 0) {
       continue;
     }
     const start = requirement.line - 1;
@@ -150,12 +208,16 @@ function selectRequirements(intentText, numbers) {
         break;
       }
     }
-    const text = lines
-      .slice(start, end)
-      .map(stripCr)
+    const body = lines.slice(start, end).map(stripCr);
+    const text = (wanted === null
+      ? body
+      : body.filter((line) => {
+        const number = criterionNumber(line);
+        return number === null || wanted.has(number);
+      }))
       .join('\n')
       .replace(/\s+$/, '');
-    const checks = requirement.criteria.map((criterion) => criterion.checkRef).filter(Boolean);
+    const checks = criteria.map((criterion) => criterion.checkRef).filter(Boolean);
     selected.push({ heading: `Requirement ${requirement.number}: ${requirement.title}`, text, checks });
   }
   return selected;
@@ -217,24 +279,29 @@ function selectCommands(architectureText, title) {
 }
 
 // The contracts the task names: existing ones verbatim, and the names of those
-// that are absent so the section can say so instead of refusing.
-function selectContracts(files, contractTexts) {
+// that are absent so the section can say so instead of refusing. A task names a contract on its
+// `Files:` line or on its `Inputs:` line, and both are paths it reads, so both count.
+function selectContracts(files, contractTexts, specDir) {
   const byPath = new Map();
   for (const entry of contractTexts) {
     if (entry && typeof entry.path === 'string') {
-      byPath.set(entry.path, asText(entry.text));
+      const ref = contractRefOf(entry.path, specDir);
+      if (ref !== null) {
+        byPath.set(ref, asText(entry.text));
+      }
     }
   }
   const included = [];
   const absent = [];
   for (const target of files) {
-    if (!isContractRef(target)) {
+    const ref = contractRefOf(target, specDir);
+    if (ref === null) {
       continue;
     }
-    if (byPath.has(target)) {
-      included.push({ path: target, text: byPath.get(target) });
+    if (byPath.has(ref)) {
+      included.push({ path: ref, text: byPath.get(ref) });
     } else {
-      absent.push(target);
+      absent.push(ref);
     }
   }
   return { included, absent };
@@ -265,7 +332,7 @@ function renderVerification(commands, checks) {
 
 // The five section descriptors, in contract order. `body` empty means the
 // section has nothing to show and `note` stands in for it.
-function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks }) {
+function buildSections({ specDir, requirementBlocks, architecture, contracts, blockText, commands, checks, verificationSource }) {
   const at = (name) => (specDir === '' ? name : `${specDir}/${name}`);
   const requirementBody = requirementBlocks.map((block) => block.text).filter(Boolean).join('\n\n');
   const architectureBody = architecture.map((section) => section.text).filter(Boolean).join('\n\n');
@@ -317,7 +384,7 @@ function buildSections({ specDir, requirementBlocks, architecture, contracts, bl
     {
       key: 'verification',
       title: 'Verification',
-      source: at('architecture.md'),
+      source: at(verificationSource),
       body: renderVerification(commands, checks),
       note: '_No verification command is declared for this task._',
     },
@@ -361,13 +428,19 @@ export function buildBundle(options = {}) {
   const evidence = normalizeEvidence(input.evidence);
 
   const taskFiles = task && Array.isArray(task.files) ? task.files.map(String) : [];
+  const taskInputs = task && Array.isArray(task.inputs) ? task.inputs.map(String) : [];
   const files = evidence === null ? taskFiles : evidence.files;
   const blockText = taskBlockWithEvidence(taskBlockText(taskText, task), evidence);
-  const numbers = requirementNumbers(blockText, task);
-  const requirementBlocks = selectRequirements(intentText, numbers);
+  const selection = requirementSelection(blockText, task);
+  const requirementBlocks = selectRequirements(intentText, selection);
   const architecture = selectArchitecture(architectureText, taskFiles);
-  const contracts = selectContracts(taskFiles, contractTexts);
-  const commands = selectCommands(architectureText, 'Verification');
+  const contracts = selectContracts(dedupe([...taskFiles, ...taskInputs]), contractTexts, specDir);
+  // The task's own `## Verification` section is the one that proves it, so its commands come first;
+  // the architecture's section follows as the specification-wide fallback, and the heading names the
+  // document the commands came from.
+  const ownCommands = selectCommands(taskText, 'Verification');
+  const commands = dedupe([...ownCommands, ...selectCommands(architectureText, 'Verification')]);
+  const verificationSource = ownCommands.length > 0 ? 'tasks.md' : 'architecture.md';
   const checks = dedupe(requirementBlocks.flatMap((block) => block.checks));
 
   const payload = {
@@ -387,6 +460,7 @@ export function buildBundle(options = {}) {
     blockText,
     commands,
     checks,
+    verificationSource,
   });
 
   return payload;

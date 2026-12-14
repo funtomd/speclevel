@@ -82,7 +82,7 @@ const DATA_FILES = Object.freeze([
 // duplicated marker is refused: the editors of this file must never guess which user lines to delete.
 const IGNORE_START = '# speclevel: start';
 const IGNORE_END = '# speclevel: end';
-const IGNORE_PATTERNS = Object.freeze(['specs/*/.run.json', 'specs/*/.run.jsonl']);
+const IGNORE_PATTERNS = Object.freeze(['specs/*/.run.json', 'specs/*/.run.jsonl', '.speclevel/history.jsonl']);
 
 // The kinds a target can carry, and what each one means for an existing file that differs from the
 // plan. A skill, a command file and an agent are owned: this tool writes them whole, so a different
@@ -347,23 +347,28 @@ function recordDetection(root, detected, owned) {
     .filter((entry) => entry.sources.length > 0);
 }
 
-// The install record's text: the version this tool wrote, the hash of every file it owns whole, and
-// the conventions the detection found with the sources that named each. The keys are sorted, so a
-// second run writes the same bytes and reports the file unchanged.
-function installRecordText(owned, detected) {
+// The install record's text: the version this tool wrote, the hash of every file it owns whole, the
+// path of every file the run plans, and the conventions the detection found with the sources that
+// named each. The keys are sorted, so a second run writes the same bytes and reports the file
+// unchanged. `paths` is what a later `done` reads to tell the scaffolding from the work a task
+// delivered: `files` holds only the files written whole, while the plan also holds the instruction
+// files, the rule set and the project's data files.
+function installRecordText(owned, detected, paths) {
   const files = {};
   for (const [relative, content] of [...owned].sort((left, right) => (left[0] < right[0] ? -1 : 1))) {
     files[relative] = assetHash(content);
   }
-  return `${JSON.stringify({ version: version(), files, detected }, null, 2)}\n`;
+  return `${JSON.stringify({ version: version(), files, paths: [...paths].sort(), detected }, null, 2)}\n`;
 }
 
 /**
  * The install record of a project, or null when it carries none.
  *
- * `{ version, files }`: the version of the binary that wrote the integration, and the hash of every
- * file it wrote whole. A record that does not parse is `E_IO`, because a record no one can read
- * cannot say what the install was.
+ * `{ version, files, paths }`: the version of the binary that wrote the integration, the hash of every
+ * file it wrote whole, and the path of every file the run planned. `paths` is `null` for a record
+ * written before the field existed: what such a record names is its file hashes, and a reader that
+ * needs more than that falls back rather than guessing. A record that does not parse is `E_IO`,
+ * because a record no one can read cannot say what the install was.
  */
 export function readInstallRecord(root) {
   const file = path.join(root, ...INSTALL_PATH);
@@ -381,7 +386,10 @@ export function readInstallRecord(root) {
     throw new CliError('E_IO', `${INSTALL_FILE} names no version`);
   }
   const files = body.files !== null && typeof body.files === 'object' ? body.files : {};
-  return { version: body.version, files };
+  const paths = Array.isArray(body.paths)
+    ? body.paths.filter((entry) => typeof entry === 'string')
+    : null;
+  return { version: body.version, files, paths };
 }
 
 // The managed block as it stands in a `.gitignore`, rendered with the file's own line ending.
@@ -532,7 +540,9 @@ export function installTargets(root, options = {}) {
   };
 
   add('.speclevel/config.json', configText(specsDir, conventions.map((row) => row.id)), DERIVED);
-  add(INSTALL_FILE, installRecordText(owned, recordDetection(root, detected, owned)), DERIVED);
+  // The record names every path this plan writes, itself included, so its bytes are filled once the
+  // whole plan is known — its content depends on that path list and never on its own bytes.
+  add(INSTALL_FILE, '', DERIVED);
 
   const ignoreCurrent = readIfPresent(path.join(root, '.gitignore'));
   add('.gitignore', gitignoreText(ignoreCurrent), DERIVED);
@@ -579,6 +589,15 @@ export function installTargets(root, options = {}) {
   for (const [relative, content, kind] of owned) {
     add(relative, content, kind);
   }
+
+  // The plan is complete, so the record can name it. A later `done` reads that list to tell the
+  // scaffolding `init` wrote from the files a task delivered.
+  const record = entries.find((entry) => entry.path === INSTALL_FILE);
+  record.content = installRecordText(
+    owned,
+    recordDetection(root, detected, owned),
+    entries.map((entry) => entry.path),
+  );
 
   return entries;
 }
@@ -828,18 +847,25 @@ export async function run(name, argv, globals, deps = {}) {
     }
   }
 
+  // A note about the machine is part of the result, so it travels on stdout: a shell turns any stderr
+  // write of a native command into a failure even when the exit code is 0 (PowerShell 5.1), and a run
+  // that created everything it promised must not read as a failed one. Under `--json` stdout carries
+  // the payload and nothing else, so the note is left out there — `detected` in the payload already
+  // names every host the run found.
+  const note = globals?.json === true ? () => {} : out;
+
   // The block's last line is a fact about the machine, so the report says it too: a skill is
   // written once and read in the person's own shell, where a missing command is a missing verb.
   if (commandMissing) {
-    err('note: the speclevel command is not installed; run `npm i -g speclevel` before the first verb\n');
+    note('note: the speclevel command is not installed; run `npm i -g speclevel` before the first verb\n');
   }
 
   // A convention without a command directory cannot receive the pointer, so its invocation form is
   // printed instead — the one place the difference between a slash command and a skill request is
-  // visible to the user. stderr keeps stdout the result stream and the exit code untouched.
+  // visible to the user.
   for (const row of conventions) {
     if (row.commandsDir === null) {
-      err(
+      note(
         `note: ${row.id} has no slash commands; invoke the entry skill as \`$speclevel\` (or ask the agent to use the \`speclevel\` skill).\n`,
       );
     }

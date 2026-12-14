@@ -12,6 +12,32 @@ reference, reached only through a verb: the author loads it when it opens a bloc
 loads it by name. It writes no specification of its own, because the answers go to the artifact the
 lane keeps and the author writes the rest.
 
+## The loop, as commands
+
+The grill is the loop's first step, and the loop it feeds is short. The heavy lane, in order:
+
+```text
+speclevel new <slug>
+speclevel spec <slug>                        # this round, then the author writes every block
+speclevel check specs/<slug> --all           # one whole-specification check
+speclevel review <slug>                      # the reviewing agent writes the round
+speclevel start <slug> --branch <branch>
+speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
+speclevel done <slug> <task>
+speclevel review <slug> --close --owner <name>  # the closing round, once every task is done
+speclevel close <slug>                       # the last step, once every task is done
+```
+
+The light lane runs the same loop at its own weight, and `close` is the last step there too. The
+closing round is written by an agent other than the last task's owner, and `close` reads it; when no
+second reviewer exists, `close <slug> --self-review --reason "<why>"` closes the specification in one
+call and records the reason.
+
+Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
+moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
+block and never as a substitute for reading a finding. `record` is for a round written by hand. A
+second `check` is a defect of the run, not a step.
+
 ## Read before the first question
 
 The skill reads the specification's own answers and its brief before it asks its first question, so a
@@ -35,6 +61,11 @@ A round asks at most four questions, and every question carries a recommended an
 - The recommended answer comes first, marked `**Recommended.**`, with the one-line reason it is
   proposed; the owner accepts it or names another, and the recommended answer is never recorded as
   his.
+- A recommended answer introduces no user-visible string, error code, number or threshold the request
+  does not contain. When the request fixes a property, the question is not asked and the property is
+  restated as it stands; copy the request does not fix is a question for the owner, never a
+  recommendation. An answer that repeats the recommendation, word for word or in its opening words,
+  decided nothing, and `check` reports it as `GRILL_ANSWER_IS_RECOMMENDATION`.
 - The heavy lane asks at least three questions in its first round, because the log's own check needs
   three answered questions in the file, and no round asks a fifth.
 - The light lane asks only what the change leaves open, and a round of none is legal: the brief's

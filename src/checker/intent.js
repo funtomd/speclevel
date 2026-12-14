@@ -57,6 +57,9 @@ const OUT_OF_SCOPE_HEADING = /^##\s+Out of Scope\s*$/;
 const REQUIREMENT_HEADING = /^###\s+Requirement\s+(\d+):\s*(.*)$/;
 const ACCEPTANCE_HEADING = /^####\s+Acceptance Criteria\s*$/;
 const CRITERION = /^\s*\d+\.\s+\S/;
+// A list item of any kind: the next bullet is the criterion block's boundary, exactly as the next
+// numbered criterion is, so a check written under the next item is never read as this one's.
+const LIST_ITEM = /^\s*[-*+]\s/;
 const CHECK_REFERENCE = /\(check:\s*([^)]*)\)/;
 // The second proof form a criterion may name: a behaviour a reviewer confirms by reading or running
 // the app, written `(observable: <short text>)`. It has no file to resolve and no fragment to match,
@@ -208,6 +211,12 @@ function findVagueTerm(line) {
  * Criteria` to the next `#### `, `### ` or `## ` heading, and a criterion is a
  * line matching `/^\s*\d+\.\s+\S/` inside it. `number` stays a string, lines are
  * 1-based, and `checkRef` is the trimmed text of `(check: ...)` or null.
+ *
+ * A criterion's own block is its line plus the indented continuation lines under it, and a proof may
+ * sit anywhere in that block: a long criterion wrapped over two lines carries its `(check: ...)` on
+ * the second one, and the parser reads it as that criterion's. The block ends at the next list item,
+ * the next numbered criterion, a heading or a blank line, so a proof written under the next criterion
+ * is never stolen by the previous one.
  */
 export function parseRequirements(text) {
   const lines = splitLines(text);
@@ -215,6 +224,25 @@ export function parseRequirements(text) {
   const headings = { scope: null, nonGoals: null, outOfScope: null };
   let current = null;
   let inCriteria = false;
+
+  // The lines that belong to the criterion at `index`: its own line and every indented line under it
+  // that starts no block of its own.
+  const blockAt = (index) => {
+    const block = [lines[index].replace(/\r$/, '')];
+    let next = index + 1;
+    while (next < lines.length) {
+      const continuation = lines[next].replace(/\r$/, '');
+      if (continuation.trim() === '' || !/^\s/.test(continuation)) {
+        break;
+      }
+      if (CRITERION.test(continuation) || LIST_ITEM.test(continuation)) {
+        break;
+      }
+      block.push(continuation);
+      next += 1;
+    }
+    return block.join('\n');
+  };
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index].replace(/\r$/, '');
@@ -250,10 +278,12 @@ export function parseRequirements(text) {
     }
 
     if (inCriteria && current !== null && CRITERION.test(line)) {
+      const block = blockAt(index);
       current.criteria.push({
         line: lineNumber,
         text: line,
-        checkRef: checkReference(line),
+        block,
+        checkRef: checkReference(block),
         hasNumber: true,
       });
     }
@@ -357,8 +387,9 @@ export function checkIntent(options = {}) {
     for (const criterion of requirement.criteria) {
       if (criterion.checkRef === null) {
         // An observable is the second proof form: it names a behaviour the reviewer confirms, so it
-        // needs no file and no fragment.
-        if (observableReference(criterion.text) !== null) {
+        // needs no file and no fragment. It is read from the criterion's own block for the same reason
+        // the check is: a wrapped criterion may carry it on its continuation line.
+        if (observableReference(criterion.block) !== null) {
           continue;
         }
         push(

@@ -361,16 +361,46 @@ test('next on an unknown specification is E_SPEC_NOT_FOUND and exits 2', async (
 test('next takes one specification and a known flag, and nothing else', async () => {
   const dir = heavyProject();
   try {
-    await assert.rejects(command(nextRun, dir, 'next', []), (error) => {
-      assert.equal(error.code, 'E_USAGE');
-      return true;
-    });
     await assert.rejects(command(nextRun, dir, 'next', ['demo', 'extra']), (error) => {
       assert.equal(error.code, 'E_USAGE');
       return true;
     });
     await assert.rejects(command(nextRun, dir, 'next', ['demo', '--bogus']), (error) => {
       assert.equal(error.code, 'E_USAGE');
+      return true;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The defect this case exists for: `next` demanded a name in a project that held exactly one
+// specification, so the only answer it could give was already the only candidate.
+test('next without a name uses the one specification the project holds', async () => {
+  const dir = heavyProject();
+  try {
+    const { code, stdout } = await command(nextRun, dir, 'next', []);
+    assert.equal(code, 0);
+    assert.equal(stdout, '1 Write the store \u00b7 wave 0 \u00b7 blocked by none\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('next without a name refuses for two specifications and lists them', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-next-'));
+  try {
+    write(dir, 'specs/demo/intent.md', intent());
+    write(dir, 'specs/demo/tasks.md', heavyTasks());
+    write(dir, 'specs/second/brief.md', lightBrief());
+    write(dir, 'specs/second/tasks.md', LIGHT_TASKS);
+
+    await assert.rejects(command(nextRun, dir, 'next', []), (error) => {
+      assert.ok(error instanceof CliError);
+      assert.equal(error.code, 'E_USAGE');
+      assert.match(error.description, /missing <spec>/);
+      assert.match(error.description, /demo/);
+      assert.match(error.description, /second/);
       return true;
     });
   } finally {

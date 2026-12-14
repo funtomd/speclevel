@@ -14,7 +14,11 @@
 //   * a matched phrase's length is its character count after normalisation, and the longest match
 //     wins; when two rows match with phrases of equal length the result is the question, never the
 //     first row of the file;
-//   * a text that matches no row is not guessed: the result is the verb list with one question.
+//   * a text that matches no row is read by the keyword rule the same file holds (`keywords`), which
+//     maps the first intent word it finds to one verb and says which word matched; the rows are
+//     checked in the file's order, so a text carrying two intents takes the earlier row;
+//   * a text that matches neither a phrase nor a keyword is not guessed: the result is the verb list
+//     with one question.
 //
 // The command writes nothing and creates nothing. A lane whose verb acts on a named specification
 // is read from that specification's own kind, the same fact the `lane` verb reads, through
@@ -65,6 +69,13 @@ export function phraseFamilies(table = phraseTable()) {
   return Array.isArray(table?.families) ? table.families : [];
 }
 
+// The keyword rows, in the file's order: the rule that reads a text no stored phrase carries. Each
+// row names one verb and the words that stand for it, checked in this order so a text with two
+// intents takes the earlier row.
+export function keywordRows(table = phraseTable()) {
+  return Array.isArray(table?.keywords) ? table.keywords : [];
+}
+
 // The normal form of a text or a stored phrase: lower-cased, punctuation turned into a space, every
 // whitespace run collapsed into one space and the ends trimmed. Nothing else is folded - the
 // contract names no secondary-fold rule, so a letter is left exactly as it was written.
@@ -100,6 +111,22 @@ function bestHits(normalisedText, families) {
   return hits;
 }
 
+// The first keyword row that occurs whole in the normalised text, or null. Rows are checked in the
+// file's order and a row's words in their own, so the answer is the earliest intent the text carries,
+// not the longest word: a text carrying both a defect and a feature is a defect.
+export function keywordHit(normalisedText, rows) {
+  const padded = ` ${normalisedText} `;
+  for (const row of Array.isArray(rows) ? rows : []) {
+    for (const raw of Array.isArray(row?.words) ? row.words : []) {
+      const word = normalise(raw);
+      if (word !== '' && padded.includes(` ${word} `)) {
+        return { verb: String(row.verb), word, words: row.words };
+      }
+    }
+  }
+  return null;
+}
+
 // The slug the contract's derivation produces from a text: its words, without the healing words,
 // lower-cased, joined by hyphens, cut to four words and to sixty-three characters, and with a
 // trailing hyphen trimmed. An empty derivation is null — "name a slug" rather than an invented one.
@@ -113,6 +140,27 @@ export function deriveSlug(text) {
   }
   const slug = words.join('-').slice(0, SLUG_MAX).replace(/-+$/, '');
   return slug === '' ? null : slug;
+}
+
+// The slug of a keyword inference: the words that name the subject, without the words that named the
+// intent (`fix the broken undo` is the `fix` verb and the `undo` subject) and without the healing
+// words. A text made only of its own intent words falls back to the plain derivation, so `fix the bug`
+// still names a slug the verb can be run with.
+export function deriveSubjectSlug(text, words) {
+  const intent = new Set(
+    (Array.isArray(words) ? words : [])
+      .flatMap((word) => normalise(word).split(' '))
+      .filter((word) => word !== ''),
+  );
+  const kept = normalise(text)
+    .split(' ')
+    .filter((word) => word !== '' && !STOP_WORDS.has(word) && !intent.has(word))
+    .slice(0, SLUG_WORDS);
+  if (kept.length === 0) {
+    return deriveSlug(text);
+  }
+  const slug = kept.join('-').slice(0, SLUG_MAX).replace(/-+$/, '');
+  return slug === '' ? deriveSlug(text) : slug;
 }
 
 // The lane a verb's row implies. `heavy` and `light` are fixed by the row; `named` is the kind of
@@ -158,16 +206,44 @@ export function resolveText(rawText, options = {}) {
 
   const hits = bestHits(normalisedText, families);
   if (hits.length === 0) {
-    const verbs = verbCommands();
+    // No stored phrase carries the text, so the keyword rule reads it: the verb it names, the slug
+    // the text derives once its own intent words are set aside, and one line saying which word
+    // matched. A text the rule does not read keeps today's answer.
+    const rows = Array.isArray(settings.keywords) ? settings.keywords : keywordRows();
+    const hit = keywordHit(normalisedText, rows);
+    if (hit === null) {
+      const verbs = verbCommands();
+      return {
+        verb: null,
+        slug: null,
+        lane: null,
+        line: null,
+        matched: null,
+        inferred: true,
+        question: `no verb matches "${text}"; name one of: ${verbs.join(', ')}`,
+        verbs,
+        note: null,
+      };
+    }
+    const given = typeof settings.slug === 'string' && NAME_PATTERN.test(settings.slug)
+      ? settings.slug
+      : null;
+    const slug = given ?? deriveSubjectSlug(text, hit.words);
+    const question = slug === null
+      ? `"${text}" resolves to ${hit.verb}, but no slug could be derived; name a slug`
+      : null;
     return {
-      verb: null,
-      slug: null,
+      verb: hit.verb,
+      slug,
+      // A keyword row names a verb, not a lane: only a phrase family carries one, and the lane is
+      // read from the specification the verb acts on, which this rule does not know yet.
       lane: null,
-      line: null,
-      matched: null,
+      line: makeLine(hit.verb, slug, null),
+      matched: hit.word,
       inferred: true,
-      question: `no verb matches "${text}"; name one of: ${verbs.join(', ')}`,
-      verbs,
+      question,
+      verbs: [],
+      note: `no stored phrase matched; the keyword "${hit.word}" picked ${hit.verb}`,
     };
   }
 
@@ -184,6 +260,7 @@ export function resolveText(rawText, options = {}) {
       inferred: true,
       question: `"${text}" matches more than one verb (${verbs.join(', ')}); name the verb you meant`,
       verbs: [],
+      note: null,
     };
   }
 
@@ -215,6 +292,7 @@ export function resolveText(rawText, options = {}) {
     inferred: true,
     question,
     verbs: [],
+    note: null,
   };
 }
 
@@ -270,10 +348,13 @@ function namedLane(projectRoot, specsRoot, slug) {
 }
 
 // The text form: the one line when the resolution is clean, the verb list and its question when no
-// row matched, the line and the question when a verb matched but its slug did not.
+// row matched, the line and the question when a verb matched but its slug did not. A resolution the
+// keyword rule made carries its own note under the line, so the inference is visible instead of
+// silent.
 function renderText(resolution) {
   if (resolution.question === null) {
-    return `${resolution.line}\n`;
+    const note = typeof resolution.note === 'string' ? `${resolution.note}\n` : '';
+    return `${resolution.line}\n${note}`;
   }
   if (resolution.verb === null) {
     const lines = ['speclevel <verb> <argument>', `  ${verbCommands().join('  ')}`, '', resolution.question];

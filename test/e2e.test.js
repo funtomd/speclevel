@@ -1800,7 +1800,7 @@ test('a project lane with a custom artifact needs no code: check exits 0', () =>
     const report = lastReport(result);
     assert.equal(report.summary.critical, 0, JSON.stringify(report.summary));
     assert.deepEqual(
-      report.global.filter((finding) => finding.code !== 'PRINCIPLE_PLACEHOLDER'),
+      report.global.filter((finding) => finding.code !== 'PRINCIPLE_TEMPLATE_UNFILLED'),
       [],
       'the lane file and the installed data files are clean',
     );

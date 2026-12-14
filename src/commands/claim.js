@@ -13,6 +13,8 @@
 // The evidence record is opened at claim time with the commit that was HEAD then
 // and completed at done time with the done instant and the paths changed between
 // that commit and the working tree, minus the specification's own bookkeeping.
+// Every one of the three moves appends its own attempt to the record, so a task
+// that was released keeps why it was released and the next claim prints it.
 // `src/evidence.js` owns the file; this module owns when it is written and what the
 // two moments mean.
 
@@ -24,12 +26,20 @@ import { parseBrief } from '../checker/brief.js';
 import { parseGraph } from '../checker/graph.js';
 import { stateOrdinal } from '../checker/lifecycle.js';
 import { buildTaskBundle } from './context.js';
+import { readInstallRecord } from './init.js';
 import { renderBundle } from '../context.js';
-import { complete, evidencePath, open, read as readEvidence } from '../evidence.js';
+import {
+  complete,
+  evidencePath,
+  open,
+  read as readEvidence,
+  release as releaseEvidence,
+} from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { changedSince, commitOnly, dirtyPaths, resolveRef, showFileAt, untrackedPaths } from '../git.js';
+import { lastOwner, readHistory } from '../history.js';
 import {
   BRIEF_STATES,
   parseStateLine,
@@ -42,12 +52,17 @@ import {
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
 import { briefBlockedBy, lightEligible, makeBlockedBy, readAfter, readWaves } from './plan.js';
+import { readPlan } from './next.js';
 
 const TASKS_FILE = 'tasks.md';
 const BRIEF_FILE = 'brief.md';
 const INTENT_FILE = 'intent.md';
 const DEFAULT_SPECS_DIR = 'specs';
 const COMMANDS = new Set(['claim', 'done', 'release']);
+
+// What a release records when the caller gives no `--reason`: the run still works, and the record
+// says plainly that nobody explained it.
+const RELEASE_NO_REASON = 'no reason given';
 
 // The deviation heading and the two fields the done check reads. `src/amend.js`
 // parses the same file for the lane boundary but hands back neither field; the
@@ -68,10 +83,23 @@ function parseArgs(argv) {
   let owner;
   let specsDir;
   let noCommit = false;
+  let next = false;
+  let reason;
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === '--no-commit' || token.startsWith('--no-commit=')) {
       noCommit = true;
+    } else if (token === '--next' || token.startsWith('--next=')) {
+      next = true;
+    } else if (token === '--reason') {
+      const value = argv[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--reason'");
+      }
+      reason = value;
+      index += 1;
+    } else if (token.startsWith('--reason=')) {
+      reason = token.slice('--reason='.length);
     } else if (token === '--owner') {
       const value = argv[index + 1];
       if (value === undefined) {
@@ -96,7 +124,7 @@ function parseArgs(argv) {
       positionals.push(token);
     }
   }
-  return { positionals, owner, specsDir, noCommit };
+  return { positionals, owner, specsDir, noCommit, next, reason };
 }
 
 // The specification slug, and the task number when one was given. The light lane's family takes
@@ -125,18 +153,26 @@ function noOwner() {
   return new CliError('E_NO_OWNER', 'pass --owner or set SPECLEVEL_OWNER');
 }
 
-function resolveOwner(flag) {
-  const owner = ownerOrEmpty(flag);
-  if (owner === '') {
-    throw noOwner();
+// The owner the project's last owner-taking run acted as, announced once so the run says where the
+// name came from. It is the third answer, after the flag and the environment variable, and it exists
+// because a harness that starts a fresh shell per command cannot export a variable to the next call.
+// A project whose history carries no owner answers '' and the refusal stands unchanged.
+//
+// The note travels on stdout: a shell turns any stderr write of a native command into a failure even
+// when the exit code is 0 (PowerShell 5.1), and a claim that committed must not read as a failed one.
+// Under `--json` stdout carries the payload and nothing else, and the payload already names the owner.
+function ownerFromHistory(projectRoot, json) {
+  const owner = lastOwner(readHistory(projectRoot));
+  if (owner !== '' && json !== true) {
+    process.stdout.write(`owner ${owner} (from the project's history)\n`);
   }
   return owner;
 }
 
 // The owner `done` acts as when no flag names one: the owner the task's own claim recorded. The
-// reader reports a malformed record itself; a task never claimed has no record and keeps the
-// refusal, because no one agreed to close it.
-function inheritedOwner(specDir, taskNumber) {
+// reader reports a malformed record itself; a task never claimed has no record and falls through to
+// the project's history.
+function claimedOwner(specDir, taskNumber) {
   const record = readEvidence(specDir, taskNumber);
   return record === null ? '' : record.owner;
 }
@@ -314,18 +350,39 @@ function assertNoForeignMarker({ projectRoot, taskFile, subjectLine, noCommit })
   }
 }
 
+// The paths `init` wrote are the project's scaffolding, not the work a task delivered. The install
+// record names them, and a path a task happened to modify that the record also names stays the
+// specification's: the whole list is excluded, with no exception. A project with no record, or one
+// written before the list existed, excludes nothing — today's behaviour, and never a guess at what an
+// install wrote. A record this run cannot read is treated the same way: `done` is the task's
+// bookkeeping, and it must not refuse over another file's bytes.
+function installScaffolding(projectRoot) {
+  let record;
+  try {
+    record = readInstallRecord(projectRoot);
+  } catch {
+    return new Set();
+  }
+  if (record === null || record.paths === null) {
+    return new Set();
+  }
+  return new Set(record.paths);
+}
+
 // The paths a `done` records as delivered: everything between the claim commit and the working tree —
 // committed or still uncommitted — plus the untracked files `git diff` cannot see, with the
-// specification's own directory removed. The record is about the implementation the task changed; the
-// marker, the state line and the evidence file are bookkeeping, and counting them as changed paths
-// would fire the lane's breadth trigger on a unit whose tasks touched one file each.
+// specification's own directory and the scaffolding `init` wrote removed. The record is about the
+// implementation the task changed; the marker, the state line and the evidence file are bookkeeping,
+// and counting them as changed paths would fire the lane's breadth trigger on a unit whose tasks
+// touched one file each.
 function deliveredFiles(claimCommit, projectRoot, specDir) {
   const specRelative = repositoryPath(projectRoot, specDir);
   const bookkeeping = (file) => file === specRelative || file.startsWith(`${specRelative}/`);
+  const scaffolding = installScaffolding(projectRoot);
   return [
     ...changedSince(claimCommit, projectRoot),
     ...untrackedPaths(projectRoot),
-  ].filter((file) => !bookkeeping(file));
+  ].filter((file) => !bookkeeping(file) && !scaffolding.has(file));
 }
 
 // The light lane's artifact whose frontmatter declares the lane: a `brief.md` whose `kind` is
@@ -385,6 +442,35 @@ function printBundle({ projectRoot, specDir, spec, taskNumber, json }) {
   const relative = path.relative(projectRoot, specDir).split(path.sep).join('/');
   const payload = buildTaskBundle({ projectRoot, tree, specDir: relative, spec, taskNumber });
   process.stdout.write(renderBundle(payload));
+}
+
+// The attempts a previous run left on this task, one line each, before the bundle: a second run
+// starts from why the first one stopped instead of paying for the same failure again. A first claim
+// has no history and prints nothing extra.
+function printAttempts(record, json) {
+  if (json || record === null || !Array.isArray(record.attempts)) {
+    return;
+  }
+  const lines = record.attempts.map((attempt, index) => {
+    const day = String(attempt.at ?? '').slice(0, 10);
+    const why = typeof attempt.reason === 'string' && attempt.reason !== '' ? ` - ${attempt.reason}` : '';
+    return `attempt ${index + 1}: ${attempt.outcome} ${day} by ${attempt.owner}${why}\n`;
+  });
+  process.stdout.write(lines.join(''));
+}
+
+// The task `claim --next` takes: the plan's own `next`, the same field `next` and `plan` print, so
+// the executor reads the plan once instead of after every `done`. A plan with nothing ready is the
+// skill's own stop, `D_NOT_READY`, and it names the tasks that still stand in the way.
+function nextSubject(plan) {
+  if (plan.next !== null) {
+    return plan.next;
+  }
+  const open = plan.rows.filter((row) => row.state !== 'done').map((row) => row.number);
+  const described = open.length === 0
+    ? 'the plan has no ready task; every task is done'
+    : `the plan has no ready task; still open: ${open.join(', ')}`;
+  throw new CliError('D_NOT_READY', described, EXIT_FINDINGS);
 }
 
 // True when an amendment names this task and is neither applied nor rejected.
@@ -604,7 +690,10 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
   let taskNumber = requested;
   if (taskNumber === null) {
     // The default subject is the block this caller's own marker names, so that form needs the owner.
-    owner = resolveOwner(owner);
+    owner = owner === '' ? ownerFromHistory(projectRoot, json) : owner;
+    if (owner === '') {
+      throw noOwner();
+    }
     taskNumber = defaultSubject(name, plan.tasks, plan.graph, owner, brief.text, spec);
     if (taskNumber === null) {
       throw new CliError('E_NO_SUBJECT_TASK', noSubjectMessage(name), EXIT_FINDINGS);
@@ -621,13 +710,15 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
     throw new CliError('E_TASK_MANUAL', `task ${taskNumber} is manual and is not moved by the tool`, EXIT_FINDINGS);
   }
 
-  // `done` acts as the owner its own claim recorded when no flag names one; `claim` and `release`
-  // still demand one up front.
+  // `done` acts as the owner its own claim recorded when no flag names one; every move then falls
+  // back to the owner the project's history recorded, and a project with neither keeps the refusal.
   if (owner === '') {
-    if (name !== 'done') {
-      throw noOwner();
+    if (name === 'done') {
+      owner = claimedOwner(specDir, taskNumber);
     }
-    owner = inheritedOwner(specDir, taskNumber);
+    if (owner === '') {
+      owner = ownerFromHistory(projectRoot, json);
+    }
     if (owner === '') {
       throw noOwner();
     }
@@ -699,7 +790,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       throw new CliError('E_GIT', 'git could not resolve HEAD to a commit', 2);
     }
     // A malformed existing record is reported before anything is written.
-    readEvidence(specDir, taskNumber);
+    const previous = readEvidence(specDir, taskNumber);
     const claimedAt = isoNow();
     assertValid('evidence', {
       task: taskNumber,
@@ -722,6 +813,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       noCommit: options.noCommit,
     });
     emit({ ...base, from: marker, to: '~', commit });
+    printAttempts(previous, json);
     printBundle({ projectRoot, specDir, spec, taskNumber, json });
     return EXIT_OK;
   }
@@ -786,6 +878,9 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
   }
 
   clean();
+  // The release note is written before the commit, so the record lands in the same change as the
+  // marker it explains.
+  releaseEvidence(specDir, taskNumber, { at: isoNow(), reason: options.reason ?? RELEASE_NO_REASON });
   const nextState = nextPlanState(plan.tasks, taskNumber, ' ');
   writeAtomic(plan.file, patchLine(plan.text, found.line, { marker: ' ', owner: null }));
   writeAtomic(brief.file, rewriteState(brief.text, { state: nextState, owner: null }).text);
@@ -806,9 +901,21 @@ export async function run(name, argv, globals = {}) {
     throw usage(`unknown command '${name}'`);
   }
   const options = parseArgs(Array.isArray(argv) ? argv : []);
-  const { spec, task } = pickSubject(options.positionals);
+  const { spec, task: named } = pickSubject(options.positionals);
   const projectRoot = path.resolve(typeof globals.dir === 'string' && globals.dir !== '' ? globals.dir : '.');
   const specDir = specDirectory(projectRoot, options.specsDir, spec);
+
+  // `--next` takes its subject from the plan and never from the command line: two sources for the
+  // same claim is the disagreement the flag exists to end.
+  if (options.next) {
+    if (name !== 'claim') {
+      throw usage(`'--next' is a claim flag, not a ${name} one`);
+    }
+    if (named !== null) {
+      throw usage(`'--next' takes no <task>; the plan names it, and '${named}' was given as well`);
+    }
+  }
+  const task = options.next ? nextSubject(readPlan(specDir, projectRoot)) : named;
 
   const brief = lightBrief(specDir);
   if (brief !== null) {
@@ -843,13 +950,15 @@ export async function run(name, argv, globals = {}) {
     throw new CliError('E_TASK_MANUAL', `task ${taskNumber} is manual and is not moved by the tool`, EXIT_FINDINGS);
   }
 
-  // `done` acts as the owner its own claim recorded when no flag names one; `claim` and `release`
-  // still demand one up front.
+  // `done` acts as the owner its own claim recorded when no flag names one; every move then falls
+  // back to the owner the project's history recorded, and a project with neither keeps the refusal.
   if (owner === '') {
-    if (name !== 'done') {
-      throw noOwner();
+    if (name === 'done') {
+      owner = claimedOwner(specDir, taskNumber);
     }
-    owner = inheritedOwner(specDir, taskNumber);
+    if (owner === '') {
+      owner = ownerFromHistory(projectRoot, globals.json === true);
+    }
     if (owner === '') {
       throw noOwner();
     }
@@ -886,7 +995,7 @@ export async function run(name, argv, globals = {}) {
       throw new CliError('E_GIT', 'git could not resolve HEAD to a commit', 2);
     }
     // A malformed existing record is reported before anything is written.
-    readEvidence(specDir, taskNumber);
+    const previous = readEvidence(specDir, taskNumber);
     const claimedAt = isoNow();
     assertValid('evidence', {
       task: taskNumber,
@@ -906,6 +1015,7 @@ export async function run(name, argv, globals = {}) {
       noCommit: options.noCommit,
     });
     emit({ ...base, from: ' ', to: '~', commit });
+    printAttempts(previous, globals.json === true);
     printBundle({ projectRoot, specDir, spec, taskNumber, json: globals.json === true });
     return EXIT_OK;
   }
@@ -970,6 +1080,9 @@ export async function run(name, argv, globals = {}) {
   }
 
   assertClean({ projectRoot, taskFile, recordFile, subjectLine: found.line });
+  // The release note is written before the commit, so the record lands in the same change as the
+  // marker it explains.
+  releaseEvidence(specDir, taskNumber, { at: isoNow(), reason: options.reason ?? RELEASE_NO_REASON });
   writeAtomic(taskFile, patchLine(text, found.line, { marker: ' ', owner: null }));
   const commit = commitChange({
     projectRoot,

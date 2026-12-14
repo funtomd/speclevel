@@ -15,6 +15,35 @@ It is an internal reference, reached only through a verb - `spec`, `task` or `fi
 an entry: a person never loads it by name, it resolves no request and it asks no question. The round
 of questions is the grill's, which is this procedure's first step.
 
+## The loop, as commands
+
+The procedure in this file is one step of the library's one loop, and the loop is short. The heavy
+lane, in order:
+
+```text
+speclevel new <slug>
+speclevel spec <slug>                        # write every block of the artifact
+speclevel check specs/<slug> --all           # one whole-specification check
+speclevel review <slug>                      # the reviewing agent writes the round
+speclevel start <slug> --branch <branch>
+speclevel claim <slug> --next --owner <id>   # per task: claim, work, done
+speclevel done <slug> <task>
+speclevel review <slug> --close --owner <name>  # the closing round, once every task is done
+speclevel close <slug>                       # after the last task
+```
+
+The light lane runs the same loop at its own weight: `speclevel new <slug> --kind light`, then
+`speclevel task <slug>` or `speclevel fix <slug>` writes the brief and its plan, and the same
+`check --all`, `review`, `start`, per task `claim --next` then work then `done`, and `review --close`
+then `close <slug>` after the last task. When no second reviewer exists, `close <slug> --self-review
+--reason "<why>"` closes the specification in one call and records the reason.
+
+Four verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `status`
+moves only a state the loop does not move on its own. `check` runs only as `check --all`, never per
+block and never as a substitute for reading a finding, and the same check runs again only after a
+finding it reported was fixed in the block that owns it. `record` is for a round written by hand. An
+extra `check` with nothing fixed in between is `RUN_REDUNDANT_CHECK`, a defect of the run, not a step.
+
 ## Before the first block
 
 Two reads come before the first block, and neither of them is a block of its own.
@@ -81,7 +110,15 @@ is a critical finding and a claim refusal rather than a note.
 Start from the template set the library holds and `speclevel new` reads, or from a project's own copy
 in `specs/_template/`, which `speclevel init --templates` writes for a project that customises it.
 `speclevel new <slug>` creates the directory from that set; `--kind light` creates the brief instead
-of the suite.
+of the suite. `new` writes the artifact set without `review.md`: the review ledger is produced by the
+review step, and `check` reports it as absent only from `approved` onward, so the fresh skeleton's
+report names the files `new` wrote and no finding points at one nobody was told to create.
+
+The first thing written is the request itself: paste it verbatim into `source:` in the primary
+artifact's frontmatter, before a single requirement, because that line is the ground truth a later
+reader - and the reviewer - compares a criterion against.
+`speclevel new <slug> --source "<the request>"` fills it in the same call, and `check` reports an
+empty `source:` as `SOURCE_MISSING`.
 
 Every field a block leaves to the author carries a placeholder marker - `NEEDS CLARIFICATION`, `TBD`,
 `TODO`, `FIXME` or `???` - and the fresh skeleton is deliberately red. A block is green only when
@@ -100,9 +137,14 @@ prose is `PROSE_PATH` at critical, and a fenced block outside those two brief bl
 The rule is singular: the scope of the work is the diff the claim family records, and a second, copied
 path in the prose goes stale the day the work moves.
 
+The criterion names the value, never its spellings: a user-visible string that depends on a value is
+written once, as that value's name; it is never written out once per value. `names the active filter`
+is a relation a test can assert with `toContain`, while three literals are three chances to be wrong.
+
 A block in the heavy suite carries the same rule, so the behaviour a task describes names no file of
 its own. A task that only lists files, or says "make it work", is unfinished: write the behaviour the
-task produces, or leave the task out, and never invent the missing step to fill the block.
+task produces, or leave the task out, and never invent the missing step to fill the block. A task that
+changes an existing file names it on `Modifies:` beside `Outputs:`.
 
 A task states one observable behaviour, is proved by one verification run with one expected result, and
 names at most five paths across its `Files:` and `Outputs:` lines; six to eight is `TASK_TOO_WIDE` and nine
@@ -113,6 +155,13 @@ counted set is the distinct paths of the `Files:` line together with those of th
 named on both lines counts once and the literal `none` contributes nothing. The mechanical half of standing
 alone already fails without it: `TASK_NO_IO` reports a block that carries no `Outputs:` or no `Inputs:` line
 at all, and `GRAPH_UNOWNED_INPUT` reports an input that no task outputs and no repository file provides.
+
+Each file has one writing block. The plan is sliced by file, not by behaviour: a block may satisfy several
+requirements, so two behaviours that touch one file become one block, or they are sequenced with `after`;
+the same path never appears on the `Outputs:` lines of two blocks, and a plan that splits it that way is
+reshaped before the one check runs. The checker is right to refuse it - there is one diff, one evidence
+record and one commit per task, so two blocks writing one file cannot both be verified alone - and the
+answer is to move the shape of the plan, never the demand that each behaviour has a block.
 
 ## Derived counts are counted, never typed
 

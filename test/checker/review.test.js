@@ -74,6 +74,8 @@ test('parseRounds reads number, date, agent, verdict, 1-based heading line and m
       verdict: 'CHANGES REQUESTED',
       line: 3,
       mode: null,
+      kind: null,
+      selfReview: null,
     },
     {
       number: 2,
@@ -82,6 +84,8 @@ test('parseRounds reads number, date, agent, verdict, 1-based heading line and m
       verdict: 'CHANGES REQUESTED',
       line: 9,
       mode: null,
+      kind: null,
+      selfReview: null,
     },
     {
       number: 3,
@@ -90,6 +94,8 @@ test('parseRounds reads number, date, agent, verdict, 1-based heading line and m
       verdict: 'APPROVED',
       line: 15,
       mode: null,
+      kind: null,
+      selfReview: null,
     },
   ]);
 });
@@ -125,6 +131,8 @@ test('a closing round keeps its shape and carries mode null when it has none', (
       verdict: 'APPROVED',
       line: 3,
       mode: null,
+      kind: 'close',
+      selfReview: null,
     },
   ]);
   assert.deepEqual(checkReview({ text: CLOSING }), []);
@@ -221,6 +229,31 @@ test('severity comes from the catalogue and the file argument is reported', () =
   assert.equal(severityOf('REVIEW_ROUND_NO_VERDICT'), 'critical');
   assert.equal(severityOf('REVIEW_ROUND_INCOMPLETE'), 'warn');
   assert.deepEqual([...REVIEW_VERDICTS], ['APPROVED', 'CHANGES REQUESTED', 'BLOCKED']);
+});
+
+test('a closing round the author wrote under self-review is an info finding, and --strict escalates it', () => {
+  const text = replaced(
+    CLOSING,
+    '- reviewer: agent-3',
+    '- reviewer: agent-3\n- self-review: one session, no second agent was reachable',
+  );
+  const [round] = parseRounds(text);
+  assert.equal(round.kind, 'close');
+  assert.equal(round.selfReview, 'one session, no second agent was reachable');
+
+  const [finding] = checkReview({ text });
+  assert.equal(finding.code, 'REVIEW_SELF_CLOSED');
+  assert.equal(finding.line, 3, 'the finding sits on the closing round heading');
+  assert.equal(finding.severity, 'info');
+  assert.equal(finding.message, 'closed by the author under self-review: one session, no second agent was reachable');
+
+  const [strict] = checkReview({ text, strict: true });
+  assert.equal(strict.code, 'REVIEW_SELF_CLOSED');
+  assert.equal(strict.severity, 'warn', '--strict escalates the observation to a warning');
+});
+
+test('a round without the self-review stamp produces no REVIEW_SELF_CLOSED', () => {
+  assert.deepEqual(checkReview({ text: CLOSING, strict: true }), []);
 });
 
 test('a round heading reads the same date and agent with an em dash, a double hyphen or a hyphen', () => {

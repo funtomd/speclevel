@@ -1,0 +1,27 @@
+{
+  "codes": [
+    "CONSTITUTION_UNANSWERED",
+    "INTENT_CHECK_UNNAMED",
+    "KIND_ABSENT",
+    "SOURCE_MISSING",
+    "TASK_STATUS"
+  ],
+  "lines": {
+    "CONSTITUTION_UNANSWERED": [
+      null
+    ],
+    "INTENT_CHECK_UNNAMED": [
+      22,
+      23
+    ],
+    "KIND_ABSENT": [
+      null
+    ],
+    "SOURCE_MISSING": [
+      5
+    ],
+    "TASK_STATUS": [
+      null
+    ]
+  }
+}

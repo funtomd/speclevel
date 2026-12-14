@@ -14,6 +14,12 @@ import { PLACEHOLDER_MARKERS } from './intent.js';
 export const TASK_PATHS_WARN = 5;
 export const TASK_PATHS_CRITICAL = 8;
 
+// The last value of each size band, for the same reason: a specification at twelve requirements and
+// twenty tasks is legal, and one more of either is the `SPEC_TOO_LARGE` warning. A specification is
+// read whole on every pass, so its size is the cost every later task pays.
+export const SPEC_REQUIREMENTS_WARN = 12;
+export const SPEC_TASKS_WARN = 20;
+
 const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*(.*)$/;
 const OUTPUTS = /^\s*-\s*Outputs:/;
 const INPUTS = /^\s*-\s*Inputs:/;
@@ -162,6 +168,31 @@ export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null,
 
   if (tasksByLine.length === 0) {
     findings.push(makeFinding('TASK_NO_TASKS', file, null, 'tasks.md contains no task line'));
+  }
+
+  // The size guard. Both counts are what a later pass re-reads in full, so each has a ceiling; the
+  // message names the count and the ceiling, and the level is a warning because a large feature is
+  // legal and `--strict` is how a project chooses to fail it.
+  const requirementCount = Array.isArray(requirementNumbers) ? requirementNumbers.length : 0;
+  if (requirementCount > SPEC_REQUIREMENTS_WARN) {
+    findings.push(
+      makeFinding(
+        'SPEC_TOO_LARGE',
+        requirementSource,
+        null,
+        `${requirementSource} declares ${requirementCount} requirements, more than ${SPEC_REQUIREMENTS_WARN}: split the specification, because every later pass reads all of them`,
+      ),
+    );
+  }
+  if (tasksByLine.length > SPEC_TASKS_WARN) {
+    findings.push(
+      makeFinding(
+        'SPEC_TOO_LARGE',
+        file,
+        null,
+        `${file} declares ${tasksByLine.length} tasks, more than ${SPEC_TASKS_WARN}: split the specification into smaller ones, because every later pass reads all of them`,
+      ),
+    );
   }
 
   // A task number is an identity: its second copy is a defect at that line.
@@ -324,6 +355,22 @@ export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null,
       } else {
         declaredOutputs.set(output, task.number);
       }
+    }
+
+    // `Modifies:` names the outputs the task changes rather than creates. A path it names that the
+    // block does not also claim to write is a change nobody declared, so it is one warning per task
+    // naming every such path.
+    const modifies = Array.isArray(task.modifies) ? task.modifies : [];
+    const unknown = modifies.filter((changed) => !task.outputs.includes(changed));
+    if (unknown.length > 0) {
+      findings.push(
+        makeFinding(
+          'TASK_MODIFIES_UNKNOWN',
+          file,
+          task.line,
+          `task ${task.number} changes paths its Outputs line does not name: ${unknown.join(', ')}`,
+        ),
+      );
     }
   }
 

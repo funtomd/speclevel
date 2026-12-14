@@ -8,6 +8,11 @@
 // highest-numbered done task. Only then does it write `status: done` — never `shipped`, which records
 // the commit and belongs to `ship`.
 //
+// The independence rule stays the default. `--self-review --reason <why>` is the one recorded
+// exception: it writes the reason into the closing round the author wrote when that round carries no
+// stamp yet, so one command closes and the exception is on disk, and it refuses a round whose stamp
+// names a different reason exactly as the rule always did.
+//
 // The report is the evidence of the check rather than a claim that it happened: the state line the
 // transition wrote, then one line per check. Both forms answer from the files alone.
 
@@ -31,10 +36,12 @@ const REVIEW_FILE = 'review.md';
 const DONE = 'x';
 const ROUND_HEADING = /^##\s+Round\s+(\d+)\b/;
 const LEVEL_TWO = /^##(?:\s|$)/;
-const FIELD_LINE = /^\s*(?:-\s*)?([A-Za-z_]+):\s*(.*)$/;
+const FIELD_LINE = /^\s*(?:-\s*)?([A-Za-z_-]+):\s*(.*)$/;
 // The round's verdict line is the base contract's `**Verdict: <V>**` (contracts/review.md, "The round",
 // and the checker that reads it), so it is read here the same way; the field form is the same value.
 const VERDICT_LINE = /^\*\*Verdict:\s*([A-Z ]+)\*\*/;
+// The fields a round carries about itself; the self-review stamp lands after the last of them.
+const ROUND_FIELDS = new Set(['agent', 'model', 'date', 'kind', 'reviewer']);
 
 // The five checks, in the contract's order. Each line names what was proved, so a reader sees the
 // claim and its evidence together.
@@ -59,6 +66,19 @@ function notFound(description) {
   return new CliError('E_SPEC_NOT_FOUND', description);
 }
 
+// The reason `--self-review` carries: mandatory, non-empty and on one line, so it can be compared
+// with the stamp the closing round records and read back as one field.
+function selfReviewText(reason) {
+  const value = typeof reason === 'string' ? reason.trim() : '';
+  if (value === '') {
+    throw usage("'--self-review' needs --reason <why>: an empty reason cannot stand for the rule");
+  }
+  if (/[\r\n]/.test(value)) {
+    throw usage("'--reason' names the self-review on one line");
+  }
+  return value;
+}
+
 function isDirectory(absolute) {
   try {
     return statSync(absolute).isDirectory();
@@ -70,9 +90,15 @@ function isDirectory(absolute) {
 function parseArgs(argv) {
   const positionals = [];
   let specsDir;
+  let reason;
+  let selfReview = false;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
+    if (token === '--self-review') {
+      selfReview = true;
+      continue;
+    }
     if (!token.startsWith('-') || token === '-') {
       positionals.push(token);
       continue;
@@ -80,6 +106,17 @@ function parseArgs(argv) {
     const equals = token.indexOf('=');
     const name = equals === -1 ? token : token.slice(0, equals);
     let value = equals === -1 ? undefined : token.slice(equals + 1);
+    if (name === '--reason') {
+      if (value === undefined) {
+        value = tokens[index + 1];
+        if (value === undefined) {
+          throw usage("missing value for '--reason'");
+        }
+        index += 1;
+      }
+      reason = value;
+      continue;
+    }
     if (!VALUE_FLAGS.has(name)) {
       throw usage(`unknown flag '${name}'`);
     }
@@ -92,7 +129,7 @@ function parseArgs(argv) {
     }
     specsDir = value;
   }
-  return { positionals, specsDir };
+  return { positionals, specsDir, selfReview, reason };
 }
 
 function pickName(positionals) {
@@ -138,10 +175,11 @@ function readPrimary(specAbsolute) {
 }
 
 /**
- * The review rounds of a `review.md` text, each carrying the three fields this unit adds: `kind`
- * (`text` when absent), `reviewer` (the claim family's identifier, null when absent) and `verdict`
- * (the first verdict line or field of the round, null when it carries neither). The base round
- * grammar is read only for those fields; the heading belongs to the checker.
+ * The review rounds of a `review.md` text, each carrying the four fields this unit adds: `kind`
+ * (`text` when absent), `reviewer` (the claim family's identifier, null when absent), `verdict`
+ * (the first verdict line or field of the round, null when it carries neither) and `selfReview` (the
+ * reason a round the author wrote carries as its stamp, null when absent). The base round grammar is
+ * read only for those fields; the heading belongs to the checker.
  */
 export function parseClosures(text) {
   const rounds = [];
@@ -152,7 +190,7 @@ export function parseClosures(text) {
       const match = ROUND_HEADING.exec(line);
       current = match === null
         ? null
-        : { number: Number(match[1]), kind: 'text', reviewer: null, verdict: null };
+        : { number: Number(match[1]), kind: 'text', reviewer: null, verdict: null, selfReview: null };
       if (current !== null) {
         rounds.push(current);
       }
@@ -172,12 +210,14 @@ export function parseClosures(text) {
     if (field === null) {
       continue;
     }
-    const key = field[1].toLowerCase();
+    const key = field[1].toLowerCase().replace(/[-_]/g, '');
     const value = field[2].trim();
     if (key === 'kind') {
       current.kind = value === '' ? 'text' : value;
     } else if (key === 'reviewer') {
       current.reviewer = value === '' ? null : value;
+    } else if (key === 'selfreview') {
+      current.selfReview = value === '' ? null : value;
     } else if (key === 'verdict' && value !== '' && current.verdict === null) {
       current.verdict = value;
     }
@@ -194,6 +234,47 @@ function closingRound(text) {
   const closings = parseClosures(text).filter((round) => round.kind === 'close'
     && typeof round.reviewer === 'string' && round.reviewer !== '');
   return closings.length === 0 ? null : closings[closings.length - 1];
+}
+
+function withoutCr(line) {
+  return line.endsWith('\r') ? line.slice(0, -1) : line;
+}
+
+/**
+ * The same review log with `- self-review: <reason>` written into round `number`, after the last
+ * field line that round carries, or null when no such round exists. This is the stamp `review`
+ * writes when it opens the round; here the round is already open, so `close --self-review` writes
+ * the reason into it instead of asking a person to edit the file by hand.
+ */
+export function stampSelfReview(text, number, reason) {
+  const lines = String(text ?? '').split('\n');
+  let start = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = ROUND_HEADING.exec(withoutCr(lines[index]));
+    if (match !== null && Number(match[1]) === number) {
+      start = index;
+      break;
+    }
+  }
+  if (start === -1) {
+    return null;
+  }
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (LEVEL_TWO.test(withoutCr(lines[index]))) {
+      end = index;
+      break;
+    }
+  }
+  let at = start + 1;
+  for (let index = start + 1; index < end; index += 1) {
+    const field = FIELD_LINE.exec(withoutCr(lines[index]));
+    if (field !== null && ROUND_FIELDS.has(field[1].toLowerCase().replace(/[-_]/g, ''))) {
+      at = index + 1;
+    }
+  }
+  lines.splice(at, 0, `- self-review: ${reason}`);
+  return lines.join('\n');
 }
 
 // Every task must be closed; `[~]` and `[ ]` alike are open work, and the message names the first.
@@ -262,8 +343,15 @@ export async function run(name, argv, globals = {}) {
   const out = typeof options.out === 'function' ? options.out : (text) => process.stdout.write(text);
   const rootDir = typeof options.dir === 'string' && options.dir !== '' ? options.dir : '.';
 
-  const { positionals, specsDir: specsDirFlag } = parseArgs(argv);
+  const { positionals, specsDir: specsDirFlag, selfReview, reason } = parseArgs(argv);
   const specName = pickName(positionals);
+
+  // The self-review exception is explicit and recorded: the flag without a reason would stand for
+  // the rule silently, and a reason without the flag would be dropped, so both are refusals.
+  if (reason !== undefined && !selfReview) {
+    throw usage("'--reason' is the self-review's reason: pass it with '--self-review'");
+  }
+  const selfReviewReason = selfReview ? selfReviewText(reason) : null;
 
   const config = readConfig(rootDir);
   const specsDir = resolveSpecsDir({ flag: specsDirFlag, config });
@@ -280,34 +368,60 @@ export async function run(name, argv, globals = {}) {
   assertCheckIsGreen({ rootDir, specsDir, spec, slug: specName, command: 'close', code: 'E_CLOSE_CHECK' });
 
   const reviewFile = path.join(spec.absolute, REVIEW_FILE);
-  const closing = closingRound(existsSync(reviewFile) ? readText(reviewFile) : '');
+  const reviewText = existsSync(reviewFile) ? readText(reviewFile) : '';
+  const closing = closingRound(reviewText);
   if (closing === null) {
     throw refusal(
       'E_CLOSE_NO_REVIEW',
       `close ${specName}: review.md holds no closing round of kind "close" with a reviewer`,
-      `speclevel review ${specName} --close`,
+      `speclevel review ${specName} --close --owner <name>`,
     );
   }
 
   // The contract's sixth check: a closing round whose verdict is not `APPROVED` — `CHANGES REQUESTED`,
   // `BLOCKED` or unrecorded — is a review that closed nothing, so it cannot unlock the state `done`.
+  // The remedy is the reviewing agent's own session, which appends the verdict under the round that
+  // already exists; `review --close` would be refused, because the finished work is judged once.
   if (closing.verdict !== 'APPROVED') {
     const found = closing.verdict === null ? 'unrecorded' : `"${closing.verdict}"`;
     throw refusal(
       'E_CLOSE_VERDICT',
       `close ${specName}: the closing review's verdict is ${found}, not APPROVED`,
-      `speclevel review ${specName} --close`,
+      `/speclevel-review ${specName}`,
     );
   }
 
   const last = lastDoneTask(tasks);
   const owner = ownerOf(spec.absolute, last);
-  if (owner !== null && closing.reviewer === owner) {
+  let reviewOut = reviewText;
+  if (selfReview) {
+    // The exception the flag buys is narrow: the closing round carries the author's own stamp, and
+    // its reason must be the one this call repeats. A mismatch is a refusal, never a silent pick.
+    if (closing.selfReview !== null && closing.selfReview !== selfReviewReason) {
+      throw refusal(
+        'E_CLOSE_SELF_REASON',
+        `close ${specName}: --reason "${selfReviewReason}" does not match the closing round's self-review "${closing.selfReview}"`,
+      );
+    }
+    // A round the author wrote and nobody stamped is stamped here: the door exists, and now the flag
+    // that asks for it writes its own sign instead of leaving an edit by hand as the only way in.
+    if (closing.selfReview === null && owner !== null && closing.reviewer === owner) {
+      const stamped = stampSelfReview(reviewText, closing.number, selfReviewReason);
+      if (stamped !== null) {
+        reviewOut = stamped;
+      }
+    }
+  } else if (owner !== null && closing.reviewer === owner) {
+    // No stamp, or no flag: the independence rule refuses exactly as it always did.
     throw refusal(
       'E_CLOSE_SELF_REVIEW',
       `close ${specName}: the closing review was written by ${owner}, who closed task ${last}`,
-      `speclevel review ${specName} --close`,
+      `speclevel close ${specName} --self-review --reason <why>`,
     );
+  }
+
+  if (reviewOut !== reviewText) {
+    writeAtomic(reviewFile, reviewOut);
   }
 
   const result = transition(primary.text, {

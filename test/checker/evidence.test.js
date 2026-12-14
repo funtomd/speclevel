@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { parseTasks } from '../../src/markers.js';
 import { createMemoryTree } from '../../src/tree.js';
 import { checkEvidence } from '../../src/checker/evidence.js';
+import { addSpecResult, createReport, sortReport } from '../../src/findings.js';
+import { renderText } from '../../src/render/text.js';
 
 const REAL_TASKS = new URL('../../specs/speclevel-mvp/tasks.md', import.meta.url);
 
@@ -18,21 +20,27 @@ const LIVE_TASKS = (() => {
   }
 })();
 
-// One complete task block; the checker reads the marker, the line, `Outputs:`
-// and the manual flag, and the rest keeps the fixture honest.
+// One complete task block; the checker reads the marker, the line, `Outputs:`,
+// `Modifies:` and the manual flag, and the rest keeps the fixture honest.
 function block(number, marker, options = {}) {
   const outputs = Array.isArray(options.outputs) ? options.outputs : [];
   const list = outputs.length === 0 ? 'none' : outputs.map((path) => `\`${path}\``).join(', ');
   const title = options.manual === true ? `[M] Task ${number}` : `Task ${number}`;
-  return [
+  const lines = [
     `- [${marker}] ${number}. ${title}`,
     `  - Files: \`src/task-${number}.js\``,
     `  - Outputs: ${list}`,
+  ];
+  if (Array.isArray(options.modifies)) {
+    lines.push(`  - Modifies: ${options.modifies.map((path) => `\`${path}\``).join(', ')}`);
+  }
+  lines.push(
     '  - Inputs: none',
     '  - _Type: backend_',
     `  - _Requirements: ${number}.1_`,
     '  - _Tests: yes_',
-  ].join('\n');
+  );
+  return lines.join('\n');
 }
 
 function plan(...blocks) {
@@ -189,4 +197,57 @@ test('the real plan reports every open task whose outputs all exist, and nothing
   for (const finding of findings) {
     assert.ok(tasks.byLine.has(finding.line), `finding is not on a task line: ${finding.line}`);
   }
+});
+
+// The checker keeps one finding per task; only the text renderer collapses them. A task with an output
+// that does not exist contributes nothing, so the count names the tasks it actually applies to.
+test('the renderer says TASK_ALREADY_IMPLEMENTED once for the tasks that trigger it', () => {
+  const text = plan(
+    block(1, ' ', { outputs: ['src/a.js'] }),
+    block(2, ' ', { outputs: ['src/b.js'] }),
+    block(3, ' ', { outputs: ['src/c.js'] }),
+  );
+  const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf(['src/a.js', 'src/b.js']) });
+
+  assert.equal(findings.length, 2, 'the missing output keeps task 3 out');
+
+  const report = createReport('0.0.0');
+  addSpecResult(report, 'specs/x', findings, { tasks: 3 });
+  sortReport(report);
+
+  const printed = renderText(report)
+    .split('\n')
+    .filter((line) => line.includes('TASK_ALREADY_IMPLEMENTED'));
+  assert.deepEqual(printed, [
+    `tasks.md:${lineOf(text, '- [ ] 1.')} TASK_ALREADY_IMPLEMENTED 2 tasks declare outputs that already exist`,
+  ]);
+});
+
+// A task that changes an existing file says so on `Modifies:`. The file being there is then the
+// starting state of the task, not proof that its work is already done.
+test('a task that declares it modifies its output is not TASK_ALREADY_IMPLEMENTED', () => {
+  const text = plan(
+    block(1, ' ', { outputs: ['src/a.js', 'src/b.js'], modifies: ['src/a.js', 'src/b.js'] }),
+    block(2, ' ', { outputs: ['src/c.js'], modifies: ['src/c.js'] }),
+  );
+  const findings = checkEvidence({
+    tasks: parseTasks(text),
+    tree: treeOf(['src/a.js', 'src/b.js', 'src/c.js']),
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('a Modifies: line naming something else keeps the finding on the outputs it creates', () => {
+  const text = plan(block(1, ' ', { outputs: ['src/a.js'], modifies: ['src/elsewhere.js'] }));
+  const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf(['src/a.js']) });
+  assert.deepEqual(
+    findings.map((finding) => [finding.code, finding.line]),
+    [['TASK_ALREADY_IMPLEMENTED', lineOf(text, '- [ ] 1.')]],
+  );
+});
+
+test('one modified output still leaves an output that is missing alone', () => {
+  const text = plan(block(1, ' ', { outputs: ['src/a.js', 'src/b.js'], modifies: ['src/a.js'] }));
+  const findings = checkEvidence({ tasks: parseTasks(text), tree: treeOf(['src/a.js']) });
+  assert.deepEqual(findings, []);
 });

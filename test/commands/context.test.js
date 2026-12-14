@@ -190,14 +190,19 @@ test('the five sections appear in order and each heading names its source file',
   });
 });
 
-test('only the requirements the task names are cut, and 1.2 selects requirement 1', () => {
+test('only the requirement the task names is cut, and 1.2 selects its criterion inside it', () => {
   inProject((dir) => {
     const out = cli(dir, ['context', 'demo', '35']).stdout;
     assert.match(out, /### Requirement 1: First behaviour/);
     assert.match(out, /### Requirement 3: Third behaviour/);
     assert.doesNotMatch(out, /### Requirement 2: Second behaviour/);
     assert.doesNotMatch(out, /### Requirement 4: Fourth behaviour/);
-    assert.match(out, /1\. WHEN the first command runs THE CLI SHALL print the first bundle/);
+    assert.match(out, /2\. WHEN the first command finishes THE CLI SHALL exit zero/);
+    assert.doesNotMatch(
+      out,
+      /1\. WHEN the first command runs THE CLI SHALL print the first bundle/,
+      'criterion 1.1 belongs to no task that names only 1.2',
+    );
   });
 });
 
@@ -219,7 +224,7 @@ test('only the named contract is included and the unrelated one is not', () => {
   });
 });
 
-test('verification lists the fenced commands and the selected criteria check refs', () => {
+test('verification lists the fenced commands and only the criteria the task names', () => {
   inProject((dir) => {
     const out = cli(dir, ['context', 'demo', '35']).stdout;
     assert.match(out, /node --test test\/a\.test\.js/);
@@ -228,6 +233,20 @@ test('verification lists the fenced commands and the selected criteria check ref
     assert.match(out, /test\/b\.test\.js/);
     assert.match(out, /test\/c\.test\.js/);
     assert.doesNotMatch(out, /test\/second\.test\.js/);
+    assert.doesNotMatch(out, /`test\/a\.test\.js`/, 'criterion 1.1 is not one of the task\'s checks');
+  });
+});
+
+// The defect this case exists for: a task that names one criterion of a requirement printed the
+// checks of its sibling criteria too, so `claim` handed the worker another task's verification.
+test('one task\'s bundle never carries another task\'s check or file', () => {
+  inProject((dir) => {
+    const mine = cli(dir, ['context', 'demo', '35']).stdout;
+    const other = cli(dir, ['context', 'demo', '4']).stdout;
+    assert.match(mine, /`test\/b\.test\.js`/);
+    assert.match(other, /`test\/fourth\.test\.js`/);
+    assert.doesNotMatch(mine, /test\/fourth\.test\.js/, 'task 35 must not name task 4\'s check');
+    assert.doesNotMatch(other, /test\/b\.test\.js/, 'task 4 must not name task 35\'s check');
   });
 });
 
@@ -238,6 +257,54 @@ test('a task with no contract renders the empty-section note and 4.1 selects req
     assert.match(result.stdout, /### Requirement 4: Fourth behaviour/);
     assert.doesNotMatch(result.stdout, /### Requirement 1: First behaviour/);
     assert.match(result.stdout, /_No contract is named by this task\._/);
+  });
+});
+
+// The bench read "no contract is named" while the task's `Inputs:` line named one that exists: the
+// contract is a file the task reads, so the bundle prints it whichever line names it.
+test('a contract named on the Inputs line is printed in the contract section', () => {
+  inProject((dir) => {
+    const tasks = TASKS.replace(
+      '- [ ] 4. Second fixture task\n  - Files: `src/one.js`\n  - Outputs: `src/one.js`\n  - Inputs: none',
+      '- [ ] 4. Second fixture task\n  - Files: `src/one.js`\n  - Outputs: `src/one.js`\n  - Inputs: `contracts/other.md`',
+    );
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
+
+    const result = cli(dir, ['context', 'demo', '4']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /# Contract: other/);
+    assert.doesNotMatch(result.stdout, /_No contract is named by this task\._/);
+    assert.doesNotMatch(result.stdout, /# Contract: cli/, 'only the contract the task names is printed');
+
+    const json = cli(dir, ['context', 'demo', '4', '--json']);
+    const lines = json.stdout.trimEnd().split('\n');
+    assert.deepEqual(JSON.parse(lines[lines.length - 1]).contracts, ['contracts/other.md']);
+  });
+});
+
+// The defect this case exists for: the verification list was headed by the architecture, so the
+// command that proves the task and the heading that claimed where it came from both disagreed with
+// `tasks.md`, which is where a task's own verification commands live.
+test('the task\'s own verification commands come first, and the heading names tasks.md', () => {
+  inProject((dir) => {
+    const tasks = `${TASKS}\n## Verification\n\n\`\`\`bash\nnode --test test/own.test.js\n\`\`\`\n`;
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
+
+    const result = cli(dir, ['context', 'demo', '35']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /## Verification - specs\/demo\/tasks\.md/);
+    const own = result.stdout.indexOf('node --test test/own.test.js');
+    const shared = result.stdout.indexOf('node --test test/a.test.js');
+    assert.notEqual(own, -1, 'the task\'s own command is missing');
+    assert.ok(own < shared, 'the task\'s own command comes before the architecture\'s');
+
+    const json = cli(dir, ['context', 'demo', '35', '--json']);
+    const lines = json.stdout.trimEnd().split('\n');
+    assert.deepEqual(JSON.parse(lines[lines.length - 1]).verification.commands, [
+      'node --test test/own.test.js',
+      'node --test test/a.test.js',
+      'echo done',
+    ]);
   });
 });
 
@@ -261,7 +328,6 @@ test('--json prints one payload that validates against the bundle schema', () =>
     assert.deepEqual(payload.files, ['contracts/cli.md', 'src/one.js', 'src/two.js']);
     assert.deepEqual(payload.verification.commands, ['node --test test/a.test.js', 'echo done']);
     assert.deepEqual(payload.verification.checks, [
-      '`test/a.test.js`',
       '`test/b.test.js`',
       '`test/c.test.js`',
     ]);

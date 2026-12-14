@@ -205,3 +205,65 @@ test('renderJson keeps one element per finding while the text groups them', () =
   assert.deepEqual(parsed.report, report);
   assert.equal(renderText(report).split('\n').filter((line) => line.includes('INTENT_CHECK_UNNAMED')).length, 1);
 });
+
+// A specification that rewrites existing files fires TASK_ALREADY_IMPLEMENTED on every open task, and
+// its sentences differ on purpose, so the collapse is by code: the text says it once on the first
+// triggering task with the count, and the JSON keeps the per-task fact.
+test('renderText prints TASK_ALREADY_IMPLEMENTED once with the count of the tasks it applies to', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/x', [
+    makeFinding(
+      'TASK_ALREADY_IMPLEMENTED',
+      'tasks.md',
+      18,
+      'task 2 is open and every output it declares already exists: src/b.js',
+    ),
+    makeFinding(
+      'TASK_ALREADY_IMPLEMENTED',
+      'tasks.md',
+      12,
+      'task 1 is open and every output it declares already exists: src/a.js',
+    ),
+    makeFinding(
+      'TASK_ALREADY_IMPLEMENTED',
+      'tasks.md',
+      24,
+      'task 3 is open and every output it declares already exists: src/c.js',
+    ),
+  ], {});
+  sortReport(report);
+
+  assert.deepEqual(renderText(report).split('\n'), [
+    'specs/x',
+    'tasks.md:12 TASK_ALREADY_IMPLEMENTED 3 tasks declare outputs that already exist',
+    '',
+    '1 specs, 0 critical, 0 warn, 3 info',
+  ]);
+
+  const parsed = JSON.parse(renderJson(report));
+  assert.equal(parsed.report.checked[0].findings.length, 3, 'the JSON keeps one entry per task');
+  assert.deepEqual(
+    parsed.report.checked[0].findings.map((finding) => finding.line),
+    [12, 18, 24],
+  );
+});
+
+test('renderText leaves a single already-implemented task as its own sentence', () => {
+  const report = createReport('0.1.0');
+  addSpecResult(report, 'specs/x', [
+    makeFinding(
+      'TASK_ALREADY_IMPLEMENTED',
+      'tasks.md',
+      12,
+      'task 1 is open and every output it declares already exists: src/a.js',
+    ),
+  ], {});
+  sortReport(report);
+
+  assert.deepEqual(renderText(report).split('\n'), [
+    'specs/x',
+    'tasks.md:12 TASK_ALREADY_IMPLEMENTED task 1 is open and every output it declares already exists: src/a.js',
+    '',
+    '1 specs, 0 critical, 0 warn, 1 info',
+  ]);
+});

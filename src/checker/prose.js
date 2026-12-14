@@ -13,7 +13,7 @@ import { makeFinding } from '../findings.js';
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-const TASK_CARRIER = /^\s*-\s*(?:Files|Outputs|Inputs):/;
+const TASK_CARRIER = /^\s*-\s*(?:Files|Outputs|Inputs|Modifies):/;
 const SECTION = /^##[ \t]+(.+?)[ \t]*$/;
 
 // The closed extension list of the contract, "What a path-shaped token is".
@@ -33,12 +33,21 @@ const TRAILING = /[`"')\]>,;.]+$/;
 
 const PROSE_CODE_MESSAGE = 'a fenced block appears outside the verification and diagnosis blocks';
 
+// A declaration span: `(check: ...)` or `(bound: ...)`, the two forms a criterion uses to name what
+// compares it. The span is a declaration, not prose, so the path inside it is never a `PROSE_PATH`
+// subject - the tool's own advice to write `(bound: <path>)` must not be reported as a path in prose.
+const DECLARATION = /\(\s*(?:check|bound):[^)]*\)/g;
+
+function withoutDeclarations(line) {
+  return line.replace(DECLARATION, '');
+}
+
 function taskPathMessage(token) {
   return `path \`${token}\` appears outside a file, output or input line`;
 }
 
 function briefPathMessage(token) {
-  return `path \`${token}\` appears outside the verification, diagnosis or check reference`;
+  return `path \`${token}\` appears outside the verification, diagnosis or check declaration`;
 }
 
 // Strip the wrapping characters the contract names, then the trailing full
@@ -134,7 +143,7 @@ function scan(text, options, config) {
 /**
  * Check one whole task block, header line first, as `parseTaskBlock` returns it.
  *
- * The file, output and input lines are carriers and are not scanned; every
+ * The file, output, input and modifies lines are carriers and are not scanned; every
  * other line — the header, the criteria, the metadata lines — is prose. A
  * `PROSE_PATH` is reported once per offending token at the line it sits on.
  *
@@ -146,7 +155,7 @@ export function checkTaskBlock(text, options = {}) {
     defaultFile: 'tasks.md',
     scanned: (line) => !TASK_CARRIER.test(line),
     observe: (line) => !TASK_CARRIER.test(line),
-    strip: (line) => line,
+    strip: withoutDeclarations,
     pathMessage: taskPathMessage,
   });
 }
@@ -155,8 +164,8 @@ export function checkTaskBlock(text, options = {}) {
  * Check a brief body, the text after its frontmatter.
  *
  * Only `## Behaviour` and `## Acceptance` are scanned. The `## Verification`
- * and `## Diagnosis` blocks are carriers, as is the `(check: ...)` span of an
- * acceptance item, which is removed before the line is read as prose.
+ * and `## Diagnosis` blocks are carriers, as is the `(check: ...)` or `(bound: ...)`
+ * span of an acceptance item, which is removed before the line is read as prose.
  */
 export function checkBriefBody(text, options = {}) {
   let section = null;
@@ -173,7 +182,7 @@ export function checkBriefBody(text, options = {}) {
       }
       return scanned();
     },
-    strip: (line) => line.replace(/\(\s*check:[^)]*\)/g, ''),
+    strip: withoutDeclarations,
     pathMessage: briefPathMessage,
   });
 }

@@ -27,7 +27,7 @@
       "exit": [0, 1, 2],
       "usage": "new <spec>",
       "summary": "Create specs/<spec>/ from the templates",
-      "flags": ["--specs-dir", "--force", "--kind"],
+      "flags": ["--specs-dir", "--force", "--kind", "--source"],
       "module": "./commands/new.js",
       "door": null
     },
@@ -148,9 +148,9 @@
       "artifact": "a round and, for a text round, the three frontmatter fields",
       "skill": "speclevel-review",
       "exit": [0, 1, 2],
-      "usage": "review <spec> [--close] [--scope <paths>]",
+      "usage": "review <spec> [--close --owner <name>] [--scope <paths>]",
       "summary": "Print the line that starts the reviewing agent, or copy its APPROVED round with --scope; --close opens the closing round",
-      "flags": ["--close", "--scope", "--agreed-by", "--specs-dir", "--owner"],
+      "flags": ["--close", "--self-review", "--reason", "--scope", "--agreed-by", "--specs-dir", "--owner"],
       "module": "./commands/review.js",
       "door": null
     },
@@ -270,7 +270,7 @@
       "exit": [0, 1, 2],
       "usage": "close <spec>",
       "summary": "Run the five closing checks and mark a finished specification done",
-      "flags": ["--specs-dir"],
+      "flags": ["--self-review", "--reason", "--specs-dir"],
       "module": "./commands/close.js",
       "door": null
     },
@@ -373,9 +373,9 @@
       "artifact": "the marker or the state line, and the evidence",
       "skill": null,
       "exit": [0, 1, 2],
-      "usage": "claim <spec> <task>",
+      "usage": "claim <spec> [<task>]",
       "summary": "Claim a task and commit the marker line plus its evidence file",
-      "flags": ["--owner", "--specs-dir", "--no-commit"],
+      "flags": ["--owner", "--specs-dir", "--no-commit", "--next"],
       "module": "./commands/claim.js",
       "door": null
     },
@@ -405,7 +405,7 @@
       "exit": [0, 1, 2],
       "usage": "release <spec> <task>",
       "summary": "Return a claimed task to unchecked and commit the marker line plus its evidence file",
-      "flags": ["--owner", "--specs-dir", "--no-commit"],
+      "flags": ["--owner", "--specs-dir", "--no-commit", "--reason"],
       "module": "./commands/claim.js",
       "door": null
     },

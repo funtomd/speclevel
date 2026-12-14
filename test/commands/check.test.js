@@ -644,6 +644,25 @@ test('--gate passes a specification whose recorded scope is complete', async () 
   }
 });
 
+// The self-review note is the one finding `--strict` escalates without a warning being present: a
+// project that forbids self-closing turns the observation into the failure of the same switch.
+test('a self-closed review is an info finding a plain run passes and --strict fails', async () => {
+  const dir = fileURLToPath(new URL('../fixtures/review-self-closed', import.meta.url));
+
+  const plain = await check(dir, ['--file', 'specs/demo/review.md']);
+  assert.equal(plain.code, 0);
+  const [info] = plain.report.checked.flatMap((entry) => entry.findings);
+  assert.equal(info.code, 'REVIEW_SELF_CLOSED');
+  assert.equal(info.severity, 'info');
+  assert.equal(info.line, 3);
+  assert.match(info.message, /^closed by the author under self-review: /);
+
+  const strict = await check(dir, ['--file', 'specs/demo/review.md', '--strict']);
+  assert.equal(strict.code, 1);
+  const [escalated] = strict.report.checked.flatMap((entry) => entry.findings);
+  assert.equal(escalated.severity, 'warn');
+});
+
 test('--strict fails the run on a warning while --fail-on=critical passes it', async () => {
   const dir = project();
   try {
@@ -661,6 +680,75 @@ test('--strict fails the run on a warning while --fail-on=critical passes it', a
       .flatMap((entry) => entry.findings)
       .map((finding) => finding.severity);
     assert.ok(levels.includes('warn'), 'the report keeps the per-finding level');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The size guard at the authoring door: a specification one requirement over the ceiling is a
+// warning, so a plain run still exits 0 and only `--strict` fails it.
+function largeIntent(count) {
+  const blocks = Array.from({ length: count }, (_, index) => {
+    const number = index + 1;
+    return `### Requirement ${number}: Answer ${number}\n\n#### Acceptance Criteria\n\n`
+      + `1. WHEN the command runs THE TOOL SHALL print answer ${number} (check: test/demo.test.js).\n`;
+  });
+  return `---\nstatus: grilled\nupdated: 2026-12-07\nrevision: 1\n---\n\n# Intent: demo\n\n`
+    + `## Scope\n\nOne visible behaviour per requirement.\n\n## Non-Goals\n\nNothing beyond them.\n\n`
+    + blocks.join('\n');
+}
+
+function largeTasks(count) {
+  const refs = Array.from({ length: count }, (_, index) => `${index + 1}.1`).join(', ');
+  return '# Tasks: demo\n\n'
+    + '- [ ] 1. Print the answers\n'
+    + '  - Files: `src/demo.js`\n'
+    + '  - Outputs: `src/demo.js`\n'
+    + '  - Inputs: none\n'
+    + '  - The command prints every answer.\n'
+    + '  - _Type: backend_\n'
+    + `  - _Requirements: ${refs}_\n`
+    + '  - _Tests: yes_\n\n'
+    + '## Task Dependency Graph\n\n'
+    + '```json\n{"waves":[{"id":1,"tasks":[1]}]}\n```\n';
+}
+
+test('a specification one requirement over the size guard warns, and --strict is what fails it', async () => {
+  const dir = project();
+  try {
+    cpSync(CLEAN_FIXTURE, dir, { recursive: true });
+    write(dir, 'specs/demo/intent.md', largeIntent(13));
+    write(dir, 'specs/demo/tasks.md', largeTasks(13));
+
+    const relaxed = await check(dir, []);
+    assert.equal(relaxed.code, 0, JSON.stringify(relaxed.report.summary));
+    const sized = relaxed.report.checked
+      .flatMap((entry) => entry.findings)
+      .filter((finding) => finding.code === 'SPEC_TOO_LARGE');
+    assert.equal(sized.length, 1, 'thirteen requirements are one finding');
+    assert.equal(sized[0].severity, 'warn');
+    assert.match(sized[0].message, /13 requirements, more than 12/);
+
+    const strict = await check(dir, ['--strict']);
+    assert.equal(strict.code, 1, '--strict fails the run on the size warning');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a specification at the ceiling carries no size finding', async () => {
+  const dir = project();
+  try {
+    cpSync(CLEAN_FIXTURE, dir, { recursive: true });
+    write(dir, 'specs/demo/intent.md', largeIntent(12));
+    write(dir, 'specs/demo/tasks.md', largeTasks(12));
+
+    const { report } = await check(dir, []);
+
+    assert.equal(
+      report.checked.flatMap((entry) => entry.findings).filter((finding) => finding.code === 'SPEC_TOO_LARGE').length,
+      0,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

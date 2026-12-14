@@ -23,7 +23,7 @@ import { checkTree, specLane } from '../checker/index.js';
 import { SHA_PATTERN } from '../checker/lifecycle.js';
 import { parseRounds } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
-import { buildBundle, renderBundle } from '../context.js';
+import { buildBundle, renderBundle, taskContractRefs } from '../context.js';
 import { read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
@@ -44,7 +44,6 @@ const BRIEF_FILE = 'brief.md';
 const INTENT_FILE = 'intent.md';
 const GRILL_FILE = 'grill.md';
 const REVIEW_FILE = 'review.md';
-const CONTRACT_REF = /^contracts\/[^/\\]+\.md$/;
 
 // The three states a plain `status <slug> <state>` may not write (contracts/lifecycle.md,
 // "Which verb writes which state"). Each belongs to one verb that checks it.
@@ -446,10 +445,7 @@ function isGrandfathered(spec) {
 // the task's list exactly as `context` does.
 function bundleFor({ specAbsolute, specDirRelative, slug, task, taskText }) {
   const contractTexts = [];
-  for (const target of task.files) {
-    if (!CONTRACT_REF.test(target)) {
-      continue;
-    }
+  for (const target of taskContractRefs(task, specDirRelative)) {
     const file = path.resolve(specAbsolute, target);
     if (existsSync(file)) {
       contractTexts.push({ path: target, text: readText(file) });

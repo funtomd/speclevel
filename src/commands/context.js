@@ -9,16 +9,13 @@
 import path from 'node:path';
 
 import { parseTasks } from '../markers.js';
-import { buildBundle, renderBundle } from '../context.js';
+import { buildBundle, renderBundle, taskContractRefs } from '../context.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { read as readEvidence } from '../evidence.js';
 import { CliError, EXIT_OK } from '../exit.js';
 import { writeAtomic } from '../fs-utils.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
-
-// A flat contract path a task may name: `contracts/<name>.md`, one segment.
-const CONTRACT_REF = /^contracts\/[^/\\]+\.md$/;
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -128,10 +125,7 @@ export function buildTaskBundle({ projectRoot, tree, specDir, spec, taskNumber }
   const evidence = readEvidenceFiles(path.resolve(projectRoot, specDir), task.number);
 
   const contractTexts = [];
-  for (const target of task.files) {
-    if (!CONTRACT_REF.test(target)) {
-      continue;
-    }
+  for (const target of taskContractRefs(task, specDir)) {
     const file = `${specDir}/${target}`;
     if (tree.exists(file)) {
       contractTexts.push({ path: target, text: readSpecFile(tree, file) });

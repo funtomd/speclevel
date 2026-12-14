@@ -101,6 +101,20 @@ test('the skill exists, carries a name, a description and the internal flag, and
   assert.match(skill, /^---\nname: speclevel-review\ndescription: .+\ninvocation: internal\n---\n/);
   assert.match(skill, /^# Review a specification$/m);
 });
+// The one-pass rule: both lanes read the whole specification once, so no shipped instruction may send
+// a reviewer to a pass per artifact, to a concurrent batch of passes, or to a separate merge pass.
+test('the review instruction asks for one pass over the whole specification and no per-artifact pass', () => {
+  const agent = read(path.join(ROOT, 'assets', 'agents', 'review.md'));
+  for (const [name, text] of [['the skill', skill], ['the agent', agent]]) {
+    assert.match(text, /one read-only pass (over|on) the whole specification/i, `${name} asks for one pass over the whole specification`);
+    assert.match(text, /no pass per artifact|never one pass per artifact/i, `${name} forbids a per-artifact pass`);
+    assert.doesNotMatch(text, /one pass for each artifact|start one pass per artifact|one read-only pass per artifact/i, `${name} still fans out`);
+    assert.doesNotMatch(text, /run one more pass over the links|merge pass over the links/i, `${name} still runs a separate merge pass`);
+    for (const artifact of ['intent.md', 'architecture.md', 'tasks.md', 'grill.md', 'contracts/']) {
+      assert.ok(text.includes(artifact), `${name} names ${artifact} among the files the pass reads`);
+    }
+  }
+});
 test('the five steps appear as headings in contract order', () => {
   const positions = ['## Step 1', '## Step 2', '## Step 3', '## Step 4', '## Step 5'].map((step) =>
     skill.indexOf(step),
@@ -108,7 +122,7 @@ test('the five steps appear as headings in contract order', () => {
   assert.ok(positions.every((position) => position !== -1), 'every step heading exists');
   assert.deepEqual(positions, [...positions].sort((a, b) => a - b), 'the step headings appear in order');
   for (const artifact of ['intent.md', 'architecture.md', 'tasks.md', 'grill.md', 'contracts/']) {
-    assert.ok(skill.includes(artifact), `the fan-out names ${artifact}`);
+    assert.ok(skill.includes(artifact), `the one pass names ${artifact}`);
   }
 });
 test('step 1 prints the mechanics line the checker supplies and nothing it invented', () => {
@@ -117,18 +131,25 @@ test('step 1 prints the mechanics line the checker supplies and nothing it inven
   const step = section(skill, '## Step 1 — The mechanical check, first').join('\n');
   assert.match(step, /before you read anything else/i);
 });
-test('step 2 runs the per-artifact passes concurrently and prints start and outcome', () => {
-  assert.match(skill, /concurrently|in parallel/i);
-  assert.ok(skill.includes('pass contracts/cli.md start 20:31:07'));
-  assert.ok(skill.includes('pass contracts/cli.md ok 3 findings 41s'));
-  assert.match(skill, /only its own file plus the contract files that file references/i);
+test('step 2 reads the whole specification in one pass and prints start and outcome', () => {
+  const step = section(skill, '## Step 2 — One read-only pass over the whole specification').join('\n');
+  assert.match(step, /one read/, 'the pass reads every artifact and every contract in one read');
+  assert.match(step, /no pass per artifact/i, 'a per-artifact pass is refused');
+  assert.match(step, /no separate merge pass/i, 'a separate merge pass is refused');
+  assert.ok(skill.includes('pass start 20:31:07'));
+  assert.ok(skill.includes('pass ok 3 findings 41s'));
+  assert.match(step, /`BLOCKED`/, 'an unreadable artifact still ends the run');
 });
-test('step 3 gives the link judgement to the merge pass and to no other pass', () => {
-  const merge = section(skill, '## Step 3 — Merge: the links between artifacts').join('\n');
-  assert.match(merge, /requirement no\s+task cites/i);
-  assert.match(merge, /contract no architecture section names/i);
-  assert.match(merge, /grill answer the intent contradicts/i);
-  assert.match(merge, /Only\s+this pass judges the links/i);
+test('step 2 judges the links between the artifacts in the same pass', () => {
+  const step = section(skill, '## Step 2 — One read-only pass over the whole specification').join('\n');
+  assert.match(step, /requirement no\s+task cites/i);
+  assert.match(step, /contract no architecture section names/i);
+  assert.match(step, /grill answer the intent contradicts/i);
+});
+test('step 3 reads the rejected register, and no pass judges the links before it', () => {
+  const register = section(skill, '## Step 3 — The rejected register, before the verdict').join('\n');
+  assert.match(register, /`amendments\/rejected\/`/);
+  assert.match(register, /the register lifts no finding by itself/i);
 });
 test('step 4 documents the round heading shape the checker reads', () => {
   assert.ok(skill.includes(HEADING_SHAPE));
@@ -188,6 +209,16 @@ test('the documented round heading parses against the two real rounds', { skip: 
   }
   assert.match(headings[0], / on `/, 'the first round names its model after "on"');
 });
+// The solo close has to be findable from the skill a session reads: a bench cell closed every task
+// and then never learned the flag existed, because nothing it read named it.
+test('the skill names the solo close, with its reason and the strict check', () => {
+  assert.match(
+    skill,
+    /`close <name> --self-review --reason "<why>"` closes and records the\s+reason in the closing round/,
+  );
+  assert.match(skill, /`check --strict` fails on that record/);
+});
+
 test('the skill states the manual approval path beside the recorded one', () => {
   assert.match(skill, /`status <name> approved\s*--agreed-by <who>` remains the manual path for a review that lives outside this ledger/);
   assert.match(skill, /`review` is the\s*path a normal flow uses/);
@@ -243,11 +274,11 @@ test('every rubric reference names the template rule whose statement matches its
     assert.equal(rules.get(number), topic, `principle ${number} is "${topic}" in the shipped register`);
   }
 });
-// The seam rule: the merge pass owns both judgements, records both answers whether they pass or fail,
+// The seam rule: the one pass owns both judgements, records both answers whether they pass or fail,
 // and neither judgement joins the closed principle register.
-test('the rubric asks the two seam questions in the merge pass and records both answers', () => {
+test('the rubric asks the two seam questions in the pass and records both answers', () => {
   const rubric = section(skill, '## The review rubric').join('\n');
-  assert.match(rubric, /merge pass answers two further rubric questions/i, 'the merge pass owns both questions');
+  assert.match(rubric, /pass answers two further rubric questions/i, 'the pass owns both questions');
   assert.match(rubric, /each `Misses` line[^.]*blind spot the seam can\s+actually produce/i);
   assert.match(rubric, /the single `none — <reason>` line really stand\s+beside no owning tests/i);
   assert.match(rubric, /records both answers[^.]*whether they pass or fail/i, 'a passing answer is recorded too');
@@ -271,15 +302,15 @@ test('the rubric asks the two seam questions in the merge pass and records both 
     'the principle table names all six review rules and no seam row',
   );
 });
-// The retro-register rule: the merge pass reads the refused decisions before it judges, a repeat of
-// one is a blocker that names the record, and the round says which register it read.
-test('the merge pass reads the rejected register before it judges and names the record a repeat copies', () => {
-  const merge = flatten(section(skill, '## Step 3 — Merge: the links between artifacts').join('\n'));
-  assert.match(merge, /before it judges, the merge pass reads the specification's rejected register/i);
-  assert.ok(merge.includes('`amendments/rejected/`'), 'the pass names the register directory');
-  assert.match(merge, /a blocker that repeats a refused change, with no new evidence, names the record it repeats/i);
-  assert.match(merge, /new evidence is the only thing that lifts the ban/i);
-  assert.match(merge, /it is written in the specification with its own citation/i);
+// The retro-register rule: the pass reads the refused decisions before it judges, a repeat of one is
+// a blocker that names the record, and the round says which register it read.
+test('the pass reads the rejected register before it judges and names the record a repeat copies', () => {
+  const register = flatten(section(skill, '## Step 3 — The rejected register, before the verdict').join('\n'));
+  assert.match(register, /before the pass judges, it reads the specification's rejected register/i);
+  assert.ok(register.includes('`amendments/rejected/`'), 'the pass names the register directory');
+  assert.match(register, /a blocker that repeats a refused change, with no new evidence, names the record it repeats/i);
+  assert.match(register, /new evidence is the only thing that lifts the ban/i);
+  assert.match(register, /it is written in the specification with its own citation/i);
   assert.match(flatten(skill), /the round records the register it read — the records under `amendments\/rejected\/`/i);
 });
 test('the rationalization table has four or five rows and the unclear-task rule is carried', () => {
@@ -366,7 +397,7 @@ test('the light pass, its refusal and its mode are stated verbatim', () => {
     ['The pass opens with the mechanical line `check: <n> tasks, <c> critical`, read from the report rather than counted by hand, and asks the four questions the mode exists for, each phrased as the defect it looks for: an acceptance criterion whose check cannot fail; a behaviour stated as an implementation rather than an observable effect; a verification block that proves something other than what its acceptance claims; a diff that leaves the boundary the brief states.', 'the four questions are asked as defects over the report the checker wrote'],
     ['In a light round the verdict is `APPROVED` or `CHANGES REQUESTED`, and `BLOCKED` stays for a brief that cannot be read at all.', 'the light round narrows the verdict vocabulary'],
     ['A delta round is refused with `LIGHT_REVIEW_STAGED`; the refusal never replaces the verdict line and never closes a round, and the whole pass runs instead, because one pass is enough.', 'a delta round is a refusal, not a verdict'],
-    ['A heavy specification keeps its per-artifact pass and its merge pass, and `kind` selects the mode, never the verdict.', 'a heavy specification keeps its fan-out and merge pass'],
+    ['A heavy specification is read in the same single pass as a light one — every artifact and every contract in one read, with no per-artifact fan-out and no separate merge pass — and `kind` selects the mode, never the verdict.', 'a heavy specification reads the same one pass it always reads'],
   ];
   for (const [clause, what] of clauses) assert.ok(text.includes(clause), `the skill states ${what}`);
   assert.ok(skill.includes('`mode light`') && skill.includes('`mode heavy`'), 'the mode literal is written');

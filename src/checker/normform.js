@@ -78,6 +78,11 @@ const BACKTICKED = /`([^`\n]*)`/g;
 // A span names its path either in backticks or, for `bound:`, bare; `check:` keeps the backticks,
 // because a contract states `(check: cmd: ...)` and a bare reading would claim `cmd:` as a path.
 const SPAN = /\((check|bound):\s*(?:`([^`\s<]+)`|([^`\s<()]+))([^)\n]*)\)/g;
+// A declaration of any form: `(check: ...)` or `(bound: ...)` carrying a path or a test name. The
+// claim rule asks only whether the paragraph declares one, so the backtick is not required and a test
+// name with a space in it (`... .spec.ts > adds the task`) is a declaration too. A `<place>` holder is
+// the grammar's sample, not a reference, and declares nothing.
+const DECLARES = /\((?:check|bound):\s*[^<\s]/;
 const BASELINE = new RegExp(
   `^\\s*(?:;\\s*baseline\\s+\\d+\\s+on\\s+(\\d{4}-\\d{2}-\\d{2})\\s+(${DIRECTION_WORDS.join('|')}))?\\s*$`,
 );
@@ -92,8 +97,8 @@ const ACCEPTANCE_SUFFIX = 'acceptance criteria';
 
 const ROLES = Object.freeze(['intent', 'architecture', 'plan']);
 
-const CLAIM_MESSAGE = 'this paragraph states a closed set and names no test that compares it; '
-  + 'write (bound: <path>) beside it, or drop the enumeration';
+const CLAIM_MESSAGE = 'this paragraph states a closed set and names neither a test nor a module that owns it; '
+  + 'write (check: <test path>) or (bound: <path>) beside it, or drop the enumeration';
 const CRITERION_MESSAGE = 'this criterion asserts an absolute quantity and carries no baseline clause; '
   + 'write (check: <test path>; baseline <n> on <YYYY-MM-DD> <direction>) beside it';
 const ALGORITHM_MESSAGE = 'this block is four or more numbered steps in prose; '
@@ -522,6 +527,11 @@ function spanOfLines(paragraph) {
   return paragraph.lines.flatMap((line) => spansOf(line.text));
 }
 
+// The one claim finding a paragraph yields: a closed set named with no carrier beside it. A
+// `(check: ...)` reference is a test that compares it and a `(bound: ...)` is the module that owns it,
+// so either one binds the paragraph - read wider than `spansOf`, which resolves a path and keeps
+// `check:` to its backticked form, because a declaration the resolver declines to resolve still means
+// the claim names its carrier.
 function claimFinding(paragraph, file) {
   const text = paragraph.lines.map((line) => line.text).join('\n');
   if (!carriesClaimWord(text)) {
@@ -530,7 +540,7 @@ function claimFinding(paragraph, file) {
   if (!valueRunsOf(text).some((run) => run.length >= 2)) {
     return null;
   }
-  if (spanOfLines(paragraph).length > 0) {
+  if (DECLARES.test(text)) {
     return null;
   }
   return makeFinding('CLAIM_UNBOUND', file, paragraph.start, CLAIM_MESSAGE);

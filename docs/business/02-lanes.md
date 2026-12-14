@@ -105,10 +105,11 @@ code instead of being invented, and the target directory must be free.
 
 ## 2.6 The review of each kind
 
-The same reviewing skill serves both kinds, and the `kind` selects its pass: a `kind: light`
-specification is reviewed by one read-only pass over four inputs — its brief, its plan, the diff
-against the `branch` the specification records (the working tree when it records none) and the
-previous rounds — and a `kind: heavy` one keeps the per-artifact fan-out and the merge pass.
+The same reviewing skill serves both kinds, and the `kind` selects what its one pass reads: a
+`kind: light` specification is reviewed by one read-only pass over four inputs — its brief, its plan,
+the diff against the `branch` the specification records (the working tree when it records none) and the
+previous rounds — and a `kind: heavy` one reads every artifact and every contract of the specification
+in that same single pass, never one pass per artifact and never a separate merge pass.
 `speclevel review <slug>` prints the same one line whatever the kind, `review <slug> · <artifact> ·
 run /speclevel-review <slug>`, and the skill picks the mode from the `kind` field: the command never
 does.

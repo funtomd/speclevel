@@ -122,7 +122,9 @@ is judged the same way by the author, the reviewer and CI.
 - A refusal: one line with the code, the reason and the verb that fixes it, exit 1.
 
 The line is the state's evidence, not a claim that a review happened: `close` prints five lines, one
-per check it ran, and `start` prints the batch it opened.
+per check it ran, and `start` prints the batch it opened. When no second reviewer exists,
+`close spec --self-review --reason "<why>"` closes and records the reason, and `check --strict` fails
+on that record.
 
 ## 4.6 Measured notes
 

@@ -7,11 +7,14 @@ it outputs, what it consumes and the tests that prove it. A title that starts wi
 manual work — an external account, a signature, a production switch — and no agent claims,
 completes or releases it. A manual task may stay open for as long as it must, and any task that
 depends on it waits. `_Tests:` is expected only by a specification that declares
-`evidence: required` in its primary artifact; the line stays legal in either mode.
+`evidence: required` in its primary artifact; the line stays legal in either mode. `Modifies:` is
+optional and names the `Outputs:` the task changes rather than creates, so a task that rewrites an
+existing file is not read as one whose work is already done.
 
 - [ ] 1. Write the example module
   - Files: `src/example.js`, `test/example.test.js`
   - Outputs: `src/example.js`, `test/example.test.js`
+  - Modifies: none
   - Inputs: none
   - The module parses its input and returns a result object; the owning test covers the accepted
     value and the refusal.

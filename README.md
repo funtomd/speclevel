@@ -109,13 +109,16 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 ```
 
 The whole loop, start to finish, is `new` → author every block → `check --all` → `review` (the
-reviewing agent writes the round) → `start` → per task `claim` (prints the bundle) → work → `done`.
-`new` creates the specification, the authoring skill writes every artifact block, one `check --all`
-reads the whole specification, `review` opens the gate and records the round, `start` opens the
-work, and `claim`, the work and `done` close one task at a time. When the project wants the
-guarantees every checker describes, that same final `check --all` carries `--strict` — the last call
-of the loop, never an extra pass. `record` and `context` stay as the explicit verbs for a round
-written by hand and for re-reading a task's bundle later.
+reviewing agent writes the round) → `start` → per task `claim` (prints the bundle) → work → `done`,
+and, once every task is done, `review <spec> --close` (the closing round) and then `close` as the
+last step. `new` creates the specification, the authoring
+skill writes every artifact block, one `check --all` reads the whole specification, `review` opens the
+gate and records the round, `start` opens the work, `claim`, the work and `done` close one task at a
+time, and `close` reports the finished specification `done` — until it runs, `check` reports
+`LIFECYCLE_STATUS_DRIFT` while every task is done and the status is still `in-progress`. When the
+project wants the guarantees every checker describes, that same final `check --all` carries
+`--strict` — the last call of the loop, never an extra pass. `record` and `context` stay as the
+explicit verbs for a round written by hand and for re-reading a task's bundle later.
 
 ## Commands
 
@@ -164,8 +167,11 @@ A bare `speclevel` prints the usage and one summary line per specification and d
 argument a verb does not accept is a usage error rather than a question; the one place a question is
 allowed is the entry skill, which resolves free text and confirms what it inferred. The `resolve`
 verb is that resolution as a command: it maps free text to one verb through the closed phrase table,
-prints the verb with the slug it derived and the lane it read, and for a text the table does not
-carry it prints the verb list with one question instead of guessing.
+prints the verb with the slug it derived and the lane it read, and, for a text no stored phrase
+carries, reads the first intent word it finds — `bug`, `check`, `review`, `execute`, `close`, `spec`
+and their synonyms — printing that verb, its slug and one line naming the keyword that picked it. A
+text carrying neither a phrase nor a keyword prints the verb list with one question instead of
+guessing.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
@@ -270,10 +276,13 @@ speclevel done <spec> <task>
 speclevel release <spec> <task>
 ```
 
-When the last task is done, `speclevel close <name>` checks the specification's own completeness — every task
+When the last task is done, `speclevel review <name> --close --owner <id>` writes the closing round
+and `speclevel close <name>` checks the specification's own completeness — every task
 closed, an evidence record per task, `check` with no critical, and a closing review with an `APPROVED` verdict
 by an agent other than the last task's author — and marks it `done`; `speclevel ship <name> --commit <sha>`
-then records the merged commit and is the only command that writes `shipped`.
+then records the merged commit and is the only command that writes `shipped`. When no second reviewer exists,
+`close <name> --self-review --reason "<why>"` closes and records the reason in the closing round, and
+`check --strict` fails on that record.
 
 `plan` returns the waves, every task's `blockedBy` set and the single next task. A task with an open
 marker is ready as soon as everything it waits for is done, even when its declared outputs already
@@ -351,6 +360,11 @@ finding per missing artifact. Cut the `review` record out of your `.speclevel/sc
 ```text
 .speclevel/schema/heavy.yaml:2 SCHEMA_HEAVY_INCOMPLETE the heavy lane does not declare the frame artifact review
 ```
+
+`required: true` is the whole lane's requirement, not the fresh skeleton's: `new` writes the frame
+set without `review.md`, because the review ledger is produced by `review` and `check` reports it as
+absent only from `approved` onward, so a draft skeleton is never told to create a file nobody asked
+for.
 
 ## A profile is a data file
 
@@ -453,7 +467,7 @@ The exit code is part of the command contract:
 | Exit | Meaning |
 | --- | --- |
 | 0 | The command did what was asked; for `check`, no finding that fails the run (`--fail-on`, or any warning under `--strict`) |
-| 1 | `check` found a finding that fails the run (`--fail-on`, or any warning under `--strict`), or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`) |
+| 1 | `check` found a finding that fails the run (`--fail-on`, or any warning under `--strict`), or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`, `D_NOT_READY`) |
 | 2 | An execution error, such as a usage error, a missing path or an unwritable file |
 
 ## The worked example

@@ -17,6 +17,7 @@ export const QUESTION_HEADING = /^###\s+Q(\d+)\.\s+(\S.*)$/;
 const HEADING = /^#{1,4}\s/;
 const ANSWER_MARKER = /^\*\*Answer\.\*\*/;
 const CHANGE_MARKER = /^\*\*Change\.\*\*/;
+const RECOMMENDED_MARKER = /^\*\*Recommended\.\*\*/;
 
 // The same whole-word rule as the `intent.md` checker: a letter, a digit, `_`
 // or `-` on either side means the match is part of a longer token. `\b` cannot
@@ -79,11 +80,11 @@ function readParagraph(body, marker) {
  *
  * A question is a `### Q<N>. <text>` heading; its block runs to the next
  * heading of any level. `id` is the digits as a string, `line` is 1-based the
- * heading's line, `text` is the heading text after `Q<N>. `, and `answer` and
- * `change` are the trimmed paragraphs after `**Answer.**` and `**Change.**`
- * (empty when the marker is absent). `answered` is true for a non-empty answer
- * without a placeholder marker; `hasChange` is true when a non-empty `Change`
- * paragraph exists.
+ * heading's line, `text` is the heading text after `Q<N>. `, and `answer`,
+ * `recommended` and `change` are the trimmed paragraphs after `**Answer.**`,
+ * `**Recommended.**` and `**Change.**` (empty when the marker is absent).
+ * `answered` is true for a non-empty answer without a placeholder marker;
+ * `hasChange` is true when a non-empty `Change` paragraph exists.
  */
 export function parseQuestions(text) {
   const lines = asText(text).split('\n');
@@ -111,17 +112,40 @@ export function parseQuestions(text) {
 
   return blocks.map((block) => {
     const answer = readParagraph(block.body, ANSWER_MARKER);
+    const recommended = readParagraph(block.body, RECOMMENDED_MARKER);
     const change = readParagraph(block.body, CHANGE_MARKER);
     return {
       id: block.id,
       line: block.line,
       text: block.text,
       answer,
+      recommended,
       change,
       answered: answer !== '' && findPlaceholder(answer) === null,
       hasChange: change !== '',
     };
   });
+}
+
+// The words of a paragraph, lower-cased and stripped of punctuation and spacing: two paragraphs
+// that differ only in the marks around them are the same text to a reader.
+function words(text) {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/**
+ * Whether an answer is the recommendation beside it: after case and punctuation are dropped, the
+ * answer is the whole recommendation or its opening words. A recommendation the author copied into
+ * the answer recorded the agent's own guess as the owner's decision, so the round decided nothing.
+ * A differently worded answer - however short - is not a repeat and produces nothing.
+ */
+function repeatsRecommendation(answer, recommended) {
+  const said = words(answer);
+  const proposed = words(recommended);
+  if (said === '' || proposed === '') {
+    return false;
+  }
+  return proposed === said || proposed.startsWith(`${said} `);
 }
 
 function compareFindings(a, b) {
@@ -186,6 +210,15 @@ export function checkGrill(options = {}) {
     }
     if (!question.hasChange) {
       push('GRILL_NO_CHANGE', question.line, `question Q${question.id} has no Change paragraph`);
+    }
+    // Only an answered question is judged: a template's placeholder answer is already
+    // GRILL_UNANSWERED, and a marker repeated from the recommendation says nothing about the owner.
+    if (question.answered && repeatsRecommendation(question.answer, question.recommended)) {
+      push(
+        'GRILL_ANSWER_IS_RECOMMENDATION',
+        question.line,
+        'the answer repeats the recommendation; the owner decided nothing here',
+      );
     }
   }
 

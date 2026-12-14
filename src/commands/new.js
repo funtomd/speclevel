@@ -9,6 +9,9 @@
 // `--kind` chooses the lane's skeleton: the light lane is the brief and its plan, the heavy lane is
 // the base five. An absent flag keeps the heavy scaffold and an unknown value is a usage error, so a
 // typo can never write the wrong skeleton.
+//
+// `--source` records the request the specification is written from: the primary artifact's templates
+// carry an empty `source:` field, and the flag fills it in the same call, verbatim.
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -42,6 +45,10 @@ export const KINDS = Object.freeze(['light', 'heavy']);
 export const LIGHT_TEMPLATE_FILES = Object.freeze(['brief.md', 'tasks.md']);
 const DEFAULT_KIND = 'heavy';
 
+// The primary artifact of each lane: the file whose frontmatter carries the lifecycle fields, and
+// therefore the one `--source` writes the request into.
+const PRIMARY_FILE = Object.freeze({ heavy: 'intent.md', light: 'brief.md' });
+
 // A directory holds a specification artifact when one of these files or a non-empty `contracts/`
 // or `amendments/` exists — the discovery rule of contracts/spec-format.md. `brief.md` is an
 // artifact of the light lane, so a directory holding only a brief is a specification like any other.
@@ -71,6 +78,7 @@ function parseArgs(argv) {
   let specsDir;
   let force = false;
   let kind;
+  let source;
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === '--force') {
@@ -84,6 +92,15 @@ function parseArgs(argv) {
       index += 1;
     } else if (token.startsWith('--kind=')) {
       kind = token.slice('--kind='.length);
+    } else if (token === '--source') {
+      const value = argv[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--source'");
+      }
+      source = value;
+      index += 1;
+    } else if (token.startsWith('--source=')) {
+      source = token.slice('--source='.length);
     } else if (token === '--specs-dir') {
       const value = argv[index + 1];
       if (value === undefined) {
@@ -97,7 +114,7 @@ function parseArgs(argv) {
       positionals.push(token);
     }
   }
-  return { positionals, specsDir, force, kind };
+  return { positionals, specsDir, force, kind, source };
 }
 
 // Exactly one positional, and it is the slug. Missing or extra is a usage error, never a guess.
@@ -138,19 +155,37 @@ export function substitute(text, slug, date) {
   return text.replace(TOKEN, (token, name) => (name === 'name' ? slug : date));
 }
 
+// `--source` fills the `source:` line the primary artifact's frontmatter carries, and adds the line
+// under the opening `---` of a template that predates the field. The value is written after every
+// token is substituted, so a request holding `{{name}}` is recorded as it was typed. The frontmatter
+// grammar is one `key: value` per line, so a value that could break the line is refused by the
+// command rather than silently truncated.
+function withSource(text, source) {
+  if (source === undefined) {
+    return text;
+  }
+  const value = `source: ${source}`;
+  if (/^source:.*$/m.test(text)) {
+    return text.replace(/^source:.*$/m, () => value);
+  }
+  return text.replace(/^---(\r?\n)/, (opening, eol) => `${opening}${value}${eol}`);
+}
+
 // The path a reader types: relative to the project root, always with `/` separators.
 function display(file, projectRoot) {
   return path.relative(projectRoot, file).split(path.sep).join('/');
 }
 
-function scaffold(target, projectRoot, slug, kind) {
+function scaffold(target, projectRoot, slug, kind, source) {
   const date = new Date().toISOString().slice(0, 10);
   const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
+  const primary = PRIMARY_FILE[kind];
   const actions = [];
   for (const relative of files) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
-    writeAtomic(file, substitute(templateText(projectRoot, relative), slug, date));
+    const written = substitute(templateText(projectRoot, relative), slug, date);
+    writeAtomic(file, relative === primary ? withSource(written, source) : written);
     actions.push({ path: display(file, projectRoot), status: existed ? 'replaced' : 'created' });
   }
   return actions;
@@ -165,10 +200,15 @@ function emit(command, actions, json) {
 }
 
 export async function run(name, argv, globals) {
-  const { positionals, specsDir, force, kind } = parseArgs(argv);
+  const { positionals, specsDir, force, kind, source } = parseArgs(argv);
   // An unknown lane value is refused before a path is built, so a typo writes nothing.
   if (kind !== undefined && !KINDS.includes(kind)) {
     throw usage(`unknown --kind '${kind}'; expected ${KINDS.join(' or ')}`);
+  }
+  // The request is recorded on one frontmatter line, and the grammar is one `key: value` per line:
+  // a value that would break the line is refused here, while the artifact is still unwritten.
+  if (source !== undefined && (source.trim() === '' || /[\r\n]/.test(source))) {
+    throw usage("--source must carry the request on one line, non-empty");
   }
   const slug = pickName(positionals);
   assertName(slug);
@@ -182,6 +222,6 @@ export async function run(name, argv, globals) {
     throw new CliError('E_SPEC_EXISTS', `${where} already holds a specification artifact; pass --force to overwrite`);
   }
 
-  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND), globals.json);
+  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND, source), globals.json);
   return EXIT_OK;
 }

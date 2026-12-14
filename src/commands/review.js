@@ -12,7 +12,9 @@
 // frontmatter and moves a `grilled` specification to `approved` — the behaviour `record` has, so the
 // normal flow needs no separate `record`. The command never writes the round itself; the agent wrote
 // it, and `review` copies it. A ledger with no round, or a round that is not `APPROVED`, falls through
-// to the door exactly as before, and `record` stays the explicit verb for a hand-written round.
+// to the door exactly as before, and `record` stays the explicit verb for a hand-written round. The
+// state is judged on every path before anything is written: a recording round on a `draft` is
+// `E_REVIEW_STATE`, because recording approves text and only the door may open a draft.
 //
 // The command names the agent rather than the skill on purpose: the gate is a separate agent in a
 // child session, with no context of the author it judges, and that isolation is the whole point of
@@ -27,7 +29,10 @@
 // with the claim family's identifier and no model can supply that: the command appends exactly one
 // round, opened with its kind `close` and the reviewer the caller names, and the reviewing skill
 // appends the verdict under that heading (contracts/review.md, "Append-only, and written by the
-// reviewer"). A second closing round is refused — the finished work is judged once.
+// reviewer"). A second closing round is refused — the finished work is judged once. A closing round
+// written by the author himself is the one exception the tool records rather than refuses: with
+// `--self-review --reason <why>` the round carries a `self-review` stamp beside its reviewer, and
+// `close` accepts it only when it is asked for and repeats the same reason.
 //
 // The text round is the bare call and `--close` is its one kind flag, so a second `--close` is
 // `E_REVIEW_KIND`; a text-kind flag is not a flag this row carries and answers the boundary's
@@ -84,10 +89,29 @@ function parseArgs(argv) {
   let specsDir;
   let owner;
   let agreedBy;
+  let reason;
+  let selfReview = false;
   let kind = null;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
+    if (token === '--reason') {
+      const value = tokens[index + 1];
+      if (value === undefined) {
+        throw usage("missing value for '--reason'");
+      }
+      reason = value;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith('--reason=')) {
+      reason = token.slice('--reason='.length);
+      continue;
+    }
+    if (token === '--self-review') {
+      selfReview = true;
+      continue;
+    }
     if (token === '--specs-dir') {
       const value = tokens[index + 1];
       if (value === undefined) {
@@ -145,7 +169,7 @@ function parseArgs(argv) {
     }
     positionals.push(token);
   }
-  return { positionals, specsDir, owner, scope: scopeEntries.length > 0 ? scopeEntries : undefined, agreedBy, kind: kind ?? KIND_TEXT };
+  return { positionals, specsDir, owner, scope: scopeEntries.length > 0 ? scopeEntries : undefined, agreedBy, kind: kind ?? KIND_TEXT, selfReview, reason };
 }
 
 function pickName(positionals) {
@@ -171,6 +195,17 @@ function findSpec(tree, specsDir, specName) {
 function ordinalOf(state) {
   const index = LADDER.indexOf(state);
   return index === -1 ? null : index;
+}
+
+// The refusal a recording round raises for a specification the review gate has not opened: a draft is
+// not a reviewable text yet, and a round recorded on one would approve what no round could have read.
+// Same code and shape as the closing kind's, so one state rule covers both acts.
+function draftRefusal(slug) {
+  return refusal(
+    'E_REVIEW_STATE',
+    `review ${slug}: the status is "draft", earlier than "grilled"`,
+    `speclevel review ${slug}`,
+  );
 }
 
 // The refusal the closing kind raises: the fixed verbs of contracts/lifecycle.md, with the one that
@@ -201,7 +236,7 @@ function resolveReviewer(flag) {
   const fromFlag = typeof flag === 'string' ? flag.trim() : '';
   const reviewer = fromFlag !== '' ? fromFlag : fromEnv;
   if (reviewer === '') {
-    throw new CliError('E_NO_OWNER', 'a closing round names its reviewer: pass --owner or set SPECLEVEL_OWNER');
+    throw new CliError('E_NO_OWNER', 'a closing round names its reviewer: pass --owner <name> or set SPECLEVEL_OWNER');
   }
   // The identifier lands on one field line of `review.md`; a line break would write a second field.
   if (/[\r\n]/.test(reviewer)) {
@@ -210,17 +245,35 @@ function resolveReviewer(flag) {
   return reviewer;
 }
 
-// The closing round this command appends: the heading and the date the checker reads, then the two
+// The closing round this command appends: the heading and the date the checker reads, then the
 // fields the review contract owns for this kind. The verdict is not here — it is the reviewing
-// skill's judgement, appended under this heading.
-function closingRoundText(number, date, reviewer) {
-  return [
+// skill's judgement, appended under this heading. A round written by the author himself carries the
+// `self-review` stamp beside its reviewer, so `close` can accept it only when it is asked to.
+function closingRoundText(number, date, reviewer, selfReview) {
+  const lines = [
     `## Round ${number} \u2014 ${date} \u2014 ${SKILL}`,
     '',
     '- kind: close',
     `- reviewer: ${reviewer}`,
-    '',
-  ].join('\n');
+  ];
+  if (selfReview !== null) {
+    lines.push(`- self-review: ${selfReview}`);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+// The reason `--self-review` carries: mandatory, non-empty, and on one line, because it lands on one
+// field line of `review.md` and `close` compares it with its own `--reason`.
+function selfReviewReason(reason) {
+  const value = typeof reason === 'string' ? reason.trim() : '';
+  if (value === '') {
+    throw usage("'--self-review' needs --reason <why>: an empty reason cannot stand for the rule");
+  }
+  if (/[\r\n]/.test(value)) {
+    throw usage("'--reason' names the self-review on one line");
+  }
+  return value;
 }
 
 // Append one block to a review log, leaving every existing byte where it was.
@@ -245,7 +298,7 @@ export async function run(name, argv, globals = {}) {
     throw usage("unknown flag '--json'");
   }
 
-  const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, agreedBy, kind } = parseArgs(argv);
+  const { positionals, specsDir: specsDirFlag, owner, scope: scopeFlag, agreedBy, kind, selfReview, reason } = parseArgs(argv);
   const specName = pickName(positionals);
 
   // `--scope` records a text round and `--close` opens the closing round; the two are different
@@ -254,6 +307,12 @@ export async function run(name, argv, globals = {}) {
   if (kind === KIND_CLOSE && scopeFlag !== undefined) {
     throw usage("review takes one kind: '--close' and '--scope' cannot be combined");
   }
+  // The self-review exception belongs to the closing round alone: a text round is never written by
+  // this command, so the stamp has nothing to stand for there.
+  if (kind !== KIND_CLOSE && (selfReview || reason !== undefined)) {
+    throw usage("review takes '--self-review' and '--reason' with '--close'");
+  }
+  const selfReviewText = selfReview ? selfReviewReason(reason) : null;
 
   const config = readConfig(rootDir);
   const projectRoot = path.resolve(rootDir);
@@ -267,6 +326,18 @@ export async function run(name, argv, globals = {}) {
   const status = parsed.ok && typeof parsed.fields.status === 'string' && parsed.fields.status.trim() !== ''
     ? parsed.fields.status.trim()
     : null;
+
+  // The state is judged before anything is written, whichever kind and flags were given: an artifact
+  // whose block does not parse is refused on both paths, and a recording round needs a state the gate
+  // has opened. The order is the point - the recording path used to run before this check and could
+  // approve a draft no round had read.
+  if (!parsed.ok) {
+    throw refusal(
+      'E_REVIEW_STATE',
+      `review ${specName}: the primary artifact does not parse`,
+      `speclevel check ${spec.dir}`,
+    );
+  }
 
   if (kind === KIND_CLOSE) {
     if (status !== 'in-progress') {
@@ -285,28 +356,24 @@ export async function run(name, argv, globals = {}) {
     const number = rounds.reduce((highest, round) => Math.max(highest, round.number), 0) + 1;
     const date = new Date().toISOString().slice(0, 10);
     const reviewFile = path.resolve(projectRoot, spec.dir, REVIEW_FILE);
-    writeAtomic(reviewFile, appendRound(spec.files.review, closingRoundText(number, date, reviewer)));
+    writeAtomic(reviewFile, appendRound(spec.files.review, closingRoundText(number, date, reviewer, selfReviewText)));
   } else {
+    if (ordinalOf(status) === null) {
+      throw textRefusal(specName, status);
+    }
     // `review` records its own round: when the ledger already carries an `APPROVED` round with zero
     // blockers and the caller passes the scope, the same verb copies the round into the fields the
     // merge gate reads and moves a `grilled` specification to `approved`. The command never writes
     // the round itself — the agent wrote it — and a ledger with no round or no approval falls through
-    // to the door exactly as before. `record` stays the explicit verb for a hand-written round.
+    // to the door exactly as before. `record` stays the explicit verb for a hand-written round. A
+    // draft is refused here rather than moved: recording approves text a round has not been run on.
     if (scopeFlag !== undefined && approvingRound(typeof spec.files.review === 'string' ? spec.files.review : '')) {
+      if (status === 'draft') {
+        throw draftRefusal(specName);
+      }
       const scope = scopePaths(scopeFlag);
       out(recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb: 'review' }));
       return EXIT_OK;
-    }
-    if (!parsed.ok) {
-      throw refusal(
-        'E_REVIEW_STATE',
-        `review ${specName}: the primary artifact does not parse`,
-        `speclevel check ${spec.dir}`,
-      );
-    }
-    const at = ordinalOf(status);
-    if (at === null) {
-      throw textRefusal(specName, status);
     }
     // The text gate opens at `grilled`, and review is the verb that opens it: a draft moves forward
     // here instead of being refused with a step the caller would only run to come back. The move is

@@ -1,6 +1,7 @@
 ---
 kind: heavy
 evidence: optional
+source:
 status: draft
 branch:
 started:
@@ -20,7 +21,13 @@ transition, and the review fields (`verdict`, `reviewed`, `blockers`) are writte
 `evidence: optional` (the default when the field is absent) still requires a proof on every
 acceptance criterion, but lets a test it names be written by a later task; `evidence: required`
 makes a missing test, a task without `_Tests:` and the `## Testing` and `## Seams` sections hard
-requirements.
+requirements. `source` is the request this specification answers, pasted verbatim before the first
+requirement is written: it is the ground truth a later reader - and the reviewer - compares a
+criterion against. A user-visible string that depends on a value is written once, as that value's
+name; it is never written out once per value, so a criterion for one reads:
+
+3. WHEN the "<view>" view matches no task THEN THE SYSTEM SHALL show a message naming the "<view>" filter
+   (check: `app/src/app/app.spec.ts` > names the active filter in the empty state)
 -->
 
 # Intent: {{name}}

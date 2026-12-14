@@ -1,0 +1,11 @@
+{
+  "only": "review",
+  "codes": [
+    "REVIEW_SELF_CLOSED"
+  ],
+  "lines": {
+    "REVIEW_SELF_CLOSED": [
+      3
+    ]
+  }
+}

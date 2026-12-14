@@ -51,6 +51,9 @@ function makeTemplate() {
   git(dir, ['config', 'commit.gpgsign', 'false']);
   mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
   writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), TASKS);
+  // The ignore block `init` writes: the run history is a project log, so a project that ran `init`
+  // carries it ignored and `claim`/`done` leave a clean tree and an evidence record of the work only.
+  writeFileSync(path.join(dir, '.gitignore'), '.speclevel/\n');
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'initial']);
   return dir;
@@ -216,6 +219,61 @@ test('claiming without an owner is E_NO_OWNER, exit 2', () => {
 
     assertRefused(dir, cli(dir, ['claim', 'demo', '1']), 'E_NO_OWNER', 2, before);
     assert.equal(evidenceExists(dir, '1'), false);
+  });
+});
+
+// Item 2 of the flow/papercuts unit: a harness that starts a fresh shell per command cannot export
+// `SPECLEVEL_OWNER` to the next call, so the third answer is the owner the project's own history
+// recorded, announced once. The first two answers still win over it.
+//
+// Item 1 of the flow/trim unit: the note travels on stdout. A shell turns a native command's stderr
+// write into a failure even when the exit code is 0, so a claim that committed read as a failed one.
+test('with neither --owner nor the variable, the run inherits the owner the history recorded and says so on stdout', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const inherited = cli(dir, ['claim', 'demo', '4']);
+
+    assert.equal(inherited.status, 0, inherited.stderr);
+    assert.equal(inherited.stderr, '', 'an informational note never reaches stderr');
+    assert.match(inherited.stdout, /^owner agent-1 \(from the project's history\)$/m);
+    assert.match(tasksText(dir), /^- \[~\] 4\. Second open task <!-- owner: agent-1 -->$/m);
+    assert.equal(evidence(dir, '4').owner, 'agent-1');
+  });
+});
+
+test('--json carries the inherited owner in the payload and prints nothing else', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const inherited = cli(dir, ['claim', 'demo', '4', '--json']);
+
+    assert.equal(inherited.status, 0, inherited.stderr);
+    assert.equal(inherited.stderr, '');
+    assert.equal(inherited.stdout.trim().split('\n').length, 1, 'the payload is the only line');
+    const payload = JSON.parse(inherited.stdout.trim());
+    assert.equal(payload.command, 'claim');
+    assert.equal(payload.task, '4');
+    assert.equal(payload.owner, 'agent-1', 'the payload names the owner the note would have announced');
+    assert.match(payload.commit, /^[0-9a-f]{7,40}$/);
+    assert.equal(evidence(dir, '4').owner, 'agent-1');
+  });
+});
+
+test('--owner and SPECLEVEL_OWNER win over the owner the history recorded', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir, '1', 'agent-1').status, 0);
+
+    const fromFlag = cli(dir, ['claim', 'demo', '4', '--owner', 'agent-2']);
+    assert.equal(fromFlag.status, 0, fromFlag.stderr);
+    assert.doesNotMatch(fromFlag.stdout + fromFlag.stderr, /from the project's history/);
+    assert.equal(evidence(dir, '4').owner, 'agent-2');
+
+    assert.equal(cli(dir, ['release', 'demo', '4', '--owner', 'agent-2']).status, 0);
+    const fromEnv = cli(dir, ['claim', 'demo', '4'], { SPECLEVEL_OWNER: 'agent-3' });
+    assert.equal(fromEnv.status, 0, fromEnv.stderr);
+    assert.doesNotMatch(fromEnv.stdout + fromEnv.stderr, /from the project's history/);
+    assert.equal(evidence(dir, '4').owner, 'agent-3');
   });
 });
 
@@ -538,19 +596,33 @@ test('done with a deviation naming the task still open is E_DEVIATION_OPEN', () 
   });
 });
 
-test('release returns a claimed task to open and keeps the evidence file', () => {
+test('release returns a claimed task to open and records the attempt in the evidence file', () => {
   withRepo((dir) => {
     assert.equal(claim(dir).status, 0);
     const beforeRelease = head(dir);
     const record = evidence(dir, '1');
 
-    const result = cli(dir, ['release', 'demo', '1', '--owner', 'agent-1']);
+    const result = cli(dir, ['release', 'demo', '1', '--owner', 'agent-1', '--reason', 'the store was down']);
 
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^demo#1: ~ ->\s*$/);
     assert.match(tasksText(dir), /^- \[ \] 1\. First task$/m);
     assert.doesNotMatch(tasksText(dir), /owner:/);
-    assert.deepEqual(evidence(dir, '1'), record, 'release does not rewrite the record');
+    // The record keeps the claim and gains the one attempt the release leaves: the reason is what
+    // the next claim prints, so it is written where the next run reads it.
+    const released = evidence(dir, '1');
+    assert.equal(released.owner, record.owner);
+    assert.equal(released.claimedAt, record.claimedAt);
+    assert.equal(released.claimCommit, record.claimCommit);
+    assert.equal(released.attempts.length, 2);
+    assert.deepEqual(released.attempts[0], record.attempts[0]);
+    assert.deepEqual(
+      { ...released.attempts[1], at: null },
+      {
+        owner: 'agent-1', at: null, outcome: 'released', reason: 'the store was down',
+      },
+    );
+    assert.match(released.attempts[1].at, /^\d{4}-\d{2}-\d{2}T/);
     assert.notEqual(head(dir), beforeRelease, 'release created a commit');
   });
 });
@@ -658,6 +730,7 @@ function withLightRepo(brief, body, tasks = LIGHT_TASKS) {
   git(dir, ['config', 'commit.gpgsign', 'false']);
   writeFileSync(path.join(dir, 'specs', 'demo', 'brief.md'), brief);
   writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
+  writeFileSync(path.join(dir, '.gitignore'), '.speclevel/\n');
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'initial']);
   try {
@@ -1097,5 +1170,142 @@ test('claim prints the bundle context prints for the same task', () => {
     assert.equal(context.status, 0, context.stderr);
     assert.equal(bundle, context.stdout, 'the bundle claim prints is byte-identical to context');
     assert.match(bundle, /^## Requirements - specs\/demo\/intent\.md$/m, 'the bundle carries the sections');
+  });
+});
+
+// --- `claim --next`, the attempts and the reason a release leaves ----------------------------------
+//
+// The plan is read once at the start of a run; after that one call names the task, so the loop asks
+// the plan for 127 bytes instead of 763 and never after a `done`.
+
+function claimNext(dir, owner = 'agent-1') {
+  return cli(dir, ['claim', 'demo', '--next', '--owner', owner]);
+}
+
+// A plan with nothing ready: task 2 waits on task 3, which is an open manual step the tool never
+// moves, so neither can be handed out.
+const BLOCKED_TASKS = `# Tasks: demo
+
+- [x] 1. First task
+- [ ] 2. Second open task
+- [ ] 3. [M] Manual step
+
+## Task Dependency Graph
+
+\`\`\`json
+{"waves":[{"id":0,"tasks":["1","3"]},{"id":1,"tasks":["2"]}]}
+\`\`\`
+`;
+
+test('claim --next takes the task next reports, in one call', () => {
+  withRepo((dir) => {
+    const answered = cli(dir, ['next', 'demo', '--json']);
+    assert.equal(answered.status, 0, answered.stderr);
+    const reported = JSON.parse(answered.stdout.trim().split('\n').pop());
+    assert.equal(reported.task, '1');
+
+    const result = claimNext(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(resultLine(result.stdout), 'demo#1:   -> ~\n');
+    assert.match(result.stdout, /^## Task - specs\/demo\/tasks\.md$/m, 'the claim prints the bundle too');
+    assert.match(tasksText(dir), /^- \[~\] 1\. First task <!-- owner: agent-1 -->$/m);
+  });
+});
+
+test('claim --next takes the light plan next names as well', () => {
+  withLightRepo(BRIEF, (dir) => {
+    const result = claimNext(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(resultLine(result.stdout), 'demo#1:   -> ~\n');
+    assert.match(tasksText(dir), /^- \[~\] 1\. Carry the query string <!-- owner: agent-1 -->$/m);
+    assert.match(briefText(dir), /^State: claimed$/m);
+  });
+});
+
+test('claim --next with a task number is a usage error and writes nothing', () => {
+  withRepo((dir) => {
+    const before = state(dir);
+    const result = cli(dir, ['claim', 'demo', '1', '--next', '--owner', 'agent-1']);
+
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^E_USAGE: '--next' takes no <task>; /m);
+    assert.deepEqual(state(dir), before, 'the usage refusal wrote nothing');
+  });
+});
+
+test('claim --next with nothing ready is D_NOT_READY, names the open tasks and writes nothing', () => {
+  withRepo((dir) => {
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), BLOCKED_TASKS);
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'a plan with nothing ready']);
+    const before = state(dir);
+
+    const result = claimNext(dir);
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^D_NOT_READY: the plan has no ready task; still open: 2, 3$/m);
+    assert.deepEqual(state(dir), before, 'the refusal wrote nothing');
+    assert.equal(existsSync(path.join(dir, 'specs', 'demo', 'evidence')), false);
+  });
+});
+
+// A released task used to lose why it was released: the next run paid for the same failure again.
+// The claim prints the history before the bundle, one line per attempt.
+test('a claim after a release prints the prior attempts and the release reason', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+    const released = cli(dir, ['release', 'demo', '1', '--owner', 'agent-1', '--reason', 'the store was down']);
+    assert.equal(released.status, 0, released.stderr);
+
+    const result = claim(dir);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^attempt 1: claimed \d{4}-\d{2}-\d{2} by agent-1$/m);
+    assert.match(result.stdout, /^attempt 2: released \d{4}-\d{2}-\d{2} by agent-1 - the store was down$/m);
+    assert.ok(
+      result.stdout.indexOf('attempt 2:') < result.stdout.indexOf('## Task - '),
+      'the attempts come before the bundle',
+    );
+    assert.deepEqual(
+      evidence(dir, '1').attempts.map((attempt) => attempt.outcome),
+      ['claimed', 'released', 'claimed'],
+    );
+  });
+});
+
+test('a release with no --reason records that nobody gave one', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+    assert.equal(cli(dir, ['release', 'demo', '1', '--owner', 'agent-1']).status, 0);
+
+    const record = evidence(dir, '1');
+
+    assert.equal(record.attempts[1].outcome, 'released');
+    assert.equal(record.attempts[1].reason, 'no reason given');
+  });
+});
+
+test('a task closed after a release carries the whole history and closes', () => {
+  withRepo((dir) => {
+    assert.equal(claim(dir).status, 0);
+    assert.equal(cli(dir, ['release', 'demo', '1', '--owner', 'agent-1', '--reason', 'the suite was red']).status, 0);
+    assert.equal(claim(dir).status, 0);
+    mkdirSync(path.join(dir, 'src'), { recursive: true });
+    writeFileSync(path.join(dir, 'src', 'one.js'), 'export const one = 1;\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'the work']);
+
+    const done = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
+
+    assert.equal(done.status, 0, done.stderr);
+    assert.match(tasksText(dir), /^- \[x\] 1\. First task$/m);
+    assert.deepEqual(
+      evidence(dir, '1').attempts.map((attempt) => attempt.outcome),
+      ['claimed', 'released', 'claimed', 'done'],
+    );
   });
 });

@@ -2,6 +2,7 @@
 kind: light
 type: change
 evidence: optional
+source:
 status: draft
 branch:
 started:
@@ -20,7 +21,8 @@ fields are written by the transitions and by a review round, exactly as the inte
 carries them; every field an author must decide carries a placeholder marker until it is
 replaced. `evidence: optional` (the default when the field is absent) requires a proof on every
 acceptance item but lets a test it names be written by a later task; `evidence: required` makes a
-missing test a hard requirement. A brief created from this skeleton is deliberately red: the state
+missing test a hard requirement. `source` is the request this brief answers, pasted verbatim before
+the first line is written. A brief created from this skeleton is deliberately red: the state
 line names no state, the acceptance item names no check and the question log names nothing until
 the author writes them. The `Questions:` line sits immediately after the state line; replace it
 with `Questions: none — <reason>.` or delete it and write `grill.md`.

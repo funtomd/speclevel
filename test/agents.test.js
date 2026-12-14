@@ -256,7 +256,7 @@ test('the reviewing agent declares itself and stays read-only', () => {
   assert.ok(text.includes('may not edit any file'), 'the first paragraph refuses every edit');
   assert.ok(text.includes('speclevel check --json'), 'the first step is the mechanical check');
   assert.ok(text.includes('check: <n> tasks, <c> critical'), 'the counter line is spelled out');
-  assert.ok(text.includes('pass per artifact'), 'there is one pass per artifact');
+  assert.ok(text.includes('one read-only pass'), 'the instruction reviews in one pass');
   assert.ok(text.includes('file:line'), 'every blocker is cited by line');
   for (const verdict of ['APPROVED', 'CHANGES REQUESTED', 'BLOCKED']) {
     assert.ok(text.includes(verdict), `the instruction names the ${verdict} verdict`);

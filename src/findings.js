@@ -24,6 +24,10 @@ const ERROR_TABLE = [
   ['LIFECYCLE_UNKNOWN_VERDICT', 'critical'],
   ['LIFECYCLE_BAD_BLOCKERS', 'critical'],
   ['LIFECYCLE_STATUS_DRIFT', 'warn'],
+  // The context the specification was written from, not a gate: `source:` present but empty is a
+  // placeholder an author left behind, while a specification written before the field existed has
+  // none at all and reports nothing. `--strict` escalates the warning.
+  ['SOURCE_MISSING', 'warn'],
   ['GATE_NOT_APPROVED', 'critical'],
   ['GATE_OPEN_BLOCKERS', 'critical'],
   ['INTENT_MISSING', 'critical'],
@@ -86,6 +90,10 @@ const ERROR_TABLE = [
   ['GRILL_TOO_FEW', 'critical'],
   ['GRILL_UNANSWERED', 'critical'],
   ['GRILL_NO_CHANGE', 'warn'],
+  // The answer equals the recommendation beside it: the agent recorded its own guess as the owner's
+  // decision, so the round decided nothing. A warning, because a differently worded answer - however
+  // short - is a real decision and only the repetition is the defect; `--strict` escalates it.
+  ['GRILL_ANSWER_IS_RECOMMENDATION', 'warn'],
   ['REVIEW_ROUND_OUT_OF_ORDER', 'critical'],
   ['REVIEW_ROUND_NO_VERDICT', 'critical'],
   ['REVIEW_ROUND_INCOMPLETE', 'warn'],
@@ -225,6 +233,32 @@ const ERROR_TABLE = [
   // catalogue unions.
   ['TASK_TOO_WIDE', 'warn'],
   ['TASK_IS_A_WAVE', 'critical'],
+  // The self-review row is appended last because it is the newest code: a closing round carrying the
+  // author's own `self-review` stamp is an `info` observation, and `check --strict` escalates it so a
+  // project that forbids self-closing turns it into a failure.
+  ['REVIEW_SELF_CLOSED', 'info'],
+  // The size guard, appended last because it is the newest code: a specification is read whole on
+  // every pass, so its requirement and task counts are capped. A warn, because a genuinely large
+  // feature stays legal and `--strict` is the switch for a project that wants the cap to fail.
+  ['SPEC_TOO_LARGE', 'warn'],
+  // From the scoped-rules unit, appended last for the same reason: a rule whose `Scope:` names no path
+  // the specification's tasks touch, and an amendment that paraphrases the heading of a requirement it
+  // changes after that requirement shipped.
+  ['PRINCIPLE_SCOPE_UNUSED', 'warn'],
+  ['AMEND_HEADER_DRIFT', 'critical'],
+  // From the flow/selfcheck unit, appended last because it is the newest code: a register whose every
+  // rule still carries the statement the shipped template gives it is one warning about the register,
+  // not six about its rules, so an author sees their own findings through the boilerplate.
+  ['PRINCIPLE_TEMPLATE_UNFILLED', 'warn'],
+  // From the flow/runloop branch, appended last for the same reason: the project's log records a
+  // digest of the specification each `check` read, and a `check` whose digest equals the previous
+  // one's read the same tree twice, so that pass could not have found anything new. A warn, because
+  // an extra pass is legal and `--strict` is the switch that makes it fail.
+  ['RUN_REDUNDANT_CHECK', 'warn'],
+  // From the flow/lastmile branch, appended last because it is the newest code: a task may change a
+  // file that already exists, and `Modifies:` is how it says so, so a path there that the block does
+  // not also claim to write is a task changing a file it never declared an output of.
+  ['TASK_MODIFIES_UNKNOWN', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(

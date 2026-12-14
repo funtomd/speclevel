@@ -1,15 +1,19 @@
 // `principles.md` checker: the rule grammar and the six mechanical checks.
 //
-// Pure by contract: text in, findings out. The repository is read through the
-// Tree port, so this module imports neither `node:fs` nor `node:child_process`.
+// Pure by contract: text in, findings out, and the repository read only through the Tree port. The
+// one file read outside that port is the register template the package ships (`assets/templates/`),
+// which no project copy can stand in for: it is what tells an untouched register from a filled one.
 // The forbidden-name list is data in the principles contract and is read from it
 // on every call; no name is typed in this module (see
 // specs/speclevel-mvp/contracts/principles.md, "### Forbidden names, as data").
+
+import { readFileSync } from 'node:fs';
 
 import { makeFinding } from '../findings.js';
 import { ARTIFACTS, isSpecDir } from './discover.js';
 import { parseErrorRows } from './contracts.js';
 import { parseQuestions } from './grill.js';
+import { stateOrdinal } from './lifecycle.js';
 
 // The closed registry of mechanical check ids, in contract order. Every entry
 // has a runner in MECHANICAL_RUNNERS; a `Check: mechanical <id>` line naming
@@ -42,18 +46,41 @@ const MAX_RULES = 9;
 const RULE_LINE = /^(\d+)\. \*\*(.+?)\*\*( \(light\))?\s*(?:\u2014|-{1,2})\s+(.*)$/;
 // A `Check:` line inside a rule block.
 const CHECK_LINE = /^\s*Check:(.*)$/;
+// The optional third line of a rule: `Scope: <glob>[, <glob>...]`, the paths the rule applies to.
+// A rule without one is project-wide.
+const SCOPE_LINE = /^\s*Scope:(.*)$/;
 const MECHANICAL_CHECK = /^mechanical(?:\s+(\S.*))?$/;
 const REVIEW_CHECK = /^review(?:\s+(\S.*))?$/;
 const FENCED_BLOCK = /```[a-zA-Z]*\r?\n([\s\S]*?)\r?\n```/;
-// The plan's `## Constitution Check`: one `- <n>. pass` or `- <n>. waived: <reason>` line per rule.
+// The plan's `## Constitution Check`: one `- <n>. pass`, `- <n>. pass: <why>` or
+// `- <n>. waived: <reason>` line per rule.
 const CONSTITUTION_HEADING = /^##\s+Constitution Check\s*$/;
 const CONSTITUTION_ENTRY = /^\s*-\s*(\d+)\.\s+(.*)$/;
 const H2 = /^##(?:\s|$)/;
 const WAIVED = /^waived\s*:\s*(.*)$/;
+// A rule may be answered `pass` alone or `pass: <why>`; the reason is optional, the answer is not.
+const PASSED = /^pass\s*:\s*(.*)$/;
 // An unfilled slot the shipped templates leave for the author: an angle-bracket placeholder such as
 // `<state this project's dependency rule>`. A statement or a waived reason that still holds one is
 // the template text, not an answer.
 const TEMPLATE_PLACEHOLDER = /<[^<>\n]+>/;
+
+// The register `speclevel init` copies into a project, read from the package itself and once, like
+// the version: an untouched register is recognised by holding the shipped statements, and a project's
+// own copy is never the comparison. A package without the asset compares nothing.
+const SHIPPED_TEMPLATE_URL = new URL('../../assets/templates/principles.md', import.meta.url);
+let shippedStatements;
+
+function shippedTemplateStatements() {
+  if (shippedStatements === undefined) {
+    try {
+      shippedStatements = readRules(readFileSync(SHIPPED_TEMPLATE_URL, 'utf8')).map((rule) => rule.statement);
+    } catch {
+      shippedStatements = [];
+    }
+  }
+  return shippedStatements;
+}
 
 const CYRILLIC = /[\u0400-\u04FF]/;
 // A localised artefact: the Russian README beside the English one, and the
@@ -229,9 +256,22 @@ function toInternalRule(block) {
   let open = true;
   let checkLine = null;
   let check = null;
+  let scopeLine = null;
+  let scopeGlobs = null;
   const extraChecks = [];
 
   for (const entry of block.body) {
+    const rawScope = SCOPE_LINE.exec(entry.text);
+    if (rawScope !== null) {
+      if (scopeLine === null) {
+        scopeLine = entry.line;
+        scopeGlobs = rawScope[1]
+          .split(',')
+          .map((glob) => glob.trim())
+          .filter((glob) => glob !== '');
+      }
+      continue;
+    }
     const rawCheck = CHECK_LINE.exec(entry.text);
     if (rawCheck !== null) {
       if (checkLine === null) {
@@ -259,6 +299,7 @@ function toInternalRule(block) {
     light: block.light,
     statement,
     check,
+    scope: scopeLine === null ? null : { globs: scopeGlobs, line: scopeLine },
     line: block.line,
     checkLine,
     extraChecks,
@@ -300,7 +341,9 @@ function readRules(text) {
  * `{ kind: 'mechanical'|'review', value }`, or null when the block carries no
  * Check line (or a line that names neither kind; the caller reports that).
  * `light` is true when the line marked the rule `(light)`, which the light lane
- * must answer.
+ * must answer. `scope` is the list of globs a `Scope:` line names, or null when
+ * the rule has none (and is therefore project-wide); `scopeLine` is the 1-based
+ * line that Scope: sits on, or null.
  */
 export function parseRules(text) {
   return readRules(text).map((rule) => ({
@@ -312,6 +355,8 @@ export function parseRules(text) {
       rule.check === null || rule.check.kind === 'unknown'
         ? null
         : { kind: rule.check.kind, value: rule.check.value },
+    scope: rule.scope === null ? null : [...rule.scope.globs],
+    scopeLine: rule.scope === null ? null : rule.scope.line,
     line: rule.line,
   }));
 }
@@ -564,6 +609,29 @@ function compareFindings(a, b) {
   return 0;
 }
 
+// Whether a register is still the one the package ships: every rule carries the shipped statement for
+// its slot, so nothing has been replaced yet. A package without the asset compares nothing.
+function isShippedTemplate(rules) {
+  const statements = shippedTemplateStatements();
+  return statements.length > 0
+    && rules.length === statements.length
+    && rules.every((rule, index) => rule.statement === statements[index]);
+}
+
+// Whether an untouched register is worth a word: one of the specifications the run judged is at
+// `approved` or later, so the project's rules are being relied on. No status, or every status earlier
+// than `approved`, means the register has nothing to say yet.
+function registerMatters(statuses) {
+  if (!Array.isArray(statuses)) {
+    return false;
+  }
+  const approved = stateOrdinal('approved');
+  return statuses.some((status) => {
+    const ordinal = stateOrdinal(status);
+    return ordinal !== null && ordinal >= approved;
+  });
+}
+
 /**
  * Check one `principles.md` text and return its findings, sorted by file, then
  * line (null first), then code.
@@ -572,6 +640,12 @@ function compareFindings(a, b) {
  * mechanical checks need the repository and are skipped. `text` null or empty is
  * a single PRINCIPLES_MISSING finding: the other checks describe a file that
  * exists.
+ *
+ * `statuses` are the lifecycle states of the specifications this run judged. The register is a
+ * project-level file, and its one register-level warning waits for approval: before a specification
+ * reaches `approved` the project's own rules are not known yet, so an untouched register says nothing
+ * a reader can act on. No status at all — a caller with no specification in hand — reports nothing
+ * for the same reason. The per-rule placeholder findings are untouched by the state.
  */
 export function checkPrinciples(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
@@ -607,15 +681,30 @@ export function checkPrinciples(options = {}) {
     );
   }
 
+  // The register `init` just wrote is reported once, as a register: six per-rule placeholders on a file
+  // the tool itself created are noise an author cannot see their own findings through. One rule edited
+  // and the per-rule findings below apply exactly as before, so no boilerplate is waived silently.
+  // The warning waits for approval: before that the project's own rules are not known yet.
+  const shippedTemplate = isShippedTemplate(rules);
+  if (shippedTemplate && registerMatters(input.statuses)) {
+    push(
+      'PRINCIPLE_TEMPLATE_UNFILLED',
+      null,
+      `${file} is still the shipped template; replace each rule's statement with this project's own`,
+    );
+  }
+
   for (const rule of rules) {
     const statementPlaceholder = /<[^<>\n]+>/.exec(rule.statement);
-    if (rule.statement.includes('NEEDS CLARIFICATION')) {
+    // A register that is still the template names itself once, above; every other register keeps the
+    // per-rule placeholder, so an edited slot can never hide behind the boilerplate around it.
+    if (!shippedTemplate && rule.statement.includes('NEEDS CLARIFICATION')) {
       push(
         'PRINCIPLE_PLACEHOLDER',
         rule.line,
         `principle ${rule.number} (${rule.title}) still holds the placeholder "NEEDS CLARIFICATION"`,
       );
-    } else if (statementPlaceholder !== null) {
+    } else if (!shippedTemplate && statementPlaceholder !== null) {
       push(
         'PRINCIPLE_PLACEHOLDER',
         rule.line,
@@ -711,10 +800,11 @@ function readConstitutionSection(text) {
     }
     const body = match[2].trim();
     const waived = WAIVED.exec(body);
+    const passed = PASSED.exec(body);
     entries.push({
       number: match[1],
       line: index + 1,
-      pass: body === 'pass',
+      pass: body === 'pass' || (passed !== null && passed[1].trim() !== ''),
       waived: waived !== null,
       reason: waived === null ? '' : waived[1].trim(),
     });
@@ -724,8 +814,8 @@ function readConstitutionSection(text) {
 
 /**
  * Check a plan's answer to the project's own rule register: `tasks.md` carries one
- * `- <n>. pass` or `- <n>. waived: <reason>` line per numbered rule of `principles.md`
- * the specification's lane requires.
+ * `- <n>. pass`, `- <n>. pass: <why>` or `- <n>. waived: <reason>` line per numbered rule of
+ * `principles.md` the specification's lane requires.
  *
  * `lane` is the specification's own lane, `light` or `heavy` (the default). A light lane requires
  * the rules marked `(light)` in the register; a heavy lane requires all of them. An answer to a rule
@@ -807,6 +897,147 @@ export function checkConstitution(options = {}) {
         ),
       );
     }
+  }
+
+  findings.sort(compareFindings);
+  return findings;
+}
+
+// One `Scope:` glob as a regular expression, or null when it is not a pattern this check can use.
+// The grammar is the narrow one the template documents: `*` fills one path segment, `**` stands for
+// zero or more whole segments, `?` is one character inside a segment. Anything else - an absolute
+// path, a backslash, a doubled separator, `**` inside a segment - matches nothing instead of being
+// guessed at, and the checker reports it as unusable.
+function globPattern(glob) {
+  const text = asText(glob).trim();
+  if (text === '' || text.startsWith('/') || text.endsWith('/') || text.includes('\\') || text.includes('//')) {
+    return null;
+  }
+
+  let source = '';
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === '*') {
+      if (text[index + 1] !== '*') {
+        source += '[^/]*';
+        index += 1;
+        continue;
+      }
+      if (source !== '' && !source.endsWith('/')) {
+        return null;
+      }
+      if (text[index + 2] === '/') {
+        // `**/`: zero or more whole segments.
+        source += '(?:.*/)?';
+        index += 3;
+        continue;
+      }
+      if (index + 2 !== text.length) {
+        return null;
+      }
+      // A trailing `/**`: the directory itself and everything under it.
+      source = source === '' ? '.*' : `${source.slice(0, -1)}(?:/.*)?`;
+      index = text.length;
+      continue;
+    }
+    if (char === '?') {
+      source += '[^/]';
+      index += 1;
+      continue;
+    }
+    source += char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    index += 1;
+  }
+  return new RegExp(`^${source}$`);
+}
+
+// The paths a plan's tasks name: every `Files:` and `Outputs:` entry of every block.
+function taskPaths(tasks) {
+  const list = tasks instanceof Map
+    ? [...tasks.values()]
+    : Array.isArray(tasks)
+      ? tasks
+      : [];
+  const paths = [];
+  for (const task of list) {
+    if (task === null || typeof task !== 'object') {
+      continue;
+    }
+    for (const group of [task.files, task.outputs]) {
+      if (Array.isArray(group)) {
+        paths.push(...group.filter((path) => typeof path === 'string' && path !== ''));
+      }
+    }
+  }
+  return paths;
+}
+
+/**
+ * Judge every `Scope:` line of `principles.md` against the paths one specification's tasks name.
+ *
+ * A rule with no `Scope:` line is project-wide and never reports here. A rule whose globs match no
+ * path of the specification says the author filtered the rule out of every task in this
+ * specification, which is `PRINCIPLE_SCOPE_UNUSED` at the Scope: line; a glob the pattern grammar
+ * cannot read is reported there too, because it matches nothing. The check runs only when the
+ * specification has tasks, so a fresh skeleton reports nothing.
+ *
+ * `tasks` is the task set a plan parses to (a `Map` of number to task, or an array of tasks); only
+ * each task's `files` and `outputs` are read.
+ */
+export function checkPrincipleScopes(options = {}) {
+  const input = options !== null && typeof options === 'object' ? options : {};
+  const file = typeof input.file === 'string' && input.file !== '' ? input.file : 'principles.md';
+  const count = input.tasks instanceof Map
+    ? input.tasks.size
+    : Array.isArray(input.tasks)
+      ? input.tasks.length
+      : 0;
+  if (count === 0) {
+    return [];
+  }
+
+  const paths = taskPaths(input.tasks);
+  const findings = [];
+  for (const rule of readRules(asText(input.principles))) {
+    if (rule.scope === null) {
+      continue;
+    }
+    const subject = `principle ${rule.number} (${rule.title})`;
+    const usable = [];
+    for (const glob of rule.scope.globs) {
+      const pattern = globPattern(glob);
+      if (pattern === null) {
+        findings.push(makeFinding(
+          'PRINCIPLE_SCOPE_UNUSED',
+          file,
+          rule.scope.line,
+          `${subject} has a Scope: glob "${glob}" that is not a usable pattern, so it matches no path`,
+        ));
+        continue;
+      }
+      usable.push(pattern);
+    }
+    if (usable.length === 0) {
+      if (rule.scope.globs.length === 0) {
+        findings.push(makeFinding(
+          'PRINCIPLE_SCOPE_UNUSED',
+          file,
+          rule.scope.line,
+          `${subject} has a Scope: line that names no glob, so it matches no path`,
+        ));
+      }
+      continue;
+    }
+    if (usable.some((pattern) => paths.some((path) => pattern.test(path)))) {
+      continue;
+    }
+    findings.push(makeFinding(
+      'PRINCIPLE_SCOPE_UNUSED',
+      file,
+      rule.scope.line,
+      `${subject} is scoped to ${rule.scope.globs.join(', ')}, which no path of this specification's tasks names`,
+    ));
   }
 
   findings.sort(compareFindings);
