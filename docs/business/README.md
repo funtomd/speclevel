@@ -26,14 +26,14 @@ flowchart TD
   AUTH --> CHK["speclevel check"]
   CHK --> CRI{"Critical findings?"}
   CRI -->|"yes"| AUTH
-  CRI -->|"no"| GR["status spec grilled"]
-  GR --> REV["Semantic review"]
+  CRI -->|"no"| REV["review spec: moves draft to grilled under the grill lock; the reviewing agent writes the round"]
   REV --> VER{"Verdict"}
   VER -->|"CHANGES REQUESTED"| AUTH
   VER -->|"APPROVED"| AGREE["Person: I agree with the specification"]
-  AGREE --> APPR["status spec approved with the attestation"]
-  APPR --> START["start spec --branch: status in-progress"]
-  APPR --> GO["go spec (alias implement): loads the executing skill"]
+  AGREE --> REC["review spec --scope --agreed-by <you> (or record spec --scope): copies the round; grilled -> approved"]
+  REC --> STG["Stage walk: stage <spec>, check --stage <name> <spec> records agent, requirements --human --note; start refuses E_STAGES_INCOMPLETE"]
+  STG --> START["start spec --branch: status in-progress"]
+  STG --> GO["go spec (alias implement): prints the line that loads speclevel-execute (needs approved + ready task)"]
   START --> LOOP["Task loop: plan, claim (prints the bundle), work, verify, done"]
   GO --> LOOP
   LOOP --> LOOP
@@ -43,7 +43,7 @@ flowchart TD
   LOOP -->|"change found"| CHANGE["deviation, amendment or scope change"]
   CHANGE --> LOOP
   CHANGE -->|"scope change"| SUP["Old spec superseded, new spec created"]
-  READ["list, show, status, plan, next, lane"] -.->|"read only, any time"| U
+  READ["list, show, status (no state), plan, next, lane, context, resolve, schema, stage <spec>"] -.->|"read only, any time"| U
 ```
 
 ## The documents
@@ -58,7 +58,7 @@ flowchart TD
 | [06-delivery-and-changes.md](06-delivery-and-changes.md) | Closing, shipping, archiving, and the three routes a change may take. |
 | [07-reading-and-gates.md](07-reading-and-gates.md) | How to ask where the work stands, what `check` runs, and what gates a merge. |
 | [08-gates-and-enforcement.md](08-gates-and-enforcement.md) | Every pre-work lock, its code, what stays procedural, and the pattern two widely used spec-driven kits follow. |
-| [09-stage-walk.md](09-stage-walk.md) | How a specification is reviewed one stage at a time, the agent's review and the human's approval, and why the next step opens only after both. |
+| [09-stage-walk.md](09-stage-walk.md) | How a specification is gated one stage at a time: each stage checked mechanically and recorded in order, a human gate at `requirements` (or every stage under walk), and the start gate. |
 
 ## Conventions
 

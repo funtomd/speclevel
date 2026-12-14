@@ -3,9 +3,9 @@
 Sources: `src/commands/close.js`, `src/commands/transition.js`, `src/lifecycle.js`,
 `src/commands/raise.js`, `src/commands/amend.js`, `src/amend.js`, `src/commands/add.js`.
 
-## 6.1 `close`: six gates, then `done`
+## 6.1 `close`: five checks, then `done`
 
-`close` is the specification-level counterpart of `done`. It runs three mechanical checks and three
+`close` is the specification-level counterpart of `done`. It runs three mechanical checks and two
 review checks, in this order, and refuses before writing a single byte. Five of them print a line of
 their own; a closing round already present must carry an `APPROVED` verdict, and `close` writes the
 round itself when none exists.

@@ -19,7 +19,7 @@ flowchart TD
   ALL --> CR{"Critical findings?"}
   CR -->|"yes"| F["Fix in the block that owns the finding"]
   F --> ALL
-  CR -->|"no"| GR["status spec grilled"]
+  CR -->|"no"| GR["review spec: moves draft to grilled under the grill lock"]
 ```
 
 | Lane | The artifact set | The one check |
@@ -27,9 +27,10 @@ flowchart TD
 | heavy | intent, architecture, contracts, tasks and their waves, grill log | `speclevel check specs/<slug> --all` |
 | light | brief first, the plan second | `speclevel check specs/<slug> --all` |
 
-`--only=intent`, `--only=architecture`, `--only=contracts`, `--only=tasks`, `--only=graph`,
-`--only=grill`, `--only=brief` and `--only=principles` narrow that one check to a single artifact when
-a finding needs isolating.
+`--only=<artifact>` accepts the fourteen artifact ids (`intent`, `architecture`, `contracts`,
+`tasks`, `graph`, `grill`, `principles`, `amendments`, `deviations`, `brief`, `kind`, `prose`,
+`seams`, `retro`) and any artifact id a declared lane defines; it narrows that one check to a single
+artifact when a finding needs isolating.
 
 A fresh specification is `draft`, and a plain `check` skips drafts and archives; that is why the loop's
 one check carries `--all`. The flag widens what is validated; it never weakens a checker.
@@ -122,15 +123,19 @@ flowchart TD
   W --> FM["Write verdict, reviewer, blockers and the scope into the frontmatter"]
   FM --> VD{"Verdict"}
   VD -->|"APPROVED"| AP["No blocker; the human's agreement is the next step"]
+  AP --> REC["review spec --scope --agreed-by <id> (or record spec --scope): copies the round; moves to approved"]
   VD -->|"CHANGES REQUESTED"| CR["Blockers cited file:line; the author returns to the block"]
   VD -->|"BLOCKED"| BL["An artifact could not be read; nothing is judged"]
 ```
 
 A blocker without a line number is dropped (`UNCITED_BLOCKER_DROPPED`) instead of reported. A round
-never rewrites an earlier round. The verdict alone does not approve: `status spec approved` needs a
-round, an `APPROVED` verdict, zero blockers and an attestor (`--agreed-by`, or the git identity the
-command falls back to), and `start` refuses a specification that is neither `approved` nor already
-`in-progress`.
+never rewrites an earlier round. The verdict alone does not approve: the normal path is
+`review spec --scope --agreed-by <id>` (or `record spec --scope --agreed-by <id>`), which copies
+the round's verdict, blockers, reviewer and date into the frontmatter and moves `grilled ->
+approved` on `APPROVED` with zero blockers under the attestor (`--agreed-by`, or the git identity
+the command falls back to). `status spec approved` is the manual path for a round written by hand;
+it needs a round, an `APPROVED` verdict, zero blockers and an attestor, and `start` refuses a
+specification that is neither `approved` nor already `in-progress`.
 
 ## 3.5 What the author never does
 
@@ -142,10 +147,14 @@ command falls back to), and `start` refuses a specification that is neither `app
 
 ## 3.6 The lock behind the flow
 
-- The approval gate enforces the flow drawn above: `status spec approved` refuses unless `review.md`
-  holds a round, the frontmatter says `verdict: APPROVED` and `blockers` is zero, and it refuses a
-  specification that has not reached `grilled`. The reviewing skill writes the three fields and leaves
-  the state to the human's step, so a verdict with no round cannot become an approval.
+- The approval gate enforces the flow drawn above: `review spec --scope --agreed-by <id>` (or
+  `record spec --scope --agreed-by <id>`) copies the round's verdict, blockers, reviewer and date
+  into the frontmatter and moves `grilled -> approved` on `APPROVED` with zero blockers; `status spec
+  approved` is the manual path for a round written by hand and applies the same locks — `review.md`
+  holds a round, the frontmatter says `verdict: APPROVED` and `blockers` is zero, and the
+  specification has reached `grilled` — with an attestor (`--agreed-by`, or the git identity). The
+  reviewing skill writes the three fields and leaves the state to the approval step, so a verdict
+  with no round cannot become an approval.
 - The start gate is separate: `start` runs the in-process `check` and refuses on a critical finding.
   See [08-gates-and-enforcement.md](08-gates-and-enforcement.md) for every lock, its code and the
   pattern the two widely used spec-driven kits follow.

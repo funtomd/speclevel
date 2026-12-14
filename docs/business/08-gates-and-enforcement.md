@@ -28,7 +28,7 @@ flowchart LR
   ST -->|"check green"| IP["in-progress and the batch"]
   IP --> CL{"close"}
   CL -->|"closing verdict is not APPROVED"| CV["E_CLOSE_VERDICT"]
-  CL -->|"six gates and APPROVED"| DN["done"]
+  CL -->|"five checks and APPROVED"| DN["done"]
 ```
 
 Each lock reads a file the flow already writes, never a model:
@@ -51,7 +51,7 @@ changed lines, and its approval and start are judged exactly as the heavy lane's
 | --- | --- | --- |
 | create | `new spec --kind heavy\|light` | a directory already holding an artifact (`E_SPEC_EXISTS`) without `--force`; a bad slug (`E_BAD_NAME`) |
 | `draft` → `grilled` | `review spec`, or `status spec grilled` | a heavy grill log with a critical finding (`R_GRILL`); a backward move (`E_TRANSITION`) |
-| → `approved` | `status spec approved --agreed-by X` | wrong state, no round, wrong verdict, open blockers, no attestor (`R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS`, `R_NO_ATTESTATION`) |
+| → `approved` | `review spec --scope --agreed-by X`, `record spec --scope --agreed-by X`, or the manual `status spec approved --agreed-by X` | wrong state, no round, wrong verdict, open blockers, no attestor (`R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS`, `R_NO_ATTESTATION`) |
 | → `in-progress` | `start spec --branch B` | no plan (`E_NO_PLAN`); status neither `approved` nor `in-progress` (`R_APPROVED`); a critical check finding (`R_CHECK`); no branch (`E_NO_BRANCH`); a different branch on a repeat (`E_TRANSITION`) |
 | → `done` | `close spec` | open task, missing evidence, critical check, a closing verdict that is not `APPROVED` (`E_CLOSE_OPEN_TASKS`, `E_CLOSE_NO_EVIDENCE`, `E_CLOSE_CHECK`, `E_CLOSE_VERDICT`); `close` writes the closing round itself when none exists |
 | → `shipped` | `ship spec --commit SHA` or `--branch REF` | status not `done` (`E_TRANSITION`); a sha that does not resolve (`E_GIT`, `E_BAD_COMMIT`); an unsettled amendment (`E_AMEND_OPEN`) |
@@ -61,7 +61,7 @@ changed lines, and its approval and start are judged exactly as the heavy lane's
 | task `[ ]` → `[~]` | `claim spec TASK --owner ID` | a manual task (`E_TASK_MANUAL`); an already-done task (`E_TASK_STATE`); a foreign claim (`E_TASK_CLAIMED`); a dirty task line (`E_DIRTY`); a status earlier than `in-progress` (`E_NOT_STARTED`); in the light lane, a bug brief with no red command (`E_DIAGNOSIS_MISSING`) |
 | task `[~]` → `[x]` | `done spec TASK --owner ID` | not claimed (`E_TASK_STATE`); a foreign claim (`E_TASK_FOREIGN`); an open amendment or deviation naming the task (`E_AMEND_OPEN`, `E_DEVIATION_OPEN`) |
 | task `[~]` → `[ ]` | `release spec TASK --owner ID` | a done task (`E_TASK_STATE`); a foreign claim (`E_TASK_FOREIGN`) |
-| merge | `check --gate --base REF` | a touched specification not `approved`/`shipped` (`GATE_NOT_APPROVED`); non-zero `blockers` (`GATE_OPEN_BLOCKERS`); a light declaration the diff raises (`KIND_UNDERSTATED`) |
+| merge | `check --gate --base REF` | a touched specification not `approved`/`shipped` (`GATE_NOT_APPROVED`); non-zero `blockers` (`GATE_OPEN_BLOCKERS`); a light declaration the diff raises (`KIND_UNDERSTATED`); a recorded scope narrower than the artifacts require (`RECORD_SCOPE_NARROW`) |
 
 There is no command that moves a specification backwards. A correction after approval is an edit plus
 a new round, an amendment, or a scope change; the ladder itself is one-way (`E_TRANSITION`).
@@ -153,5 +153,3 @@ the end-to-end suite.
 - A command for an amendment's `approved`/`rejected` status, so `amend apply`'s precondition is not
   written by hand.
 - A command for closing a manual `[M]` task, so `close`'s `[x]` requirement does not need an editor.
-- The status-drift check treats every state earlier than `shipped` as drift when all tasks are done,
-  so a closed `done` specification carries a warn until it is shipped; the drift could stop at `done`.

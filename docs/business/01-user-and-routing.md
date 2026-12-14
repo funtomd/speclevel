@@ -9,7 +9,7 @@ Sources: `assets/skills/entry/SKILL.md`, `src/commands/resolve.js`, `src/verbs/p
 flowchart TD
   I["npm i -g speclevel"] --> INIT["speclevel init"]
   INIT --> CFG["Workspace: .speclevel/config.json, defaults specs/ and agents"]
-  INIT --> SK["Agent integration: six skills per agent"]
+  INIT --> SK["Agent integration: seven skills per agent"]
   INIT --> SB["speclevel-review subagent"]
   INIT --> CMD["Slash command, where the agent has one"]
   INIT --> BLK["Managed block in AGENTS.md or CLAUDE.md"]
@@ -65,7 +65,7 @@ flowchart LR
   V["Resolved verb"] --> T{"Row in the verb table"}
   T -->|"skill is null"| RUN["The command does the work itself"]
   T -->|"skill named"| LOAD["Load that skill, and no other"]
-  RUN --> EX["check, list, show, status, plan, next, start, claim, done, release, close, ship, archive, baseline, lane, add, amend, resolve, init, new, update"]
+  RUN --> EX["init, new, author, check, schema, list, show, stage, record, plan, next, status, start, ship, close, archive, baseline, lane, raise, add, amend apply, claim, done, release, context, resolve, update, retro"]
   LOAD --> AU["speclevel-author: spec, task, fix"]
   LOAD --> RV["speclevel-review: review"]
   LOAD --> GOS["speclevel-execute: go, implement"]
@@ -89,6 +89,7 @@ flowchart LR
     LN["lane"]
     CX["context"]
     RS["resolve"]
+    SC["schema"]
   end
   subgraph MOVE["Moves the work"]
     STA["start"]
@@ -99,6 +100,12 @@ flowchart LR
     SHP["ship"]
     AR["archive"]
     STAT["status spec state"]
+    REW["review"]
+    STG["stage"]
+    REC["record"]
+    RAI["raise"]
+    ADD["add"]
+    AM["amend apply"]
   end
 ```
 

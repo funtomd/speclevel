@@ -1,4 +1,4 @@
-# 9. The stage walk: the agent reviews, the human approves, the next stage opens
+# 9. The stage walk: each stage checked and recorded in order, a human gate at requirements
 
 Sources: `src/stages.js`, `src/commands/stage.js`, `src/checker/stages.js`,
 `assets/skills/internal/speclevel-author/SKILL.md`,
@@ -6,8 +6,9 @@ Sources: `src/stages.js`, `src/commands/stage.js`, `src/checker/stages.js`,
 
 ## 9.1 One stage at a time
 
-A specification is reviewed one part at a time instead of in one whole-text pass. Each lane has its
-own ordered stage set:
+A specification is gated one stage at a time: each stage is checked mechanically and recorded in
+order, and the semantic review remains one pass over the complete specification before `start`.
+Each lane has its own ordered stage set:
 
 | Lane | Stages |
 | --- | --- |
@@ -22,7 +23,7 @@ stage-intent: human
 stage-requirements: agent
 ```
 
-The value is the furthest approval reached: `agent` when `check --stage <name>` reports no critical
+The value is the furthest approval reached: `agent` when `check --stage <name> <spec>` reports no critical
 and records the stage itself, `human` when the human read the stage and approved it with
 `--note "<why>"`. The stages are an authoring and gate order; the agent's semantic review is one walk
 over the complete specification before `start`, and a `stage:<name>` round is optional. An absent
@@ -33,26 +34,29 @@ line means the stage is not started.
 ```mermaid
 flowchart TD
   N["Next stage not started"] --> AUTH["Author the stage material"]
-  AUTH --> CHK["speclevel check --stage <stage> <spec>"]
-  CHK -->|"no critical"| AG["stage <name>: agent recorded in the same call"]
+  AUTH --> CHK["speclevel check --stage STAGE SPEC"]
+  CHK -->|"no critical"| AG["stage STAGE: agent recorded in the same call"]
   AG --> ASK{"Does this stage require the human?"}
   ASK -->|"no: every stage except requirements"| NEXT["The next stage opens"]
-  ASK -->|"yes: requirements, or every stage under walk"| HU["speclevel stage <spec> <stage> --human --note \"<why>\""]
+  ASK -->|"yes: requirements, or every stage under walk"| HU["speclevel stage SPEC STAGE --human --note WHY"]
   HU --> NEXT
   NEXT --> N
-  ASK -->|"human sends it back"| RE["speclevel stage <spec> <stage> --reopen --note \"<why>\""]
+  ASK -->|"human sends it back"| RE["speclevel stage SPEC STAGE --reopen --note WHY"]
   RE --> AUTH
 ```
 
 Only `requirements` asks the human by default, because a wrong acceptance criterion propagates into
 design, tasks, code and tests. A project that wants the human on every stage sets
-`"stages": "walk"` in `.speclevel/config.json` or passes `--walk` to `new`. An approval of a stage
-that did not require the human is accepted and recorded; the human is simply not asked.
+`"stages": "walk"` in `.speclevel/config.json` or passes `--walk` to `new`, which writes
+`stages: walk` into the specification's primary artifact and overrides the project config. An
+approval of a stage that did not require the human is accepted and recorded; the human is simply
+not asked.
 
-A human approval of a stage that is already `human` is refused, `--human` without `--note` is
-refused, and the explicit `stage <spec> <name> --agent` remains legal while `check --stage` records
-the stage itself. A reopen returns the stage and every later stage to not started, records the
-reason as a round of kind `reopen:<name>`, and names what has to be re-authored.
+A human approval of a stage that is already `human` is refused, `--human` without a note (`--note`,
+or its alias `--reason`) is refused, and the explicit `stage <spec> <name> --agent` remains legal
+while `check --stage` records the stage itself; it refuses with `E_STAGE_ORDER` until earlier stages
+have reached their level. A reopen returns the stage and every later stage to not started, records
+the reason as a round of kind `reopen:<name>`, and names what has to be re-authored.
 
 ## 9.3 The gate at start
 
@@ -63,5 +67,6 @@ refuses with `E_STAGES_INCOMPLETE` naming the same first stage and the command t
 every stage at its level, `start` proceeds exactly as before. `check --stage <name>` narrows the
 check to the stage's own material through the existing `--only=` machinery.
 
-The number of fix rounds falls because the human reads one step's review while it is cheap to change
-and approves before anything builds on it; the loop is described in the author and review skills.
+The number of fix rounds falls because the human reads the requirements review while it is cheap to
+change and approves before anything builds on it; the loop is described in the author and review
+skills.
