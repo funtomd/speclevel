@@ -1,5 +1,5 @@
 // The bundled lanes and profiles, read the way the tool reads them: the heavy lane requires the whole
-// frame set, the light lane the three artifacts it names, and the expanded profile every verb of the
+// frame set, the light lane its brief and its plan, and the expanded profile every verb of the
 // default one. The frame guard is the shipped checker's, proven by dropping one heavy frame record.
 
 import test from 'node:test';
@@ -55,11 +55,12 @@ cases("heavy requires every frame artifact, contracts after architecture (+2)", 
   assert.deepEqual(heavyCodes(read('assets', 'schema', 'heavy.yaml')), []);
   assert.ok(at('contracts') > at('architecture'), 'contracts is declared after architecture');
 },
-  "light declares exactly intent, tasks and grill": () => {
+  "light declares exactly its brief and its plan": () => {
   const light = lane('light');
 
   assert.equal(light.lane, 'light');
-  assert.deepEqual(light.artifacts.map((artifact) => artifact.id), ['intent', 'tasks', 'grill']);
+  assert.deepEqual(light.artifacts.map((artifact) => artifact.id), ['brief', 'tasks']);
+  assert.deepEqual(light.artifacts.map((artifact) => artifact.path), ['brief.md', 'tasks.md']);
   assert.ok(light.artifacts.every((artifact) => artifact.required));
 },
   "the frame check reports a heavy lane that dropped one artifact": () => {

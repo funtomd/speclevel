@@ -169,7 +169,8 @@ The first thing written is the request itself: paste it verbatim into `source:` 
 artifact's frontmatter, before a single requirement, because that line is the ground truth a later
 reader - and the reviewer - compares a criterion against.
 `speclevel new <slug> --source "<the request>"` fills it in the same call, and `check` reports an
-empty `source:` as `SOURCE_MISSING`.
+empty `source:` as `SOURCE_MISSING`. When the request carries quotes, commas or parentheses a shell
+would split, `--source-file <path>` reads it from a file and `--source -` reads it from stdin.
 
 Every field a block leaves to the author carries a placeholder marker - `NEEDS CLARIFICATION`, `TBD`,
 `TODO`, `FIXME` or `???` - and the fresh skeleton is deliberately red. A block is green only when

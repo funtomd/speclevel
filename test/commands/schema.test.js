@@ -53,7 +53,7 @@ const HEAVY = [
   ['grill', 'grill.md', 'file', true],
   ['review', 'review.md', 'file', true],
 ].map(row);
-const LIGHT = [['intent', 'intent.md', 'file', true], ['tasks', 'tasks.md', 'file', true], ['grill', 'grill.md', 'file', true]].map(row);
+const LIGHT = [['brief', 'brief.md', 'file', true], ['tasks', 'tasks.md', 'file', true]].map(row);
 
 const PROJECT_LANE = [
   'version: 1',
@@ -77,13 +77,19 @@ cases("no argument lists both bundled lanes, and a lane prints its records with 
     assert.equal(all.stderr, '');
     assert.deepEqual(all.stdout.trimEnd().split('\n'), [
       'heavy  assets/schema/heavy.yaml  intent, architecture, contracts, tasks, grill, review',
-      'light  assets/schema/light.yaml  intent, tasks, grill',
+      'light  assets/schema/light.yaml  brief, tasks',
     ]);
 
     const lines = cli(dir, ['heavy']).stdout.trimEnd().split('\n');
     assert.equal(lines.length, HEAVY.length);
     assert.equal(lines[0], 'intent  path=intent.md  kind=file  required=true  requires=  sections=');
     assert.equal(lines[2], 'contracts  path=contracts  kind=dir  required=true  requires=architecture  sections=');
+
+    const lightLines = cli(dir, ['light']).stdout.trimEnd().split('\n');
+    assert.equal(lightLines.length, 2);
+    assert.match(lightLines[0], /^brief {2}path=brief\.md {2}kind=file {2}required=true {2}requires= {2}sections=$/);
+    assert.match(lightLines[1], /^tasks {2}path=tasks\.md {2}kind=file {2}required=true {2}requires= {2}sections=$/);
+    assert.doesNotMatch(cli(dir, ['light']).stdout, /intent\.md|grill\.md/);
   });
 },
   "--json prints exactly the contract object, key by key": () => {
