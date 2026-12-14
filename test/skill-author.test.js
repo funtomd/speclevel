@@ -118,9 +118,9 @@ cases("the subsets are documented as a narrowing tool, and each mode shows one w
   const heavyCommands = loop.split('\n').map((line) => line.replace(/#.*$/, '').trim()).filter(Boolean);
   assert.equal(heavyCommands[0], 'speclevel new store-admin', 'the loop opens on the skeleton');
 },
-  "the loop is a rule: every block, then one whole-specification check, then a fix in the block": () => {
-  assert.match(skill, /Write every block of the artifact, then run one whole-specification check/);
-  assert.match(skill, /the one check runs again/);
+  "the loop is a rule: a stage and its check, then one whole-specification check, then a fix in the block": () => {
+  assert.match(skill, /Write a stage, run its stage check, and fix what that check reports/);
+  assert.match(skill, /the same check runs again/);
   assert.match(skill, /A finding a single block owns is fixed in that block/);
   assert.match(skill, /a subset re-runs just that check and nothing else/);
   assert.match(skill, /a tool for\s+reading a single finding, never a step of the loop/);

@@ -17,7 +17,6 @@ const HEAVY_PRESENT = Object.freeze({
 const HEAVY_CODES = [
   'INTENT_MISSING',
   'ARCH_MISSING',
-  'CONTRACTS_EMPTY',
   'TASK_NO_TASKS',
   'GRILL_MISSING',
 ];
@@ -95,7 +94,6 @@ cases("an unknown kind is critical and reads the heavy lane (+2)", {
 
   assert.deepEqual(codes(findings), [
     'ARCH_MISSING',
-    'CONTRACTS_EMPTY',
     'GRILL_MISSING',
     'TASK_NO_TASKS',
   ]);
@@ -178,7 +176,6 @@ test('findings come in the report order: file, then line, then code', () => {
     findings.map((finding) => [finding.file, finding.line, finding.code]),
     [
       ['architecture.md', null, 'ARCH_MISSING'],
-      ['contracts/', null, 'CONTRACTS_EMPTY'],
       ['grill.md', null, 'GRILL_MISSING'],
       ['intent.md', null, 'INTENT_MISSING'],
       ['intent.md', null, 'KIND_ABSENT'],

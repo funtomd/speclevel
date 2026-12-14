@@ -1,6 +1,6 @@
 ---
 name: speclevel-author
-description: The one authoring procedure of the library - `spec` opens it for the heavy suite and `task` or `fix` opens it for the light brief - writing every block and then one whole-specification check, with the subsets kept only for isolating a single finding.
+description: The one authoring procedure of the library - `spec` opens it for the heavy suite and `task` or `fix` opens it for the light brief - writing each stage and its check, then one whole-specification check as the gate before review.
 invocation: internal
 ---
 
@@ -63,11 +63,10 @@ The light lane runs the same loop at its own weight: `speclevel new <slug> --kin
 the last APPROVED text round; when no second reviewer exists,
 `close <slug> --self-review --reason "<why>"` records the reason in one call.
 
-Three verbs stand outside the loop. `plan` is asked once at the start for the wave picture. `check`
-runs only as `check --all`, never per block and never as a substitute for reading a finding, and the
-same check runs again only after a finding it reported was fixed in the block that owns it. `record`
-is for a round written by hand. An extra `check` with nothing fixed in between is `RUN_REDUNDANT_CHECK`
-- a defect of the run, not a step.
+Three verbs stand outside the loop. `plan` is asked once at the start for the wave picture.
+`record` is for a round written by hand. The per-stage check is the inner loop while a stage is
+written; the whole-specification `check --all` is the gate before review, and
+a second `--all` with nothing changed is the only redundant one (`RUN_REDUNDANT_CHECK`).
 
 ## Before the first block
 
@@ -93,13 +92,10 @@ values.
 
 ## The rule that outranks the rest
 
-**Write every block of the artifact, then run one whole-specification check, and fix what its
-grouped output reports.** The procedure never stops after each block to run that block's own subset:
-the checker reads the whole specification in one pass and groups its findings, so a single run
-finishes the loop instead of a turn per block.
-
-A finding a single block owns is fixed in that block, and the one check runs again. The whole check
-is the loop, not a second chance after it: a mechanical finding means a block was left unfinished, so
+**Write a stage, run its stage check, and fix what that check reports in the block that owns it; when
+the stage is written, one whole-specification `check --all` is the gate before review.**
+A finding a single block owns is fixed in that block, and the same check runs again. The whole check
+is the gate, not a second chance after it: a mechanical finding means a block was left unfinished, so
 the answer is to fix the block that owns it and run the same check again, never to patch the text
 where the run met it.
 
@@ -126,6 +122,25 @@ opened the work. The light lane writes the brief first and the plan second, and 
 task of its own: the plan is `tasks.md`, written to the task grammar, and its acceptance items are the
 requirement set every task resolves against.
 
+`new` writes no example contract: the `contracts/` directory it creates is empty, and a specification
+whose work touches no interface leaves it that way. When the work does touch an interface, one file per
+domain carries the shape the checker reads:
+
+```markdown
+# Contract: <domain>
+
+## Interface
+...
+## Inputs
+...
+## Outputs
+...
+## Errors
+
+| Code | Condition | Exit |
+| --- | --- | --- |
+```
+
 `fix` differs from `task` by one block. It records the command that already fails, the exit code it
 returned and the output line it printed. A diagnosis whose command passes has proved nothing, so it
 is a critical finding and a claim refusal rather than a note.
@@ -149,9 +164,9 @@ Every field a block leaves to the author carries a placeholder marker - `NEEDS C
 `TODO`, `FIXME` or `???` - and the fresh skeleton is deliberately red. A block is green only when
 every marker inside it holds a real answer; a marker kept as a reminder is a critical finding.
 
-A fresh specification is `draft`, and `check` skips a draft unless `--all` is given, so the loop's one
-check carries `--all` while the status is `draft` and the flag is dropped once the specification
-leaves it. The flag only widens what is validated; it never weakens a checker.
+A fresh specification is `draft`, and `check` skips a draft unless `--all` is given, so the gate's
+`check --all` carries the flag while the status is `draft` and the flag is dropped once the
+specification leaves it. The flag only widens what is validated; it never weakens a checker.
 
 ## A block and its line
 

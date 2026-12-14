@@ -140,6 +140,9 @@ const CASES = readdirSync(CORPUS)
 // The catalogue is carried ahead of its checkers by the plan's wave order, so a
 // code has no producing fixture until the task beside it lands its checker.
 const PENDING = {
+  // Retired: no checker emits it, because a specification without contracts is legal (the query is
+  // `contracts-empty`). The code stays in the catalogue, where the base contract's error table lists it.
+  CONTRACTS_EMPTY: 'retired',
   // task 6 - src/checker/schema.js
   SCHEMA_INVALID: 6,
   SCHEMA_VERSION: 6,

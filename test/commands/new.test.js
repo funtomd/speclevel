@@ -9,7 +9,7 @@ import { cases } from '../../test-support/table.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { runCli } from '../../test-support/cli.js';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,13 +17,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
 
-// The five artifacts a scaffold must produce, in the order the command writes them.
+// The four artifacts a scaffold must produce, in the order the command writes them. The contracts
+// directory is created empty and writes no example contract.
 const ARTIFACTS = Object.freeze([
   'intent.md',
   'architecture.md',
   'tasks.md',
   'grill.md',
-  path.join('contracts', 'example.md'),
 ]);
 
 function project() {
@@ -52,8 +52,8 @@ function inProject(body) {
   }
 }
 
-cases("new creates the five artifacts with the slug and today's ISO date substituted (+2)", {
-  "new creates the five artifacts with the slug and today's ISO date substituted": () => {
+cases("new creates the four artifacts, an empty contracts directory and the slug and date substituted (+2)", {
+  "new creates the four artifacts, an empty contracts directory and the slug and date substituted": () => {
   inProject((dir) => {
     const result = cli(dir, ['store-admin']);
     assert.equal(result.status, 0, result.stderr);
@@ -64,6 +64,9 @@ cases("new creates the five artifacts with the slug and today's ISO date substit
       assert.ok(existsSync(file), `${relative} was not created`);
       assert.doesNotMatch(readFileSync(file, 'utf8'), /\{\{(name|date)\}\}/, `${relative} kept a known token`);
     }
+    const contracts = path.join(dir, 'specs', 'store-admin', 'contracts');
+    assert.ok(existsSync(contracts), 'the contracts directory is created');
+    assert.deepEqual(readdirSync(contracts), [], 'the contracts directory is empty');
 
     const intent = read(dir, 'specs/store-admin/intent.md');
     assert.match(intent, /^# Intent: store-admin$/m);
@@ -313,7 +316,7 @@ cases("--json returns one result object with an action per created file (+2)", {
     ]);
   });
 },
-  "--kind heavy and a bare run both write the five artifacts and the intent names the lane": () => {
+  "--kind heavy and a bare run both write the four artifacts and leave contracts empty": () => {
   inProject((dir) => {
     for (const [slug, flags] of [['first-admin', ['--kind', 'heavy']], ['second-admin', []]]) {
       const result = cli(dir, [slug, ...flags]);

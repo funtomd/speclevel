@@ -49,7 +49,8 @@ const ROUND_FIELDS = new Set(['agent', 'model', 'date', 'kind', 'reviewer']);
 const SELF_REVIEW_AGENT = 'speclevel close --self-review';
 
 // The five checks, in the contract's order. Each line names what was proved, so a reader sees the
-// claim and its evidence together.
+// claim and its evidence together. The fifth line is the one a self-review moves: the author's own
+// close is recorded under the reason, never printed as a second reviewer's verdict.
 const CHECKS = Object.freeze([
   'every task is closed',
   'every done task has an evidence record',
@@ -57,6 +58,16 @@ const CHECKS = Object.freeze([
   'a closing review round exists',
   'the closing review is not the last task\'s author',
 ]);
+
+function checksFor(selfReviewReason) {
+  if (selfReviewReason === null) {
+    return CHECKS.slice();
+  }
+  return [
+    ...CHECKS.slice(0, CHECKS.length - 1),
+    `the closing review is the author's, recorded under self-review: ${selfReviewReason}`,
+  ];
+}
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -506,14 +517,15 @@ export async function run(name, argv, globals = {}) {
       name: specName,
       from: result.from,
       to: result.to,
-      checks: CHECKS.slice(),
+      checks: checksFor(selfReviewReason),
     })}\n`);
     return EXIT_OK;
   }
 
+  const checks = checksFor(selfReviewReason);
   out(`${specName}: ${result.from} -> ${result.to}\n`);
-  for (let index = 0; index < CHECKS.length; index += 1) {
-    out(`check ${index + 1}/5: ${CHECKS[index]}\n`);
+  for (let index = 0; index < checks.length; index += 1) {
+    out(`check ${index + 1}/5: ${checks[index]}\n`);
   }
   return EXIT_OK;
 }

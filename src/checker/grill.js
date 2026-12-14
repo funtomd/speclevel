@@ -229,13 +229,15 @@ export function checkGrill(options = {}) {
 }
 
 /**
- * Scan the four specification artifacts for the literal `NEEDS CLARIFICATION` marker. Each line
- * carrying it produces one CLARIFY_OPEN finding at that 1-based line; `files` carries the flat
- * artifact texts and `contracts` the `{ file, text }` entries under `contracts/`.
+ * Scan the specification artifacts for the literal `NEEDS CLARIFICATION` marker. Each line carrying
+ * it produces one CLARIFY_OPEN finding at that 1-based line; `files` carries the flat artifact texts
+ * and `contracts` the `{ file, text }` entries under `contracts/`. The caller decides which artifacts
+ * are in scope: the clarify gate passes only the open and touched ones (`src/clarify-scope.js`).
  */
 export function checkClarifyMarkers({ files = {}, contracts = [] } = {}) {
   const entries = [
     { file: 'intent.md', text: files?.intent },
+    { file: 'brief.md', text: files?.brief },
     { file: 'architecture.md', text: files?.architecture },
     { file: 'tasks.md', text: files?.tasks },
     ...(Array.isArray(contracts) ? contracts : []),

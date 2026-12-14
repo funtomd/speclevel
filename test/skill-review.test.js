@@ -142,7 +142,7 @@ cases("step 1 prints the mechanics line the checker supplies and nothing it inve
   assert.match(step, /waste rather than\s+evidence/i, 'and says why in one clause');
 
   const author = read(path.join(ROOT, 'assets', 'skills', 'internal', 'speclevel-author', 'SKILL.md'));
-  assert.match(author, /extra `check` with nothing fixed in between is `RUN_REDUNDANT_CHECK`/);
+  assert.match(author, /a second `--all` with nothing changed is the only redundant one/, 'the author skill states when a re-check is redundant');
 },
   "step 2 reads the whole specification in one pass and prints start and outcome": () => {
   const step = section(skill, '## Step 2 — One read-only pass over the whole specification').join('\n');

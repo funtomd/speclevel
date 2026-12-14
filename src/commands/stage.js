@@ -8,11 +8,13 @@ import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
 import { checkClarifyMarkers, checkGrill } from '../checker/grill.js';
+import { clarifyScope } from '../clarify-scope.js';
 import { parseRounds } from '../checker/review.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter, removeFields, setFields } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
+import { substitute, templateText } from '../templates.js';
 import {
   artifactOfStage,
   descriptionOf,
@@ -28,7 +30,7 @@ import {
 } from '../stages.js';
 import { createTree } from '../tree.js';
 import { checkTree, specLane } from '../checker/index.js';
-import { projectDataFor } from './check.js';
+import { projectDataFor, clarifyScopeFor } from './check.js';
 
 const REVIEW_FILE = 'review.md';
 
@@ -165,22 +167,58 @@ function modeLine(mode) {
     : 'human approval: requirements only (default)';
 }
 
-// The CLARIFY_OPEN findings of a specification: unanswered questions in `grill.md` plus the
-// placeholder marker in `intent.md`, `architecture.md`, `tasks.md` and `contracts/`.
-function openClarify(spec, tree) {
+// Once every stage is in place the table names the lifecycle step instead of starting a walk that is
+// already over: a closed or released specification is not "ready to start" again.
+function lifecycleLine(slug, text) {
+  const parsed = parseFrontmatter(typeof text === 'string' ? text : '');
+  const status = parsed.ok && typeof parsed.fields.status === 'string' ? parsed.fields.status.trim() : '';
+  if (status === 'in-progress') {
+    return `in-progress: speclevel close ${slug}`;
+  }
+  if (status === 'done') {
+    return `done: speclevel ship ${slug} --commit <sha>`;
+  }
+  if (status === 'shipped') {
+    return `shipped: speclevel archive ${slug}`;
+  }
+  if (status === 'archived') {
+    return 'archived: nothing further';
+  }
+  return null;
+}
+
+// The CLARIFY_OPEN findings of a specification: unanswered questions in `grill.md` always, plus a
+// marker only in an artifact the clarify scope admits — an open stage's artifact, or one the author
+// has touched. A template placeholder in a stage nobody has opened yet is silent, so clarify can be
+// recorded before design, contracts and tasks are written.
+function openClarify(spec, tree, { rootDir, specsDir, lane, text }) {
   const contracts = (Array.isArray(spec.files.contracts) ? spec.files.contracts : []).map((name) => {
     const file = `contracts/${name}`;
-    let text = '';
+    let contractText = '';
     try {
-      text = tree.read(`${spec.dir}/${file}`);
+      contractText = tree.read(`${spec.dir}/${file}`);
     } catch {
-      text = '';
+      contractText = '';
     }
-    return { file, text };
+    return { file, text: contractText };
+  });
+  const scoped = clarifyScope({
+    lane,
+    primaryText: text,
+    files: spec.files,
+    contracts,
+    unit: spec.name,
+    scaffold: (relative, slug) => {
+      try {
+        return substitute(templateText(rootDir, relative, specsDir), slug, new Date().toISOString().slice(0, 10));
+      } catch {
+        return null;
+      }
+    },
   });
   const findings = [
     ...checkGrill({ text: spec.files.grill }).filter((finding) => finding.code === 'CLARIFY_OPEN'),
-    ...checkClarifyMarkers({ files: spec.files, contracts }),
+    ...checkClarifyMarkers(scoped),
   ];
   findings.sort((left, right) => {
     if (left.file !== right.file) {
@@ -234,7 +272,7 @@ function renderTable({ slug, lane, text, mode, reviewText }) {
   }
   const missing = firstIncomplete({ text, lane, mode });
   if (missing === null) {
-    lines.push(`ready: speclevel start ${slug} --branch <branch>`);
+    lines.push(lifecycleLine(slug, text) ?? `ready: speclevel start ${slug} --branch <branch>`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -330,7 +368,7 @@ export async function run(name, argv, globals = {}) {
       }
     }
     if (stageName === 'clarify') {
-      const open = openClarify(spec, tree);
+      const open = openClarify(spec, tree, { rootDir, specsDir, lane, text });
       if (open.length > 0) {
         const first = open[0];
         const fix = open.some((finding) => finding.file === 'grill.md')
@@ -360,6 +398,7 @@ export async function run(name, argv, globals = {}) {
         bundledLanes: data.bundledLanes,
         defaultWorkflow: data.defaultWorkflow,
         stages: data.stages,
+        clarifyScope: clarifyScopeFor(rootDir, specsDir),
       },
     });
     const critical = report.checked

@@ -21,15 +21,12 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(ROOT, 'bin', 'speclevel.js');
 
 const SPEC = path.join('specs', 'app');
-// The four author-facing files and one contract file (Requirement 28.1, Q17). The contract is
-// asserted because the generated `architecture.md` names it: a missing file would make the
-// specification report its own reference as unknown.
+// The four author-facing files a baseline writes; like `new`, it writes no example contract.
 const ARTIFACTS = Object.freeze([
   'intent.md',
   'architecture.md',
   'tasks.md',
   'grill.md',
-  'contracts/example.md',
 ]);
 
 // The three inventories the fixture must measure. Anything from a skipped tree is absent.
@@ -104,9 +101,8 @@ function read(dir, relative) {
 
 // The findings a generated specification is expected to carry: the templates keep their placeholder
 // markers and `tasks.md` stays unstarted, because a baseline is the first draft an author fills. Every
-// other finding is a defect in the generator's own output. The pair that mattered here is
-// `CONTRACTS_EMPTY` (critical) and `ARCH_UNKNOWN_CONTRACT` (warn), produced by a missing contract file
-// that `architecture.md` references; `STRUCTURE_UNDECLARED` and `BLOCK_MALFORMED` guard the tables.
+// other finding is a defect in the generator's own output; `STRUCTURE_UNDECLARED` and
+// `BLOCK_MALFORMED` guard the tables.
 const EXPECTED_FINDINGS = new Set([
   'CLARIFY_OPEN',
   'INTENT_PLACEHOLDER',

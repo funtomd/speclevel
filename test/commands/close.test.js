@@ -656,3 +656,42 @@ cases("the round --self-review writes is the record check --strict reports (+2)"
   }
 },
 });
+
+// The fifth check line reads what actually closed the specification: the author's own reason under
+// `--self-review`, or a second reviewer's round. It never printed a check the record did not pass.
+
+cases("the fifth check line tells a self-review from a second reviewer (+2)", {
+  "a self-review close prints the author's own recorded reason": async () => {
+    const dir = cleanProject({ review: review('spec-review', 'text') });
+    try {
+      const { code, stdout } = await command(dir, [
+        'demo', '--self-review', '--reason', 'one session, no second agent was reachable',
+      ]);
+      assert.equal(code, 0, stdout);
+      const lines = stdout.trimEnd().split('\n');
+      assert.equal(lines.length, 6, stdout);
+      assert.equal(lines[0], 'demo: in-progress -> done');
+      assert.equal(lines[1], 'check 1/5: every task is closed');
+      assert.equal(lines[2], 'check 2/5: every done task has an evidence record');
+      assert.equal(lines[3], 'check 3/5: check reports no critical finding');
+      assert.equal(lines[4], 'check 4/5: a closing review round exists');
+      assert.equal(
+        lines[5],
+        "check 5/5: the closing review is the author's, recorded under self-review: one session, no second agent was reachable",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "a closing round written by a second reviewer keeps the original fifth line": async () => {
+    const dir = cleanProject();
+    try {
+      const { code, stdout } = await command(dir, ['demo']);
+      assert.equal(code, 0, stdout);
+      const lines = stdout.trimEnd().split('\n');
+      assert.equal(lines[5], "check 5/5: the closing review is not the last task's author");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});

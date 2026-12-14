@@ -1,11 +1,5 @@
 {
   "only": "contracts",
-  "codes": [
-    "CONTRACTS_EMPTY"
-  ],
-  "lines": {
-    "CONTRACTS_EMPTY": [
-      null
-    ]
-  }
+  "codes": [],
+  "lines": {}
 }

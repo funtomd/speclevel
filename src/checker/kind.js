@@ -20,16 +20,6 @@ const DEFAULT_FILE = 'intent.md';
 const BRIEF_FILE = 'brief.md';
 const TASKS_FILE = 'tasks.md';
 
-// A contract count is a number; a boolean reads as one file, and anything else
-// that is not a finite number reads as none.
-function contractCount(present) {
-  const value = present.contracts;
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : 0;
-  }
-  return value ? 1 : 0;
-}
-
 function heavyArtifacts(present) {
   const findings = [];
   if (!present.intent) {
@@ -38,16 +28,6 @@ function heavyArtifacts(present) {
   if (!present.architecture) {
     findings.push(
       makeFinding('ARCH_MISSING', 'architecture.md', null, 'the heavy lane requires architecture.md'),
-    );
-  }
-  if (contractCount(present) === 0) {
-    findings.push(
-      makeFinding(
-        'CONTRACTS_EMPTY',
-        'contracts/',
-        null,
-        'the heavy lane requires at least one file in contracts/',
-      ),
     );
   }
   if (!present.tasks) {

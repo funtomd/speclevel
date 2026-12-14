@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 import { CliError, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
+import { clarifyScope } from '../clarify-scope.js';
+import { substitute, templateText } from '../templates.js';
 import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
 import { artifactOfStage, stagesOf } from '../stages.js';
 import { isSpecDir } from '../checker/discover.js';
@@ -461,6 +463,26 @@ export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, cod
   );
 }
 
+// The clarify gate's scope for one project: the scaffold text `new` would write is the baseline the
+// scope compares against, so a template nobody has opened is silent and an artifact the author has
+// edited is judged. A missing template counts as touched (`src/clarify-scope.js`).
+export function clarifyScopeFor(rootDir, specsDir) {
+  return ({ lane, primaryText, files, contracts, unit }) => clarifyScope({
+    lane,
+    primaryText,
+    files,
+    contracts,
+    unit,
+    scaffold: (relative, slug) => {
+      try {
+        return substitute(templateText(rootDir, relative, specsDir), slug, new Date().toISOString().slice(0, 10));
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
 // The incremental mode: one checker over one file or one artifact. It validates no data file, but
 // the project's lane files still name the artifact vocabulary, so a custom id its lane declares runs
 // the one section checker that owns it.
@@ -525,6 +547,7 @@ async function runSubset({ rootDir, specsDir, tree, only, file, positional, reso
     specPathOf: (dir) => path.resolve(rootDir, dir),
     lanes,
     strict,
+    clarifyScope: clarifyScopeFor(rootDir, specsDir),
   };
   const { report } = checkTree({ rootDir, specsDir, options });
   printReport(report, json, out);

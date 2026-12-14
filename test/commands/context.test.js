@@ -192,19 +192,15 @@ cases("the five sections appear in order and each heading names its source file 
     }
   });
 },
-  "only the requirement the task names is cut, and 1.2 selects its criterion inside it": () => {
+  "the whole requirement is cut, and 1.2 marks the criterion the task owns": () => {
   inProject((dir) => {
     const out = cli(dir, ['context', 'demo', '35']).stdout;
-    assert.match(out, /### Requirement 1: First behaviour/);
+    assert.match(out, /### Requirement 1: First behaviour \(this task owns 1\.2\)/);
     assert.match(out, /### Requirement 3: Third behaviour/);
     assert.doesNotMatch(out, /### Requirement 2: Second behaviour/);
     assert.doesNotMatch(out, /### Requirement 4: Fourth behaviour/);
+    assert.match(out, /1\. WHEN the first command runs THE CLI SHALL print the first bundle/);
     assert.match(out, /2\. WHEN the first command finishes THE CLI SHALL exit zero/);
-    assert.doesNotMatch(
-      out,
-      /1\. WHEN the first command runs THE CLI SHALL print the first bundle/,
-      'criterion 1.1 belongs to no task that names only 1.2',
-    );
   });
 },
   "architecture is Overview plus only the section that mentions a task file": () => {
@@ -237,7 +233,8 @@ cases("only the named contract is included and the unrelated one is not (+2)", {
     assert.match(out, /test\/b\.test\.js/);
     assert.match(out, /test\/c\.test\.js/);
     assert.doesNotMatch(out, /test\/second\.test\.js/);
-    assert.doesNotMatch(out, /`test\/a\.test\.js`/, 'criterion 1.1 is not one of the task\'s checks');
+    const verification = out.slice(out.indexOf('## Verification'));
+    assert.doesNotMatch(verification, /`test\/a\.test\.js`/, 'criterion 1.1 is not one of the task\'s checks');
   });
 },
   "one task's bundle never carries another task's check or file": () => {
@@ -345,7 +342,10 @@ cases("the task's own verification commands come first, and the heading names ta
     const verdict = validate('bundle', payload);
     assert.ok(verdict.ok, JSON.stringify(verdict));
 
-    assert.deepEqual(payload.requirements, ['Requirement 1: First behaviour', 'Requirement 3: Third behaviour']);
+    assert.deepEqual(payload.requirements, [
+      'Requirement 1: First behaviour (this task owns 1.2)',
+      'Requirement 3: Third behaviour',
+    ]);
     assert.deepEqual(payload.architecture, ['Overview', 'Components']);
     assert.deepEqual(payload.contracts, ['contracts/cli.md']);
     assert.deepEqual(payload.files, ['contracts/cli.md', 'src/one.js', 'src/two.js']);
@@ -377,6 +377,89 @@ cases("the task's own verification commands come first, and the heading names ta
 },
 });
 
+
+
+// The owner's invariant: the bundle never narrows a requirement block. A task that names some criteria
+// gets the whole requirement verbatim and a marker naming the ones it owns, so a criterion the parser
+// failed to match can never silently disappear from the worker's facts.
+
+function criteriaIntent(number, title, count, prefix) {
+  const lines = [`### Requirement ${number}: ${title}`, '', '#### Acceptance Criteria', ''];
+  for (let index = 1; index <= count; index += 1) {
+    lines.push(`${index}. WHEN ${prefix}-${index} runs THE CLI SHALL print ${prefix}-${index} (check: \`test/${prefix}-${index}.test.js\`).`);
+  }
+  lines.push('');
+  return lines;
+}
+
+function oneTask(requirements) {
+  return [
+    '# Tasks: demo',
+    '',
+    '## Tasks',
+    '',
+    '- [ ] 1. Fixture task',
+    '  - Files: `src/one.js`',
+    '  - Outputs: `src/one.js`',
+    '  - Inputs: none',
+    '  - _Type: backend_',
+    `  - _Requirements: ${requirements}_`,
+    '  - _Tests: yes_',
+    '',
+  ].join('\n');
+}
+
+cases("a requirement never loses a criterion: the whole block prints with the owned marker (+3)", {
+  "a requirement with four criteria prints all four with the marker": () => {
+  inProject((dir) => {
+    const intent = ['# Intent: demo', '', '## Requirements', '', ...criteriaIntent(7, 'Four criteria', 4, 'four')].join('\n');
+    writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), intent);
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), oneTask('7.2, 7.4'));
+
+    const result = cli(dir, ['context', 'demo', '1']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /### Requirement 7: Four criteria \(this task owns 7\.2, 7\.4\)/);
+    for (let index = 1; index <= 4; index += 1) {
+      assert.match(result.stdout, new RegExp(`^${index}\\. WHEN four-${index} runs`, 'm'), `criterion 7.${index} is printed`);
+    }
+  });
+},
+  "a sixteen-criterion specification prints every criterion of every referenced requirement": () => {
+  inProject((dir) => {
+    const intent = [
+      '# Intent: demo',
+      '',
+      '## Requirements',
+      '',
+      ...criteriaIntent(9, 'Sixteen criteria', 16, 'wide'),
+      ...criteriaIntent(10, 'Second sixteen', 16, 'second'),
+    ].join('\n');
+    writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), intent);
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), oneTask('9.16, 10.1'));
+
+    const result = cli(dir, ['context', 'demo', '1']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /### Requirement 9: Sixteen criteria \(this task owns 9\.16\)/);
+    assert.match(result.stdout, /### Requirement 10: Second sixteen \(this task owns 10\.1\)/);
+    for (let index = 1; index <= 16; index += 1) {
+      assert.match(result.stdout, new RegExp(`^${index}\\. WHEN wide-${index} runs`, 'm'), `criterion 9.${index} is printed`);
+      assert.match(result.stdout, new RegExp(`^${index}\\. WHEN second-${index} runs`, 'm'), `criterion 10.${index} is printed`);
+    }
+  });
+},
+  "a task that names no criterion prints the block with no marker": () => {
+  inProject((dir) => {
+    const intent = ['# Intent: demo', '', '## Requirements', '', ...criteriaIntent(7, 'Four criteria', 4, 'four')].join('\n');
+    writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), intent);
+    writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), oneTask('7'));
+
+    const result = cli(dir, ['context', 'demo', '1']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^### Requirement 7: Four criteria$/m);
+    assert.doesNotMatch(result.stdout, /this task owns/);
+  });
+},
+});
 
 
 cases("an evidence record with an empty file list falls back to the task block (+2)", {

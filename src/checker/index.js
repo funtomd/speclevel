@@ -1032,9 +1032,14 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     findings = custom === null
       ? runOne(CHECKER_BY_ARTIFACT[artifact], context)
       : sectionFindings(context, custom);
-    // A clarify stage run reads the marker in every artifact the loop scans, not only `grill.md`.
+    // A clarify stage run reads the marker in every artifact the loop scans that is in scope: an
+    // artifact of an open stage, or one the author has touched. The caller supplies the scope
+    // (`src/clarify-scope.js`); without it the whole run keeps the broad reading.
     if (artifact === clarifyArtifact && custom === null) {
-      findings.push(...checkClarifyMarkers({ files: discovered, contracts: contractEntries }));
+      const scope = typeof opts.clarifyScope === 'function'
+        ? opts.clarifyScope({ lane, primaryText: primary.text ?? '', files: discovered, contracts: contractEntries, unit })
+        : null;
+      findings.push(...checkClarifyMarkers(scope ?? { files: discovered, contracts: contractEntries }));
     }
   } else {
     findings = [...runAll(context), ...laneFindings(context)];
@@ -1245,6 +1250,7 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           defaultWorkflow: opts.defaultWorkflow,
           stages: opts.stages,
           strict: opts.strict === true,
+          clarifyScope: opts.clarifyScope,
         },
       });
       addSpecResult(report, spec.dir, result.findings, {

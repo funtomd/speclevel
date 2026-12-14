@@ -89,8 +89,6 @@ files.
 
 ## Contracts
 
-Public interfaces live under `contracts/`, one file per domain. Every file is named here, and no
-file is named that does not exist:
-
-- `contracts/example.md` — the example interface: one operation, its inputs, its outputs and its
-  error table.
+Public interfaces live under `contracts/`, one file per domain. Every file there is named here, and no
+file is named that does not exist. A specification whose work touches no interface leaves the
+directory empty.

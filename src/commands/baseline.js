@@ -21,11 +21,9 @@ import { writeAtomic } from '../fs-utils.js';
 import { scanProject } from '../scan.js';
 import { NAME_PATTERN, TEMPLATE_FILES, holdsArtifact, substitute, templateText } from './new.js';
 
-// The artifacts a baseline writes, in the order the command writes them: the four author-facing
-// files and one contract file (Requirement 28.1, Q17). The scanner measures modules and schemas and
-// does not invent an interface, so the contract is the template's example operation — but it must
-// exist, because the generated `architecture.md` names it and a missing file is `ARCH_UNKNOWN_CONTRACT`
-// plus `CONTRACTS_EMPTY` against the baseline's own output.
+// The artifacts a baseline writes, in the order the command writes them: the same four the scaffold
+// writes. A baseline measures modules and schemas and does not invent an interface, so it writes no
+// contract; the contracts directory is created empty like `new` leaves it.
 const ARTIFACTS = TEMPLATE_FILES;
 
 const COMPONENTS_HEADING = /^##[ \t]+Components[ \t]*$/;

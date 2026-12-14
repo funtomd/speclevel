@@ -13,28 +13,29 @@
 // `--source` records the request the specification is written from: the primary artifact's templates
 // carry an empty `source:` field, and the flag fills it in the same call, verbatim.
 
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
-import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
+import { isNonEmptyDir, writeAtomic } from '../fs-utils.js';
+import { substitute, templateText } from '../templates.js';
 
-const BUNDLED_TEMPLATES = fileURLToPath(new URL('../../assets/templates/', import.meta.url));
+export { substitute, templateText };
 
 // The slug the CLI accepts, and the compiled form of the same pattern for an error message. It is
 // exported because `raise`, `add` and `plan` resolve an existing specification by the same rule.
 export const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-// The five artifacts, in the order the scaffold writes them; every path is relative to a
-// specification directory, so the project copy and the bundled copy resolve the same way.
+// The four author-facing artifacts, in the order the scaffold writes them; every path is relative to
+// a specification directory, so the project copy and the bundled copy resolve the same way. `new`
+// writes no example contract: the contracts directory is created empty, because a specification whose
+// work touches no interface has no contract and an empty directory is not a finding.
 export const TEMPLATE_FILES = Object.freeze([
   'intent.md',
   'architecture.md',
   'tasks.md',
   'grill.md',
-  'contracts/example.md',
 ]);
 
 // The two lane values `--kind` takes. The light lane writes its brief and its plan — the brief is
@@ -62,10 +63,6 @@ const ARTIFACT_FILES = Object.freeze([
   'deviations.md',
 ]);
 const ARTIFACT_DIRS = Object.freeze(['contracts', 'amendments']);
-
-// One pass over the original text. A token the replacer writes back is never rescanned, which is
-// what keeps the substitution single-pass.
-const TOKEN = /\{\{(name|date)\}\}/g;
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -147,18 +144,6 @@ export function holdsArtifact(target) {
   return ARTIFACT_DIRS.some((directory) => isNonEmptyDir(path.join(target, directory)));
 }
 
-// The project copy wins file by file; the bundled set is the fallback, never a merge. The project
-// copy lives under the configured root, so a project that named `specs-v2` keeps its templates there.
-export function templateText(projectRoot, relative, specsDir = 'specs') {
-  const projectFile = path.join(projectRoot, specsDir, '_template', relative);
-  const source = existsSync(projectFile) ? projectFile : path.join(BUNDLED_TEMPLATES, relative);
-  return readText(source);
-}
-
-export function substitute(text, slug, date) {
-  return text.replace(TOKEN, (token, name) => (name === 'name' ? slug : date));
-}
-
 // `--source` fills the `source:` line the primary artifact's frontmatter carries, and adds the line
 // under the opening `---` of a template that predates the field. The value is written after every
 // token is substituted, so a request holding `{{name}}` is recorded as it was typed. The frontmatter
@@ -207,6 +192,11 @@ function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
       relative === primary ? withWalk(withSource(written, source), walk) : written,
     );
     actions.push({ path: display(file, projectRoot), status: existed ? 'replaced' : 'created' });
+  }
+  if (kind !== 'light') {
+    // No example contract is written (it was red on arrival); the empty directory is the heavy
+    // lane's, because a specification whose work touches no interface has no contract file.
+    mkdirSync(path.join(target, 'contracts'), { recursive: true });
   }
   return actions;
 }

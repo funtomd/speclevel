@@ -141,7 +141,7 @@ cases("parseErrorRows reads several tables, and ## Notes ends the Errors section
 
 // [name, files, expected outline] — one row per behaviour.
 const CASES = [
-  ['an empty file list is CONTRACTS_EMPTY', [], [['contracts/', 'CONTRACTS_EMPTY', null]]],
+  ['an empty file list is not a finding', [], []],
   [
     'a missing Errors section is CONTRACT_MISSING_SECTION, not NO_ERROR_TABLE',
     [file('contracts/a.md', MISSING_ERRORS)],

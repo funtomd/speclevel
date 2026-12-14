@@ -348,7 +348,6 @@ cases("init --templates writes the workspace, the template copy and the managed 
     'specs/demo/architecture.md',
     'specs/demo/tasks.md',
     'specs/demo/grill.md',
-    'specs/demo/contracts/example.md',
   ]) {
     assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
   }
@@ -374,10 +373,12 @@ cases("new second writes a skeleton and a repeat is refused (+2)", {
     'specs/second/architecture.md',
     'specs/second/tasks.md',
     'specs/second/grill.md',
-    'specs/second/contracts/example.md',
   ]) {
     assert.ok(existsSync(path.join(dir, ...relative.split('/'))), `${relative} must exist`);
   }
+  const contracts = path.join(dir, 'specs', 'second', 'contracts');
+  assert.ok(existsSync(contracts), 'the contracts directory is created empty');
+  assert.deepEqual(readdirSync(contracts), [], 'no example contract is written');
 
   // The template's placeholder outputs are the ones every skeleton copies, so two skeletons in one
   // project would claim the same path; this unit names its own before the whole-tree relation reads
@@ -463,7 +464,6 @@ cases("new second writes a skeleton and a repeat is refused (+2)", {
   for (const file of [
     'specs/demo/architecture.md',
     'specs/demo/tasks.md',
-    'specs/demo/contracts/example.md',
   ]) {
     write(dir, file, read(dir, file).replaceAll('NEEDS CLARIFICATION', 'the resolved detail'));
   }
@@ -519,12 +519,13 @@ cases("plan demo prints the wave and the next task (+2)", {
   assert.match(result.stdout, /^1 ready wave 0 blocked-by none Write the example module$/m);
   assert.match(result.stdout, /^next: 1$/m);
 },
-  "context demo 1 prints the five sections": () => {
+  "context demo 1 prints the four sections and omits the empty one": () => {
   const result = cli(dir, ['context', 'demo', '1']);
   assert.equal(result.status, 0, result.stderr);
-  for (const title of ['Requirements', 'Architecture', 'Contracts', 'Task', 'Verification']) {
+  for (const title of ['Requirements', 'Architecture', 'Task', 'Verification']) {
     assert.match(result.stdout, new RegExp(`^## ${title} - `, 'm'), `the ${title} section is missing`);
   }
+  assert.doesNotMatch(result.stdout, /^## Contracts/m, 'a specification that holds no contract prints no Contracts heading');
   assert.match(result.stdout, /^## Requirements - specs\/demo\/intent\.md$/m);
 },
   "claim demo 1 marks the line, writes the evidence and commits": () => {
@@ -716,7 +717,6 @@ cases("done demo 1 closes the marker and fills the evidence files (+2)", {
     '| --- | --- |',
     '| `E_EMPTY` | The input is empty |',
   ]));
-  rmSync(path.join(dir, 'specs', 'demo', 'contracts', 'example.md'), { force: true });
 
   write(dir, 'principles.md', block([
     '# Principles',
@@ -1110,7 +1110,7 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     '| --- | --- | --- |',
     '| unit | `test/authored.test.js` | the write and the refusal |',
     '',
-    'The command is specified in `contracts/example.md` and `contracts/core.md`.',
+    'The command is specified in `contracts/core.md`.',
   ]));
   const contractsGate = cli(dir, ['check', '--only=contracts', 'specs/authored']);
   assert.equal(contractsGate.status, 0, contractsGate.stdout);
@@ -1206,10 +1206,8 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     '',
     '**Answer.** Under the contracts directory.',
     '',
-    '**Change.** The architecture names both contract paths.',
+    '**Change.** The architecture names the contract path.',
   ]));
-  write(dir, 'specs/authored/contracts/example.md', read(dir, 'specs/authored/contracts/example.md')
-    .replaceAll('NEEDS CLARIFICATION', 'The example returns the value it was passed'));
   const grillGate = cli(dir, ['check', '--only=grill', 'specs/authored']);
   assert.equal(grillGate.status, 0, grillGate.stdout);
 

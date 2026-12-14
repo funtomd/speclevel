@@ -577,3 +577,122 @@ cases("stage clarify refuses while CLARIFY_OPEN remains and stays open across tw
     }
   },
 });
+
+// A fresh scaffold carries template markers in architecture.md, tasks.md and contracts/; the clarify
+// gate judges only an open stage's artifact or one the author has touched, so the walk is not inverted.
+
+function writeMinimalIntent(dir) {
+  write(dir, 'specs/demo/intent.md', [
+    '---',
+    'kind: heavy',
+    'status: draft',
+    'updated: 2026-12-14',
+    'revision: 1',
+    'stage-intent: human',
+    'stage-requirements: human',
+    '---',
+    '',
+    '# Intent: demo',
+    '',
+    '## Requirements',
+    '',
+    '### Requirement 1: One line',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the command runs THE CLI SHALL print one line (check: `test/one.test.js`).',
+    '',
+  ].join('\n'));
+  write(dir, 'specs/demo/grill.md', [
+    '# Grill: demo',
+    '',
+    '### Q1. What is printed?',
+    '',
+    '**Answer.** One line.',
+    '',
+    '**Change.** The command prints it.',
+    '',
+    '### Q2. What happens on empty input?',
+    '',
+    '**Answer.** One error code.',
+    '',
+    '**Change.** The error table gained it.',
+    '',
+    '### Q3. Where does the contract live?',
+    '',
+    '**Answer.** Under the contracts directory.',
+    '',
+    '**Change.** The architecture names it.',
+    '',
+  ].join('\n'));
+}
+
+async function freshScaffold() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-stage-fresh-'));
+  const sink = capture();
+  assert.equal(await newRun('new', ['demo'], { dir, out: sink.out }), 0);
+  writeMinimalIntent(dir);
+  return dir;
+}
+
+cases("the clarify gate ignores template markers in stages nobody has opened (+2)", {
+  "a fresh scaffold records clarify while design, contracts and tasks are still template": async () => {
+    const dir = await freshScaffold();
+    try {
+      const sink = capture();
+      const checked = await checkRun('check', ['--stage', 'clarify', 'specs/demo'], { dir, json: true, out: sink.out });
+      assert.equal(checked, 0, sink.lines.join(''));
+      const report = JSON.parse(sink.lines[sink.lines.length - 1]).report;
+      assert.equal(
+        report.checked.flatMap((entry) => entry.findings).some((finding) => finding.code === 'CLARIFY_OPEN'),
+        false,
+        'a template marker in a closed stage is silent to the per-stage check too',
+      );
+
+      const { code, stdout } = await stage(dir, ['demo', 'clarify', '--agent']);
+      assert.equal(code, 0, stdout);
+      assert.match(read(dir, 'specs/demo/intent.md'), /^stage-clarify: agent$/m);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "a marker the author writes into a stage not yet open is still CLARIFY_OPEN": async () => {
+    const dir = await freshScaffold();
+    try {
+      write(
+        dir,
+        'specs/demo/architecture.md',
+        `${read(dir, 'specs/demo/architecture.md')}\nNEEDS CLARIFICATION: name the data model.\n`,
+      );
+      await rejectsStage(dir, ['demo', 'clarify', '--agent'], 'E_CLARIFY_OPEN', /architecture\.md:\d+/);
+      assert.equal(read(dir, 'specs/demo/intent.md').includes('stage-clarify:'), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});
+
+// The stage table reads the lifecycle: a specification whose walk is over names the next lifecycle
+// step, never "ready to start" again.
+
+cases("the stage table reads the lifecycle after the last stage (+2)", {
+  "a closed or released specification names close, ship or archive instead of start": async () => {
+    const stages = Object.fromEntries(HEAVY_STAGES.map((name) => [name, 'human']));
+    const expected = [
+      ['in-progress', 'in-progress: speclevel close demo'],
+      ['done', 'done: speclevel ship demo --commit <sha>'],
+      ['shipped', 'shipped: speclevel archive demo'],
+      ['archived', 'archived: nothing further'],
+    ];
+    for (const [status, line] of expected) {
+      const dir = heavyProject({ status, stages });
+      try {
+        const { stdout } = await stage(dir, ['demo']);
+        assert.ok(stdout.includes(line), `${status} prints '${line}'\n${stdout}`);
+        assert.doesNotMatch(stdout, /ready: speclevel start/);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  },
+});

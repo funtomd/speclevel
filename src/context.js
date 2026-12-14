@@ -178,10 +178,21 @@ function criterionNumber(line) {
   return match === null ? null : match[1];
 }
 
+// The marker one line above the criteria: the criteria of this requirement the task names, in the
+// order the task names them. The block itself is never narrowed — a few hundred bytes of criteria are
+// cheaper than a worker who never saw a fact.
+function ownedMarker(requirement, wanted) {
+  if (wanted === null) {
+    return '';
+  }
+  const numbers = [...wanted].sort((a, b) => Number(a) - Number(b));
+  return ` (this task owns ${numbers.map((number) => `${requirement.number}.${number}`).join(', ')})`;
+}
+
 // Every selected `### Requirement N:` block, cut from its heading to the next
-// `### ` or `## ` heading, with its acceptance criteria unchanged. A requirement the task names by
-// a criterion keeps only the criteria it names in the body and in `checks`; the whole block is kept
-// when the reference is bare, so a task never carries a criterion of another task's work.
+// `### ` or `## ` heading, with its whole body verbatim. A task that names one criterion of a
+// requirement gets the whole requirement and a marker naming the criteria it owns; the `checks` it
+// collects stay the criteria it named, because the verification list is the task's own.
 function selectRequirements(intentText, selection) {
   if (selection.size === 0) {
     return [];
@@ -194,12 +205,9 @@ function selectRequirements(intentText, selection) {
       continue;
     }
     const wanted = selection.get(String(requirement.number));
-    const criteria = wanted === null
+    const owned = wanted === null
       ? requirement.criteria
       : requirement.criteria.filter((criterion) => wanted.has(criterionNumber(criterion.text)));
-    if (wanted !== null && criteria.length === 0) {
-      continue;
-    }
     const start = requirement.line - 1;
     let end = lines.length;
     for (let index = start + 1; index < lines.length; index += 1) {
@@ -210,16 +218,17 @@ function selectRequirements(intentText, selection) {
       }
     }
     const body = lines.slice(start, end).map(stripCr);
-    const text = (wanted === null
-      ? body
-      : body.filter((line) => {
-        const number = criterionNumber(line);
-        return number === null || wanted.has(number);
-      }))
-      .join('\n')
-      .replace(/\s+$/, '');
-    const checks = criteria.map((criterion) => criterion.checkRef).filter(Boolean);
-    selected.push({ heading: `Requirement ${requirement.number}: ${requirement.title}`, text, checks });
+    const marker = ownedMarker(requirement, wanted);
+    if (marker !== '') {
+      body[0] = `${body[0].replace(/\s+$/, '')}${marker}`;
+    }
+    const text = body.join('\n').replace(/\s+$/, '');
+    const checks = owned.map((criterion) => criterion.checkRef).filter(Boolean);
+    selected.push({
+      heading: `Requirement ${requirement.number}: ${requirement.title}${marker}`,
+      text,
+      checks,
+    });
   }
   return selected;
 }
