@@ -216,6 +216,19 @@ one line per rule. `grill.md` records the questions that changed the scope. `rev
 semantic round. `amendments/` and `deviations.md` record a change to a specification that is already
 approved.
 
+On the heavy lane `intent.md` carries two structured tables beside the criteria. A `## Source Clauses`
+table answers every sentence of the verbatim `source:` request — with a criterion id (`1.1`), an
+`out of scope: "<quote>"` mirrored in `## Out of Scope`, or a `grill: Q<n>` — and an unanswered
+sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn. Every requirement whose acceptance
+criteria mutate state carries an edge matrix
+(`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells are
+`n/a` or a behaviour with a named proof; a missing matrix or column or an unproved cell is
+`EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's `## Errors` table declares must be named
+by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns. A derived value has one owning pure function
+or selector named in the contract, never a per-value special case. The `intent.md` template and the
+requirement block ship both tables as live skeletons so the author fills the rows instead of
+inventing them.
+
 The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
 filled rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
 rollout and rollback — and the grammar accepts five to nine. They are defaults a project can keep as
@@ -489,6 +502,12 @@ template's `waived:` stubs with the project's own answers. `speclevel check` rep
 `CONSTITUTION_UNANSWERED` as a warning and `--strict` makes it fail the run. `check --gate --base
 <ref>` judges approval, blockers, the lane and the recorded scope; it does not run the register
 check.
+
+A project on the heavy lane also answers every sentence of its `source:` request in a
+`## Source Clauses` table and gives every requirement whose acceptance criteria mutate state an edge
+matrix. `SOURCE_CLAUSE_UNCOVERED`, `EDGE_MATRIX_UNSTATED` and `CONTRACT_ERROR_NO_CRITERION` are
+warnings; `--strict` makes them fail the run. The `intent.md` template ships both tables as live
+skeletons.
 
 ## Exit codes
 

@@ -24,6 +24,20 @@ requirements. See also the `## Migrating to 0.3` section of the README.
   unlinked grill changes (`GRILL_CHANGE_UNLINKED`), and `RUN_REDUNDANT_CHECK`.
 - `--help` on every verb, with every flag printed.
 
+### Quality artefacts after the blind review
+- `SOURCE_CLAUSE_UNCOVERED` (warn): the `## Source Clauses` table of `intent.md` answers every
+  sentence of the verbatim `source:` request with a criterion id, an `out of scope: "<quote>"` mirrored
+  in `## Out of Scope`, or a `grill: Q<n>`; comparison is tolerant of case, outer quotes and trailing
+  punctuation, and an uncovered sentence is quoted in full.
+- `EDGE_MATRIX_UNSTATED` (warn): every requirement whose acceptance criteria mutate state carries an
+  edge matrix (`operation | empty | exhausted | position | repeat | interleave | failure`) whose edge
+  cells are `n/a` or a behaviour with a named `(check: ...)` or `(observable: ...)` proof.
+- `CONTRACT_ERROR_NO_CRITERION` (warn): every `E_` code in a contract's `## Errors` table is named by
+  an acceptance criterion.
+- The `intent.md` template and the requirement block ship both tables as live skeletons; the author,
+  grill and review skills carry the derived-state rule (one owning pure function or selector named in
+  the contract, no per-value special case) and the source-clause and edge-test review questions.
+
 ### Lifecycle, close and claims
 - `close --self-review` closes in one command with a recorded reason; every refusal names the next
   call.
@@ -45,8 +59,8 @@ requirements. See also the `## Migrating to 0.3` section of the README.
   ours (`flow/scan`, the 0.3 change: `SPEC_OUTSIDE_ROOT` only for an explicit path outside the
   configured root); the round is recorded whatever its verdict, `grilled` is reachable, `resolve`
   reads the object, and the templates ship a usable register (`flow/reliability`).
-- Tests: families folded into case tables and an in-process CLI bridge — 976 tests, 932 pass, 44
-  skipped, in about 16 seconds (measured 16.3 s in a clean worktree).
+- Tests: families folded into case tables and an in-process CLI bridge — 1010 tests, 966 pass, 44
+  skipped, in about 16 seconds (measured 16.4 s in a clean worktree).
 
 ## 0.2.0 — 2026-12-12
 
