@@ -58,45 +58,70 @@ needs judgement, is a skill your agent runs; the structural half is this tool.
 
 ## How it compares
 
-A three-task bench on an existing Angular 22 to-do application (`todo-angular`, 15 passing tests at the
-base) gave `speclevel` 0.3.0, GitHub Spec Kit 1.5.0 and OpenSpec 2.4.0 the same base commit, the same
-briefs and the same agent and model (DeepSeek Flash in OpenCode). Each implementation was reviewed by
-an independent diff gate against its own specification, and the three implementations of each task
-were scored blind by fresh reviewers who saw only the task text and the code — and, in a second panel,
-only the three specification sets; labels were balanced across the tasks.
+A by-type bench on an existing Angular 22 to-do application (`todo-angular`, six change types, bases
+`bench/base` 2226056 and `bench/base-bug` 73e6629) gave `speclevel` 0.3.2, GitHub Spec Kit 1.5.0 and
+OpenSpec 2.4.0 the same briefs and the same agent and model (DeepSeek Flash in OpenCode): 18 cells in
+all, three tools across six types (report `RESULTS-v3r.md`). Each implementation was reviewed by an independent diff gate
+against its own specification, and the three artifacts of each type were scored blind by fresh
+reviewers who saw only the task text and the code — and, in a second panel, only the three
+specification sets; two reviewers judged each type.
 
-| | speclevel 0.3.0 | Spec Kit 1.5.0 | OpenSpec 2.4.0 |
+| | speclevel 0.3.2 | Spec Kit 1.5.0 | OpenSpec 2.4.0 |
 | --- | --- | --- | --- |
-| Three tasks, no gate: cost / time | $0.1175 / 8.9 min | $0.1427 / 12.9 min | **$0.1040 / 10.5 min** |
-| Tests written across the three tasks | **82** | 79 | 76 |
-| Diff gate on the first pass | 2 of 3 SHIP; one cell had two blockers, fixed in one round | 1 of 3 SHIP; two cells fixed in one round each | **3 of 3 SHIP** |
-| Three tasks with the gate and its fix rounds: cost / time | $0.1775 / 12.4 min | $0.2181 / 16.6 min | **$0.1305 / 11.7 min** |
-| Blind code review (three tasks, points; lower is better) | **4** (1st, twice on fresh panels) | 7 | 7 |
-| Blind specification review (three tasks, points; lower is better) | **3** (1st on all three) | 6 | 9 (one not ready) |
+| Blind specification review (12 reviewers; points, lower is better) | **17** (8 firsts) | 26 (1) | 29 (3) |
+| Blind code review (12 reviewers; points, lower is better) | 26 (2) | **16** (9) | 30 (1) |
+| Diff gate SHIP on the first pass | **6/6** | 5/6 (one CHANGES, fix, SHIP) | **6/6** |
+| Six cells, no gate: cost | $0.2327 | $0.1698 | **$0.1392** |
+| Six cells with the gate and its fix rounds: cost | $0.2620 | $0.2171 | **$0.1638** |
+| Time across the six cells | 20.1 min | **17.8 min** | 18.4 min |
+| Fix rounds | 13 | 5 | **0** |
+| Tests written | 138 | **156** | 134 |
+| Specification weight (words / files) | 10 027 / 22 | 18 811 / 47 | **6 361 / 21** |
+
+The light lane was measured in three light-class cells on the same repository
+(`RESULTS-v3r-lightcheap.md` and `v3r-r7-data.json`); each cell reads cost / time / specification
+words / tests:
+
+| Light-class cell | speclevel | OpenSpec 2.4.0 | Spec Kit 1.5.0 |
+| --- | --- | --- | --- |
+| Light change (0.3.6) | **$0.0232 / 2.0 min / 557 / 18** | $0.0223 / 3.0 min / 539 / 19 | $0.0225 / 2.6 min / 2294 / 19 |
+| Bug fix (0.3.6) | $0.0269 / 1.8 min / 476 / 16 | **$0.0247 / 3.0 min / 673 / 16** | $0.0322 / 3.3 min / 2421 / 20 |
+| Refactor (0.3.5 light lane) | $0.0342 / 2.2 min / 783 / 16 | **$0.0219 / 2.5 min / 709 / 15** | $0.0292 / 3.1 min / 3783 / 21 |
+
+On 0.3.6 the refactor cell hit the deletion-word trigger and fell back to the heavy lane: that is the
+remaining sharp edge of the light lane.
 
 Why a person or an agent should reach for `speclevel` on that evidence:
 
-- **The artefacts and the code come out best when the judge does not know which tool made them.**
-  Fresh panels ranked our specifications first on all three tasks (3 points against 6 and 9) and our
-  code first with zero change requests, twice (4 points against 7 and 7).
-- **Against Spec Kit, it is cheaper, quicker and writes more tests.** With the gate on, the trio cost
-  $0.1775 and 12.4 minutes against $0.2181 and 16.6; without the gate $0.1175 and 8.9 minutes against
-  $0.1427 and 12.9. We wrote 82 tests against 79, and both tools reached 3 of 3 SHIP through the gate.
-- **Against OpenSpec, the gate is where the difference shows.** OpenSpec is cheaper with the gate
-  ($0.1305 against $0.1775) and its cells passed the gate on the first pass; for that price our
-  specifications rank first blind, our code ranks first with zero change requests, and we wrote 82
-  tests against 76. Without the gate we are quicker (8.9 minutes against 10.5).
+- **The specifications win the blind review and the diff gate holds on the first pass.** Twelve blind
+  reviewers gave our specifications 17 points with 8 firsts against 26 points and 1 first for Spec
+  Kit and 29 points and 3 firsts for OpenSpec; the diff gate shipped 6 of 6 cells on the first pass,
+  alongside OpenSpec and ahead of Spec Kit's 5 of 6.
+- **The heavy specification stays much lighter than Spec Kit's.** 10 027 words in 22 files against
+  18 811 words in 47 files is roughly half; OpenSpec is lighter still at 6 361 words and 21 files.
+- **On the light lane we match OpenSpec's cost and finish sooner on light changes and bug fixes.** A
+  light change costs $0.0232 against OpenSpec's $0.0223 and Spec Kit's $0.0225 and takes 2.0 minutes
+  against 3.0 and 2.6; a bug fix costs $0.0269 against OpenSpec's $0.0247 and Spec Kit's $0.0322
+  and takes 1.8 minutes against 3.0 and 3.3. OpenSpec's light specs are smaller on these cells (539
+  and 673 words against 557 and 476) and its refactor is cheaper ($0.0219 against $0.0342).
+- **We are second on blind code review, behind Spec Kit.** Spec Kit took 16 points and 9 firsts
+  against our 26 points and 2 firsts; OpenSpec took 30 points and 1 first.
+- **On the heavy lane we are not the cheapest.** Six cells cost $0.2327 against $0.1698 for Spec Kit
+  and $0.1392 for OpenSpec, and $0.2620 with the gate against $0.2171 and $0.1638. We ran more fix
+  rounds (13 against 5 and 0), wrote 138 tests against Spec Kit's 156 and OpenSpec's 134, took 20.1
+  minutes against 17.8 and 18.4, and our heavy specifications are about 1.6 times OpenSpec's words
+  (10 027 against 6 361).
 - **The structure does the work before a model is paid.** Source-clause and edge-case matrices,
   boundary tables, contract error tables, acceptance criteria that name their proving test, the stage
   walk with one human gate at `requirements`, the task bundle that travels into a worktree, optional
   tests as a declared choice, and a deterministic `check` that costs nothing per run are what the
-  blind reviewers found in the specifications and what keeps the gate's fix rounds few.
+  blind reviewers found in the specifications.
 - **It fits an agent's loop rather than a chat.** `speclevel start` prints the batch, `claim` prints
   the bundle the task needs, `done` records the diff, `check --gate` is a merge gate a CI job can run
   with no model call, and the flow works in OpenCode, Claude Code and Codex.
 
-One run per tool on three medium tasks on one repository; treat the numbers as a direction, not a
-guarantee.
+One run per type on one repository for the heavy bench, and one run per class for the light cells;
+treat the numbers as a direction, not a guarantee.
 
 ## Quick start
 
@@ -109,8 +134,8 @@ npm i -g speclevel
 
 `npx speclevel init` is the no-install way to run the first command. Every command after it is
 `speclevel <command>`: the skills and the managed block call the binary by that name, so they need
-`speclevel` on the PATH. Until 0.3.0 reaches npm, `npm link` from a checkout puts the same binary on
-the PATH. Set a project up with three commands; type them yourself
+`speclevel` on the PATH. `npm link` from a local checkout puts the same binary on the PATH. Set a
+project up with three commands; type them yourself
 or tell your agent to install `speclevel` and run them:
 
 ```sh
@@ -140,7 +165,9 @@ the review in a child session as the reviewing agent.
 opencode holds that isolation in the agent field of its command,
 Claude Code in the command's own text, and
 codex, which lists no command directory, in neither, so its review starts in a new session by hand
-and codex uses the skills and the CLI instead. From then on the agent works through those skills,
+and codex uses the skills and the CLI instead. `spec` loads `speclevel-author` (the heavy suite);
+`task` and `fix` load `speclevel-light` (the light brief). From then on the agent works through those
+skills,
 and the
 skills call `start`, `plan`, `context`, `claim`, `done` and `release` themselves. The binary never
 starts an agent and never calls a model: run outside an agent session, `speclevel` only validates
@@ -159,8 +186,10 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 
 The whole loop, start to finish, is `new` → author every block → `check --all` → `review` (the
 reviewing agent writes the round; on a draft it opens the gate by moving the specification to
-`grilled`) → the stage walk: `check --stage <name> <spec>` records a clean stage at `agent` and the
-human approves `requirements` with `stage <spec> requirements --human --note "<why>"` → `review
+`grilled`) → the stage walk: on a heavy spec a clean `check --stage <name> <spec>` records that stage
+at `agent` and the human signs `requirements` with `stage <spec> requirements --human --note "<why>"`,
+while a light spec has the single `requirements` stage signed directly in one `stage <spec>
+requirements --human --note "<why>"` call → `review
 <spec> --scope --agreed-by <id>` (or `status <spec> approved --agreed-by <id>` for a round recorded
 by hand) moves it to `approved` → `start` → per task `claim` (prints the bundle) → work → `done`,
 and `close` as the last step — it writes the closing round itself from the last APPROVED text round.
@@ -175,13 +204,16 @@ When the project wants the guarantees every checker describes, that same final `
 `--strict` — the last call of the loop, never an extra pass. `record` and `context` stay as the
 explicit verbs for a round written by hand and for re-reading a task's bundle later.
 
-The stage walk is an authoring and gate order: `speclevel stage <spec>` prints the stage table,
-`check --stage <name> <spec>` records the stage at `agent` when it reports no critical (the
+The stage walk is an authoring and gate order: `speclevel stage <spec>` prints the stage table. A
+heavy specification walks six stages (`intent`, `requirements`, `clarify`, `design`, `contracts`,
+`tasks`): `check --stage <name> <spec>` records a stage at `agent` when it reports no critical (the
 mechanical gate; a stage round is optional), and the human approves with `stage <spec> <name>
---human --note "<why>"` (`--reason` is accepted as a synonym) before the next stage opens.
-`requirements` is the one stage the human signs by default; every other stage needs the agent alone,
-and a project that wants the full walk sets `"stages": "walk"` in `.speclevel/config.json` or passes
-`--walk` to `new`, which writes `stages: walk` into the specification's primary artifact and
+--human --note "<why>"` (`--reason` is accepted as a synonym) before the next stage opens. The light
+specification has one stage, `requirements`, which the human records directly with `stage <spec>
+requirements --human --note "<why>"` in a single call, with no `--agent` step first. `requirements`
+is the stage the human signs by default on either lane; every other heavy stage needs the agent
+alone, and a project that wants the full walk sets `"stages": "walk"` in `.speclevel/config.json` or
+passes `--walk` to `new`, which writes `stages: walk` into the specification's primary artifact and
 overrides the project config. `start` refuses with `E_STAGES_INCOMPLETE` until every stage of the
 lane has reached its required level. The agent's semantic review is one walk over the complete
 specification before `start`. The walk and its two approvals are drawn in

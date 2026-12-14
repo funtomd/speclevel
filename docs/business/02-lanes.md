@@ -35,7 +35,7 @@ flowchart TD
   TR -->|"billing, payment, invoice, price, pricing, checkout, refund, currency, ledger, wallet, coupon, discount, subscription, amount, balance, charge"| T2["money"]
   TR -->|"login, logout, signin, sign-in, signup, password, credential, permission, session, token, oauth, jwt, roles, secret, access"| T3["auth"]
   TR -->|"migration, migrate, schema, backfill, seed, database, sql"| T4["migration"]
-  TR -->|"a deleted path, or delete, remove, purge, truncate, destroy, unlink, wipe"| T5["deletion"]
+  TR -->|"a deleted path in the diff, or a deletion verb: delete, purge, truncate, destroy, unlink, wipe, or remove with a data object"| T5["deletion"]
   TR -->|"more than 5 touched paths"| T6["breadth"]
   T1 --> ANY{"Any trigger fired?"}
   T2 --> ANY
@@ -51,8 +51,14 @@ flowchart TD
 ```
 
 A word trigger matches a word of the brief's behaviour and acceptance text (never `## Out of Scope`,
-where a boundary is the opposite of a trigger) or a path segment. `breadthLimit` is 5. A heavy
-declaration is never widened by triggers: it is already the wider lane.
+where a boundary is the opposite of a trigger) or a path segment. The deletion row is stricter than
+the others: every deletion word is skipped when it is used as a noun or a name — an article `a`,
+`an`, `the` or `any` before it, or a name word `action`, `method`, `function`, `handler`, `case`,
+`operation` or `of` after it — the strong verbs (`delete`, `purge`, `truncate`, `destroy`, `unlink`,
+`wipe`) fire as verbs otherwise, `remove` fires only as a verb followed by a direct data object
+(`task`, `item`, `record`, `row`, `data`, `file`, `entry`, or a plural or variable-shaped form such
+as `taskIds`), and a path deleted in the diff always fires the deletion row. `breadthLimit` is 5. A
+heavy declaration is never widened by triggers: it is already the wider lane.
 
 ## 2.3 The doors of the request verbs
 
@@ -63,26 +69,34 @@ refusal prints one line: reason, then the verb that fixes it.
 flowchart TD
   S["spec SLUG"] --> SE{"An approved or shipped spec already covers the slug?"}
   SE -->|"yes"| R1["R_SPEC_EXISTS: raise SLUG --kind scope-change --as NEW"]
-  SE -->|"no"| A1["Author the heavy suite"]
+  SE -->|"no"| A1["Open speclevel-author for the heavy suite"]
 
   T["task SLUG"] --> HT{"The request's own words fire a heavy trigger?"}
+  FX["fix SLUG"] --> HT
   HT -->|"yes"| R2["R_HEAVY_TRIGGER: spec SLUG"]
-  HT -->|"no"| A2["Author the light brief"]
-
-  FX["fix SLUG"] --> RC{"The brief records a failing command with a non-zero exit?"}
-  RC -->|"no"| R3["R_NO_RED_COMMAND: task SLUG"]
-  RC -->|"yes"| A3["Author the light brief with Diagnosis"]
+  HT -->|"no"| A2["Open speclevel-light: author the light brief (fix opens the bug route with type: bug and Diagnosis; a fresh slug opens)"]
 
   R["raise SLUG --kind light"] --> RB{"brief.md exists?"}
   RB -->|"no"| R5["E_BRIEF_MISSING: write the brief first"]
   RB -->|"yes"| RH{"The spec's facts fire a trigger?"}
   RH -->|"yes"| R4["R_HEAVY_TRIGGER: raise SLUG --kind heavy"]
   RH -->|"no"| A4["Write kind: light"]
+
+  H["raise SLUG --kind heavy"] --> A5["Write kind: heavy and scaffold the full heavy artifact set"]
 ```
 
-`raise --kind heavy` is always allowed. `new --kind light` writes a brief whose template already
-carries `kind: light`, so the scaffold itself is the declaration; the trigger table judges it like any
-other light unit. `new --kind heavy` is the default and its intent template carries `kind: heavy`.
+`task` and `fix` share the heavy-trigger door and open `speclevel-light`: a fresh slug opens the
+skill, which creates no directory (the pair is created first with `new <slug> --kind light`). For a
+bug, the brief frontmatter line `type: change` is edited to `type: bug` before `check`, and the
+`## Diagnosis` block is added. The red-command door `R_NO_RED_COMMAND` no longer exists; a bug brief
+is still held to its `## Diagnosis` by `check` (`BRIEF_DIAGNOSIS_MISSING`) and by `claim`
+(`E_DIAGNOSIS_MISSING`). `raise --kind heavy` is
+always allowed and scaffolds the full heavy artifact set from the shared lane table (`intent.md`,
+`architecture.md`, `tasks.md`, `grill.md` and `contracts/`), preserving files that already exist.
+`raise --kind light` requires `brief.md` and is refused while the specification's facts fire a heavy
+trigger. `new --kind light` writes a brief whose template already carries `kind: light`, so the
+scaffold itself is the declaration; the trigger table judges it like any other light unit.
+`new --kind heavy` is the default and its intent template carries `kind: heavy`.
 
 ## 2.4 Reading the lane
 

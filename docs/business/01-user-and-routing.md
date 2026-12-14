@@ -9,7 +9,7 @@ Sources: `assets/skills/entry/SKILL.md`, `src/commands/resolve.js`, `src/verbs/p
 flowchart TD
   I["npm i -g speclevel"] --> INIT["speclevel init"]
   INIT --> CFG["Workspace: .speclevel/config.json, defaults specs/ and agents"]
-  INIT --> SK["Agent integration: seven skills per agent"]
+  INIT --> SK["Agent integration: eight skills per agent"]
   INIT --> SB["speclevel-review subagent"]
   INIT --> CMD["Slash commands: /speclevel, /speclevel-review and /speclevel-verb per verb, where the agent has one"]
   INIT --> BLK["Managed block in AGENTS.md or CLAUDE.md"]
@@ -71,15 +71,20 @@ flowchart LR
   T -->|"skill is null"| RUN["The command does the work itself"]
   T -->|"skill named"| LOAD["Load that skill, and no other"]
   RUN --> EX["init, new, author, check, schema, list, show, stage, record, plan, next, status, start, ship, close, archive, baseline, lane, raise, add, amend apply, claim, done, release, context, resolve, update, retro"]
-  LOAD --> AU["speclevel-author: spec, task, fix"]
+  LOAD --> AU["speclevel-author (heavy): spec"]
+  LOAD --> LT["speclevel-light (light): task, fix"]
   LOAD --> RV["speclevel-review: review"]
   LOAD --> GOS["speclevel-execute: go, implement"]
 ```
 
-`speclevel-format`, `speclevel-grill` and `speclevel-execute` are internal references: they are reached
-through a verb's flow, never as an entry. `speclevel-author` loads `speclevel-grill` as its first step;
-`speclevel-format` is the format reference the authoring and reviewing flows read; `speclevel-execute`
-is the execution procedure, reached through `go` (or its alias `implement`).
+`speclevel-format`, `speclevel-grill`, `speclevel-light` and `speclevel-execute` are internal
+references: they are reached through a verb's flow, never as an entry. `speclevel-author` serves
+`spec` for the heavy suite and loads `speclevel-grill` as its first step; `speclevel-light` serves
+`task` and `fix` for the light brief, where a bug's brief carries `type: bug` in its frontmatter and
+the `## Diagnosis` block; `speclevel-format` is the format reference the authoring and reviewing
+flows
+read; `speclevel-execute` is the execution procedure, reached through `go` (or its alias
+`implement`).
 
 ## 1.4 Reading is not moving
 
@@ -123,7 +128,7 @@ the person asked for that move. The two sets are never interchanged.
 flowchart TD
   R["Review verdict APPROVED"] --> H{"Person said: I agree with the specification?"}
   H -->|"no"| WAIT["No approval; the entry waits"]
-  H -->|"yes"| AP["status spec approved --agreed-by"]
+  H -->|"yes"| AP["review spec --scope --agreed-by (or status spec approved)"]
   AP --> B{"Person said: begin?"}
   B -->|"no"| WAIT2["No start; the entry waits"]
   B -->|"yes"| S["start spec --branch"]

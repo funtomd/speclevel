@@ -14,8 +14,9 @@ Target: the light loop fits in at most ten model turns from `task` or `fix` to `
 
 `speclevel task <slug>` or `speclevel fix <slug>` is a door: it opens this skill only and creates no
 directory. Create the pair first with `speclevel new <slug> --kind light --source-file <req>` (or
-`--source "<text>"`). For a bug, `fix` opens the same skill and the brief's `@@brief` carries
-`type: bug` and the `## Diagnosis` block.
+`--source "<text>"`). For a bug, `fix` opens the same skill; `new --kind light` writes `type: change`
+and `author` preserves the frontmatter the tool owns, so edit the brief frontmatter line `type: change`
+to `type: bug` before `check`, then add the `## Diagnosis` block to the block file.
 
 ## The loop, in order
 
@@ -32,9 +33,10 @@ speclevel done <slug> <task>
 speclevel close <slug>                # no trailing check: close runs it
 ```
 
-`fix` opens the same brief with `type: bug`: add the `## Diagnosis` block naming the command that
-already fails, its exit code and the observed line. `check` is one pass: fix every critical in the
-block that owns it and run it once more only while a critical remains. `review` is one round. The
+`fix` opens the same brief: after `new --kind light`, edit the brief frontmatter line `type: change` to
+`type: bug` before `check`, then add the `## Diagnosis` block naming the command that already fails,
+its exit code and the observed line. `check` is one pass: fix every critical in the block that owns
+it and run it once more only while a critical remains. `review` is one round. The
 human signs `requirements` in a single `stage ... --human` call, and `start` opens the work. Run
 `claim --next` per task, do the work, then `done`. `close` runs the check itself.
 

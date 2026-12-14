@@ -1,6 +1,8 @@
 # 3. Authoring: block by block, grilled, checked, reviewed
 
 Sources: `assets/skills/internal/speclevel-author/SKILL.md`,
+`assets/skills/internal/speclevel-light/SKILL.md`,
+`assets/skills/internal/speclevel-format/SKILL.md`,
 `assets/skills/internal/speclevel-grill/SKILL.md`,
 `assets/skills/internal/speclevel-review/SKILL.md`, `src/commands/add.js`,
 `src/checker/index.js`, `src/checker/grill.js`, `src/checker/kind.js`.
@@ -13,7 +15,7 @@ procedure; a subset is a narrowing tool for one finding, never a step of the loo
 
 ```mermaid
 flowchart TD
-  N["new spec --kind heavy or --kind light"] --> S["Verb opens the author: spec, task or fix"]
+  N["new spec --kind heavy or --kind light"] --> S["Verb opens the lane's skill: speclevel-author for spec, speclevel-light for task and fix"]
   S --> B["Write every block"]
   B --> ALL["One whole-specification check: check --all"]
   ALL --> CR{"Critical findings?"}
@@ -25,7 +27,16 @@ flowchart TD
 | Lane | The artifact set | The one check |
 | --- | --- | --- |
 | heavy | intent, architecture, contracts, tasks and their waves, grill log | `speclevel check specs/<slug> --all` |
-| light | brief first, the plan second | `speclevel check specs/<slug> --all` |
+| light | brief first (Behaviour, Acceptance, Boundaries, Out of Scope, Verification; Diagnosis for a bug), the plan second | `speclevel check specs/<slug> --all` |
+
+The templates carry headings and placeholders only: the grammar of every artifact block lives in the
+`speclevel-format`, `speclevel-author` and `speclevel-light` skills, never in a second copy inside an
+artifact.
+
+A light brief carries `## Boundaries` as a first-class section: one four-column table,
+`| input | normalize | refusals (in order) | after |`, for every input that may be refused (an older
+brief that keeps the table under `## Acceptance` still passes). The brief's other sections are
+`## Behaviour`, `## Acceptance`, `## Out of Scope`, `## Verification` and, for a bug, `## Diagnosis`.
 
 `--only=<artifact>` accepts the fourteen artifact ids (`intent`, `architecture`, `contracts`,
 `tasks`, `graph`, `grill`, `principles`, `amendments`, `deviations`, `brief`, `kind`, `prose`,
@@ -91,6 +102,10 @@ A task block carries `Files:`, `Outputs:`, `Inputs:` and optionally `_Type`, `_T
 `_Requirements`. A path belongs in those carriers and nowhere else; a path copied into behaviour prose
 is `PROSE_PATH` at critical.
 
+A light brief's `## Constitution Check` answers only the rules marked `(light)` — rules 1, 3 and 4 in
+the shipped register — as bare `- 1. pass`, `- 3. pass` and `- 4. pass` lines, changing a line to
+`waived: <reason>` only when that rule truly does not apply; a heavy plan answers every rule.
+
 `_Tests:` is required only by a specification whose primary artifact declares `evidence: required`;
 in the default `optional` mode the line may be omitted, and when it is present it must read `yes`,
 `no` or `mvp`. The mode lives in the frontmatter of `intent.md` or `brief.md` and is absent by
@@ -122,23 +137,23 @@ never a per-value special case and never a value computed twice.
 `review spec` opens the reviewing skill. Towards the artifacts it is a door: the skill appends one
 round in `review.md`, and `review spec --scope` copies the round's verdict, blockers, reviewer and
 date into the frontmatter; the only state the command moves is a `draft` to `grilled`. The skill runs
-`check --json` first, then one read-only pass over the whole specification — every artifact and every
-contract in one read — which judges each file and the links between them together.
+`check --json` first, then one read-only pass: on the heavy lane every artifact and every contract in
+one read, and on the light lane the brief, its plan, the diff against the recorded branch and the
+previous rounds, judging each file and the links between them together.
 
 ```mermaid
 flowchart TD
   RV["review spec"] --> P{"Status?"}
   P -->|"not a lifecycle state"| X1["E_REVIEW_STATE"]
-  P -->|"draft"| G["Move to grilled, under the grill lock"]
-  P -->|"grilled or later"| C1
-  G --> C1["check --json: one line with the critical count"]
-  C1 --> PASS["One read-only pass over the whole specification: every artifact and every contract"]
+  P -->|"draft"| G["Move to grilled (the grill lock applies on the heavy lane)"]
+  P -->|"grilled or later"| C1["check --json: one line with the critical count"]
+  G --> C1
+  C1 --> PASS["One read-only pass: every artifact and contract on heavy, brief, plan, diff and rounds on light"]
   PASS --> MERGE["Inside that pass: a requirement no task cites, a contract no section names"]
   MERGE --> W["Append Round N to review.md"]
-  W --> FM["Write verdict, reviewer, blockers and the scope into the frontmatter"]
-  FM --> VD{"Verdict"}
+  W --> VD{"Verdict"}
   VD -->|"APPROVED"| AP["No blocker; the human's agreement is the next step"]
-  AP --> REC["review spec --scope --agreed-by <id> (or record spec --scope): copies the round; moves to approved"]
+  AP --> REC["review spec --scope --agreed-by ID (or record spec --scope): copies the round and its fields; moves grilled to approved"]
   VD -->|"CHANGES REQUESTED"| CR["Blockers cited file:line; the author returns to the block"]
   VD -->|"BLOCKED"| BL["An artifact could not be read; nothing is judged"]
 ```
@@ -168,8 +183,8 @@ specification that is neither `approved` nor already `in-progress`.
   approved` is the manual path for a round written by hand and applies the same locks — `review.md`
   holds a round, the frontmatter says `verdict: APPROVED` and `blockers` is zero, and the
   specification has reached `grilled` — with an attestor (`--agreed-by`, or the git identity). The
-  reviewing skill writes the three fields and leaves the state to the approval step, so a verdict
-  with no round cannot become an approval.
+  recording step (`review --scope` or `record`) writes the three fields from the round and leaves
+  the state to the approval gate, so a verdict with no round cannot become an approval.
 - The start gate is separate: `start` runs the in-process `check` and refuses on a critical finding.
   See [08-gates-and-enforcement.md](08-gates-and-enforcement.md) for every lock, its code and the
   pattern the two widely used spec-driven kits follow.

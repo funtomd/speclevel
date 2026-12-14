@@ -14,9 +14,10 @@ the refusal names the command that fixes the case.
 ```mermaid
 flowchart LR
   D["draft"] --> G{"status ... grilled"}
-  G -->|"grill.md has a critical finding"| RG["R_GRILL: answer the log or add a question"]
+  G -->|"heavy: grill.md has a critical finding"| RG["R_GRILL: answer the log or add a question"]
   G -->|"green, heavy lane"| GR["grilled"]
-  GR --> AP{"status ... approved"}
+  G -->|"green, light lane (no grill.md)"| GR
+  GR --> AP{"review --scope or status ... approved"}
   AP -->|"no attestor"| RA["R_NO_ATTESTATION"]
   AP -->|"status is not grilled"| RN1["R_NOT_GRILLED"]
   AP -->|"no round in review.md"| RN2["R_NOT_REVIEWED"]
@@ -24,6 +25,7 @@ flowchart LR
   AP -->|"blockers is not zero"| RB["R_BLOCKERS"]
   AP -->|"all green"| A["approved"]
   A --> ST{"start --branch"}
+  ST -->|"a stage is below its level"| RS["E_STAGES_INCOMPLETE"]
   ST -->|"check reports a critical"| RC["R_CHECK: speclevel check spec"]
   ST -->|"check green"| IP["in-progress and the batch"]
   IP --> CL{"close"}
@@ -35,9 +37,9 @@ Each lock reads a file the flow already writes, never a model:
 
 | Lock | Reads | Refuses with |
 | --- | --- | --- |
-| `grilled` | `grill.md` through the grill checker | `R_GRILL` (`GRILL_MISSING`, `GRILL_TOO_FEW`, `GRILL_UNANSWERED`) |
+| `grilled` | `grill.md` through the grill checker (heavy lane; the light lane has no `grill.md`) | `R_GRILL` (`GRILL_MISSING`, `GRILL_TOO_FEW`, `GRILL_UNANSWERED`) |
 | `approved` | the attestor (`--agreed-by`, or the git identity), the current status, `review.md` round headings, frontmatter `verdict` and `blockers` | `R_NO_ATTESTATION`, `R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS` |
-| `start` | the in-process `check` of the specification (the same pass `archive` runs) | `R_CHECK` |
+| `start` | the stage walk of the specification, then the in-process `check` (the same pass `archive` runs) | `E_STAGES_INCOMPLETE`, `R_CHECK` |
 | `close` | the closing round's `verdict` field or its bold `**Verdict: ...**` line | `E_CLOSE_VERDICT` |
 
 A same-state no-op never meets a lock: an approval repeated on an approved specification writes
@@ -58,7 +60,7 @@ changed lines, and its approval and start are judged exactly as the heavy lane's
 | → `archived` | `archive spec` or `status spec archived` | a task neither done nor manual, a critical finding, non-zero `blockers` (`E_ARCHIVE_BLOCKED`); an unsettled amendment (`E_AMEND_OPEN`) |
 | → `superseded` | `raise spec --kind scope-change --as NEW` | the target already holds an artifact (`E_SPEC_EXISTS`); a bad name (`E_BAD_NAME`); no `intent.md` to supersede (`E_SPEC_NOT_FOUND`) |
 | lane → light | `raise spec --kind light` | a fired trigger (`R_HEAVY_TRIGGER`); no `brief.md` (`E_BRIEF_MISSING`) |
-| task `[ ]` → `[~]` | `claim spec TASK --owner ID` | a manual task (`E_TASK_MANUAL`); an already-done task (`E_TASK_STATE`); a foreign claim (`E_TASK_CLAIMED`); a dirty task line (`E_DIRTY`); a status earlier than `in-progress` (`E_NOT_STARTED`); in the light lane, a bug brief with no red command (`E_DIAGNOSIS_MISSING`) |
+| task `[ ]` → `[~]` | `claim spec TASK --owner ID` | a manual task (`E_TASK_MANUAL`); an already-done task (`E_TASK_STATE`); a foreign claim (`E_TASK_CLAIMED`); a dirty task line (`E_DIRTY`); a status earlier than `in-progress` (`E_NOT_STARTED`); in the light lane, a bug brief with no failing command in its `## Diagnosis` block (`E_DIAGNOSIS_MISSING`) |
 | task `[~]` → `[x]` | `done spec TASK --owner ID` | not claimed (`E_TASK_STATE`); a foreign claim (`E_TASK_FOREIGN`); an open amendment or deviation naming the task (`E_AMEND_OPEN`, `E_DEVIATION_OPEN`) |
 | task `[~]` → `[ ]` | `release spec TASK --owner ID` | a done task (`E_TASK_STATE`); a foreign claim (`E_TASK_FOREIGN`) |
 | merge | `check --gate --base REF` | a touched specification not `approved`/`shipped` (`GATE_NOT_APPROVED`); non-zero `blockers` (`GATE_OPEN_BLOCKERS`); a light declaration the diff raises (`KIND_UNDERSTATED`); a recorded scope narrower than the artifacts require (`RECORD_SCOPE_NARROW`) |

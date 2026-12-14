@@ -2,6 +2,44 @@
 
 Notable changes to speclevel, newest first. Versions follow `package.json`.
 
+## 0.3.6 — 2026-12-14
+
+The v3 fixes and the light lane: seven sharp edges the v3 bench exposed are closed, and the light
+lane gets its own compact skill, lean templates and the measured light path.
+
+### v3 fixes
+- Seven sharp edges from the v3 bench closed.
+- `GRAPH_FORWARD_CONSUMPTION`: existing base paths are wave 0 and no longer read as a forward
+  consumption.
+- Word triggers strip code (backticked spans, calls, identifiers and paths) before matching, so
+  refactoring a method is not read as deleting data.
+- `new --source-file <path>` and `--source -` read the request verbatim from a file or stdin,
+  including quotes, commas and parentheses.
+- `review --close` opens and accepts a closing round on a `done` specification; `close` writes the
+  closing round itself from the last APPROVED text round.
+- The deletion trigger skips deletion words used as nouns or action names (`a delete`, `delete
+  action`); the strong verbs fire as verbs, `remove` needs a data object, and a deleted path in the
+  diff always fires.
+- `raise --kind heavy` scaffolds the full heavy artifact set from the shared lane table, preserving
+  files already present.
+- `n/a` is a vocabulary value, not a path, in the prose path check.
+
+### Light lane
+- `speclevel-light`: the compact light-lane skill for the short loop from `task` or `fix` to `close`,
+  with the single human `requirements` stage and the light Constitution Check (rules 1, 3 and 4).
+- One lifecycle writer for the light lane: `claim`, `done` and `release` rewrite the brief's
+  `State:` line and its lifecycle frontmatter in the same commit; the last `done` moves the status to
+  `done`.
+- Light-lane heavy-rule gating: the light lane runs only its shared and light checks, skipping the
+  heavy-only structural rules while the trigger table still refuses an understated light declaration.
+- Single `requirements --human` stage: the human records the one light stage directly with
+  `speclevel stage <slug> requirements --human --note "<why>"` in one call, with no `--agent` step
+  first.
+- Lean templates: headings and placeholders only, with the grammar living in the skills; `## Boundaries`
+  is a first-class light-brief section.
+- `_Tests` and task blocks keep their grammar in the skills; the shipped templates no longer carry a
+  second copy.
+
 ## 0.3.0 — 2026-12-14
 
 The step-model and verification release: the flow closed the measured holes of 0.2.0 (round count,
