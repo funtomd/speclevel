@@ -23,7 +23,7 @@ specification format, a checker and a task driver. In spec-driven development th
 settled before the code, and the agent implements against it rather than against a prompt. Here that
 specification is a small set of text files: the intent, the architecture, one contract per public
 interface, the task plan and the log of questions that shaped it. `speclevel check` reads those files
-and reports every structural defect as `<file>:<line> <CODE> <message>`, with no model call and no
+and reports every structural defect as `<file>[:<line>] <CODE> <message>`, with no model call and no
 network access. The same binary hands a worker one task at a time, with the context that task needs,
 and records what the task changed.
 
@@ -47,7 +47,7 @@ defects to the cheapest place, which is before any code exists:
   with a file and a line, and the answer is the same on every run.
 - **A contract comes before the code.** Every public interface carries its inputs, its outputs and a
   table of its error codes with the condition that raises each one.
-- **Every task leaves a record.** `claim` and `done` write who took the task, when, and which files it
+- **Every task leaves a record.** `claim` writes who took the task and when; `done` adds the files it
   touched, taken from the git diff.
 - **A change after approval is a delta.** A deviation, an amendment or a scope change is its own small
   artifact with its own review, not a rewrite of the specification.
@@ -67,7 +67,7 @@ npm i -g speclevel
 
 `npx speclevel init` is the no-install way to run the first command. Every command after it is
 `speclevel <command>`: the skills and the managed block call the binary by that name, so they need
-`speclevel` on the PATH. Until 0.1.0 reaches npm, `npm link` from a checkout puts the same binary on
+`speclevel` on the PATH. Until 0.3.0 reaches npm, `npm link` from a checkout puts the same binary on
 the PATH. Set a project up with three commands; type them yourself
 or tell your agent to install `speclevel` and run them:
 
@@ -81,14 +81,16 @@ speclevel check specs
 run state out of every commit; the package keeps the template set, so `init --templates` is the
 opt-in that also writes the project copy. It prints one `<status> <path>` line per planned file; the
 first is `created .speclevel/config.json`. `new demo`
-prints `created specs/demo/intent.md` and one line for each of the other four artifacts. `check specs`
+prints `created specs/demo/intent.md` and one line for each of the other three artifacts. `check specs`
 prints one block per specification and closes with the summary line
 `<n> specs, <c> critical, <w> warn, <i> info`; a fresh `demo` is `draft`, so `check` skips it until
-`status demo grilled` moves it forward, and the process exits 0 when no finding is critical.
+the grill is answered and `status demo grilled` (or `review demo`) moves it forward, and the process
+exits 0 when no finding is critical.
 
-The agent integration `init` writes is the managed block, six skills per agent (the entry `speclevel`
-and the five internal `speclevel-format`, `speclevel-author`, `speclevel-grill`, `speclevel-execute`
-and `speclevel-review`), the `speclevel-review` subagent and, where the convention lists a command
+The agent integration `init` writes is the managed block, seven skills per agent (the entry
+`speclevel`, the five internal `speclevel-format`, `speclevel-author`, `speclevel-grill`,
+`speclevel-execute` and `speclevel-review`, and `explore-spec`), the `speclevel-review` subagent and,
+where the convention lists a command
 directory, the `/speclevel` and `/speclevel-review` commands. The gate command starts the review in a
 child session as the reviewing agent: opencode holds that isolation in the agent field of its command,
 Claude Code in the command's own text, and codex, which lists no command directory, in neither, so its
@@ -109,25 +111,32 @@ Agent:  speclevel start demo --branch feature/demo   # moves it to in-progress
 ```
 
 The whole loop, start to finish, is `new` → author every block → `check --all` → `review` (the
-reviewing agent writes the round) → `start` → per task `claim` (prints the bundle) → work → `done`,
+reviewing agent writes the round; on a draft it opens the gate by moving the specification to
+`grilled`) → the stage walk: `check --stage <name> <spec>` records a clean stage at `agent` and the
+human approves `requirements` with `stage <spec> requirements --human --note "<why>"` → `review
+<spec> --scope --agreed-by <id>` (or `status <spec> approved --agreed-by <id>` for a round recorded
+by hand) moves it to `approved` → `start` → per task `claim` (prints the bundle) → work → `done`,
 and `close` as the last step — it writes the closing round itself from the last APPROVED text round.
 `review <spec> --close` stays optional when a project wants the closing read. `new` creates the
 specification, the authoring skill writes every artifact block, one `check --all` reads the whole
-specification, `review` opens the gate and records the round, `start` prints the task list, the wave
-and the next command, `claim`, the work and `done` close one task at a time, and `close` reports the
-finished specification `done` — until it runs, `check` reports `LIFECYCLE_STATUS_DRIFT` while every
-task is done and the status is still `in-progress`. When the project wants the guarantees every
-checker describes, that same final `check --all` carries `--strict` — the last call of the loop,
-never an extra pass. `record` and `context` stay as the explicit verbs for a round written by hand
-and for re-reading a task's bundle later.
+specification, `review` opens the gate (moving a draft to `grilled`) and the reviewing agent writes
+the round; `review <spec> --scope --agreed-by <id>` copies the round and moves it to `approved`;
+`start` prints the task list, the wave and the next command, `claim`, the work and `done` close one
+task at a time, and `close` reports the finished specification `done` — until it runs, `check`
+reports `LIFECYCLE_STATUS_DRIFT` while every task is done and the status is still `in-progress`.
+When the project wants the guarantees every checker describes, that same final `check --all` carries
+`--strict` — the last call of the loop, never an extra pass. `record` and `context` stay as the
+explicit verbs for a round written by hand and for re-reading a task's bundle later.
 
-The stage walk is an authoring and gate order: `speclevel stage <name>` prints the stage table,
-`check --stage <name>` records the stage at `agent` when it reports no critical (the mechanical
-gate; a stage round is optional), and the human approves the stage with `--human --note "<why>"`
-before the next stage opens. `requirements` is the one stage the human signs by default; every
-other stage needs the agent alone, and a project that wants the full walk sets `"stages": "walk"` in
-`.speclevel/config.json` or passes `--walk` to `new`. `start` refuses until every stage of the lane
-has reached its required level. The agent's semantic review is one walk over the complete
+The stage walk is an authoring and gate order: `speclevel stage <spec>` prints the stage table,
+`check --stage <name> <spec>` records the stage at `agent` when it reports no critical (the
+mechanical gate; a stage round is optional), and the human approves with `stage <spec> <name>
+--human --note "<why>"` (`--reason` is accepted as a synonym) before the next stage opens.
+`requirements` is the one stage the human signs by default; every other stage needs the agent alone,
+and a project that wants the full walk sets `"stages": "walk"` in `.speclevel/config.json` or passes
+`--walk` to `new`, which writes `stages: walk` into the specification's primary artifact and
+overrides the project config. `start` refuses with `E_STAGES_INCOMPLETE` until every stage of the
+lane has reached its required level. The agent's semantic review is one walk over the complete
 specification before `start`. The walk and its two approvals are drawn in
 [`docs/business/09-stage-walk.md`](docs/business/09-stage-walk.md).
 
@@ -177,14 +186,16 @@ speclevel retro demo
 ```
 
 A bare `speclevel` prints the usage and one summary line per specification and decides nothing. An
-argument a verb does not accept is a usage error rather than a question; the one place a question is
-allowed is the entry skill, which resolves free text and confirms what it inferred. The `resolve`
+argument a verb does not accept is a usage error rather than a question; a question is printed only
+by the free-text resolution (the entry skill and `resolve`) and by `init` asking which agent
+conventions to install when it runs on a terminal with no `--agent` flag. The `resolve`
 verb is that resolution as a command: it maps free text to one verb through the closed phrase table,
 prints the verb with the slug it derived and the lane it read, and, for a text no stored phrase
 carries, reads the first intent word it finds — `bug`, `check`, `review`, `execute`, `close`, `spec`
 and their synonyms — printing that verb, its slug and one line naming the keyword that picked it. A
-text carrying neither a phrase nor a keyword prints the verb list with one question instead of
-guessing.
+text carrying neither a phrase nor a keyword resolves to `new <slug>` with that note; a text made
+only of filler words, or one matching two families equally, prints the verb list with one question
+instead of guessing.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
@@ -204,6 +215,19 @@ its files, inputs, outputs and wave, plus a `## Constitution Check` that answers
 one line per rule. `grill.md` records the questions that changed the scope. `review.md` logs each
 semantic round. `amendments/` and `deviations.md` record a change to a specification that is already
 approved.
+
+On the heavy lane `intent.md` carries two structured tables beside the criteria. A `## Source Clauses`
+table answers every sentence of the verbatim `source:` request — with a criterion id (`1.1`), an
+`out of scope: "<quote>"` mirrored in `## Out of Scope`, or a `grill: Q<n>` — and an unanswered
+sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn. Every requirement whose acceptance
+criteria mutate state carries an edge matrix
+(`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells are
+`n/a` or a behaviour with a named proof; a missing matrix or column or an unproved cell is
+`EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's `## Errors` table declares must be named
+by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns. A derived value has one owning pure function
+or selector named in the contract, never a per-value special case. The `intent.md` template and the
+requirement block ship both tables as live skeletons so the author fills the rows instead of
+inventing them.
 
 The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
 filled rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
@@ -225,14 +249,14 @@ specification is superseded; `status` does not take `superseded`, because that s
 `superseded_by`, which only that route supplies.
 
 A state that claims judgement is earned by the artifact behind it: `grilled` refuses a heavy log with
-a critical finding; `approved` refuses without a review round, an `APPROVED` verdict and `blockers: 0`,
-and records the attestor and the date; `start` refuses while `check` reports a critical finding; and
+a critical finding; `approved` refuses without a review round, an `APPROVED` verdict and `blockers: 0`
+(or absent), and records the attestor and the date; `start` refuses while `check` reports a critical finding; and
 `close` refuses a closing verdict that is not `APPROVED`. A specification declares one of two `kind`
 values, `light` or `heavy`, and `speclevel check --gate --base <ref>` refuses a `light` declaration
 that the trigger table in `src/lane/triggers.json` measures as understated — the rule and its diagram
 are in
 [`docs/business/02-lanes.md`](docs/business/02-lanes.md). The end-to-end business flow is drawn in
-[`docs/business/`](docs/business/README.md): eight chapters from the person's request to the archived
+[`docs/business/`](docs/business/README.md): nine chapters from the person's request to the archived
 specification, including the lanes, the grill, the task loop, the change routes and the merge gate.
 
 ```sh
@@ -445,7 +469,8 @@ speclevel check --file specs/demo/tasks.md
 ```
 
 `--only` names an artifact — `intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`,
-`principles`, `amendments` or `deviations` — and `--file` infers the same checker from the path.
+`principles`, `amendments`, `deviations`, `brief`, `kind`, `prose`, `seams` or `retro`, plus any
+artifact id a declared lane defines — and `--file` infers the same checker from the path.
 `principles` is the project-level rule register: `--only=principles` judges the whole register and
 counts no specification, so its summary names the register rather than reading `0 specs`. For a
 pull request, the merge gate judges the specifications the diff touched:
@@ -455,8 +480,9 @@ speclevel check --gate --base <ref>
 speclevel lane <spec>
 ```
 
-`--gate` reads `git diff --name-only <ref>` and refuses a specification whose review is not `APPROVED`
-or that still carries blockers, and whose `light` lane the diff itself raises. `lane` prints the
+`--gate` reads `git diff --name-only <ref>` and refuses a specification whose status is neither
+`approved` nor `shipped`, that still carries blockers, whose recorded scope is narrower than its
+artifacts require (`RECORD_SCOPE_NARROW`), or whose `light` lane the diff itself raises. `lane` prints the
 declared lane, the facts behind it and the triggers that fired, and exits 0 whatever the verdict.
 
 `--strict` is the adoption switch: it makes any warning fail the run, whatever `--fail-on` says. The
@@ -469,12 +495,19 @@ guarantees the checkers describe runs `speclevel check specs --strict` in CI.
 
 ## Migrating to 0.3
 
-A project that carries `principles.md` must give every plan a `## Constitution Check` before its first
-gated task: `check --gate --base <ref>` fails on any finding, warnings included, so an unanswered
-register is a refusal. Add the section to `tasks.md` — one `- <n>. pass` or `- <n>. waived: <reason>` line per rule —
-and replace the template's angle-bracket placeholders with the project's own answers. Run
-`check --strict` only after the section is in place; before it, `--strict` fails on the very finding the
-section answers.
+A project that carries `principles.md` gives every plan a `## Constitution Check`, one
+`- <n>. pass`, `- <n>. pass: <why>` or `- <n>. waived: <reason>` line per rule in order — every
+rule for a heavy specification, only the rules marked `(light)` for a light one. Replace the
+template's `waived:` stubs with the project's own answers. `speclevel check` reports
+`CONSTITUTION_UNANSWERED` as a warning and `--strict` makes it fail the run. `check --gate --base
+<ref>` judges approval, blockers, the lane and the recorded scope; it does not run the register
+check.
+
+A project on the heavy lane also answers every sentence of its `source:` request in a
+`## Source Clauses` table and gives every requirement whose acceptance criteria mutate state an edge
+matrix. `SOURCE_CLAUSE_UNCOVERED`, `EDGE_MATRIX_UNSTATED` and `CONTRACT_ERROR_NO_CRITERION` are
+warnings; `--strict` makes them fail the run. The `intent.md` template ships both tables as live
+skeletons.
 
 ## Exit codes
 
@@ -483,7 +516,7 @@ The exit code is part of the command contract:
 | Exit | Meaning |
 | --- | --- |
 | 0 | The command did what was asked; for `check`, no finding that fails the run (`--fail-on`, or any warning under `--strict`) |
-| 1 | `check` found a finding that fails the run (`--fail-on`, or any warning under `--strict`), or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`, `D_NOT_READY`) |
+| 1 | `check` found a finding that fails the run (`--fail-on`, or any warning under `--strict`), or a refusal that is not a fault, such as `E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY`, `D_NOT_READY`, and other state refusals (`E_CLOSE_*`, `E_REVIEW_*`, `E_STAGE_*`, `R_*`, `E_FILE_MODIFIED`, ...) |
 | 2 | An execution error, such as a usage error, a missing path or an unwritable file |
 
 ## The worked example

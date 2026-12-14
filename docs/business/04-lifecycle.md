@@ -26,7 +26,7 @@ stateDiagram-v2
     in the same transition.
   end note
   note right of done
-    done is written only by close, after its six gates.
+    done is written only by close, after its five checks.
   end note
 ```
 
@@ -42,9 +42,9 @@ scope-change lane of `raise` supplies.
 | --- | --- | --- | --- |
 | `draft` | `new` (the template) | the target is free, or `--force` | the skeleton with `status: draft` |
 | `grilled` | `review spec`, or `status spec grilled` | a forward move, and on the heavy lane a grill log with no critical finding | `status`, `updated` |
-| `approved` | `status spec approved` | status `grilled`, a round in `review.md`, `verdict: APPROVED`, `blockers` zero, and an attestor (`--agreed-by`, or the git identity) | `status`, `agreed_by`, `agreed_at`, `updated` |
+| `approved` | `review spec --scope --agreed-by <id>` (or `record spec --scope --agreed-by <id>`), and `status spec approved` as the manual path | status `grilled`, a round in `review.md`, `verdict: APPROVED`, `blockers` zero, and an attestor (`--agreed-by`, or the git identity) | `status`, `agreed_by`, `agreed_at`, `updated` |
 | `in-progress` | `start spec --branch` | status exactly `approved` (or the no-op of a repeat), a branch, a non-empty plan | `status`, `branch`, `started`, `updated`, then the work batch |
-| `done` | `close spec` | the six closing gates | `status`, `updated` |
+| `done` | `close spec` | the five closing checks | `status`, `updated` |
 | `shipped` | `ship spec --commit` or `--branch` | status `done`, the sha resolves, no unsettled amendment | `status`, `shipped`, `updated` |
 | `archived` | `archive spec` | every task done or manual, `check` critical 0, `blockers` zero, no unsettled amendment | `status`, `archived`, `updated` |
 | `superseded` | `raise spec --kind scope-change --as NEW` | the target name is free and holds no artifact | new suite from the templates, then `status: superseded`, `superseded_by` |
@@ -60,7 +60,7 @@ guard alone.
 
 ```mermaid
 flowchart TD
-  CMD["status, start, ship, archive or review"] --> R{"Frontmatter block parses?"}
+  CMD["status, start, ship, archive, review or record"] --> R{"Frontmatter block parses?"}
   R -->|"no"| E1["E_IO: the primary artifact has no closed block"]
   R -->|"yes"| S{"Current state is one of the ladder?"}
   S -->|"no"| E2["E_BAD_STATE"]
@@ -100,7 +100,7 @@ flowchart LR
     AP["approved: agreed_by, agreed_at"]
     SV["shipped: shipped as a commit sha"]
     SU["superseded: superseded_by naming an existing spec"]
-    DO["done: no extra field, but the six gates must pass"]
+    DO["done: no extra field, but the five checks must pass"]
   end
   IP --> CK1["check: LIFECYCLE_NO_BRANCH"]
   AP --> CK2["check: LIFECYCLE_NO_ATTESTATION when agreed_by or agreed_at is missing"]

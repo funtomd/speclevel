@@ -16,7 +16,7 @@ const NORMALIZE_EXACT = /^exact:\s*\S/i;
 const AFTER_VALUE = /^(resets|keeps|navigates|unchanged)(?:\s+\S.*)?$/i;
 const REFUSALS_NONE = /^(?:none|-|\u2014|n\/a)$/i;
 
-function stripTicks(value) {
+export function stripTicks(value) {
   const text = String(value ?? '').trim();
   return text.length >= 2 && text.startsWith('`') && text.endsWith('`')
     ? text.slice(1, -1).trim()
@@ -61,7 +61,7 @@ export function contractInfo(contracts) {
 
 // Blank every HTML comment while keeping each line and its number: an example table in a comment is
 // documentation, never a live boundary table.
-function maskComments(lines) {
+export function maskComments(lines) {
   let inComment = false;
   return lines.map(({ line, text }) => {
     let out = '';
@@ -91,7 +91,7 @@ function maskComments(lines) {
   });
 }
 
-function tablesIn(lines) {
+export function tablesIn(lines) {
   const masked = maskComments(Array.isArray(lines) ? lines : []);
   const tables = [];
   let index = 1;
@@ -121,7 +121,14 @@ function columnIndex(columns, name) {
   return columns.findIndex((cell) => cell === name || cell.replace(/\s+/g, ' ').startsWith(name));
 }
 
+const EDGE_NAMES = Object.freeze(['empty', 'exhausted', 'position', 'repeat', 'interleave', 'failure']);
+
 function isBoundaryTable(table) {
+  // An edge matrix (operation plus any edge column) is never read as a boundaries table.
+  if (columnIndex(table.columns, 'operation') !== -1
+    && EDGE_NAMES.some((name) => columnIndex(table.columns, name) !== -1)) {
+    return false;
+  }
   return columnIndex(table.columns, 'input') !== -1
     && columnIndex(table.columns, 'normalize') !== -1
     && columnIndex(table.columns, 'refusals') !== -1
@@ -281,6 +288,43 @@ export function checkBoundaries({ blocks = [], file = 'intent.md', contracts = n
     }
     for (const table of tables) {
       validateTable(table, file, info, findings);
+    }
+  }
+  return findings;
+}
+
+/**
+ * The inverse of `checkCriterionCodes`: every E_ error code a contract's `## Errors` table declares
+ * must be named by some acceptance criterion of the intent. One finding per unnamed code, reported at
+ * `line` (the intent's requirement section, or null when it has none). No contracts means no facts
+ * to check and no finding.
+ */
+export function checkContractErrorCodes({ criteria = [], file = 'intent.md', contracts = null, line = null } = {}) {
+  if (contracts === null || contracts === undefined) {
+    return [];
+  }
+  if (Array.isArray(contracts) && contracts.length === 0) {
+    return [];
+  }
+  const info = Array.isArray(contracts) ? contractInfo(contracts) : contracts;
+  const named = new Set();
+  for (const criterion of Array.isArray(criteria) ? criteria : []) {
+    if (criterion === null || typeof criterion !== 'object') {
+      continue;
+    }
+    for (const code of codesIn(criterion.text)) {
+      named.add(code);
+    }
+  }
+  const findings = [];
+  for (const code of info.codes) {
+    if (!named.has(code)) {
+      findings.push(makeFinding(
+        'CONTRACT_ERROR_NO_CRITERION',
+        file,
+        line,
+        `contract code ${code} is named by no acceptance criterion`,
+      ));
     }
   }
   return findings;

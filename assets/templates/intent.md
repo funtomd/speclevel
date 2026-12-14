@@ -28,6 +28,24 @@ name; it is never written out once per value, so a criterion for one reads:
 
 3. WHEN the "<view>" view matches no task THEN THE SYSTEM SHALL show a message naming the "<view>" filter
    (check: `app/src/app/app.spec.ts` > names the active filter in the empty state)
+
+Every clause of `source` is answered in a `## Source Clauses` table by a criterion id, an
+`out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or a `grill: Q<n>`
+from `grill.md`:
+
+## Source Clauses
+
+| clause | answer |
+| --- | --- |
+| the user changes a task's priority | 1.1 |
+| export tasks | out of scope: "export" |
+
+Every requirement whose acceptance criteria mutate state carries one edge matrix, one row per
+operation, each edge cell either `n/a` or a short behaviour with its proof:
+
+| operation | empty | exhausted | position | repeat | interleave | failure |
+| --- | --- | --- | --- | --- | --- | --- |
+| undo() | n/a | n/a | restores the middle row (check: `test/undo.test.js` > restores the middle row) | n/a | n/a | n/a |
 -->
 
 # Intent: {{name}}
@@ -35,6 +53,11 @@ name; it is never written out once per value, so a criterion for one reads:
 This specification builds the behaviour named below for the people who use it, so that a reader
 knows what will exist once the work ships, what will not, and how each claim is proven. Replace
 every placeholder marker with a real answer before the specification is questioned.
+
+## Source Clauses
+
+| clause | answer |
+| --- | --- |
 
 <!-- Optional: keep this section only when the round deliberately leaves neighbouring work out.
 Say where that work is tracked instead.
@@ -72,6 +95,10 @@ starts from a known layout.
 1. WHEN the first command runs on an empty directory THEN THE SYSTEM SHALL write the documented layout (check: `test/example.test.js` > the first command writes the layout).
 2. WHEN the first command runs a second time THEN THE SYSTEM SHALL report each planned file as unchanged (check: `test/example.test.js` > a second run reports each file unchanged).
 
+| operation | empty | exhausted | position | repeat | interleave | failure |
+| --- | --- | --- | --- | --- | --- | --- |
+| NEEDS CLARIFICATION | n/a | n/a | n/a | n/a | n/a | n/a |
+
 ### Requirement 2: NEEDS CLARIFICATION
 
 As a NEEDS CLARIFICATION role, I want NEEDS CLARIFICATION, so that NEEDS CLARIFICATION.
@@ -79,3 +106,7 @@ As a NEEDS CLARIFICATION role, I want NEEDS CLARIFICATION, so that NEEDS CLARIFI
 #### Acceptance Criteria
 
 1. WHEN the trigger is named THEN THE SYSTEM SHALL state the observable result (check: TBD).
+
+| operation | empty | exhausted | position | repeat | interleave | failure |
+| --- | --- | --- | --- | --- | --- | --- |
+| NEEDS CLARIFICATION | n/a | n/a | n/a | n/a | n/a | n/a |

@@ -589,6 +589,7 @@ function runOne(name, context) {
       return checkIntent({
         text: files.intent,
         tree,
+        grill: files.grill ?? null,
         evidence: context.evidence,
         contracts: contractEntries,
         // A criterion's test may be written by an open task, so the intent checker sees which paths

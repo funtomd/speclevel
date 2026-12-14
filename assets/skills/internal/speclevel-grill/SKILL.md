@@ -118,6 +118,11 @@ A round asks at most four questions, and every question carries a recommended an
 A round that exceeds four questions stops and reports `G_UNBOUNDED_ROUND`, naming the question that
 exceeded the bound. Split the round, or drop the question it names, and ask again.
 
+When the source names an action a user performs - "lets an existing task's priority be changed", "the
+user chooses a view" - the recommended answer is the inclusive one: name the control (element, label,
+default, reset) and record it as a criterion. A non-goal may exclude a user-visible control only with
+a grill question that quotes the source clause.
+
 ## Where the round is written
 
 The round is written where the lane keeps it, and one record per round is written.

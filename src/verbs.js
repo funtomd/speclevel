@@ -84,6 +84,7 @@ export function helpText(table = verbTable()) {
   }
   lines.push('', 'Global flags:');
   lines.push(pad('  --dir <path>', 'Project root (default: .)'));
+  lines.push(pad('  --profile <name>', 'Verb profile (default: expanded)'));
   lines.push(pad('  --json', 'Machine-readable output'));
   lines.push(pad('  --help', 'Usage text'));
   lines.push(pad('  --version', 'Semver line'));
@@ -106,7 +107,7 @@ export function verbHelp(row) {
   lines.push(
     '',
     `Flags: ${flags.length === 0 ? 'none' : flags.join(', ')}`,
-    'Global flags: --dir <path>, --json, --help, --version',
+    'Global flags: --dir <path>, --profile <name>, --json, --help, --version',
     '',
   );
   return lines.join('\n');

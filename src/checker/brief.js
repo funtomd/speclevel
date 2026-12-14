@@ -14,6 +14,7 @@ import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { BRIEF_STATES, parseStateLine } from '../markers.js';
 import { checkBoundaries, checkCriterionCodes, contractInfo } from './boundaries.js';
+import { checkEdgeMatrix } from './edge-matrix.js';
 
 const TITLE = /^#[ \t]+Brief:[ \t]*(.*)$/;
 const SECTION = /^##[ \t]+(.+?)[ \t]*$/;
@@ -536,16 +537,14 @@ export function parseBrief(text, options = {}) {
       line: item.line,
       text: `${item.text}${item.check === null ? '' : ` (check: ${item.check})`}`,
     }));
-    findings.push(...checkBoundaries({
-      blocks: [{
-        id: null,
-        line: acceptanceSection.line,
-        lines: acceptanceSection.lines,
-        criteria,
-      }],
-      file,
-      contracts: contractFacts,
-    }));
+    const blocks = [{
+      id: null,
+      line: acceptanceSection.line,
+      lines: acceptanceSection.lines,
+      criteria,
+    }];
+    findings.push(...checkBoundaries({ blocks, file, contracts: contractFacts }));
+    findings.push(...checkEdgeMatrix({ blocks, file }));
     findings.push(...checkCriterionCodes({
       criteria,
       file,

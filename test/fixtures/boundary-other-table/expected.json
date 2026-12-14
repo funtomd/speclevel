@@ -1,5 +1,11 @@
 {
   "only": "intent",
-  "codes": [],
-  "lines": {}
+  "codes": [
+    "CONTRACT_ERROR_NO_CRITERION"
+  ],
+  "lines": {
+    "CONTRACT_ERROR_NO_CRITERION": [
+      17
+    ]
+  }
 }

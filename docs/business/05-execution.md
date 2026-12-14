@@ -96,7 +96,7 @@ flowchart TD
 ```
 
 `done` is the only closer: it re-checks the ownership, refuses while an amendment or a deviation names
-the task and is still open, fills the evidence from `git diff --name-only CLAIM..HEAD`, rewrites the
+the task and is still open, fills the evidence from `git diff --name-only <claimCommit>` plus untracked files, rewrites the
 marker to `[x]`, and commits `tasks.md` with the evidence file. `release` returns `[~]` to `[ ]` and
 keeps the evidence record as it stands. A claim is not evidence, a worker's word is not evidence, and
 only a green verification closes a task. When the plan hands out no further task and every block is

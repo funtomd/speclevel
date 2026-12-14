@@ -65,8 +65,10 @@ flowchart TD
 ```
 
 `--only` accepts `intent`, `architecture`, `contracts`, `tasks`, `graph`, `grill`, `principles`,
-`amendments`, `deviations`, plus the light lane's `brief`, `kind` and `prose`. `--file` infers the
-same checker from the path. `principles` is project-level: `--only=principles` judges the whole
+`amendments`, `deviations`, `brief`, `kind`, `prose`, `seams` and `retro`, plus any artifact id a
+declared lane defines. `--file` infers the same checker from the path. `check --stage <name> <spec>`
+narrows the check to that stage's material through the `--only` machinery and records the stage at
+`agent` when clean (see `09-stage-walk.md`). `principles` is project-level: `--only=principles` judges the whole
 register and counts no specification, so its summary names the register rather than reading
 `0 specs`. A subset run is milliseconds, with no model call and no network: it narrows a single
 finding, never a step of the loop. The author writes every block and then runs one whole-specification
@@ -86,12 +88,15 @@ flowchart TD
   ST -->|"no"| F1["GATE_NOT_APPROVED: critical"]
   ST -->|"yes"| BL{"blockers is 0 or absent?"}
   BL -->|"no"| F2["GATE_OPEN_BLOCKERS: critical"]
-  BL -->|"yes"| LN{"Declared light while the diff raises a trigger?"}
+  BL -->|"yes"| SC{"Recorded scope covers what the artifacts require?"}
+  SC -->|"no"| F4["RECORD_SCOPE_NARROW: critical"]
+  SC -->|"yes"| LN{"Declared light while the diff raises a trigger?"}
   LN -->|"yes"| F3["KIND_UNDERSTATED: critical"]
   LN -->|"no"| PASS["The specification may merge"]
   F1 --> EXIT["Exit 1"]
   F2 --> EXIT
   F3 --> EXIT
+  F4 --> EXIT
 ```
 
 The gate does not validate the tree; it judges the specifications the diff touched. A path the diff
@@ -150,5 +155,5 @@ live. Run state is kept out of every commit by the `.gitignore` block `init` own
 | `deviations.md` | `raise --kind deviation` |
 | `amendments/*.md` | `raise --kind amendment`, then `amend apply` |
 | `evidence/TASK.json` | `claim` (opens) and `done` (completes) |
-| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `review` (the `draft` → `grilled` move, and the round's fields with `--scope`), `raise --kind scope-change`, and the review skill's five recorded fields |
+| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `review` (the `draft` → `grilled` move, and the round's fields with `--scope`), `record` (`record --scope --agreed-by` writes verdict/reviewed/blockers/scope and approved), `stage` (writes `stage-<name>` lines), `raise --kind scope-change`, and the review skill's five recorded fields |
 | `.run.json`, `.run.jsonl` | a whole `check` run only |

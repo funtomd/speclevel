@@ -272,6 +272,9 @@ const ERROR_TABLE = [
   ['BOUNDARY_UNSTATED', 'warn'],
   ['CONTRACT_SYMBOL_UNUSED', 'warn'],
   ['CRITERION_CODE_UNKNOWN', 'critical'],
+  // The inverse of `CRITERION_CODE_UNKNOWN`: an error code a contract's `## Errors` table declares
+  // that no acceptance criterion of the intent names.
+  ['CONTRACT_ERROR_NO_CRITERION', 'warn'],
   ['ENCODING_MOJIBAKE', 'critical'],
   // From the flow/specfix branch, appended last for the same reason: a grill answer whose Change
   // names no requirement, criterion or contract is never selected into any task bundle.
@@ -280,6 +283,11 @@ const ERROR_TABLE = [
   // E_ error code repeated across two touched source files, a proxy for duplicated declarations.
   ['DUPLICATE_LITERAL_SET', 'warn'],
   ['DUPLICATE_ERROR_CODE', 'warn'],
+  // From the flow/codeshape branch, appended last for the same reason: every sentence of the source
+  // request is answered by the `## Source Clauses` table, and every mutating requirement states its
+  // edge matrix with a named proof.
+  ['SOURCE_CLAUSE_UNCOVERED', 'warn'],
+  ['EDGE_MATRIX_UNSTATED', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(

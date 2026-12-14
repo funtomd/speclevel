@@ -54,11 +54,16 @@ function flat(text) {
 // fixed here beside the base headings.
 const HEADINGS = [
   'What it is',
+  'Spec-driven development',
   'Why',
   'Quick start',
   'Commands',
   'The specification',
+  'A lane is a data file',
+  'A profile is a data file',
+  'The exploration step',
   'Checking',
+  'Migrating to 0.3',
   'Exit codes',
   'The worked example',
   'Enabling the hook',
@@ -105,8 +110,8 @@ function fencedBlocks() {
   return blocks;
 }
 
-cases("the nine sections appear in the fixed order (+2)", {
-  "the nine sections appear in the fixed order": () => {
+cases("the fourteen sections appear in the fixed order (+2)", {
+  "the fourteen sections appear in the fixed order": () => {
   let previous = -1;
   for (const name of HEADINGS) {
     const marker = `\n## ${name}\n`;

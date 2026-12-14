@@ -388,3 +388,16 @@ Every round answers these six questions in the round block, one line each as `N.
 Tied to the verbatim `source:` line of the primary artifact, a further checklist question asks:
 does any `## Non-Goals` section or grill answer exclude an observable that the source sentence asks
 for? Quote the source clause and the non-goal together and report it as a spec gap.
+
+The same one pass also checks the structured tables on the heavy lane:
+
+- **Source clauses.** Every sentence of `source:` has a row whose answer is real - a criterion, a
+  quoted exclusion mirrored in `## Out of Scope`, or a grill question - and the verbatim source clause
+  agrees with the criterion. A non-goal that excludes an observable the source names is a blocker on
+  the spec.
+- **Edge matrices.** Every cell of every edge matrix names a test that asserts that cell's behaviour,
+  not a weaker one.
+- **Derived state.** Derived state is derived from its source, declared once, with no per-value
+  special case.
+- **Error codes and public symbols.** Every error code in a contract is named by a criterion, and no
+  public symbol exists beyond the task.

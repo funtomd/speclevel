@@ -32,6 +32,10 @@ A request to a moved page keeps its query string.
 2. WHEN the target page already carries the parameter THEN THE REDIRECT SHALL keep the request
    value once (check: \`test/link.test.js\`).
 
+| operation | empty | exhausted | position | repeat | interleave | failure |
+| --- | --- | --- | --- | --- | --- | --- |
+| move() | n/a | n/a | n/a | n/a | n/a | n/a |
+
 ## Out of Scope
 
 - Redirects between hosts.

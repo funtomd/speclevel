@@ -1,8 +1,12 @@
 {
   "codes": [
+    "EDGE_MATRIX_UNSTATED",
     "TASKS_MISSING"
   ],
   "lines": {
+    "EDGE_MATRIX_UNSTATED": [
+      26
+    ],
     "TASKS_MISSING": [
       null
     ]

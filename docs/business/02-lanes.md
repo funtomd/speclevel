@@ -151,7 +151,7 @@ fails and its non-zero exit, and `speclevel check` reports a brief with no faili
 critical findings by default (`--fail-on critical`), so the missing observed output is reported as a
 warning and the command still exits 0.
 
-The plan's `_BlockedBy:` line is not part of this grammar yet: it arrives with `blocked-frontier`.
+The plan's `_BlockedBy:` line is part of the task-block grammar, introduced with `blocked-frontier`: `plan` reads it into `blockedBy` and `check` reports `BLOCK_MALFORMED` and the `TASK_BLOCKED_BY_*` findings on a bad value.
 
 A brief, its plan and its closing round are worked end to end in
 [`examples/todo-cli/specs/fix-order/`](../../examples/todo-cli/specs/fix-order/).

@@ -1,11 +1,15 @@
 {
   "only": "brief",
   "codes": [
-    "BRIEF_DIAGNOSIS_NO_OUTPUT"
+    "BRIEF_DIAGNOSIS_NO_OUTPUT",
+    "EDGE_MATRIX_UNSTATED"
   ],
   "lines": {
     "BRIEF_DIAGNOSIS_NO_OUTPUT": [
       42
+    ],
+    "EDGE_MATRIX_UNSTATED": [
+      23
     ]
   }
 }
