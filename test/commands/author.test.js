@@ -234,6 +234,40 @@ async function lightProject() {
   return dir;
 }
 
+cases("author keeps the tool-owned State line of a light brief (+2)", {
+  "a block placeholder never overwrites the state line new wrote": async () => {
+  const dir = await lightProject();
+  try {
+    const blocks = path.join(dir, 'blocks.txt');
+    writeFileSync(
+      blocks,
+      LIGHT_REQUIRED_BLOCKS.replace('State: open', 'State: NEEDS CLARIFICATION'),
+    );
+    const { code, stdout } = await author(dir, ['demo', '--file', blocks]);
+    assert.equal(code, 0, stdout);
+    assert.match(read(dir, 'specs/demo/brief.md'), /^State: open$/m);
+    assert.equal(read(dir, 'specs/demo/brief.md').includes('State: NEEDS CLARIFICATION'), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "a block that carries no state line keeps the existing one": async () => {
+  const dir = await lightProject();
+  try {
+    const blocks = path.join(dir, 'blocks.txt');
+    writeFileSync(
+      blocks,
+      LIGHT_REQUIRED_BLOCKS.replace('State: open\n\n', ''),
+    );
+    const { code, stdout } = await author(dir, ['demo', '--file', blocks]);
+    assert.equal(code, 0, stdout);
+    assert.match(read(dir, 'specs/demo/brief.md'), /^State: open$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+});
+
 cases("light author: @@grill is optional, but an empty one is still refused (+3)", {
   "light blocks without @@grill write two files": async () => {
     const dir = await lightProject();

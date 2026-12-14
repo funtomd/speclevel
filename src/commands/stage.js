@@ -451,7 +451,8 @@ export async function run(name, argv, globals = {}) {
         `speclevel stage ${slug}`,
       );
     }
-    if (state !== 'agent') {
+    const directHuman = lane === 'light' && stageName === 'requirements' && state === 'not started';
+    if (state !== 'agent' && !directHuman) {
       throw refusal(
         'E_STAGE_NOT_REVIEWED',
         `stage ${stageName} is ${stateLabel(state)}, not agent; the agent records its review first`,

@@ -870,6 +870,9 @@ export function checkConstitution(options = {}) {
     return [];
   }
   const required = lane === 'light' ? rules.filter((rule) => rule.light) : rules;
+  if (required.length === 0) {
+    return [];
+  }
 
   const findings = [];
   const section = readConstitutionSection(tasks);

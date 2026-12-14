@@ -150,7 +150,7 @@ live. Run state is kept out of every commit by the `.gitignore` block `init` own
 | Artifact | Written by |
 | --- | --- |
 | `intent.md`, `architecture.md`, `contracts/*.md`, `tasks.md`, `grill.md` | the authoring skill, through `new`, `add` and the checker loop |
-| `brief.md` | the authoring skill on the light lane; its `State:` line is rewritten by `claim`, `done`, `release` |
+| `brief.md` | the authoring skill on the light lane; its tool-owned `State:` line starts `open` from `new --kind light`, is preserved by `author`, and is rewritten by `claim`, `done`, `release` |
 | `review.md` | the reviewing skill, one appended round at a time |
 | `deviations.md` | `raise --kind deviation` |
 | `amendments/*.md` | `raise --kind amendment`, then `amend apply` |

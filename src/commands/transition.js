@@ -695,7 +695,7 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, confi
         'E_STAGES_INCOMPLETE',
         `start ${wanted.specName}: stage "${missing.name}" is ${stateLabel(missing.state)},`
           + ` below its required level "${missing.required}"`,
-        stageCommand(wanted.specName, missing.name, missing.state, missing.required, mode),
+        stageCommand(wanted.specName, missing.name, missing.state, missing.required, mode, lane),
       );
     }
     // `start` opens the work, so a red specification hands out no task (contracts/cli.md, `R_CHECK`).

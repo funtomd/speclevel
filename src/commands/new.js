@@ -216,6 +216,29 @@ function display(file, projectRoot) {
   return path.relative(projectRoot, file).split(path.sep).join('/');
 }
 
+// The light lane answers only the rules the register marks `(light)`: the shipped register marks
+// rules 1, 3 and 4, and the scaffold pre-answers exactly those three. The heavy lane keeps all six
+// template lines.
+const LIGHT_CONSTITUTION = Object.freeze(['- 1. pass', '- 3. pass', '- 4. pass']);
+
+function withLightConstitution(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((line) => line.replace(/\r$/, '').trim() === '## Constitution Check');
+  if (start === -1) {
+    return text;
+  }
+  let end = start + 1;
+  while (end < lines.length && !/^##[ \t]/.test(lines[end].replace(/\r$/, ''))) {
+    end += 1;
+  }
+  const replacement = ['', ...LIGHT_CONSTITUTION];
+  if (end < lines.length || text.endsWith('\n')) {
+    replacement.push('');
+  }
+  lines.splice(start + 1, end - start - 1, ...replacement);
+  return lines.join('\n');
+}
+
 function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
   const date = new Date().toISOString().slice(0, 10);
   const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
@@ -224,7 +247,10 @@ function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
   for (const relative of files) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
-    const written = substitute(templateText(projectRoot, relative, specsDir), slug, date);
+    let written = substitute(templateText(projectRoot, relative, specsDir), slug, date);
+    if (kind === 'light' && relative === 'tasks.md') {
+      written = withLightConstitution(written);
+    }
     writeAtomic(
       file,
       relative === primary ? withWalk(withSource(written, source), walk) : written,

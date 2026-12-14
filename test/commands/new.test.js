@@ -346,6 +346,7 @@ cases("--json returns one result object with an action per created file (+2)", {
     const brief = read(dir, 'specs/store-admin/brief.md');
     assert.match(brief, /^# Brief: NEEDS CLARIFICATION$/m);
     assert.match(brief, /^kind: light$/m);
+    assert.match(brief, /^State: open$/m, 'the light scaffold writes the tool-owned state line open');
     assert.match(brief, new RegExp(`^updated: ${today()}$`, 'm'));
     assert.doesNotMatch(brief, /\{\{(name|date)\}\}/);
 
@@ -353,6 +354,13 @@ cases("--json returns one result object with an action per created file (+2)", {
     assert.match(plan, /^# Tasks: store-admin$/m);
     assert.match(plan, /^- \[ \] 1\. /m, 'the plan carries a task block');
     assert.match(plan, /## Task Dependency Graph/, 'the plan carries its graph');
+    const constitution = plan.slice(plan.indexOf('## Constitution Check'));
+    const answers = constitution.split(/\r?\n/).filter((line) => /^- \d+\./.test(line));
+    assert.deepEqual(
+      answers,
+      ['- 1. pass', '- 3. pass', '- 4. pass'],
+      'the light scaffold pre-answers its three light rules and no heavy-only one',
+    );
 
     for (const relative of ARTIFACTS.filter((file) => file !== 'tasks.md')) {
       assert.equal(
@@ -380,6 +388,9 @@ cases("--json returns one result object with an action per created file (+2)", {
       }
       assert.match(read(dir, `specs/${slug}/intent.md`), /^kind: heavy$/m);
       assert.equal(existsSync(path.join(dir, 'specs', slug, 'brief.md')), false, `${slug} wrote a brief`);
+      const tasks = read(dir, `specs/${slug}/tasks.md`);
+      const answers = tasks.split(/\r?\n/).filter((line) => /^- \d+\. waived:/.test(line));
+      assert.equal(answers.length, 6, 'the heavy scaffold keeps its six rule lines');
     }
   });
 },

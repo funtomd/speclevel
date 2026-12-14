@@ -18,7 +18,7 @@ export function checkStages({ text, file = 'intent.md', lane = 'heavy', status =
   if (missing === null) {
     return [];
   }
-  const command = stageCommand(slug, missing.name, missing.state, missing.required, mode);
+  const command = stageCommand(slug, missing.name, missing.state, missing.required, mode, lane);
   return [
     makeFinding(
       'STAGES_INCOMPLETE',

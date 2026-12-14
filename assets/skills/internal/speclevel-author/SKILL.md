@@ -52,7 +52,8 @@ call. Wait for the human on `requirements` (or on every stage under `"stages": "
 `requirements` and that approval opens the next step.** The agent's semantic review is one walk over
 the complete specification before `start`, never one per stage: a stage round (`kind: stage:<name>`)
 is still accepted when a project writes one, but a stage needs no round of its own. The light lane
-walks its own four stages (`intent`, `requirements`, `clarify`, `tasks`) the same way.
+has one stage, `requirements`: the human records it with one `stage <slug> requirements --human
+--note "<why>"` call, with no `--agent` call first, and the walk is done.
 
 `review <slug>` opens the text gate itself when the specification is still a `draft`, under the same
 grill lock, so a loop that runs `review` first reaches `grilled` without a second call and changes no
@@ -65,15 +66,17 @@ says otherwise.
 
 The light lane runs the same loop at its own weight: `speclevel new <slug> --kind light`, then
 `speclevel task <slug>` or `speclevel fix <slug>` opens the author, one block file is written and
-`author <slug> --file <path>` writes it, and the same `check --all`, `review`, `start`, per task
-`claim --next` then work then `done`, the optional closing round `review <slug> --close --owner
-<name>`, and `close <slug>` after the last task. The closing round is written by `close` itself from
-the last APPROVED text round; when no second reviewer exists,
-`close <slug> --self-review --reason "<why>"` records the reason in one call.
+`author <slug> --file <path>` writes it, and the same `check --all` (one pass; only a critical
+reopens an edit round), `review` (one round, APPROVED), `start`, per task `claim --next` then work
+then `done`, the optional closing round `review <slug> --close --owner <name>` when a project wants
+the closing read, and `close <slug>` after the last task. `close` runs the check itself, so no
+`check` trails it. The closing round is written by `close` itself from the last APPROVED text
+round; when no second reviewer exists, `close <slug> --self-review --reason "<why>"` records the
+reason in one call.
 
 Three verbs stand outside the loop. `plan` is read once at the start of execution for the wave
-picture. `record` is for a round written by hand. The per-stage check is the inner loop while a stage
-is written and records the stage itself when it reports no critical; the whole-specification
+picture. `record` is for a round written by hand. On the heavy lane the per-stage check is the inner
+loop while a stage is written and records the stage itself when it reports no critical; the whole-specification
 `check --all` is the gate before review, and a second `--all` with nothing changed is the only redundant one
 (`RUN_REDUNDANT_CHECK`).
 

@@ -15,7 +15,6 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { laneTable, matchesWord } from '../lanes.js';
 import { BRIEF_STATES, parseStateLine } from '../markers.js';
 import { checkBoundaries, checkCriterionCodes, contractInfo } from './boundaries.js';
-import { checkEdgeMatrix } from './edge-matrix.js';
 
 const TITLE = /^#[ \t]+Brief:[ \t]*(.*)$/;
 const SECTION = /^##[ \t]+(.+?)[ \t]*$/;
@@ -558,7 +557,6 @@ export function parseBrief(text, options = {}) {
       criteria,
     }];
     findings.push(...checkBoundaries({ blocks, file, contracts: contractFacts }));
-    findings.push(...checkEdgeMatrix({ blocks, file }));
     findings.push(...checkCriterionCodes({
       criteria,
       file,

@@ -13,7 +13,7 @@ Each lane has its own ordered stage set:
 | Lane | Stages |
 | --- | --- |
 | heavy | `intent`, `requirements`, `clarify`, `design`, `contracts`, `tasks` |
-| light | `intent`, `requirements`, `clarify`, `tasks` |
+| light | `requirements` |
 
 Every stage owns a part of the specification that already exists as an artifact or a named block of
 one. The stage state lives in the primary artifact's frontmatter, one line per stage:
@@ -55,8 +55,11 @@ not asked.
 A human approval of a stage that is already `human` is refused, `--human` without a note (`--note`,
 or its alias `--reason`) is refused, and the explicit `stage <spec> <name> --agent` remains legal
 while `check --stage` records the stage itself; it refuses with `E_STAGE_ORDER` until earlier stages
-have reached their level. A reopen returns the stage and every later stage to not started, records
-the reason as a round of kind `reopen:<name>`, and names what has to be re-authored.
+have reached their level. On the light lane the single `requirements` stage is recorded by the human
+directly with `speclevel stage <spec> requirements --human --note "<why>"`, with no `--agent` call
+first; the heavy lane still records the agent review before the human signs. A reopen returns the
+stage and every later stage to not started, records the reason as a round of kind `reopen:<name>`,
+and names what has to be re-authored.
 
 ## 9.3 The gate at start
 

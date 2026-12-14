@@ -149,7 +149,6 @@ function blockRows() {
 function filledBrief(text) {
   const answers = [
     ['# Brief: NEEDS CLARIFICATION', '# Brief: keep the query string across a redirect'],
-    ['State: NEEDS CLARIFICATION', 'State: open'],
     ['Questions: NEEDS CLARIFICATION', 'Questions: none \u2014 the change is two lines of a command and the owner\u2019s table settled both.'],
     [
       '## Behaviour\n\nNEEDS CLARIFICATION',
@@ -199,12 +198,12 @@ cases("the light lane declares a template and a skeleton for every new kind (+2)
   assert.match(text, /^# Brief: NEEDS CLARIFICATION$/m, 'the title is a placeholder');
   assert.match(
     text,
-    /^State: NEEDS CLARIFICATION$/m,
-    'the state line is a two-word placeholder, so it reads as absent',
+    /^State: open$/m,
+    'the state line is tool-owned and starts open, never a placeholder',
   );
   assert.match(
     text,
-    /^State: NEEDS CLARIFICATION\nQuestions: NEEDS CLARIFICATION$/m,
+    /^State: open\nQuestions: NEEDS CLARIFICATION$/m,
     'the marked no-questions line sits immediately after the state line',
   );
 
@@ -233,12 +232,11 @@ cases("the light lane declares a template and a skeleton for every new kind (+2)
   assert.deepEqual(
     findings.map((finding) => [finding.code, finding.severity]),
     [
-      ['BRIEF_NO_STATE', 'critical'],
       ['BRIEF_AC_UNTESTABLE', 'critical'],
       ['BRIEF_AC_UNTESTABLE', 'critical'],
       ['GRILL_MISSING', 'critical'],
     ],
-    'a fresh brief is red by the three findings its contract names, one per acceptance item',
+    'a fresh brief is red on the acceptance placeholders and the open question, never on its state line',
   );
 },
   "the architecture template carries the seam section between the command surface and the data impact": () => {

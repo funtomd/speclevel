@@ -17,7 +17,7 @@ blockers:
 
 <!-- Grammar for these fields lives in speclevel-format; replace every placeholder. -->
 
-State: NEEDS CLARIFICATION
+State: open
 Questions: NEEDS CLARIFICATION
 
 ## Behaviour

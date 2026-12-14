@@ -180,7 +180,9 @@ itself when it reports no critical, the mechanical gate, and needs no `stage:<na
 round. A project that writes one anyway still has it accepted. A round reviewing one stage of the
 walk carries `- kind: stage:<name>` under its heading (for example `- kind: stage:requirements`)
 and a verdict line with `0 blockers` when it approves. Every blocker is cited with `file:line`, and
-the human approves with `--human --note "<why>"` before the next stage opens.
+the human approves with `--human --note "<why>"` before the next stage opens. The light lane has one
+stage, `requirements`, and the human records it in one `stage <slug> requirements --human --note
+"<why>"` call with no `--agent` call first.
 
 ### The closing round
 

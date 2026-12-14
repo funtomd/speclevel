@@ -129,8 +129,8 @@ reports no finding for its absence, nor for a value that is neither mode.
 `speclevel check` judges a light unit's `brief.md` itself, and `speclevel check --only=brief` runs that
 one checker. It reads:
 
-- the state line, `State: open`, `State: claimed` or `State: done`, which `claim`, `done` and `release`
-  rewrite;
+- the state line, `State: open`, `State: claimed` or `State: done`, which `new --kind light` writes
+  `open` and `claim`, `done` and `release` rewrite; the authoring block never changes it;
 - the question log, in the one form the checker enforces: a `grill.md`, or one line immediately after
   the `State:` line that reads exactly `Questions: none — <reason>.`; the absence of both is
   `GRILL_MISSING` (`src/checker/brief.js`);
@@ -142,6 +142,10 @@ Every numbered acceptance item names a proof in one of three forms: `(check: <fi
 `(check: cmd: <command>)` or `(observable: <text>)`; an item naming none is `BRIEF_AC_UNTESTABLE` at
 critical. The `evidence` field is absent by default, which reads as `optional`; a brief never
 resolves a path, so a `(check: <file>)` is judged by its grammar alone in either mode.
+
+The light lane skips the heavy-only normal-form structural rules (`ALGORITHM_IN_PROSE`, term and
+binding rules) and the edge-matrix check; it keeps the claims rules (`SET_UNVALUED`, `CLAIM_UNBOUND`)
+and the criterion error-code check that protect facts, plus the boundaries table.
 
 A brief of `type: bug` also carries the diagnostic gate: `## Diagnosis` records the command that
 fails and its non-zero exit, and `speclevel check` reports a brief with no failing command

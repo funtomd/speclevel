@@ -1,15 +1,11 @@
 {
   "only": "brief",
   "codes": [
-    "BRIEF_MISSING_SECTION",
-    "EDGE_MATRIX_UNSTATED"
+    "BRIEF_MISSING_SECTION"
   ],
   "lines": {
     "BRIEF_MISSING_SECTION": [
       null
-    ],
-    "EDGE_MATRIX_UNSTATED": [
-      23
     ]
   }
 }

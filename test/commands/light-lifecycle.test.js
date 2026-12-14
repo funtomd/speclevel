@@ -93,6 +93,12 @@ const TASKS_BODY = `# Tasks: demo
 \`\`\`json
 {"waves":[{"id":0,"tasks":["1"]}]}
 \`\`\`
+
+## Constitution Check
+
+- 1. pass
+- 3. pass
+- 4. pass
 `;
 
 const GRILL_BODY = `# Grill: demo
@@ -140,6 +146,10 @@ function stateOf(brief) {
   return match === null ? null : match[1].trim();
 }
 
+function stageCalls(loop) {
+  return loop.filter((verb) => verb === 'stage').length;
+}
+
 function reportOf(dir) {
   const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
   const lines = checked.stdout.split(/\r?\n/).filter((line) => line.trim() !== '');
@@ -175,31 +185,37 @@ function assertRested(dir, label, expected) {
 }
 
 cases("the light lifecycle writes both halves of the state at every resting point", {
-  "new -> author -> status -> stages -> review -> start -> claim -> done -> close -> ship": () => {
+  "task -> author -> check -> stage requirements --human -> review -> start -> claim -> done -> close": () => {
   const dir = project('light-lifecycle');
   try {
     assert.equal(cli(dir, ['new', 'demo', '--kind', 'light']).status, 0);
     write(dir, 'blocks.txt', MARKERS);
-    const authored = cli(dir, ['author', 'demo', '--file', 'blocks.txt']);
+    const loop = [];
+    const step = (argv) => {
+      loop.push(argv[0]);
+      return cli(dir, argv);
+    };
+
+    const opened = step(['task', 'demo']);
+    assert.equal(opened.status, 0, opened.stderr);
+    const authored = step(['author', 'demo', '--file', 'blocks.txt']);
     assert.equal(authored.status, 0, authored.stderr);
     git(dir, ['add', '-A']);
     git(dir, ['commit', '-q', '-m', 'the authored light specification']);
 
     assertRested(dir, 'draft', { status: 'draft', state: 'open' });
 
-    assert.equal(cli(dir, ['status', 'demo', 'grilled']).status, 0);
-    assertRested(dir, 'grilled', { status: 'grilled', state: 'open' });
+    const checked = step(['check', 'specs/demo', '--all']);
+    assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
 
-    for (const argv of [
-      ['stage', 'demo', 'intent', '--agent'],
-      ['stage', 'demo', 'requirements', '--agent'],
-      ['stage', 'demo', 'requirements', '--human', '--note', 'the owner signed the criteria'],
-      ['stage', 'demo', 'clarify', '--agent'],
-      ['stage', 'demo', 'tasks', '--agent'],
-    ]) {
-      const staged = cli(dir, argv);
-      assert.equal(staged.status, 0, `${argv.join(' ')}: ${staged.stderr}`);
-    }
+    const staged = step(['stage', 'demo', 'requirements', '--human', '--note', 'the owner signed the criteria']);
+    assert.equal(staged.status, 0, `${staged.stdout}\n${staged.stderr}`);
+    assert.equal(stageCalls(loop), 1, 'the light stage walk is one call');
+    assertRested(dir, 'staged', { status: 'draft', state: 'open' });
+
+    const reviewOpened = step(['review', 'demo']);
+    assert.equal(reviewOpened.status, 0, reviewOpened.stderr);
+    assertRested(dir, 'grilled', { status: 'grilled', state: 'open' });
     write(dir, 'specs/demo/review.md', [
       read(dir, 'specs/demo/review.md'),
       `## Round 2 \u2014 ${today()} \u2014 speclevel-review`,
@@ -207,25 +223,31 @@ cases("the light lifecycle writes both halves of the state at every resting poin
       '**Verdict: APPROVED** \u00b7 mode light \u00b7 0 blockers',
       '',
     ].join('\n'));
-    const recorded = cli(dir, ['review', 'demo', '--scope', '--agreed-by', 'e2e']);
+    const recorded = step(['review', 'demo', '--scope', '--agreed-by', 'e2e']);
     assert.equal(recorded.status, 0, recorded.stderr);
     assertRested(dir, 'approved', { status: 'approved', state: 'open' });
 
-    const started = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
+    const started = step(['start', 'demo', '--branch', 'feature/demo']);
     assert.equal(started.status, 0, started.stderr);
     assertRested(dir, 'in-progress', { status: 'in-progress', state: 'open' });
 
-    const claimed = cli(dir, ['claim', 'demo', '1', '--owner', 'e2e']);
+    const claimed = step(['claim', 'demo', '1', '--owner', 'e2e']);
     assert.equal(claimed.status, 0, claimed.stderr);
     assertRested(dir, 'claimed', { status: 'in-progress', state: 'claimed' });
 
     write(dir, 'src/link.js', 'export const link = 1;\n');
-    const done = cli(dir, ['done', 'demo', '1', '--owner', 'e2e']);
+    const done = step(['done', 'demo', '1', '--owner', 'e2e']);
     assert.equal(done.status, 0, done.stderr);
     assertRested(dir, 'done', { status: 'done', state: 'done' });
 
-    const closed = cli(dir, ['close', 'demo']);
+    // The 25-step light loop is the cost driver: from `task` to `close` the CLI is called at most
+    // ten times, and `close` (which runs the check itself) is the last of them.
+    const closed = step(['close', 'demo']);
     assert.equal(closed.status, 0, `${closed.stdout}\n${closed.stderr}`);
+    assert.ok(loop.length <= 10, `the light loop used ${loop.length} invocations: ${loop.join(', ')}`);
+    assert.equal(loop.at(-1), 'close');
+    assert.equal(loop.includes('check'), true, 'one check runs before review');
+    assert.equal(loop.filter((verb) => verb === 'check').length, 1, 'no second check trails close');
     assertRested(dir, 'closed', { status: 'done', state: 'done' });
 
     const sha = git(dir, ['rev-parse', 'HEAD']);
@@ -254,6 +276,83 @@ cases("the light lifecycle writes both halves of the state at every resting poin
       .find((finding) => finding.code === 'BRIEF_STATE_MISMATCH');
     assert.ok(direct, 'the brief checker reports the mismatch');
     assert.equal(direct.message, 'state "claimed" but the specification is "done", not in-progress');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "a default light brief from new --kind light and author is green on the four former leaks": () => {
+  const dir = project('light-default');
+  try {
+    assert.equal(cli(dir, ['new', 'demo', '--kind', 'light', '--source', 'keep the query string across a redirect']).status, 0);
+    const blocks = [
+      '@@brief',
+      '# Brief: keep the query string across a redirect',
+      '',
+      'State: NEEDS CLARIFICATION',
+      'Questions: none \u2014 two acceptance items, and the owner answered both.',
+      '',
+      '## Behaviour',
+      '',
+      '1. First step describes the redirect.',
+      '2. Second step names the query string.',
+      '3. Third step keeps the parameter.',
+      '4. Fourth step reports a conflict.',
+      '',
+      '## Acceptance',
+      '',
+      '1. WHEN the owner adds a parameter THEN THE REDIRECT SHALL keep the query string (check: test/link.test.js).',
+      '2. WHEN the target already carries the parameter THEN THE REDIRECT SHALL keep one value (observable: the query string appears once).',
+      '',
+      '## Out of Scope',
+      '',
+      '- Redirects between hosts.',
+      '',
+      '## Verification',
+      '',
+      '```bash',
+      'npm test',
+      '```',
+      '',
+      '@@tasks',
+      '# Tasks: demo',
+      '',
+      '- [ ] 1. Keep the query string through the redirect',
+      '  - Files: `src/link.js`',
+      '  - Outputs: `src/link.js`',
+      '  - Inputs: none',
+      '  - The redirect keeps the request query string once.',
+      '  - _Type: backend_',
+      '  - _Requirements: 1, 2_',
+      '  - _Tests: yes_',
+      '',
+      '## Task Dependency Graph',
+      '',
+      '```json',
+      '{"waves":[{"id":0,"tasks":["1"]}]}',
+      '```',
+      '',
+      '## Constitution Check',
+      '',
+      '- 1. pass',
+      '- 3. pass',
+      '- 4. pass',
+      '',
+    ].join('\n');
+    write(dir, 'blocks.txt', blocks);
+    const authored = cli(dir, ['author', 'demo', '--file', 'blocks.txt']);
+    assert.equal(authored.status, 0, authored.stderr);
+    assert.match(read(dir, 'specs/demo/brief.md'), /^State: open$/m, 'the tool-owned state survives the placeholder');
+
+    const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+    assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+    const lines = checked.stdout.split(/\r?\n/).filter((line) => line.trim() !== '');
+    const payload = JSON.parse(lines[lines.length - 1]);
+    const entry = payload.report.checked.find((item) => item.spec === 'specs/demo');
+    const codes = entry.findings.map((finding) => finding.code);
+    assert.equal(payload.report.summary.critical, 0, codes.join(', '));
+    for (const absent of ['EDGE_MATRIX_UNSTATED', 'CONSTITUTION_UNANSWERED', 'ALGORITHM_IN_PROSE', 'BRIEF_NO_STATE']) {
+      assert.equal(codes.includes(absent), false, `light brief reports ${absent}: ${codes.join(', ')}`);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
