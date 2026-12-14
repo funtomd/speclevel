@@ -17,6 +17,7 @@ import { readConfig, resolveSpecsDir } from './config.js';
 import { discoverSpecs } from './checker/discover.js';
 import { specLane } from './checker/index.js';
 import { CliError, EXIT_ERROR, EXIT_OK } from './exit.js';
+import { appendRun, isLogged } from './history.js';
 import { parseProfile, resolveProfile } from './profile.js';
 import { createTree } from './tree.js';
 import { version } from './version.js';
@@ -171,6 +172,33 @@ function collectCommandArgs(tokens, row, globals) {
 
 function nodeMajor(versionString) {
   return Number.parseInt(String(versionString).split('.')[0], 10);
+}
+
+// The specification a call names, for the history line: its first positional token, reduced to a
+// directory base name (`check specs/demo` and `check demo` are one specification). `amend` is the one
+// row whose usage puts the slug after its subcommand (`amend apply <spec> <n>`), so the subcommand is
+// dropped first. A call that names no specification - `init`, `list`, a bare `check` - records null.
+function specArgument(command, tokens) {
+  const positional = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const { name, value } = splitFlag(tokens[index]);
+    if (name === null) {
+      positional.push(tokens[index]);
+      continue;
+    }
+    if (name !== '--json' && VALUE_FLAGS.has(name) && value === undefined) {
+      index += 1;
+    }
+  }
+  if (command === 'amend' && positional[0] === 'apply') {
+    positional.shift();
+  }
+  const first = positional[0];
+  if (first === undefined) {
+    return null;
+  }
+  const base = path.posix.basename(String(first).replace(/\\/g, '/'));
+  return base === '' || base === '.' || base === '..' ? null : base;
 }
 
 // Every profile file in one directory: the parsed profiles keyed by their declared name, and the
@@ -383,7 +411,14 @@ export async function main(argv, deps = {}) {
       throw new CliError('E_VERB_HIDDEN', hidden.detail, EXIT_ERROR);
     }
 
-    return await dispatch(row, rest, globals);
+    // The run is recorded after the command answers, so its own exit code is the line's: the history
+    // is a log of what happened, and a refusal that threw before this point is not a run. The
+    // read-only verbs and `init` are left alone (`isLogged` in `src/history.js`).
+    const code = await dispatch(row, rest, globals);
+    if (isLogged(row.command)) {
+      appendRun(globals.dir ?? '.', { verb: row.command, spec: specArgument(row.command, rest), exit: code });
+    }
+    return code;
   } catch (error) {
     return report(error, io);
   }
