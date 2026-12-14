@@ -356,6 +356,22 @@ export function checkTasks({ text, file = 'tasks.md', requirementNumbers = null,
         declaredOutputs.set(output, task.number);
       }
     }
+
+    // `Modifies:` names the outputs the task changes rather than creates. A path it names that the
+    // block does not also claim to write is a change nobody declared, so it is one warning per task
+    // naming every such path.
+    const modifies = Array.isArray(task.modifies) ? task.modifies : [];
+    const unknown = modifies.filter((changed) => !task.outputs.includes(changed));
+    if (unknown.length > 0) {
+      findings.push(
+        makeFinding(
+          'TASK_MODIFIES_UNKNOWN',
+          file,
+          task.line,
+          `task ${task.number} changes paths its Outputs line does not name: ${unknown.join(', ')}`,
+        ),
+      );
+    }
   }
 
   if (knownRequirements !== null) {

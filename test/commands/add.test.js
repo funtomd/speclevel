@@ -411,6 +411,7 @@ test('a fresh task block carries a finding until it is filled', () => {
       .replace('- [ ] 3. NEEDS CLARIFICATION', '- [ ] 3. Write the third module')
       .replace('  - Files: `TBD`', '  - Files: `src/third.js`')
       .replace('  - Outputs: `TBD`', '  - Outputs: `src/third.js`')
+      .replace('  - Modifies: `TBD`', '  - Modifies: none')
       .replace('  - Inputs: `TBD`', '  - Inputs: none')
       .replace(
         '  - NEEDS CLARIFICATION: state what one worker finishes and how the result is proved.',

@@ -8,10 +8,11 @@
 // the record is complete.
 //
 // A line that names a specification also carries `hash`: a stable digest of that specification's files
-// (paths and contents, sorted, no timestamps), so `check` can tell a pass that had something new to
-// read from a pass that read exactly what the previous one did. A `claim`, `done` or `release` adds the
-// `owner` it acted as, which is how a shell that cannot export `SPECLEVEL_OWNER` still hands the owner
-// to the next call.
+// (paths and contents, sorted, no timestamps) together with the project-level files the run read
+// (`PROJECT_FILES`: the rule register and the configuration), so `check` can tell a pass that had
+// something new to read from a pass that read exactly what the previous one did. A `claim`, `done` or
+// `release` adds the `owner` it acted as, which is how a shell that cannot export `SPECLEVEL_OWNER`
+// still hands the owner to the next call.
 //
 // The reader is silent about a line it cannot use - a broken JSON line, a record whose verb the table
 // does not carry, a field of the wrong type, or a missing file - because an old or damaged history is
@@ -44,6 +45,15 @@ export const OWNER_VERBS = new Set(['claim', 'done', 'release']);
 // The two files a run writes into the specification it reads. Hashing them would make every call
 // differ from the one before it, which is the opposite of what the hash is for.
 const RUN_FILES = new Set(['.run.json', '.run.jsonl']);
+
+// The project-level files a run reads outside the specification directory: the rule register every
+// block is judged against and the configuration that decides which files the run reads at all. They
+// change what the next pass has to read exactly as an edit inside the specification does, so they are
+// part of the digest; a project that carries neither hashes what it has.
+const PROJECT_FILES = Object.freeze([
+  ['principles.md'],
+  ['.speclevel', 'config.json'],
+]);
 
 export function isLogged(verb) {
   return !UNLOGGED.has(String(verb));
@@ -128,11 +138,13 @@ function collectFiles(dir, prefix, out) {
 
 /**
  * A stable digest of one specification's files at the moment of the call: paths and contents, sorted,
- * with no timestamp and nothing the run itself writes into that directory. The same tree read twice
- * answers the same value, which is the whole point; an edit anywhere in it answers a different one.
- * A path that is not a directory has no digest, and a caller reads null as "nothing to compare".
+ * with no timestamp and nothing the run itself writes into that directory. When `projectRoot` is given,
+ * the project-level files the run read (`PROJECT_FILES`) are folded in under their project paths, so an
+ * edit to the rule register or the configuration also answers a different digest. The same tree read
+ * twice answers the same value, which is the whole point. A path that is not a directory has no digest,
+ * and a caller reads null as "nothing to compare".
  */
-export function specificationHash(specDir) {
+export function specificationHash(specDir, projectRoot = null) {
   if (typeof specDir !== 'string' || specDir === '') {
     return null;
   }
@@ -157,6 +169,23 @@ export function specificationHash(specDir) {
     digest.update('\u0000');
     digest.update(bytes);
     digest.update('\u0000');
+  }
+  if (typeof projectRoot === 'string' && projectRoot !== '') {
+    for (const parts of PROJECT_FILES) {
+      let bytes;
+      try {
+        if (!statSync(path.join(projectRoot, ...parts)).isFile()) {
+          continue;
+        }
+        bytes = readFileSync(path.join(projectRoot, ...parts));
+      } catch {
+        continue;
+      }
+      digest.update(parts.join('/'));
+      digest.update('\u0000');
+      digest.update(bytes);
+      digest.update('\u0000');
+    }
   }
   return digest.digest('hex').slice(0, 16);
 }

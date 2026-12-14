@@ -51,6 +51,9 @@ function block(number, options = {}) {
   if (!omit.has('outputs')) {
     lines.push(`  - Outputs: ${paths(options.outputs ?? [`out-${number}.js`])}`);
   }
+  if (options.modifies !== undefined) {
+    lines.push(`  - Modifies: ${paths(options.modifies)}`);
+  }
   if (!omit.has('inputs')) {
     lines.push(`  - Inputs: ${paths(options.inputs ?? ['src/findings.js'])}`);
   }
@@ -550,4 +553,29 @@ test('twenty tasks stay quiet and a twenty-first is SPEC_TOO_LARGE', () => {
   assert.equal(loud[0].file, 'tasks.md');
   assert.equal(loud[0].line, null);
   assert.match(loud[0].message, /tasks\.md declares 21 tasks, more than 20/);
+});
+
+// `Modifies:` names the outputs a task changes rather than creates, so a path there that its
+// `Outputs:` line does not carry is a change nobody declared. One warning per task, however many
+// such paths it names.
+test('TASK_MODIFIES_UNKNOWN warns once on a task that changes a path its Outputs line does not name', () => {
+  const text = doc(block(1, { outputs: ['src/a.js'], modifies: ['src/b.js', 'src/c.js'] }));
+  const findings = checkTasks({ text });
+  const found = findings.filter((finding) => finding.code === 'TASK_MODIFIES_UNKNOWN');
+
+  assert.equal(found.length, 1, JSON.stringify(findings));
+  assert.equal(found[0].severity, 'warn');
+  assert.equal(found[0].file, 'tasks.md');
+  assert.equal(found[0].line, taskLines(text)[0]);
+  assert.equal(found[0].message, 'task 1 changes paths its Outputs line does not name: src/b.js, src/c.js');
+});
+
+test('a Modifies: path the Outputs line names produces nothing, and neither does a task without the line', () => {
+  for (const text of [
+    doc(block(1, { outputs: ['src/a.js'], modifies: ['src/a.js'] })),
+    doc(block(1, { outputs: ['src/a.js'] })),
+    doc(block(1, { outputs: ['src/a.js'], modifies: [] })),
+  ]) {
+    assert.deepEqual(outline(checkTasks({ text })), [['TASK_STATUS', null]]);
+  }
 });

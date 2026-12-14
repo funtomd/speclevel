@@ -138,7 +138,7 @@ test('the JSON object carries the contract\'s keys in order for a clean match', 
     assert.equal(result.status, 0);
     const payload = JSON.parse(result.stdout);
     assert.deepEqual(Object.keys(payload), [
-      'event', 'command', 'text', 'verb', 'slug', 'lane', 'line', 'matched', 'inferred', 'question', 'verbs',
+      'event', 'command', 'text', 'verb', 'slug', 'lane', 'line', 'matched', 'inferred', 'question', 'verbs', 'note',
     ]);
     assert.equal(payload.event, 'result');
     assert.equal(payload.command, 'resolve');
@@ -151,6 +151,7 @@ test('the JSON object carries the contract\'s keys in order for a clean match', 
     assert.equal(payload.inferred, true);
     assert.equal(payload.question, null);
     assert.deepEqual(payload.verbs, []);
+    assert.equal(payload.note, null, 'a stored phrase needs no note');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -194,6 +195,57 @@ test('the resolution creates nothing', () => {
       resolve(dir, [text]);
     }
     assert.deepEqual(snapshot(dir), before, 'resolve created or removed a file');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The keyword rule at the command boundary: a wish no stored phrase carries is read for its first
+// intent word, and the printed answer shows both the line and the word that picked it, so an agent
+// can see the inference instead of guessing what happened.
+test('a wish no phrase carries prints the verb, the derived slug and the keyword that picked it', () => {
+  const dir = project();
+  try {
+    const result = resolve(dir, ['fix the broken undo']);
+    assert.equal(result.status, 0);
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout, 'fix undo\nno stored phrase matched; the keyword "broken" picked fix\n');
+
+    const payload = JSON.parse(resolve(dir, ['fix the broken undo', '--json']).stdout);
+    assert.equal(payload.verb, 'fix');
+    assert.equal(payload.slug, 'undo');
+    assert.equal(payload.lane, null);
+    assert.equal(payload.line, 'fix undo');
+    assert.equal(payload.matched, 'broken');
+    assert.equal(payload.question, null);
+    assert.equal(payload.note, 'no stored phrase matched; the keyword "broken" picked fix');
+    assert.equal(payload.inferred, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the keyword rule takes the earlier row when a text carries two intents', () => {
+  const dir = project();
+  try {
+    const result = resolve(dir, ['add a fix for the bug']);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout.split('\n')[0], /^fix [a-z0-9-]+$/);
+    assert.match(result.stdout, /the keyword "bug" picked fix/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a text neither a phrase nor a keyword carries keeps the verb list, the question and exit 0', () => {
+  const dir = project();
+  try {
+    const result = resolve(dir, ['water the plants']);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /no verb matches "water the plants"/);
+    const payload = JSON.parse(resolve(dir, ['water the plants', '--json']).stdout);
+    assert.equal(payload.verb, null);
+    assert.equal(payload.note, null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -483,7 +483,7 @@ export async function main(argv, deps = {}) {
         verb: row.command,
         spec,
         exit: code,
-        hash: specificationHash(specDirOf(rootDir, spec)),
+        hash: specificationHash(specDirOf(rootDir, spec), rootDir),
         owner: historyOwner(row.command, rest, rootDir),
       });
     }

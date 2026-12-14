@@ -13,7 +13,7 @@ import { makeFinding } from '../findings.js';
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-const TASK_CARRIER = /^\s*-\s*(?:Files|Outputs|Inputs):/;
+const TASK_CARRIER = /^\s*-\s*(?:Files|Outputs|Inputs|Modifies):/;
 const SECTION = /^##[ \t]+(.+?)[ \t]*$/;
 
 // The closed extension list of the contract, "What a path-shaped token is".
@@ -143,7 +143,7 @@ function scan(text, options, config) {
 /**
  * Check one whole task block, header line first, as `parseTaskBlock` returns it.
  *
- * The file, output and input lines are carriers and are not scanned; every
+ * The file, output, input and modifies lines are carriers and are not scanned; every
  * other line — the header, the criteria, the metadata lines — is prose. A
  * `PROSE_PATH` is reported once per offending token at the line it sits on.
  *

@@ -1,5 +1,6 @@
 // Evidence and drift checker: a done task whose record is missing, and an open
-// task whose every declared output already exists in the working tree.
+// task whose every declared output already exists in the working tree without the
+// task declaring that it changes rather than creates them.
 //
 // Pure: a parsed task set, an evidence reader and a Tree port in, findings out.
 // The module imports no filesystem module of its own - the reader is the
@@ -75,6 +76,14 @@ function allOutputsExist(tree, outputs) {
   return outputs.length > 0 && outputs.every((output) => existsIn(tree, output));
 }
 
+// A task whose outputs all exist is already implemented only when it creates them. A task that names
+// one of those outputs on `Modifies:` says it changes a file that was already there, which is what a
+// plan that edits existing code looks like, so the existing file proves nothing about the task.
+function changesAnOutput(task, outputs) {
+  const modifies = Array.isArray(task.modifies) ? task.modifies : [];
+  return modifies.length > 0 && outputs.some((output) => modifies.includes(output));
+}
+
 function compareFindings(a, b) {
   if (a.file !== b.file) {
     return a.file < b.file ? -1 : 1;
@@ -132,7 +141,7 @@ export function checkEvidence({ tasks, tree, readEvidence, specDir } = {}) {
 
     if (OPEN_MARKERS.has(task.marker)) {
       const outputs = Array.isArray(task.outputs) ? task.outputs : [];
-      if (allOutputsExist(tree, outputs)) {
+      if (allOutputsExist(tree, outputs) && !changesAnOutput(task, outputs)) {
         findings.push(
           makeFinding(
             'TASK_ALREADY_IMPLEMENTED',

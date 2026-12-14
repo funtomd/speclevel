@@ -131,7 +131,8 @@ path in the prose goes stale the day the work moves.
 
 A block in the heavy suite carries the same rule, so the behaviour a task describes names no file of
 its own. A task that only lists files, or says "make it work", is unfinished: write the behaviour the
-task produces, or leave the task out, and never invent the missing step to fill the block.
+task produces, or leave the task out, and never invent the missing step to fill the block. A task that
+changes an existing file names it on `Modifies:` beside `Outputs:`.
 
 A task states one observable behaviour, is proved by one verification run with one expected result, and
 names at most five paths across its `Files:` and `Outputs:` lines; six to eight is `TASK_TOO_WIDE` and nine

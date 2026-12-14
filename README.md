@@ -167,8 +167,11 @@ A bare `speclevel` prints the usage and one summary line per specification and d
 argument a verb does not accept is a usage error rather than a question; the one place a question is
 allowed is the entry skill, which resolves free text and confirms what it inferred. The `resolve`
 verb is that resolution as a command: it maps free text to one verb through the closed phrase table,
-prints the verb with the slug it derived and the lane it read, and for a text the table does not
-carry it prints the verb list with one question instead of guessing.
+prints the verb with the slug it derived and the lane it read, and, for a text no stored phrase
+carries, reads the first intent word it finds — `bug`, `check`, `review`, `execute`, `close`, `spec`
+and their synonyms — printing that verb, its slug and one line naming the keyword that picked it. A
+text carrying neither a phrase nor a keyword prints the verb list with one question instead of
+guessing.
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered

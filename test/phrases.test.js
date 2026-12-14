@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 
 import {
   deriveSlug,
+  deriveSubjectSlug,
+  keywordRows,
   normalise,
   phraseFamilies,
   phraseTable,
@@ -192,10 +194,12 @@ test('the normalisation cases the contract names', () => {
 });
 
 // A substring that cuts a word is not a phrase occurrence: `rewrite a spec` contains `write a spec`
-// only across the `w`, which is not a word boundary.
+// only across the `w`, which is not a word boundary. The keyword rule then reads the text for what it
+// says, so the assertion is about the phrase and not about a miss.
 test('a phrase that cuts a word does not match', () => {
   const resolution = resolveText('rewrite a spec', { families: phraseFamilies(PHRASES) });
-  assert.equal(resolution.verb, null);
+  assert.notEqual(resolution.matched, 'write a spec', 'a phrase matched across a word boundary');
+  assert.equal(resolution.verb, 'new', 'the keyword `spec` picked the verb instead');
 });
 
 test('the derived slug follows the contract\'s rule', () => {
@@ -225,4 +229,88 @@ test('a matching --slug wins over the derivation, and a bad one falls through to
 
   const bad = resolveText('write a spec for billing', { families, slug: 'Not_A_Slug' });
   assert.equal(bad.slug, 'write-spec-billing');
+});
+
+// The keyword rule: a text no stored phrase carries is read for its first intent word, in the file's
+// order, and the resolution says which word matched. The rows below are the contract's table, one case
+// per row, plus the rows checked before it when a text carries two intents.
+const KEYWORD_CASES = [
+  ['fix the broken undo', 'fix', 'broken'],
+  ['there is a bug in the cart', 'fix', 'bug'],
+  ['a regression in the totals', 'fix', 'regression'],
+  ['fix the totals', 'fix', 'fix'],
+  ['check the wording', 'check', 'check'],
+  ['validate the plan', 'check', 'validate'],
+  ['lint the placeholders', 'check', 'lint'],
+  ['verify the spec is complete', 'check', 'verify the spec'],
+  ['review the ledger', 'review', 'review'],
+  ['execute the wave', 'go', 'execute'],
+  ['carry out the rewrite', 'go', 'carry out'],
+  ['run the tasks', 'go', 'run the tasks'],
+  ['close the release', 'close', 'close'],
+  ['finish the spec', 'close', 'finish the spec'],
+  ['add a feature flag', 'new', 'feature'],
+  ['build the export', 'new', 'build'],
+  ['new shopping cart', 'new', 'new'],
+];
+
+test('every keyword row maps its words to its verb, and says which word matched', () => {
+  for (const [text, verb, word] of KEYWORD_CASES) {
+    const resolution = resolveText(text, { families: phraseFamilies(PHRASES) });
+    assert.equal(resolution.verb, verb, `"${text}" resolved to ${resolution.verb}, not ${verb}`);
+    assert.equal(resolution.matched, word, `"${text}": the matched keyword`);
+    assert.equal(resolution.note, `no stored phrase matched; the keyword "${word}" picked ${verb}`);
+    assert.equal(resolution.lane, null, 'a keyword row names a verb, not a lane');
+    assert.match(resolution.slug, /^[a-z0-9][a-z0-9-]*$/, `"${text}": the derived slug`);
+  }
+});
+
+test('the keyword rows are checked in order, so a text carrying two intents takes the earlier one', () => {
+  // `bug` is the first row and `add` the last, so a text carrying both is a defect.
+  const both = resolveText('add a fix for the bug', { families: phraseFamilies(PHRASES) });
+  assert.equal(both.verb, 'fix');
+  assert.equal(both.matched, 'bug');
+
+  // `check` sits before `spec`, so a text carrying both is the check.
+  const ordered = resolveText('check the spec for drift', { families: phraseFamilies(PHRASES) });
+  assert.equal(ordered.verb, 'check');
+
+  // A stored phrase still wins over the keyword rule: `implement` is the `go` alias, and the keyword
+  // of the same name never reaches the text.
+  const stored = resolveText('implement the queue', { families: phraseFamilies(PHRASES) });
+  assert.equal(stored.verb, 'go');
+  assert.equal(stored.matched, 'implement');
+  assert.equal(stored.note, null, 'a phrase hit carries no keyword note');
+});
+
+test('the keyword slug is derived from the text, not a constant', () => {
+  const resolution = resolveText('fix the broken undo', { families: phraseFamilies(PHRASES) });
+  assert.equal(resolution.verb, 'fix');
+  assert.equal(resolution.slug, 'undo', 'the intent word is set aside and the subject stays');
+  assert.equal(resolution.line, 'fix undo');
+
+  // A text made only of its own intent words falls back to the plain derivation instead of naming
+  // nothing, so the printed line is still one the verb can be run with.
+  assert.equal(deriveSubjectSlug('fix the bug', ['bug', 'broken', 'regression', 'fix']), 'fix-bug');
+  assert.equal(deriveSlug('fix the bug'), 'fix-bug');
+  assert.notEqual(
+    resolveText('fix the export', { families: phraseFamilies(PHRASES) }).slug,
+    resolveText('fix the import', { families: phraseFamilies(PHRASES) }).slug,
+  );
+});
+
+test('a text no phrase and no keyword carries keeps the verb list and one question', () => {
+  const resolution = resolveText('a sentence no row carries', { families: phraseFamilies(PHRASES) });
+  assert.equal(resolution.verb, null);
+  assert.equal(resolution.note, null);
+  assert.match(resolution.question, /no verb matches/);
+});
+
+test('every keyword row names a verb the table carries and at least one word', () => {
+  const rows = keywordRows(PHRASES);
+  assert.ok(rows.length >= 6, 'the keyword rule carries the contract\'s rows');
+  for (const row of rows) {
+    assert.ok(verbCommands().includes(row.verb), `"${row.verb}" is not a verb of the table`);
+    assert.ok(Array.isArray(row.words) && row.words.length > 0, `"${row.verb}" names no word`);
+  }
 });

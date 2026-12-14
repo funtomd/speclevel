@@ -81,5 +81,31 @@
         "\u043f\u0440\u043e\u0432\u0435\u0440\u044c \u0441\u043f\u0435\u043a\u0443"
       ]
     }
+  ],
+  "keywords": [
+    {
+      "verb": "fix",
+      "words": ["bug", "broken", "regression", "fix"]
+    },
+    {
+      "verb": "check",
+      "words": ["check", "validate", "lint", "verify the spec"]
+    },
+    {
+      "verb": "review",
+      "words": ["review"]
+    },
+    {
+      "verb": "go",
+      "words": ["execute", "implement", "carry out", "run the tasks"]
+    },
+    {
+      "verb": "close",
+      "words": ["close", "finish the spec"]
+    },
+    {
+      "verb": "new",
+      "words": ["spec", "feature", "add", "build", "new"]
+    }
   ]
 }

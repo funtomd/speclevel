@@ -268,7 +268,7 @@ function resolveTarget(rootDir, tree, userPath, specsDir) {
 // a different tree - or ran nowhere at all, which a project with no history, an old line without a
 // digest and an unreadable directory all answer the same way.
 function redundantCheckFinding(rootDir, target) {
-  const hash = specificationHash(path.resolve(rootDir, target));
+  const hash = specificationHash(path.resolve(rootDir, target), rootDir);
   if (hash === null) {
     return null;
   }

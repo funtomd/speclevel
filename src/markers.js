@@ -23,7 +23,7 @@ const TASK_LINE = /^- \[([ ~x])\](?:\*)? ([0-9]+)\. (\S.*)$/;
 const OWNER_SUFFIX = /[ \t]*<!--[ \t]*owner:[ \t]*([^<>\s]+)[ \t]*-->[ \t]*$/;
 
 // A block metadata line, indented under the task line.
-const FIELD_LINE = /^\s*-\s*(Files|Outputs|Inputs|_BlockedBy|_Type|_Tests|_Requirements):\s*(.*)$/;
+const FIELD_LINE = /^\s*-\s*(Files|Outputs|Inputs|Modifies|_BlockedBy|_Type|_Tests|_Requirements):\s*(.*)$/;
 
 // The two grammars of the declared blocker: a task number of this plan, and a
 // `<spec>#<task>` id a brief names.
@@ -91,6 +91,31 @@ function tickedPaths(value) {
 // `Outputs:` and `Inputs:` accept the literal word `none` for an empty list.
 function listValue(value) {
   return value.trim().toLowerCase() === 'none' ? [] : tickedPaths(value);
+}
+
+// `Modifies:` names the files a task changes rather than creates, comma-separated. The block's other
+// path lines write every path in backticks, so a list written that way is read first; a plain
+// comma-separated list is read the same way, so an author who leaves the backticks out is still heard.
+// The word `none` declares that the task only creates, which is the same as omitting the line.
+function modifiesValue(value) {
+  const text = value.trim();
+  if (text === '' || text.toLowerCase() === 'none') {
+    return [];
+  }
+  const ticked = tickedPaths(text);
+  if (ticked.length > 0) {
+    return ticked;
+  }
+  const paths = [];
+  const seen = new Set();
+  for (const part of text.split(',')) {
+    const path = part.trim();
+    if (path !== '' && !seen.has(path)) {
+      seen.add(path);
+      paths.push(path);
+    }
+  }
+  return paths;
 }
 
 /**
@@ -176,6 +201,7 @@ function parseFields(blockLines) {
     files: [],
     outputs: [],
     inputs: [],
+    modifies: [],
     blockedBy: { ids: [], malformed: [] },
     type: null,
     tests: null,
@@ -194,6 +220,8 @@ function parseFields(blockLines) {
       fields.outputs = listValue(value);
     } else if (name === 'Inputs') {
       fields.inputs = listValue(value);
+    } else if (name === 'Modifies') {
+      fields.modifies = modifiesValue(value);
     } else if (name === '_BlockedBy') {
       fields.blockedBy = parseBlockedBy(value);
     } else if (name === '_Type') {
@@ -243,10 +271,10 @@ export function parseStateLine(line, lineNumber = null) {
  *
  * The first line must be the task header `- [<marker>][*] <n>. <title>`; a
  * string that does not start with one yields null. When the string carries the
- * block's following lines too, `Files:`, `Outputs:`, `Inputs:`, `_BlockedBy:`,
- * `_Type:`, `_Tests:` and `_Requirements:` are read from them; on a bare header
- * line the lists are empty, `blockedBy` declares nothing and the two enums are
- * null.
+ * block's following lines too, `Files:`, `Outputs:`, `Inputs:`, `Modifies:`,
+ * `_BlockedBy:`, `_Type:`, `_Tests:` and `_Requirements:` are read from them; on a
+ * bare header line the lists are empty, `blockedBy` declares nothing and the two
+ * enums are null.
  *
  * `lineNumber` is the 1-based line the header sits on and is stored as `line`.
  */
@@ -265,6 +293,7 @@ export function parseTaskLine(line, lineNumber = null) {
     files: fields.files,
     outputs: fields.outputs,
     inputs: fields.inputs,
+    modifies: fields.modifies,
     blockedBy: fields.blockedBy,
     type: fields.type,
     tests: fields.tests,
@@ -376,6 +405,7 @@ export function parseTasks(text) {
       files: marker.files,
       outputs: marker.outputs,
       inputs: marker.inputs,
+      modifies: marker.modifies,
       blockedBy: marker.blockedBy,
       type: marker.type,
       tests: marker.tests,

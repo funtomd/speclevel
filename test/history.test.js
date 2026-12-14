@@ -169,3 +169,58 @@ test('init adds the history file to the ignore block', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The digest covers what the pass had to read, not only the specification directory: the project's
+// rule register sits at the root, outside `specs/`, and the configuration decides which files the run
+// reads at all. An edit to either is work for the next pass.
+const PRINCIPLES = [
+  '# Principles',
+  '',
+  '1. **Visible behaviour** - a criterion states what a caller observes.',
+  '   Check: review Does the criterion name an observable effect?',
+  '',
+].join('\n');
+
+test('an edit to principles.md between two checks is a new pass, and the repeat after it warns', () => {
+  const dir = project();
+  try {
+    cli(dir, ['check', 'demo']);
+    writeFileSync(path.join(dir, 'principles.md'), PRINCIPLES);
+    const edited = cli(dir, ['check', 'demo', '--json']);
+    assert.deepEqual(redundantIn(reportOf(edited.stdout)), [], 'the register was new to the second pass');
+
+    const repeat = cli(dir, ['check', 'demo', '--json']);
+    assert.equal(redundantIn(reportOf(repeat.stdout)).length, 1, 'nothing changed between these two passes');
+
+    const hashes = readHistory(dir).map((line) => line.hash);
+    assert.notEqual(hashes[1], hashes[0], 'the edit to the register answers a different digest');
+    assert.equal(hashes[2], hashes[1], 'the pass after it read the same tree');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an edit to the project configuration between two checks is a new pass', () => {
+  const dir = project();
+  try {
+    cli(dir, ['check', 'demo']);
+    writeFileSync(path.join(dir, '.speclevel', 'config.json'), '{"version":1,"specsDir":"specs"}\n');
+    const edited = cli(dir, ['check', 'demo', '--json']);
+    assert.deepEqual(redundantIn(reportOf(edited.stdout)), [], 'the configuration was new to the second pass');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a project carrying no principles.md and no configuration still records a digest', () => {
+  const dir = project();
+  try {
+    assert.equal(cli(dir, ['check', 'demo']).status, 1);
+    const [line] = readHistory(dir);
+    assert.match(String(line.hash), /^[0-9a-f]{16}$/, 'the specification alone hashes');
+    const again = cli(dir, ['check', 'demo', '--json']);
+    assert.equal(redundantIn(reportOf(again.stdout)).length, 1, 'the absent project files do not stop the comparison');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

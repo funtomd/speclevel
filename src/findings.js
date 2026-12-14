@@ -247,6 +247,10 @@ const ERROR_TABLE = [
   // one's read the same tree twice, so that pass could not have found anything new. A warn, because
   // an extra pass is legal and `--strict` is the switch that makes it fail.
   ['RUN_REDUNDANT_CHECK', 'warn'],
+  // From the flow/lastmile branch, appended last because it is the newest code: a task may change a
+  // file that already exists, and `Modifies:` is how it says so, so a path there that the block does
+  // not also claim to write is a task changing a file it never declared an output of.
+  ['TASK_MODIFIES_UNKNOWN', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(
