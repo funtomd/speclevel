@@ -178,7 +178,9 @@ every marker inside it holds a real answer; a marker kept as a reminder is a cri
 Write the `## Source Clauses` table before the first criterion: one row per verbatim clause of
 `source:`, and every clause ends as a criterion id (`1.1`), an `out of scope: "<quote>"` whose words
 appear in the clause and are mirrored in `## Out of Scope`, or a `grill: Q<n>` from `grill.md`. A
-sentence of `source:` no row answers is `SOURCE_CLAUSE_UNCOVERED` at warn.
+sentence of `source:` no row answers is `SOURCE_CLAUSE_UNCOVERED` at warn. The intent template ships
+both tables live - `## Source Clauses` and each requirement's edge matrix - so an author fills their
+rows instead of inventing the headers.
 
 Write one edge matrix for every requirement whose acceptance criteria mutate state, with the header
 `| operation | empty | exhausted | position | repeat | interleave | failure |`: one row per

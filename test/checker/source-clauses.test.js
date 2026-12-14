@@ -83,26 +83,58 @@ test('a non-empty source with no source-clauses table warns on the source line w
 test('a clause that is not a verbatim substring of source warns on the row line', () => {
   const text = intent({
     source: 'The tool prints the answer.',
-    clauses: ['| The tool prints the answer | 1.1 |', '| the tool prints the answer | 1.1 |'],
+    clauses: ['| The tool prints the answer | 1.1 |', '| the tool writes the answer | 1.1 |'],
   });
   const findings = sourceFindings(text);
   assert.equal(findings.length, 1);
-  assert.equal(findings[0].line, lineOf(text, '| the tool prints the answer | 1.1 |'));
+  assert.equal(findings[0].line, lineOf(text, '| the tool writes the answer | 1.1 |'));
   assert.match(findings[0].message, /not a verbatim substring of source/);
 });
 
-test('a sentence no row answers warns on the source line with the first sixty characters', () => {
+test('a clause copied with the source trailing period matches', () => {
+  const text = intent({
+    source: 'The tool prints the answer.',
+    clauses: ['| The tool prints the answer. | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(text), []);
+});
+
+test('a lowercase clause against a capitalised sentence matches', () => {
+  const text = intent({
+    source: 'The tool prints the answer.',
+    clauses: ['| the tool prints the answer | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(text), []);
+});
+
+test('double spaces and dash variants match under normalisation', () => {
+  const text = intent({
+    source: 'The tool \u2014 prints the answer.',
+    clauses: ['| The  tool   -   prints the answer. | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(text), []);
+});
+
+test('a quote-wrapped clause matches', () => {
+  const text = intent({
+    source: 'The tool prints the answer.',
+    clauses: ['| "The tool prints the answer" | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(text), []);
+});
+
+test('a sentence no row answers warns on the source line with its exact text', () => {
   const long = 'The tool prints a very long answer that passes sixty characters when counted altogether.';
   const text = intent({
-    source: `${long} The user chooses a view.`,
-    clauses: ['| The tool prints a very long answer | 1.1 |'],
+    source: `The tool prints the answer. ${long}`,
+    clauses: ['| The tool prints the answer | 1.1 |'],
   });
   const findings = sourceFindings(text);
   assert.equal(findings.length, 1);
   assert.equal(findings[0].line, lineOf(text, 'source:'));
   assert.equal(
     findings[0].message,
-    'source sentence "The user chooses a view..." is not answered by any criterion, out-of-scope entry or grill question',
+    `source sentence "${long.replace(/\.$/, '')}" is not answered by any criterion, out-of-scope entry or grill question`,
   );
 });
 

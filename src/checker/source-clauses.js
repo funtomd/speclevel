@@ -23,6 +23,21 @@ function normalizeSpace(value) {
   return asText(value).replace(/\s+/g, ' ').trim();
 }
 
+// Both sides of every containment test go through this, so a clause copied with the source's
+// trailing punctuation, different case, extra whitespace, dash variant or surrounding quotes still
+// matches the sentence it came from.
+function normalizeClause(value) {
+  return asText(value)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, '')
+    .trim()
+    .replace(/[.,;:!?]+$/, '')
+    .trim()
+    .replace(/[\u2013\u2014\u2212]/g, '-')
+    .toLowerCase();
+}
+
 function splitSentences(source) {
   return normalizeSpace(source)
     .split(/[.!?]\s+/)
@@ -86,7 +101,7 @@ export function checkSourceClauses({ text, file = 'intent.md', criterionIds = []
     return [];
   }
 
-  const source = normalizeSpace(rawSource);
+  const source = normalizeClause(rawSource);
   const sentences = splitSentences(rawSource);
   const sourceLine = fieldLine(sourceText, 'source');
   const rawLines = sourceText.split(/\r?\n/).map((line, index) => ({
@@ -108,14 +123,14 @@ export function checkSourceClauses({ text, file = 'intent.md', criterionIds = []
 
   const knownCriteria = new Set([...criterionIds].map(String));
   const knownQuestions = grillQuestions(grill);
-  const outOfScope = normalizeSpace(
+  const outOfScope = normalizeClause(
     (sectionBody(lines, OUT_OF_SCOPE_HEADING) ?? []).map((line) => line.text).join('\n'),
   );
   const validClauses = [];
 
   for (const row of table.rows) {
     const rawClause = stripTicks(asText(row.cells[0]));
-    const clause = normalizeSpace(rawClause);
+    const clause = normalizeClause(rawClause);
     const answer = asText(row.cells[1]).replace(/`/g, '').trim();
     let rowValid = true;
 
@@ -153,7 +168,7 @@ export function checkSourceClauses({ text, file = 'intent.md', criterionIds = []
       const outOfScopeMatch = OUT_OF_SCOPE_ANSWER.exec(answer);
       const grillMatch = GRILL_ANSWER.exec(answer);
       if (outOfScopeMatch !== null) {
-        const quote = normalizeSpace(outOfScopeMatch[1]);
+        const quote = normalizeClause(outOfScopeMatch[1]);
         if (quote === '' || clause === '' || !clause.includes(quote)) {
           findings.push(makeFinding(
             'SOURCE_CLAUSE_UNCOVERED',
@@ -199,14 +214,15 @@ export function checkSourceClauses({ text, file = 'intent.md', criterionIds = []
   }
 
   for (const sentence of sentences) {
-    if (validClauses.some((clause) => sentence.includes(clause))) {
+    const normalizedSentence = normalizeClause(sentence);
+    if (validClauses.some((clause) => normalizedSentence.includes(clause))) {
       continue;
     }
     findings.push(makeFinding(
       'SOURCE_CLAUSE_UNCOVERED',
       file,
       sourceLine,
-      `source sentence "${sentence.slice(0, 60)}..." is not answered by any criterion, out-of-scope entry or grill question`,
+      `source sentence "${sentence}" is not answered by any criterion, out-of-scope entry or grill question`,
     ));
   }
 
