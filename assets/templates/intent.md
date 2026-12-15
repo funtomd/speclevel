@@ -73,8 +73,11 @@ Every requirement whose acceptance criteria contain a mutating verb (`add`, `rem
 `update`, `change`, `set`, `toggle`, `undo`, `redo`, `restore`, `move`, `reset`, `clear`, `filter`,
 `sort`, `create`, `write`, `save`, `select`, or a form of one) carries its edge matrix, including a
 requirement about preserved existing behaviour; check every requirement before running `author`. UI
-and control requirements and preserved-behaviour requirements are not exempt. A source clause that
-contains a pipe writes `\|` inside its table cell. -->
+and control requirements and preserved-behaviour requirements are not exempt. Under
+`#### Acceptance Criteria`, each criterion is a markdown numbered list item (`1. WHEN ...`,
+`2. ...`): the checker derives its id (`1.1`, `1.2`) from the requirement number and list position,
+so never prefix a criterion line with its id (`1.1`); `## Source Clauses` answers use those derived
+ids. A source clause that contains a pipe writes `\|` inside its table cell. -->
 
 
 ## Scope

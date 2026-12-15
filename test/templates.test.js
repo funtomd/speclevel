@@ -440,6 +440,10 @@ cases("the shipped templates avoid the first-draft fix-round pitfalls (+5)", {
       flat.includes('UI and control requirements and preserved-behaviour requirements are not exempt.'),
       'UI and control requirements are not exempt from the edge matrix',
     );
+    assert.ok(
+      flat.includes('Under `#### Acceptance Criteria`, each criterion is a markdown numbered list item (`1. WHEN ...`, `2. ...`): the checker derives its id (`1.1`, `1.2`) from the requirement number and list position, so never prefix a criterion line with its id (`1.1`); `## Source Clauses` answers use those derived ids.'),
+      'the acceptance criteria guidance requires numbered list items and forbids id-prefixed criteria',
+    );
   },
   "the architecture template names the bound or check carrier beside a data-model enumeration": () => {
     const text = read(path.join(TEMPLATES, 'architecture.md'));
