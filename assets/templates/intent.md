@@ -51,10 +51,9 @@ New behaviour is additive: an existing exported signal, method, function or fiel
 semantics, order and return shape unless the source sentence explicitly asks to change it; prefer a
 new field, method or computed (for example `orderedItems`) over redefining the existing collection.
 For each existing exported symbol the change touches, state it in the contract or architecture and
-carry one preservation criterion with its own check (existing callers keep working unchanged).
-A universal word in a criterion or cell - `all`, `every`, `each`, `any`, `unchanged`, `still` - names
-its values in backticks so the existing set rules can check it; prefer naming the exact value over
-`all`.
+carry one preservation criterion: existing callers keep working unchanged — cite the existing test
+that already guards it; add one regression assertion only where none exists; never a duplicate copy
+test.
 When the source names a user-visible control, add one compact table under the requirement, one row
 per control, each row naming its proof; no table is required for a UI line or cosmetic detail that
 names no control:

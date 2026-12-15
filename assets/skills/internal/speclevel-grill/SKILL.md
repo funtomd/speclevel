@@ -120,13 +120,9 @@ exceeded the bound. Split the round, or drop the question it names, and ask agai
 
 When the source names an action a user performs - "lets an existing task's priority be changed", "the
 user chooses a view" - the recommended answer is the inclusive one: name the control (element, label,
-default, reset) and record it as a criterion. A recommended answer, or an `out of scope:` entry, that
-removes or redefines a behaviour the source sentence names is forbidden: a question touching a source
-clause takes the recommendation that preserves every source clause, and its `**Change.**` paragraph
-quotes the source clause it interprets or limits. In an autonomous run (owner unavailable) a source
-obligation is never dropped as a "default": when the source names a user-visible action or control,
-the recommendation covers it. A non-goal may exclude a user-visible control only with a grill
-question that quotes the source clause.
+default, reset) and record it as a criterion. A recommendation must preserve every source clause; an
+exclusion quotes the clause it limits. A non-goal may exclude a user-visible control only with a
+grill question that quotes the source clause.
 
 ## Where the round is written
 
