@@ -22,6 +22,7 @@ import { runAuthoringEngine as defaultAuthoringEngine } from '../orchestration/f
 import { runExecutionEngine as defaultExecutionEngine } from '../orchestration/flow-execution.js';
 import {
   createEventLog, createRunId, formatLiveLine, formatOutcomeLine, resultObject,
+  transition as runTransition,
 } from '../orchestration/flow-events.js';
 import { receipt } from '../orchestration/guards.js';
 import { NAME_PATTERN } from './new.js';
@@ -227,24 +228,6 @@ function createCliPort(root, specsDirFlag) {
   };
 }
 
-function readLogLines(file) {
-  if (!existsSync(file)) {
-    return [];
-  }
-  const lines = [];
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-    if (line.trim() === '') {
-      continue;
-    }
-    try {
-      lines.push(JSON.parse(line));
-    } catch {
-      // skip an unparsable line
-    }
-  }
-  return lines;
-}
-
 function taskSummary(specDirAbs) {
   const file = path.join(specDirAbs, 'tasks.md');
   if (!existsSync(file)) {
@@ -322,7 +305,29 @@ export async function run(name, argv, globals = {}) {
 
   const runId = createRunId();
   const log = createEventLog({ projectRoot, runId });
-  log.append({ event: 'flow_started', spec: slug });
+  // Text mode prints each guard line the moment it is written; JSON mode stays silent until the result.
+  const events = json ? log : {
+    runId: log.runId,
+    path: log.path,
+    events: log.events,
+    append(fields) {
+      const written = log.append(fields);
+      if (fields?.event === 'guard') {
+        out(`${formatLiveLine({
+          step: fields.step,
+          role: fields.role,
+          durationMs: fields.durationMs,
+          guard: { ok: fields.ok === true, checks: fields.checks },
+          session: fields.session,
+        })}\n`);
+      }
+      return written;
+    },
+    transition(input) {
+      return runTransition(events, input);
+    },
+  };
+  events.append({ event: 'flow_started', spec: slug });
 
   const cli = typeof deps.cli === 'function' ? deps.cli : createCliPort(projectRoot, parsed.specsDir);
   const authoringEngine = typeof deps.runAuthoringEngine === 'function' ? deps.runAuthoringEngine : defaultAuthoringEngine;
@@ -334,13 +339,13 @@ export async function run(name, argv, globals = {}) {
     specsDir,
     specDir: specDirAbs,
     lane,
-    config: orchestration,
+    config: { ...orchestration, stages: projectConfig.stages },
     runId,
     cli,
     runRole: deps.runRole,
     runCommand: deps.runCommand,
     guards: deps.guards,
-    events: log,
+    events,
     git: deps.git,
     branch,
     orchestrationPath: parsed.orchestration,
@@ -357,7 +362,7 @@ export async function run(name, argv, globals = {}) {
       reason = 'superseded';
     }
   } else {
-    log.append({
+    events.append({
       event: 'guard',
       step: 'config',
       ok: true,
@@ -380,14 +385,14 @@ export async function run(name, argv, globals = {}) {
         { id: 'source-present', ok: typeof source === 'string' && source.trim() !== '' },
         { id: 'spec-created', ok: createdOk },
       ]);
-      const transition = log.transition({
+      const createdTransition = events.transition({
         step: 'create',
         guard,
         event: 'spec_created',
         durationMs: Date.now() - started,
         details: { spec: slug },
       });
-      if (!transition.ok) {
+      if (!createdTransition.ok) {
         outcome = 'blocked';
         reason = `create:${failedIds(guard).join(',')}`;
       } else {
@@ -448,7 +453,7 @@ export async function run(name, argv, globals = {}) {
     }
   }
 
-  log.append({
+  events.append({
     event: 'flow_finished',
     outcome,
     ...(reason !== undefined ? { reason } : {}),
@@ -460,18 +465,6 @@ export async function run(name, argv, globals = {}) {
       runId, spec: slug, outcome, reason, next, tasks, events: log.events,
     }))}\n`);
   } else {
-    for (const entry of readLogLines(log.path)) {
-      if (entry.event !== 'guard') {
-        continue;
-      }
-      out(`${formatLiveLine({
-        step: entry.step,
-        role: entry.role,
-        durationMs: entry.durationMs,
-        guard: { ok: entry.ok === true, checks: entry.checks },
-        session: entry.session,
-      })}\n`);
-    }
     out(`${formatOutcomeLine({
       outcome,
       spec: slug,
