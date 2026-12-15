@@ -59,6 +59,7 @@ flowchart TD
 | [07-reading-and-gates.md](07-reading-and-gates.md) | How to ask where the work stands, what `check` runs, and what gates a merge. |
 | [08-gates-and-enforcement.md](08-gates-and-enforcement.md) | Every pre-work lock, its code, what stays procedural, and the pattern two widely used spec-driven kits follow. |
 | [09-stage-walk.md](09-stage-walk.md) | How a specification is gated one stage at a time: each stage checked mechanically and recorded in order, a human gate at `requirements` (or every stage under walk), and the start gate. |
+| [10-orchestration.md](10-orchestration.md) | How `run` drives ready tasks through configured runner adapters: the config schema, the runner contract and env/result, preflight, events and safety rules. |
 
 ## Conventions
 

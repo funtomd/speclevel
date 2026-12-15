@@ -570,6 +570,20 @@ cases("a requires cycle is reported where the edge closes it, as requires-cycle 
 
 
 
+test('plan writeSet, parallelSafe, conflictGroup and evidence commitPaths are typed', () => {
+  const plan = fixture('plan.valid.json');
+  assert.equal(validate('plan', { ...plan, tasks: [{ ...plan.tasks[0], writeSet: [1] }] }).path, 'tasks[0].writeSet[0]');
+  assert.equal(validate('plan', { ...plan, tasks: [{ ...plan.tasks[0], parallelSafe: 'yes' }] }).path, 'tasks[0].parallelSafe');
+  assert.equal(validate('plan', { ...plan, tasks: [{ ...plan.tasks[0], conflictGroup: 1 }] }).path, 'tasks[0].conflictGroup');
+  const { writeSet, ...withoutWriteSet } = plan.tasks[0];
+  assert.equal(validate('plan', { ...plan, tasks: [withoutWriteSet] }).path, 'tasks[0].writeSet');
+  assert.equal(writeSet.length, 1);
+
+  const evidence = fixture('evidence.valid.json');
+  assert.deepEqual(validate('evidence', evidence), { ok: true });
+  assert.equal(validate('evidence', { ...evidence, commitPaths: [1] }).path, 'commitPaths[0]');
+});
+
 test('a lane name that matches no parsed file is unresolved, never created', () => {
   const files = { heavy: parseLane(laneText(), 'heavy.yaml').lane };
 

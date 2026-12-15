@@ -572,7 +572,7 @@ cases("plan demo prints the wave and the next task (+2)", {
 // actually changed; `done` closes the marker and drops the owner comment.
 cases("done demo 1 closes the marker and fills the evidence files (+2)", {
   "done demo 1 closes the marker and fills the evidence files": () => {
-  write(dir, 'src/demo.js', 'export const answer = 42;\n');
+  write(dir, 'src/example.js', 'export const answer = 42;\n');
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'work on demo']);
   workCommit = git(dir, ['rev-parse', 'HEAD']);
@@ -588,7 +588,7 @@ cases("done demo 1 closes the marker and fills the evidence files (+2)", {
   assert.ok(Array.isArray(evidence.files), 'files must be a list');
   // The work the task produced, never the specification's own bookkeeping: the marker and the
   // evidence file are not changed paths.
-  assert.deepEqual(evidence.files, ['src/demo.js']);
+  assert.deepEqual(evidence.files, ['src/example.js']);
   assert.match(evidence.doneAt, /^\d{4}-\d{2}-\d{2}T/);
 },
   "ship demo refuses a specification that was never closed": () => {

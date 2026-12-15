@@ -161,7 +161,7 @@ export const SCHEMAS = Object.freeze({
         type: 'array',
         items: {
           type: 'object',
-          required: ['number', 'title', 'wave', 'state', 'blockedBy', 'blockedByOpen'],
+          required: ['number', 'title', 'wave', 'state', 'blockedBy', 'blockedByOpen', 'writeSet', 'parallelSafe', 'conflictGroup'],
           keys: {
             number: 'integer',
             title: 'string',
@@ -169,6 +169,15 @@ export const SCHEMAS = Object.freeze({
             state: 'string',
             blockedBy: { type: 'array', items: 'integer' },
             blockedByOpen: { type: 'array', items: 'integer' },
+            // Sorted, normalised paths from the task's `Files:`, `Outputs:` and `Modifies:` lines;
+            // a directory keeps its trailing slash so it covers paths beneath it.
+            writeSet: 'string[]',
+            // False when the write set contains a shared/generated conflict path or overlaps
+            // another task that is not done.
+            parallelSafe: 'boolean',
+            // Sorted, comma-joined task numbers of the connected component of tasks sharing paths
+            // (a task with no conflicts gets its own number as a string).
+            conflictGroup: 'string',
           },
           closed: { state: PLAN_STATES },
         },
@@ -294,6 +303,8 @@ export const SCHEMAS = Object.freeze({
       claimCommit: 'string/null',
       doneAt: 'string/null',
       files: 'string[]',
+      // Full changed-path list found at done; optional for records written before the field existed.
+      commitPaths: 'string[]',
       // The task's history, optional because a record written before the field existed still reads;
       // the newest five only, so the file does not grow with every release.
       attempts: {

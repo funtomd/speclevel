@@ -84,7 +84,13 @@ const DATA_FILES = Object.freeze([
 // duplicated marker is refused: the editors of this file must never guess which user lines to delete.
 const IGNORE_START = '# speclevel: start';
 const IGNORE_END = '# speclevel: end';
-const IGNORE_PATTERNS = Object.freeze(['specs/*/.run.json', 'specs/*/.run.jsonl', '.speclevel/history.jsonl']);
+const IGNORE_PATTERNS = Object.freeze([
+  'specs/*/.run.json',
+  'specs/*/.run.jsonl',
+  '.speclevel/history.jsonl',
+  '.speclevel/runs/',
+  '.speclevel/orchestration.json',
+]);
 
 // The kinds a target can carry, and what each one means for an existing file that differs from the
 // plan. A skill, a command file and an agent are owned: this tool writes them whole, so a different

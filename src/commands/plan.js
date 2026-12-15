@@ -46,6 +46,7 @@ import { readText } from '../fs-utils.js';
 import { parseBlockedBy, parseTasks } from '../markers.js';
 import { assertValid } from '../schema.js';
 import { createTree } from '../tree.js';
+import { writeSetFacts } from '../write-set.js';
 import { NAME_PATTERN, holdsArtifact } from './new.js';
 
 // The marker that says the work is finished, and the one that says the work is not started.
@@ -420,6 +421,9 @@ function driftedTasks(tasks, tree, specDir) {
 }
 
 // The payload shape `src/schema.js` declares: integers inside `tasks`, decimal strings beside them.
+// `writeSet` is the sorted normalised union of Files/Outputs/Modifies; `parallelSafe` is false when
+// the write set overlaps another not-done task or contains a shared/generated path; `conflictGroup`
+// is the sorted comma-joined task numbers of the connected component of tasks sharing paths.
 function toWire(row) {
   return {
     number: Number(row.number),
@@ -428,6 +432,9 @@ function toWire(row) {
     state: row.state,
     blockedBy: row.blockedBy.map((number) => Number(number)),
     blockedByOpen: row.blockedByOpen.map((number) => Number(number)),
+    writeSet: row.writeSet,
+    parallelSafe: row.parallelSafe,
+    conflictGroup: row.conflictGroup,
   };
 }
 
@@ -508,10 +515,12 @@ export async function run(name, argv, globals = {}) {
     // The light lane's declared set reaches the union through the same reader the shared plan takes.
     const declared = light ? briefBlockedBy(briefText, specName, tasks, waves) : null;
     const { waveOf, setOf } = makeBlockedBy(waves, after, tasks.items, declared);
+    const facts = writeSetFacts(tasks);
 
     rows = tasks.order.map((number) => {
       const task = tasks.items.get(number);
       const blockedBy = [...setOf(number)].sort(ascending);
+      const fact = facts.get(number);
       return {
         number,
         title: task.title,
@@ -519,6 +528,9 @@ export async function run(name, argv, globals = {}) {
         state: light ? markerState(task) : stateOf(blockedBy, tasks.items, task.marker),
         blockedBy,
         blockedByOpen: openBlockers(blockedBy, tasks.items, light),
+        writeSet: fact.writeSet,
+        parallelSafe: fact.parallelSafe,
+        conflictGroup: fact.conflictGroup,
       };
     });
 

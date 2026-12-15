@@ -5,6 +5,7 @@
 // 2 on any failure. stdout is captured; stderr is kept out of the caller's stdout.
 
 import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 
 // Minimal local error class: src/exit.js does not exist in this worktree's base,
 // so the shape is declared here and exported as `GitError` for a later wave.
@@ -60,6 +61,26 @@ export function resolveRef(ref, cwd) {
   }
 }
 
+// The repository's git directory, absolute. A linked worktree's `.git` is a file pointing at the
+// real gitdir, so `git rev-parse --git-dir` is the only reliable answer; a plain checkout falls back
+// to `<cwd>/.git` when git is unavailable.
+export function gitDir(cwd) {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--git-dir'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    }).trim();
+    if (out !== '') {
+      return path.resolve(cwd, out);
+    }
+  } catch {
+    // fall back to the plain checkout layout
+  }
+  return path.join(cwd, '.git');
+}
+
 // One git config value, or '' when it is unset or git is unavailable. A read the caller treats as
 // optional must not turn a machine without git into a failure.
 export function configValue(key, cwd) {
@@ -104,6 +125,47 @@ export function commitOnly(paths, message, cwd) {
 // Repository-relative paths changed since `ref`.
 export function changedSince(ref, cwd) {
   return toLines(run(['diff', '--name-only', ref], cwd));
+}
+
+// Repository-relative paths that differ between two commits.
+export function changedBetween(from, to, cwd) {
+  return toLines(run(['diff', '--name-only', from, to], cwd));
+}
+
+// The checked-out branch name, or null on a detached HEAD or outside a repository.
+export function currentBranch(cwd) {
+  try {
+    const name = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    }).trim();
+    return name === '' ? null : name;
+  } catch {
+    return null;
+  }
+}
+
+// True when `ancestor` is an ancestor of `descendant` (or equal to it).
+export function isAncestor(ancestor, descendant, cwd) {
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], {
+      cwd,
+      stdio: ['ignore', 'ignore', 'ignore'],
+      windowsHide: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Number of commits in `from..to`.
+export function countCommitsBetween(from, to, cwd) {
+  const out = run(['rev-list', '--count', `${from}..${to}`], cwd).trim();
+  const count = Number.parseInt(out, 10);
+  return Number.isFinite(count) ? count : 0;
 }
 
 // Repository-relative files git does not track and the ignore rules do not hide. `ls-files --others`

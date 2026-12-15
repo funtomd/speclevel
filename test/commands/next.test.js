@@ -252,6 +252,9 @@ cases("next answers the same task the plan hands out (+2)", {
         assert.equal(answered.wave, row.wave);
         assert.equal(answered.title, row.title);
         assert.deepEqual(answered.blockedByOpen, []);
+        assert.deepEqual(answered.writeSet, row.writeSet);
+        assert.equal(answered.parallelSafe, row.parallelSafe);
+        assert.equal(answered.conflictGroup, row.conflictGroup);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -275,6 +278,9 @@ cases("next answers the same task the plan hands out (+2)", {
       title: null,
       wave: null,
       blockedByOpen: [],
+      writeSet: [],
+      parallelSafe: true,
+      conflictGroup: null,
       skill: null,
     });
   } finally {
