@@ -80,8 +80,8 @@ specification — the batch is claimed directly.
 flowchart TD
   PL["plan spec --json"] --> N{"next is null?"}
   N -->|"yes"| END["Stop the run and report it"]
-  N -->|"no"| PRE["Preflight: files exist, the reviewed date is recent"]
-  PRE -->|"a file is missing"| D1["D_PREFLIGHT_MISSING_FILE: nothing is claimed"]
+  N -->|"no"| PRE["Preflight: read inputs exist, the reviewed date is recent"]
+  PRE -->|"an input is missing"| D1["D_PREFLIGHT_MISSING_FILE: nothing is claimed"]
   PRE -->|"a bug brief has no failing command in its Diagnosis block"| D2["E_DIAGNOSIS_MISSING: nothing is claimed"]
   PRE --> OK["claim spec TASK --owner ID"]
   OK --> M{"The task is [M]?"}
@@ -112,7 +112,9 @@ status is still `in-progress`, and `close` is what clears that finding.
 `close <spec> --self-review --reason "<why>"` records the reason when no second reviewer exists. A
 claim refuses a specification whose status is `draft`,
 `grilled` or `approved` — earlier than `in-progress` (`E_NOT_STARTED`): a task cannot be claimed before
-a branch is recorded, in both lanes. Preflight stops only on a missing file: a source that changed
+a branch is recorded, in both lanes. Preflight stops only on a missing read input: every path on the
+task's `Inputs:` and every existing `Files:` path it modifies must exist before claim, while a path
+the task will create on `Outputs:` is expected not to exist yet. A source that changed
 since the review (`D_PREFLIGHT_STALE_SOURCE`) and a specification older than fourteen days
 (`D_PREFLIGHT_STALE_SPEC`) are warnings the run carries forward and repeats in its report.
 

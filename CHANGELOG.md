@@ -35,6 +35,11 @@ Notable changes to speclevel, newest first. Versions follow `package.json`.
   a criterion names, including an existing code in a preservation criterion, must appear in a
   contract's `## Errors` table with its order and exit.
 - Test-title fragment matching accepts an escaped quote (`item\'s` matches `item's`).
+- Task path lines (`Files:`, `Outputs:`, `Inputs:`, `Modifies:`) accept backticked paths (preferred)
+  or the same bare comma-separated list; `none` (or empty) declares an empty list.
+- `source-clauses` normalization removes trailing punctuation before quote stripping and strips only
+  a matching surrounding quote/backtick pair, so a sentence ending in inline code keeps its closing
+  backtick (``default `normal`.``); escaped `\|` resolves inside backticks too.
 
 ### Skills and templates
 - Grill: a recommendation must preserve every source clause; an exclusion quotes the clause it limits.
@@ -52,6 +57,11 @@ Notable changes to speclevel, newest first. Versions follow `package.json`.
 - Author skill: carries these first-pass pitfalls plus `--source-file <path>` as the documented form
   for quoted or JSON requests; source-clause answers are criterion ids (`1.1`), never requirement
   numbers; mutating-verb edge matrices include UI/control and preserved-behaviour requirements.
+- Heavy acceptance criteria under `#### Acceptance Criteria` are markdown numbered list items
+  (`1. ...`, `2. ...`); ids (`1.1`, `1.2`) are derived and never written as a prefix, and
+  source-clause answers use those derived ids.
+- Execute skill preflight: only read inputs (`Inputs:` and modified existing `Files:`) must exist
+  before claim; paths a task will create on `Outputs:` are expected not to exist yet.
 - Author: the `## Source Clauses` table answers every clause with the criteria that cover it; new
   behaviour is additive — an existing exported signal, method, function or field keeps its semantics,
   order and return shape unless the source sentence explicitly asks to change it; prefer a new field,

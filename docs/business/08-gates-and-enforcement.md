@@ -82,7 +82,10 @@ prefixed `specs/<slug>/contracts/<domain>.md` is accepted and normalized), while
 is a repository-root path; a criterion that names an `E_` code in its body needs its boundaries table
 (`BOUNDARY_UNSTATED`), a code only inside a `(check: ...)` or `(observable: ...)` proof does not, and
 every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and
-exit.
+exit. Task path lines (`Files:`, `Outputs:`, `Inputs:`, `Modifies:`) accept backticked paths
+(preferred) or a bare comma-separated list (`none` is empty); preflight requires each read input —
+paths on `Inputs:` and existing `Files:` the task modifies — to exist before claim, while paths a
+task will create on `Outputs:` are expected not to exist yet.
 
 | Still procedural | Why |
 | --- | --- |

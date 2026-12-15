@@ -93,7 +93,12 @@ names must appear in a contract's `## Errors` table with its order and exit. In 
 the `## Contracts` section names `contracts/<domain>.md` relative to the specification directory; the
 `specs/<slug>/contracts/<domain>.md` spelling is accepted and normalized, while `(bound: <path>)`
 paths are repository-root paths. A pipe in a source-clause table cell is written `\|`, inside or
-outside backticks.
+outside backticks; clause matching removes trailing punctuation before quotes and strips only a
+matching surrounding quote/backtick pair, so a sentence ending in inline code (``default `normal`.``)
+keeps its closing backtick. Heavy acceptance criteria under `#### Acceptance Criteria` are numbered
+list items (`1. ...`, `2. ...`); their ids (`1.1`, `1.2`) are derived, never written as a prefix, and
+source-clause answers use them. Task path lines (`Files:`, `Outputs:`, `Inputs:`, `Modifies:`) accept
+backticked paths (preferred) or a bare comma-separated list, with `none` meaning an empty list.
 
 ## 7.3 The merge gate
 
