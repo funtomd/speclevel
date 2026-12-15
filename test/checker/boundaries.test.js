@@ -124,6 +124,17 @@ test('after takes only the closed vocabulary, optionally with its target', () =>
   assert.match(findings[0].message, /after "deletes the row" is not/);
 });
 
+test('after accepts defaults to <value> and defaults <value> beside the four words', () => {
+  for (const after of ['defaults to normal', 'defaults normal']) {
+    const table = VALID_TABLE.map((line) => line.replace('resets to normal', after));
+    assert.deepEqual(boundaryFindings(intentWith(table)), []);
+  }
+  const bare = VALID_TABLE.map((line) => line.replace('resets to normal', 'defaults to'));
+  const findings = boundaryFindings(intentWith(bare));
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /after "defaults to" is not/);
+});
+
 test('every refusal must exist in the owning contract Errors table', () => {
   const bad = VALID_TABLE.map((line) => line.replace('E_INVALID_PRIORITY', 'E_GHOST'));
   const findings = boundaryFindings(intentWith(bad));

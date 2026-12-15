@@ -75,6 +75,34 @@ cases("a frozen claim fires once at its paragraph start and a span silences it (
 
 
 
+test('a claim whose values are anchored by a carrier paragraph of the same artifact passes', () => {
+  const anchored = [
+    'The priority is a closed set of `low`, `normal` and `high`.',
+    '',
+    'Priority accepts `low`, `normal` and `high` (bound: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(run(anchored), []);
+
+  const checked = [
+    'The priority is a closed set of `low`, `normal` and `high`.',
+    '',
+    'Priority accepts `low`, `normal` and `high` (check: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(run(checked), []);
+});
+
+test('a claim stays unbound when its values are not anchored anywhere in the artifact', () => {
+  const unanchored = 'The priority is a closed set of `low`, `normal` and `high`.\n';
+  assert.deepEqual(marks(run(unanchored)), ['CLAIM_UNBOUND@1']);
+
+  const otherValues = [
+    'The priority is a closed set of `low`, `normal` and `high`.',
+    '',
+    'Priority accepts `alpha` and `beta` (bound: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(marks(run(otherValues)), ['CLAIM_UNBOUND@1']);
+});
+
 cases("a placeholder declares nothing and a record is never read (+2)", {
   "a placeholder declares nothing and a record is never read": () => {
   const placeholder = 'A sentence about the grammar carries (bound: <path>) and the set of `a` and `b`.';
