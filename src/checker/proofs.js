@@ -1,7 +1,7 @@
 // Proof resolution: every proof token a specification or a table cell names must resolve to an
-// existing test file and fragment, an observable, or a non-empty command. A bare criterion id is
-// never a proof for a table cell; in a criterion it chains to that criterion's own proof with cycle
-// protection.
+// existing test file and fragment, an observable, or a non-empty command. A bare criterion id in a
+// criterion or a table cell chains to that criterion's own proof with cycle protection, and the
+// chain must end in a concrete proof, an observable or a command.
 
 import { makeFinding } from '../findings.js';
 import { resolvePath } from './forward.js';
@@ -190,11 +190,12 @@ export function criteriaMapFrom(requirements) {
 }
 
 /**
- * Validate every proof token in a table cell. A bare criterion id is rejected here even when that
- * criterion exists: the cell must carry its own concrete check or a non-empty observable. Returns
- * one message per unresolved token.
+ * Validate every proof token in a table cell. A bare criterion id is followed through
+ * `resolveCriterionRef` until a concrete test proof, an observable or a command is reached; an
+ * unknown id, a cycle or a chain ending in a missing file or fragment is unresolved. Returns one
+ * message per unresolved token.
  */
-export function validateCellProofs(text, { tree = null, tasks = null } = {}) {
+export function validateCellProofs(text, { tree = null, tasks = null, criteriaById = new Map() } = {}) {
   const problems = [];
   for (const token of proofTokensIn(text)) {
     if (token.kind === 'observable') {
@@ -209,10 +210,10 @@ export function validateCellProofs(text, { tree = null, tasks = null } = {}) {
       continue;
     }
     if (target.criterion !== undefined) {
-      problems.push(
-        `names criterion ${target.criterion}, not a proof for this cell; `
-        + 'write (check: <path> > <fragment>) or (observable: <text>)',
-      );
+      const resolved = resolveCriterionRef(target.criterion, { criteriaById, tree, tasks });
+      if (!resolved.ok) {
+        problems.push(`criterion ${target.criterion} does not resolve: ${resolved.reason}`);
+      }
       continue;
     }
     if (target.command !== undefined) {
