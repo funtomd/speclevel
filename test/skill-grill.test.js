@@ -82,6 +82,13 @@ cases("the skill exists, names itself, is internal and is long enough to be a sk
   assert.match(skill, /The recommended answer comes first/);
   assert.match(skill, /the log's own check needs\s+three answered questions/);
 },
+  "a recommendation never narrows the source and its Change quotes the clause": () => {
+  assert.match(skill, /A recommended answer, or an `out of scope:` entry, that\s+removes or redefines a behaviour the source sentence names is forbidden/);
+  assert.match(skill, /recommendation that preserves every source clause/);
+  assert.match(skill, /`\*\*Change\.\*\*` paragraph\s+quotes the source clause it interprets or limits/);
+  assert.match(skill, /never dropped as a "default"/);
+  assert.match(skill, /when the source names a user-visible action or control,\s+the recommendation covers it/);
+},
 });
 
 

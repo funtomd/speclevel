@@ -46,6 +46,17 @@ operation, each edge cell either `n/a` or a short behaviour with its proof:
 | operation | empty | exhausted | position | repeat | interleave | failure |
 | --- | --- | --- | --- | --- | --- | --- |
 | undo() | n/a | n/a | restores the middle row (check: `test/undo.test.js` > restores the middle row) | n/a | n/a | n/a |
+
+When the work changes an existing exported function, API or contract, add one acceptance criterion
+that existing callers keep working unchanged, naming its check (for the `items()` ordering class).
+When a requirement adds or changes a user-visible control, add one compact table under it, one row
+per control, each row naming its proof:
+
+| control | label | states | placement | default |
+| --- | --- | --- | --- | --- |
+| priority picker | Priority | disabled / enabled / error | add form, below text | normal (check: `test/add.test.js` > default priority is normal) |
+
+Only a requirement that adds or changes a control carries that table.
 -->
 
 # Intent: {{name}}
@@ -66,11 +77,13 @@ Say where that work is tracked instead.
 - The neighbouring work this specification does not attempt, and where it lives.
 -->
 
-<!-- Every requirement that consumes an input carries a boundaries table, one row per input:
+<!-- Every requirement that consumes an input carries a boundaries table, one row per input. Treat
+`omitted` and an explicit `undefined` as two inputs, each with its own row stating what it does:
 
 | input | normalize | refusals (in order) | after |
 | --- | --- | --- | --- |
 | priority | exact: low / normal / high | E_INVALID_PRIORITY | resets to normal |
+| add(text, undefined) | trim | none | resets to normal |
 
 `normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is one of
 `resets`, `keeps`, `navigates`, `unchanged`, optionally followed by its target; every refusal names a

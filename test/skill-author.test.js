@@ -146,6 +146,7 @@ cases("the subsets are documented as a narrowing tool, and each mode shows one w
   assert.match(text, /speclevel author <slug> --file <path>/);
   assert.match(text, /check --stage <name> .* records the stage at `agent` in the same call|check --stage <name>` run that reports no critical records the stage at `agent` in the same\s+call/);
   assert.match(text, /repeat only if a critical remains/);
+  assert.match(text, /The table answers every\s+clause with the criteria that cover it, never with a silent default/);
 },
 });
 
