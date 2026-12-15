@@ -14,9 +14,30 @@ Notable changes to speclevel, newest first. Versions follow `package.json`.
   fragment (warn in authoring `check`, critical in `close` and `check --gate` regardless of `evidence:
   optional`); the direct criterion codes (`INTENT_CHECK_UNNAMED`, `INTENT_CHECK_FILE_MISSING`,
   `INTENT_CHECK_TEST_MISSING`) escalate the same way at `close` and `--gate`.
+- `ALGORITHM_IN_PROSE` never fires on numbered acceptance items under `## Acceptance` (light brief)
+  or `#### Acceptance Criteria` (heavy intent); only numbered procedure steps outside acceptance
+  headings count.
+- `BINDING_UNRESOLVED`: `(bound: <path>::<symbol>)` for a path declared in the plan's `Outputs:` is
+  valid while the file does not exist yet; once the file exists its exports are checked as before.
+- `PROSE_PATH`: a slash token is path-shaped only with an extension on the last segment, a backslash,
+  a leading `./`, `../` or `~/`, three or more segments, or a path present in the tree; a two-word
+  pair such as `disabled/enabled` is prose (guidance prefers `enabled or disabled`).
+- A no-error contract keeps `## Errors` with one `none` row (`| none | ... | 0 |`); a `source:`
+  clause containing a pipe uses escaped `\|` in its table cell and resolves; a leading UTF-8 BOM is
+  stripped on read.
 
 ### Skills and templates
 - Grill: a recommendation must preserve every source clause; an exclusion quotes the clause it limits.
+- Grill template: `Change.` lines name the requirement, criterion or contract line they changed.
+- Tasks template: Constitution default is `- 1. pass` through `- 6. pass` (the shipped six; a custom
+  register requires its own rule ids; answer `pass` or `waived: <reason>`). A contract with no error
+  condition keeps the `none` row. Intent and architecture templates carry the enumeration guidance
+  (`(bound: ...)`/`(check: ...)`) and `(check: cmd: ...)`.
+- Light skill: bare `## Acceptance` item numbers in `_Requirements:` (`1, 2, 3`, never `1.1`),
+  `State: open | claimed | done`, the exact Constitution form, and the slash-word guidance (`enabled
+  or disabled`).
+- Author skill: carries these first-pass pitfalls plus `--source-file <path>` as the documented form
+  for quoted or JSON requests.
 - Author: the `## Source Clauses` table answers every clause with the criteria that cover it; new
   behaviour is additive — an existing exported signal, method, function or field keeps its semantics,
   order and return shape unless the source sentence explicitly asks to change it; prefer a new field,

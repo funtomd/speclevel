@@ -71,7 +71,11 @@ a new round, an amendment, or a scope change; the ladder itself is one-way (`E_T
 ## 8.3 What stays procedural
 
 The locks stop an agent from *calling* a state it has not earned. They cannot stop a human with an
-editor, and they do not judge quality:
+editor, and they do not judge quality. Every artifact read by a lock is UTF-8 with a leading BOM
+stripped, so a BOM-led file is judged like a clean one; the checker accepts a
+`(bound: <path>::<symbol>)` for an output the plan declares while the file does not exist yet, and
+checks the module's exports once it exists. A contract with no error condition keeps `## Errors`
+with one `none` row (`| none | no error condition; always succeeds | 0 |`).
 
 | Still procedural | Why |
 | --- | --- |
