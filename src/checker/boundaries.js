@@ -17,7 +17,7 @@ const CODE_TOKEN = /\bE_[A-Z][A-Z0-9_]*\b/g;
 // title mentioning a code) never makes the requirement refuse a value.
 const PROOF_SPAN = /\(\s*(?:check|observable):\s*[^)]*\)/g;
 const NORMALIZE_EXACT = /^exact:\s*\S/i;
-const AFTER_VALUE = /^(resets|keeps|navigates|unchanged)(?:\s+\S.*)?$/i;
+const AFTER_VALUE = /^(?:(?:resets|keeps|navigates|unchanged)(?:\s+\S.*)?|defaults\s+(?!to\s*$)(?:to\s+)?\S.*)$/i;
 const REFUSALS_NONE = /^(?:none|-|\u2014|n\/a)$/i;
 
 export function stripTicks(value) {
@@ -221,7 +221,7 @@ function validateTable(table, file, info, findings, ctx) {
           'BOUNDARY_UNSTATED',
           file,
           row.line,
-          `after "${after}" is not resets, keeps, navigates or unchanged (optionally with its target)`,
+          `after "${after}" is not resets, keeps, navigates or unchanged (optionally with its target), or defaults to <value>`,
         ));
       }
     }

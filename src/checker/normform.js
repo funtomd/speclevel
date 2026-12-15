@@ -10,6 +10,7 @@ import { makeFinding } from '../findings.js';
 import { parseTasks } from '../markers.js';
 import {
   CLAIM_WORDS,
+  DECLARES,
   carriesClaimWord,
   claimsClosedSetUnbound,
   combinedSetClaimMessage,
@@ -501,7 +502,32 @@ function spanOfLines(paragraph) {
 // so either one binds the paragraph - read wider than `spansOf`, which resolves a path and keeps
 // `check:` to its backticked form, because a declaration the resolver declines to resolve still means
 // the claim names its carrier.
-function claimFinding(paragraph, file) {
+function tokenValue(text, token) {
+  return text.slice(token.start + 1, token.end - 1).trim();
+}
+
+// The closed-set values anchored by a `(check: ...)` or `(bound: ...)` paragraph of one artifact, so
+// a summary that names only those values is not reported as an unbound claim.
+function anchoredValuesOf(paragraphs) {
+  const anchored = new Set();
+  for (const paragraph of paragraphs) {
+    const text = paragraph.lines.map((line) => line.text).join('\n');
+    if (!DECLARES.test(text)) {
+      continue;
+    }
+    for (const run of valueRunsOf(text)) {
+      if (run.length < 2) {
+        continue;
+      }
+      for (const token of run) {
+        anchored.add(tokenValue(text, token));
+      }
+    }
+  }
+  return anchored;
+}
+
+function claimFinding(paragraph, file, anchored) {
   const text = paragraph.lines.map((line) => line.text).join('\n');
   if (!carriesClaimWord(text)) {
     return null;
@@ -519,11 +545,18 @@ function claimFinding(paragraph, file) {
       combinedSetClaimMessage(unvalued.count, unvalued.noun),
     );
   }
-  if (!valueRunsOf(text).some((run) => run.length >= 2)) {
+  const runs = valueRunsOf(text);
+  if (!runs.some((run) => run.length >= 2)) {
     return null;
   }
   if (claimsClosedSetUnbound(text) === false) {
     return null;
+  }
+  if (anchored.size > 0) {
+    const values = runs.flat().map((token) => tokenValue(text, token));
+    if (values.every((value) => anchored.has(value))) {
+      return null;
+    }
   }
   return makeFinding('CLAIM_UNBOUND', file, paragraph.start, CLAIM_MESSAGE);
 }
@@ -566,7 +599,9 @@ function criterionCarrier(role, paragraph, outline, tasks) {
 
 function paragraphFindings(artifact, lines, outline, tasks) {
   const findings = [];
-  for (const paragraph of paragraphsOf(lines)) {
+  const paragraphs = paragraphsOf(lines);
+  const anchored = anchoredValuesOf(paragraphs);
+  for (const paragraph of paragraphs) {
     if (criterionCarrier(artifact.role, paragraph, outline, tasks)) {
       const criterion = criterionFinding(paragraph, artifact.file);
       if (criterion !== null) {
@@ -576,7 +611,7 @@ function paragraphFindings(artifact, lines, outline, tasks) {
         continue;
       }
     }
-    const claim = claimFinding(paragraph, artifact.file);
+    const claim = claimFinding(paragraph, artifact.file, anchored);
     if (claim !== null) {
       findings.push(claim);
     }
