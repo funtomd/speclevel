@@ -64,7 +64,7 @@ Same stand for both six-type runs: `todo-angular`, bases `bench/base` 2226056 an
 `d855697`, report `spec-bench/RESULTS-zero-rounds.md`). The Spec Kit 1.5.0 and OpenSpec 2.4.0
 columns of Table A are from the earlier v3r run on 0.3.2-era artifacts and were not re-run now. The
 blind panels in Table B judged 0.3.2-era artifacts and were not repeated on the new ones. The
-light-lane rows in Table C are snapshots of 0.3.0 and 0.3.5 and were not part of this run.
+light-lane rows in Table C are snapshots of 0.3.6 (light change, bug fix) and 0.3.5 (refactor) and were not part of this run.
 
 Table A — six-type run (v3r protocol; `speclevel` column from the zero/boost re-run, Spec Kit 1.5.0
 and OpenSpec 2.4.0 columns from the earlier v3r run on 0.3.2-era artifacts):
@@ -93,13 +93,13 @@ artifacts were not re-scored blind):
 | Diff gate SHIP on the first pass | 6/6 | 5/6 (one CHANGES, fix, SHIP) | 6/6 |
 | Gated cost (v3r 0.3.2 run; new build gated cost not measured) | $0.2620 | $0.2171 | $0.1638 |
 
-Table C — light-lane snapshot (0.3.0 and 0.3.5; not part of the zero/boost run). Each cell reads
+Table C — light-lane snapshot (0.3.6 light change and bug fix, 0.3.5 refactor; not part of the zero/boost run). Each cell reads
 cost / time / specification words / tests:
 
 | Light-class cell (snapshot version) | speclevel | OpenSpec 2.4.0 | Spec Kit 1.5.0 |
 | --- | --- | --- | --- |
-| Light change (speclevel 0.3.0 snapshot) | $0.0232 / 2.0 min / 557 / 18 | $0.0223 / 3.0 min / 539 / 19 | $0.0225 / 2.6 min / 2294 / 19 |
-| Bug fix (speclevel 0.3.0 snapshot) | $0.0269 / 1.8 min / 476 / 16 | $0.0247 / 3.0 min / 673 / 16 | $0.0322 / 3.3 min / 2421 / 20 |
+| Light change (speclevel 0.3.6 snapshot) | $0.0232 / 2.0 min / 557 / 18 | $0.0223 / 3.0 min / 539 / 19 | $0.0225 / 2.6 min / 2294 / 19 |
+| Bug fix (speclevel 0.3.6 snapshot) | $0.0269 / 1.8 min / 476 / 16 | $0.0247 / 3.0 min / 673 / 16 | $0.0322 / 3.3 min / 2421 / 20 |
 | Refactor (speclevel 0.3.5 light-lane snapshot) | $0.0342 / 2.2 min / 783 / 16 | $0.0219 / 2.5 min / 709 / 15 | $0.0292 / 3.1 min / 3783 / 21 |
 
 The refactor row is the 0.3.5 light-lane snapshot; in the 0.3.6 snapshot the refactor cell hit the
@@ -122,15 +122,16 @@ What the measurements show:
   points with 2 firsts against Spec Kit's 16 points with 9 firsts and OpenSpec's 30 points with 1
   first, second of three. Tests written were 137 against 156 for Spec Kit and 134 for OpenSpec, second
   of three. The heavy specification is heavier than OpenSpec's 6 361 words in 21 files.
-- **Light lane (Table C, 0.3.0 and 0.3.5 snapshots).** On 0.3.0, a light change cost $0.0232 and took
+- **Light lane (Table C, 0.3.6 and 0.3.5 snapshots).** On 0.3.6, a light change cost $0.0232 and took
   2.0 minutes with 557 words and 18 tests, against OpenSpec's $0.0223, 3.0 minutes, 539 words and 19
   tests, and Spec Kit's $0.0225, 2.6 minutes, 2294 words and 19 tests; a bug fix cost $0.0269 and took
   1.8 minutes with 476 words and 16 tests, against OpenSpec's $0.0247, 3.0 minutes, 673 words and 16
   tests, and Spec Kit's $0.0322, 3.3 minutes, 2421 words and 20 tests. On the 0.3.5 light-lane
   snapshot, refactor cost $0.0342 and took 2.2 minutes with 783 words and 16 tests, against
   OpenSpec's $0.0219, 2.5 minutes, 709 words and 15 tests, and Spec Kit's $0.0292, 3.1 minutes, 3783
-  words and 21 tests. OpenSpec's light specs are smaller on the light-change and bug-fix cells (539
-  and 673 words against 557 and 476) and its refactor is cheaper ($0.0219 against $0.0342).
+  words and 21 tests. OpenSpec's light specs are smaller only on the light-change cell (539 words against 557); on
+  bug-fix our spec is smaller (476 words against OpenSpec's 673), and its refactor is cheaper ($0.0219
+  against $0.0342).
 - **Structure and tool properties (current tool, repository facts).** Deterministic `check` with no
   model call and no network; contract error tables, boundary tables, source-clause and edge-case
   matrices; one human gate at `requirements`; the task bundle that travels into a worktree;
