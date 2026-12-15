@@ -69,7 +69,17 @@ function normalize(raw) {
   return raw.replace(LEADING, '').replace(TRAILING, '');
 }
 
-function isPathShaped(token) {
+function hasExtension(segment) {
+  for (const extension of EXTENSIONS) {
+    // An extension used as a word (`.md` alone) has no stem and is not a path.
+    if (segment.endsWith(extension) && segment.length > extension.length) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isPathShaped(token, exists) {
   if (token === '' || NOT_A_PATH.test(token)) {
     return false;
   }
@@ -79,19 +89,24 @@ function isPathShaped(token) {
   if (SCHEME.test(token)) {
     return false;
   }
-  if (token.includes('/') || token.includes('\\')) {
+  if (token.includes('\\')) {
     return true;
   }
   if (token.startsWith('./') || token.startsWith('../') || token.startsWith('~/')) {
     return true;
   }
-  for (const extension of EXTENSIONS) {
-    // An extension used as a word (`.md` alone) has no stem and is not a path.
-    if (token.endsWith(extension) && token.length > extension.length) {
+  if (token.includes('/')) {
+    const segments = token.split('/');
+    if (hasExtension(segments[segments.length - 1])) {
       return true;
     }
+    if (segments.length >= 3) {
+      return true;
+    }
+    // A plain two-word pair (`disabled/enabled`) is prose unless the tree holds a path by that name.
+    return typeof exists === 'function' && exists(token) === true;
   }
-  return false;
+  return hasExtension(token);
 }
 
 function asOptions(options) {
@@ -107,6 +122,7 @@ function scan(text, options, config) {
   const lines = source.split(/\r?\n/);
   const file = options.file ?? config.defaultFile;
   const startLine = Number.isInteger(options.startLine) ? options.startLine : 1;
+  const exists = typeof options.exists === 'function' ? options.exists : null;
   const findings = [];
   let fence = null;
 
@@ -141,7 +157,7 @@ function scan(text, options, config) {
         continue;
       }
       const token = normalize(chunk);
-      if (token === '' || seen.has(token) || !isPathShaped(token)) {
+      if (token === '' || seen.has(token) || !isPathShaped(token, exists)) {
         continue;
       }
       seen.add(token);

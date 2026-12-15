@@ -179,8 +179,12 @@ cases("a declared block is silent and an unresolvable declaration is the only fi
   assert.deepEqual(run('```json\n{ "waves": [ { "id": 0, "tasks": ["1", "2"] } ] }\n```\n'), []);
 },
   "a numbered run under an acceptance heading is excluded": () => {
-  const text = '## Acceptance Criteria\n1. One\n2. Two\n3. Three\n4. Four\n\n## Notes\n';
-  assert.deepEqual(run(text, { artifacts: [{ file: 'intent.md', text }] }), []);
+  const criteria = '## Acceptance Criteria\n1. One\n2. Two\n3. Three\n4. Four\n\n## Notes\n';
+  assert.deepEqual(run(criteria, { artifacts: [{ file: 'intent.md', text: criteria }] }), []);
+
+  const acceptance = '## Acceptance\n1. One\n2. Two\n3. Three\n4. Four\n';
+  assert.deepEqual(run(acceptance, { artifacts: [{ file: 'intent.md', text: acceptance }] }), []);
+  assert.deepEqual(run(acceptance, { artifacts: [{ file: 'brief.md', text: acceptance }] }), []);
 },
 });
 
@@ -240,6 +244,36 @@ cases("a brief keeps only the claims rules and drops the structural ones (+2)", 
       ['CLAIM_UNBOUND@3'],
     );
   },
+});
+
+test('a planned output symbol binds at authoring while an existing module still needs its export', () => {
+  const plan = [
+    '- [ ] 1. Write the module',
+    '  - Files: `src/planned.js`',
+    '  - Outputs: `src/planned.js`',
+  ].join('\n');
+  const planned = checkNormalForm({
+    artifacts: [{ file: 'contracts/sample.md', text: 'Prose (bound: `src/planned.js::run`).' }],
+    plan,
+    tree: TREE,
+    unit: { name: 'sample', started: SINCE },
+  });
+  assert.deepEqual(planned, []);
+
+  const existingPlan = [
+    '- [ ] 1. Touch the module',
+    '  - Files: `src/checker/normform.js`',
+    '  - Outputs: `src/checker/normform.js`',
+  ].join('\n');
+  const existing = checkNormalForm({
+    artifacts: [{ file: 'contracts/sample.md', text: 'Prose (bound: `src/checker/normform.js::gone`).' }],
+    plan: existingPlan,
+    tree: TREE,
+    unit: { name: 'sample', started: SINCE },
+  });
+  assert.deepEqual(marks(existing), ['BINDING_UNRESOLVED@1']);
+
+  assert.deepEqual(marks(run('Prose (bound: `src/unplanned.js::run`).')), ['BINDING_UNRESOLVED@1']);
 });
 
 test('every EXEMPT row names a directory in the tree, a date before the constant and a reason', (t) => {
