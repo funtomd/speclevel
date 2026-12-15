@@ -80,7 +80,7 @@ specification — the batch is claimed directly.
 flowchart TD
   PL["plan spec --json"] --> N{"next is null?"}
   N -->|"yes"| END["Stop the run and report it"]
-  N -->|"no"| PRE["Preflight: read inputs exist, the reviewed date is recent"]
+  N -->|"no"| PRE["Preflight: every read input exists; stale source and old reviewed date warn"]
   PRE -->|"an input is missing"| D1["D_PREFLIGHT_MISSING_FILE: nothing is claimed"]
   PRE -->|"a bug brief has no failing command in its Diagnosis block"| D2["E_DIAGNOSIS_MISSING: nothing is claimed"]
   PRE --> OK["claim spec TASK --owner ID"]

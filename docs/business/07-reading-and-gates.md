@@ -116,7 +116,7 @@ flowchart TD
   SC -->|"yes"| LN{"Declared light while the diff raises a trigger?"}
   LN -->|"yes"| F3["KIND_UNDERSTATED: critical"]
   LN -->|"no"| PR{"Every proof reference resolves?"}
-  PR -->|"no"| F5["PROOF_REF_UNRESOLVED: critical"]
+  PR -->|"no"| F5["PROOF_REF_UNRESOLVED / INTENT_CHECK_FILE_MISSING / INTENT_CHECK_TEST_MISSING / INTENT_CHECK_UNNAMED: critical"]
   PR -->|"yes"| PASS["The specification may merge"]
   F1 --> EXIT["Exit 1"]
   F2 --> EXIT

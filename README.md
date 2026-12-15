@@ -58,70 +58,88 @@ needs judgement, is a skill your agent runs; the structural half is this tool.
 
 ## How it compares
 
-A by-type bench on an existing Angular 22 to-do application (`todo-angular`, six change types, bases
-`bench/base` 2226056 and `bench/base-bug` 73e6629) gave `speclevel` 0.3.0, GitHub Spec Kit 1.5.0 and
-OpenSpec 2.4.0 the same briefs and the same agent and model (DeepSeek Flash in OpenCode): 18 cells in
-all, three tools across six types (report `RESULTS-v3r.md`). Each implementation was reviewed by an independent diff gate
-against its own specification, and the three artifacts of each type were scored blind by fresh
-reviewers who saw only the task text and the code — and, in a second panel, only the three
-specification sets; two reviewers judged each type.
+Same stand for both six-type runs: `todo-angular`, bases `bench/base` 2226056 and `bench/base-bug`
+73e6629, the same six change types, and the same agent and model, DeepSeek Flash in OpenCode. The
+`speclevel` column of Table A is re-measured after the `zero/boost` first-pass fixes (PR #22, commit
+`d855697`, report `spec-bench/RESULTS-zero-rounds.md`). The Spec Kit 1.5.0 and OpenSpec 2.4.0
+columns of Table A are from the earlier v3r run on 0.3.2-era artifacts and were not re-run now. The
+blind panels in Table B judged 0.3.2-era artifacts and were not repeated on the new ones. The
+light-lane rows in Table C are snapshots of 0.3.0 and 0.3.5 and were not part of this run.
 
-| | speclevel 0.3.0 | Spec Kit 1.5.0 | OpenSpec 2.4.0 |
+Table A — six-type run (v3r protocol; `speclevel` column from the zero/boost re-run, Spec Kit 1.5.0
+and OpenSpec 2.4.0 columns from the earlier v3r run on 0.3.2-era artifacts):
+
+| Six-type run (v3r protocol) | speclevel (zero/boost re-run) | Spec Kit 1.5.0 (v3r run) | OpenSpec 2.4.0 (v3r run) |
 | --- | --- | --- | --- |
-| Blind specification review (12 reviewers; points, lower is better) | **17** (8 firsts) | 26 (1) | 29 (3) |
-| Blind code review (12 reviewers; points, lower is better) | 26 (2) | **16** (9) | 30 (1) |
-| Diff gate SHIP on the first pass | **6/6** | 5/6 (one CHANGES, fix, SHIP) | **6/6** |
-| Six cells, no gate: cost | $0.2327 | $0.1698 | **$0.1392** |
-| Six cells with the gate and its fix rounds: cost | $0.2620 | $0.2171 | **$0.1638** |
-| Time across the six cells | 20.1 min | **17.8 min** | 18.4 min |
-| Fix rounds | 13 | 5 | **0** |
-| Tests written | 138 | **156** | 134 |
-| Specification weight (words / files) | 10 027 / 22 | 18 811 / 47 | **6 361 / 21** |
+| Cost | $0.1975 | $0.1698 | $0.1392 |
+| Time | 15.1 min | 17.8 min | 18.4 min |
+| Fix rounds | 0 | 5 | 0 |
+| Tests written | 137 | 156 | 134 |
+| Specification weight (words / files) | 10 497 / 22 | 18 811 / 47 | 6 361 / 21 |
+| Tool calls | 291 | 347 | 319 |
+| Tool errors | 0 | 0 | 0 |
 
-The light lane was measured in three light-class cells on the same repository
-(`RESULTS-v3r-lightcheap.md` and `v3r-r7-data.json`); each cell reads cost / time / specification
-words / tests:
+Fix rounds = `check` passes that report a finding after which the spec was edited; semantic review
+rounds are not counted here. The zero/boost re-run measured 0 mechanical and 0 semantic changes in
+all six types; the earlier v3r `speclevel` run (0.3.2-era artifacts) measured 13 fix rounds.
 
-| Light-class cell | speclevel | OpenSpec 2.4.0 | Spec Kit 1.5.0 |
+Table B — blind review panel and diff gate (v3r panel, 0.3.2-era artifacts; the new zero/boost
+artifacts were not re-scored blind):
+
+| v3r panel, 0.3.2-era artifacts | speclevel (0.3.2-era) | Spec Kit 1.5.0 | OpenSpec 2.4.0 |
 | --- | --- | --- | --- |
-| Light change (0.3.0) | **$0.0232 / 2.0 min / 557 / 18** | $0.0223 / 3.0 min / 539 / 19 | $0.0225 / 2.6 min / 2294 / 19 |
-| Bug fix (0.3.0) | $0.0269 / 1.8 min / 476 / 16 | **$0.0247 / 3.0 min / 673 / 16** | $0.0322 / 3.3 min / 2421 / 20 |
-| Refactor (0.3.0 light lane) | $0.0342 / 2.2 min / 783 / 16 | **$0.0219 / 2.5 min / 709 / 15** | $0.0292 / 3.1 min / 3783 / 21 |
+| Blind specification review (12 reviewers; points, lower is better) | 17 (8 firsts) | 26 (1) | 29 (3) |
+| Blind code review (12 reviewers; points, lower is better) | 26 (2) | 16 (9) | 30 (1) |
+| Diff gate SHIP on the first pass | 6/6 | 5/6 (one CHANGES, fix, SHIP) | 6/6 |
+| Gated cost (v3r 0.3.2 run; new build gated cost not measured) | $0.2620 | $0.2171 | $0.1638 |
 
-The refactor row was measured on an earlier 0.3.0 light-lane snapshot: in the final 0.3.0 snapshot the
-refactor cell hit the deletion-word trigger and fell back to the heavy lane.
+Table C — light-lane snapshot (0.3.0 and 0.3.5; not part of the zero/boost run). Each cell reads
+cost / time / specification words / tests:
 
-Why a person or an agent should reach for `speclevel` on that evidence:
+| Light-class cell (snapshot version) | speclevel | OpenSpec 2.4.0 | Spec Kit 1.5.0 |
+| --- | --- | --- | --- |
+| Light change (speclevel 0.3.0 snapshot) | $0.0232 / 2.0 min / 557 / 18 | $0.0223 / 3.0 min / 539 / 19 | $0.0225 / 2.6 min / 2294 / 19 |
+| Bug fix (speclevel 0.3.0 snapshot) | $0.0269 / 1.8 min / 476 / 16 | $0.0247 / 3.0 min / 673 / 16 | $0.0322 / 3.3 min / 2421 / 20 |
+| Refactor (speclevel 0.3.5 light-lane snapshot) | $0.0342 / 2.2 min / 783 / 16 | $0.0219 / 2.5 min / 709 / 15 | $0.0292 / 3.1 min / 3783 / 21 |
 
-- **The specifications win the blind review and the diff gate holds on the first pass.** Twelve blind
-  reviewers gave our specifications 17 points with 8 firsts against 26 points and 1 first for Spec
-  Kit and 29 points and 3 firsts for OpenSpec; the diff gate shipped 6 of 6 cells on the first pass,
-  alongside OpenSpec and ahead of Spec Kit's 5 of 6.
-- **The heavy specification stays much lighter than Spec Kit's.** 10 027 words in 22 files against
-  18 811 words in 47 files is roughly half; OpenSpec is lighter still at 6 361 words and 21 files.
-- **On the light lane we match OpenSpec's cost and finish sooner on light changes and bug fixes.** A
-  light change costs $0.0232 against OpenSpec's $0.0223 and Spec Kit's $0.0225 and takes 2.0 minutes
-  against 3.0 and 2.6; a bug fix costs $0.0269 against OpenSpec's $0.0247 and Spec Kit's $0.0322
-  and takes 1.8 minutes against 3.0 and 3.3. OpenSpec's light specs are smaller on these cells (539
+The refactor row is the 0.3.5 light-lane snapshot; in the 0.3.6 snapshot the refactor cell hit the
+deletion trigger and fell back to the heavy lane.
+
+What the measurements show:
+
+- **Blind specification review and the diff gate (Table B, v3r panel, 0.3.2-era artifacts).** Twelve
+  blind reviewers gave the `speclevel` specifications 17 points with 8 firsts against Spec Kit's 26
+  points with 1 first and OpenSpec's 29 points with 3 firsts. The diff gate shipped 6 of 6 cells on
+  the first pass, alongside OpenSpec 6 of 6 and ahead of Spec Kit 5 of 6 (one CHANGES, fix, SHIP). The
+  new zero/boost artifacts were not re-scored blind.
+- **Zero/boost six-type run (Table A; Spec Kit and OpenSpec columns from the v3r run).** The
+  `speclevel` re-run measured 0 fix rounds in all six types, against 5 for Spec Kit and 0 for
+  OpenSpec in the v3r run; 15.1 minutes against 17.8 and 18.4; and a heavy specification of 10 497
+  words in 22 files against 18 811 words in 47 files for Spec Kit and 6 361 words in 21 files for
+  OpenSpec.
+- **Where the numbers are not ahead.** Cost in the zero/boost re-run was $0.1975 against $0.1698 for
+  Spec Kit and $0.1392 for OpenSpec in the v3r run, third of three. The v3r blind code review gave 26
+  points with 2 firsts against Spec Kit's 16 points with 9 firsts and OpenSpec's 30 points with 1
+  first, second of three. Tests written were 137 against 156 for Spec Kit and 134 for OpenSpec, second
+  of three. The heavy specification is heavier than OpenSpec's 6 361 words in 21 files.
+- **Light lane (Table C, 0.3.0 and 0.3.5 snapshots).** On 0.3.0, a light change cost $0.0232 and took
+  2.0 minutes with 557 words and 18 tests, against OpenSpec's $0.0223, 3.0 minutes, 539 words and 19
+  tests, and Spec Kit's $0.0225, 2.6 minutes, 2294 words and 19 tests; a bug fix cost $0.0269 and took
+  1.8 minutes with 476 words and 16 tests, against OpenSpec's $0.0247, 3.0 minutes, 673 words and 16
+  tests, and Spec Kit's $0.0322, 3.3 minutes, 2421 words and 20 tests. On the 0.3.5 light-lane
+  snapshot, refactor cost $0.0342 and took 2.2 minutes with 783 words and 16 tests, against
+  OpenSpec's $0.0219, 2.5 minutes, 709 words and 15 tests, and Spec Kit's $0.0292, 3.1 minutes, 3783
+  words and 21 tests. OpenSpec's light specs are smaller on the light-change and bug-fix cells (539
   and 673 words against 557 and 476) and its refactor is cheaper ($0.0219 against $0.0342).
-- **We are second on blind code review, behind Spec Kit.** Spec Kit took 16 points and 9 firsts
-  against our 26 points and 2 firsts; OpenSpec took 30 points and 1 first.
-- **On the heavy lane we are not the cheapest.** Six cells cost $0.2327 against $0.1698 for Spec Kit
-  and $0.1392 for OpenSpec, and $0.2620 with the gate against $0.2171 and $0.1638. We ran more fix
-  rounds (13 against 5 and 0), wrote 138 tests against Spec Kit's 156 and OpenSpec's 134, took 20.1
-  minutes against 17.8 and 18.4, and our heavy specifications are about 1.6 times OpenSpec's words
-  (10 027 against 6 361).
-- **The structure does the work before a model is paid.** Source-clause and edge-case matrices,
-  boundary tables, contract error tables, acceptance criteria that name their proving test, the stage
-  walk with one human gate at `requirements`, the task bundle that travels into a worktree, optional
-  tests as a declared choice, and a deterministic `check` that costs nothing per run are what the
-  blind reviewers found in the specifications.
-- **It fits an agent's loop rather than a chat.** `speclevel start` prints the batch, `claim` prints
-  the bundle the task needs, `done` records the diff, `check --gate` is a merge gate a CI job can run
-  with no model call, and the flow works in OpenCode, Claude Code and Codex.
+- **Structure and tool properties (current tool, repository facts).** Deterministic `check` with no
+  model call and no network; contract error tables, boundary tables, source-clause and edge-case
+  matrices; one human gate at `requirements`; the task bundle that travels into a worktree;
+  `check --gate` usable in a CI job; works with OpenCode, Claude Code and Codex; optional tests as a
+  declared choice.
 
-One run per type on one repository for the heavy bench, and one run per class for the light cells;
-treat the numbers as a direction, not a guarantee.
+One run per type on one repository for the six-type bench, and one run per class for the light cells;
+single-run spread is large; treat the numbers as a direction, not a guarantee. The zero/boost
+artifacts were not blind-reviewed.
 
 ## Quick start
 

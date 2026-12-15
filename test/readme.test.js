@@ -483,3 +483,68 @@ test('no vague term stands where a number or a command belongs', () => {
     }
   }
 });
+
+// The comparison section is a record of scoped runs, not a pitch: every table names its run and
+// artifact version, the two runs that were not repeated say so, and no promise language stands in.
+test('the comparison section states its provenance and avoids promise language', () => {
+  const text = flat(section('How it compares'));
+  for (const fact of [
+    'todo-angular',
+    'bench/base` 2226056',
+    '73e6629',
+    'DeepSeek Flash in OpenCode',
+    'PR #22',
+    'd855697',
+    'spec-bench/RESULTS-zero-rounds.md',
+    '0.3.2-era artifacts and were not re-run',
+    'were not repeated on the new ones',
+    'snapshots of 0.3.0 and 0.3.5 and were not part of this run',
+    'speclevel (zero/boost re-run)',
+    'Spec Kit 1.5.0 (v3r run)',
+    'OpenSpec 2.4.0 (v3r run)',
+    'not re-scored blind',
+    'Fix rounds = `check` passes that report a finding after which the spec was edited; semantic review rounds are not counted here.',
+    '$0.1975',
+    '$0.1698',
+    '$0.1392',
+    '15.1 min',
+    '17.8 min',
+    '18.4 min',
+    '10 497 / 22',
+    '18 811 / 47',
+    '6 361 / 21',
+    '| Tool calls | 291 | 347 | 319 |',
+    '| Tool errors | 0 | 0 | 0 |',
+    '17 (8 firsts)',
+    '26 (1)',
+    '29 (3)',
+    '26 (2)',
+    '16 (9)',
+    '30 (1)',
+    '5/6 (one CHANGES, fix, SHIP)',
+    'Gated cost (v3r 0.3.2 run; new build gated cost not measured)',
+    '$0.2620',
+    '$0.2171',
+    '$0.1638',
+    '$0.0232',
+    '$0.0223',
+    '$0.0225',
+    '$0.0269',
+    '$0.0247',
+    '$0.0322',
+    '$0.0342',
+    '$0.0219',
+    '$0.0292',
+    '0.3.5 light-lane snapshot',
+    '0.3.6 snapshot',
+    'not a guarantee',
+  ]) {
+    assert.ok(text.includes(fact), `the comparison section omits "${fact}"`);
+  }
+  assert.ok(text.includes('What the measurements show:'), 'the comparison section omits the neutral facts heading');
+  assert.ok(!text.includes('Why a person or an agent should reach for'), 'the old pitch heading remains');
+  assert.ok(!/\bshould\b/i.test(text), 'the comparison section uses "should"');
+  assert.ok(!/\bbest\b/i.test(text), 'the comparison section uses "best"');
+  assert.ok(!/\bwe are\b/i.test(text), 'the comparison section makes a cross-run "we are" claim');
+  assert.equal((text.match(/guarantee/gi) ?? []).length, 1, 'the comparison section uses "guarantee" outside the caveat');
+});
