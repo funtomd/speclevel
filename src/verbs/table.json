@@ -501,6 +501,21 @@
       "flags": ["--specs-dir"],
       "module": "./commands/retro.js",
       "door": null
+    },
+    {
+      "verb": "run",
+      "command": "run",
+      "aliases": [],
+      "argument": "slug",
+      "preconditions": "the specification is approved or in-progress with an APPROVED review, the human gate is satisfied, the tree is clean, the preflight commands pass and the verify command passes on base",
+      "artifact": "a run event log and the tasks completed by the configured runner",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "run <spec> [--orchestration <path>] [--specs-dir <path>]",
+      "summary": "Run the ready tasks of a specification through configured runner adapters",
+      "flags": ["--orchestration", "--specs-dir"],
+      "module": "./commands/run.js",
+      "door": null
     }
   ]
 }

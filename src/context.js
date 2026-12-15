@@ -303,7 +303,7 @@ function sectionHeading(section, body) {
 
 // The fenced commands of one level-two section, one entry per line, with blank
 // lines and `#` comments dropped.
-function selectCommands(architectureText, title) {
+export function selectCommands(architectureText, title) {
   const section = parseSections(architectureText).find((candidate) => candidate.title === title);
   if (section === undefined) {
     return [];

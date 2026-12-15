@@ -262,6 +262,7 @@ speclevel context billing 3
 speclevel resolve "write a spec for billing"
 speclevel update
 speclevel retro demo
+speclevel run billing
 ```
 
 A bare `speclevel` prints the usage and one summary line per specification and decides nothing. An
@@ -393,6 +394,7 @@ speclevel context <spec> <task>
 speclevel claim <spec> <task> --owner <id>
 speclevel done <spec> <task>
 speclevel release <spec> <task>
+speclevel run <spec>
 ```
 
 When the last task is done, `speclevel close <name>` checks the specification's own completeness —

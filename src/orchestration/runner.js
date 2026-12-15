@@ -1,0 +1,268 @@
+// The runner execution contract: spawn an argv directly (no shell), enforce a timeout with a
+// process-tree kill, and validate the result a worker reports.
+//
+// This module never prints and never decides whether a task is done: it spawns one attempt and
+// judges one result JSON. `src/commands/run.js` owns the loop, the events and the state moves.
+
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { expandArgv } from './config.js';
+import { changedBetween, countCommitsBetween, dirtyPaths, isAncestor, resolveRef } from '../git.js';
+
+const OUTPUT_TAIL = 4096;
+const HEX_SHA = /^[0-9a-fA-F]{7,40}$/;
+
+function tail(text) {
+  const value = String(text ?? '');
+  return value.length <= OUTPUT_TAIL ? value : value.slice(-OUTPUT_TAIL);
+}
+
+// Kill the spawned process and its children. Windows has no process groups for this purpose:
+// `taskkill /T /F` walks the tree; POSIX kills the group created by `detached: true`.
+function killTree(child) {
+  if (child === null || child.pid === undefined) {
+    return;
+  }
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+      windowsHide: true,
+      stdio: 'ignore',
+      shell: false,
+    });
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    if (typeof child.kill === 'function') {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // the process already exited
+      }
+    }
+  }
+}
+
+// Spawn one command directly and wait for it. Returns `{ exitCode, signal, timedOut, spawnError,
+// durationMs, stdout, stderr }`. A spawn failure (no binary) resolves with `spawnError` instead of
+// rejecting, so the caller can record a failed attempt.
+export function runCommand({ argv, cwd, env, timeoutSec }) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    let child;
+    try {
+      child = spawn(argv[0], argv.slice(1), {
+        cwd,
+        env,
+        shell: false,
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      resolve({
+        exitCode: null,
+        signal: null,
+        timedOut: false,
+        spawnError: error instanceof Error ? error.message : String(error),
+        durationMs: Date.now() - started,
+        stdout: '',
+        stderr: '',
+      });
+      return;
+    }
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let settled = false;
+    let timer = null;
+    const finish = (result) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+      resolve({ ...result, durationMs: Date.now() - started, stdout: tail(stdout), stderr: tail(stderr) });
+    };
+    if (child.stdout !== null && child.stdout !== undefined) {
+      child.stdout.on('data', (chunk) => {
+        stdout += String(chunk);
+      });
+    }
+    if (child.stderr !== null && child.stderr !== undefined) {
+      child.stderr.on('data', (chunk) => {
+        stderr += String(chunk);
+      });
+    }
+    child.on('error', (error) => {
+      finish({
+        exitCode: null,
+        signal: null,
+        timedOut,
+        spawnError: error instanceof Error ? error.message : String(error),
+      });
+    });
+    child.on('close', (code, signal) => {
+      finish({ exitCode: code, signal: signal ?? null, timedOut, spawnError: null });
+    });
+    const ms = Math.max(1, Math.round(Number(timeoutSec) * 1000));
+    timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child);
+    }, ms);
+  });
+}
+
+// Per-attempt temp files and environment. The prompt and the result path live in one temp
+// directory that is removed after the attempt is judged.
+export function prepareAttempt({ projectRoot, spec, taskNumber, roleName, attempt, base, promptText, roleEnv }) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-run-'));
+  const promptPath = path.join(dir, 'prompt.md');
+  const resultPath = path.join(dir, 'result.json');
+  writeFileSync(promptPath, promptText, 'utf8');
+  const env = {
+    ...process.env,
+    ...(roleEnv ?? {}),
+    SPECLEVEL_SPEC: String(spec),
+    SPECLEVEL_TASK: String(taskNumber),
+    SPECLEVEL_ROLE: String(roleName),
+    SPECLEVEL_ATTEMPT: String(attempt),
+    SPECLEVEL_BASE: String(base),
+    SPECLEVEL_RESULT: resultPath,
+    SPECLEVEL_PROMPT_FILE: promptPath,
+  };
+  return {
+    dir,
+    promptPath,
+    resultPath,
+    env,
+    cleanup() {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // best effort: a temp file the OS will clean is not a task failure
+      }
+    },
+  };
+}
+
+export function roleValues(role) {
+  return { model: role?.model, agent: role?.agent, effort: role?.effort };
+}
+
+// The argv a role's command resolves to, with whole-item template variables substituted.
+export function roleArgv(role, field = 'command') {
+  const raw = role?.[field];
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  return expandArgv(raw, roleValues(role), `roles.worker.${field}`);
+}
+
+function normalisePath(value) {
+  return String(value).replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+// The task's declared write set: Files, Outputs and Modifies of the parsed task block. An empty
+// set is null ("no declared set"), so validation allows the commit but records what changed.
+export function declaredWriteSet(task) {
+  const paths = [];
+  for (const list of [task?.files, task?.outputs, task?.modifies]) {
+    for (const entry of Array.isArray(list) ? list : []) {
+      const value = normalisePath(entry);
+      if (value !== '' && !paths.includes(value)) {
+        paths.push(value);
+      }
+    }
+  }
+  return paths.length === 0 ? null : paths;
+}
+
+// Judge the result file a command runner wrote. Returns `{ ok, reason, validation }`; validation
+// carries what was measured even on failure so the event log tells the operator why.
+export function validateResult({ resultPath, base, cwd, role, task }) {
+  const validation = {
+    base,
+    changedPaths: [],
+    declaredWriteSet: declaredWriteSet(task),
+    readOnly: role?.readOnly === true,
+  };
+  const fail = (reason) => ({ ok: false, reason, validation: { ...validation, ok: false } });
+  if (!existsSync(resultPath)) {
+    return fail(`result file was not written: ${resultPath}`);
+  }
+  let result;
+  try {
+    result = JSON.parse(readFileSync(resultPath, 'utf8'));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return fail(`result JSON is invalid: ${message}`);
+  }
+  if (result === null || typeof result !== 'object' || Array.isArray(result)) {
+    return fail('result must be a JSON object with commit, tests and summary');
+  }
+  if (typeof result.commit !== 'string' || !HEX_SHA.test(result.commit)) {
+    return fail('result.commit must be a 7-40 hex commit sha');
+  }
+  if (!Array.isArray(result.tests)) {
+    return fail('result.tests must be an array of { command, exit }');
+  }
+  for (const entry of result.tests) {
+    if (entry === null || typeof entry !== 'object' || typeof entry.command !== 'string' || !Number.isFinite(entry.exit)) {
+      return fail('every result.tests entry must carry a string command and a numeric exit');
+    }
+  }
+  if (typeof result.summary !== 'string') {
+    return fail('result.summary must be a string');
+  }
+  const baseFull = resolveRef(base, cwd);
+  if (baseFull === null) {
+    return fail(`dispatched base ${base} does not resolve`);
+  }
+  const commitFull = resolveRef(result.commit, cwd);
+  if (commitFull === null) {
+    return fail(`result.commit ${result.commit} does not resolve in git`);
+  }
+  validation.commit = commitFull;
+  if (!isAncestor(baseFull, commitFull, cwd)) {
+    return fail(`result.commit ${commitFull} is not a descendant of base ${baseFull}`);
+  }
+  const changed = changedBetween(baseFull, commitFull, cwd).map(normalisePath);
+  validation.changedPaths = changed;
+  if (validation.readOnly) {
+    if (changed.length > 0) {
+      return fail(`read-only role changed ${changed.length} path(s): ${changed.join(', ')}`);
+    }
+    const dirty = dirtyPaths(cwd);
+    if (dirty.length > 0) {
+      return fail(`read-only role left the working tree dirty: ${dirty.slice(0, 5).join(', ')}`);
+    }
+  } else {
+    const advanced = commitFull !== baseFull && countCommitsBetween(baseFull, commitFull, cwd) > 0;
+    if (!advanced) {
+      return fail('result.commit does not advance the dispatched base');
+    }
+    if (validation.declaredWriteSet !== null) {
+      const allowed = new Set(validation.declaredWriteSet);
+      const outside = changed.filter((file) => !allowed.has(file));
+      if (outside.length > 0) {
+        return fail(
+          `changed path(s) outside the task declared write set (${validation.declaredWriteSet.join(', ')}): ${outside.join(', ')}`,
+        );
+      }
+    }
+  }
+  const failing = result.tests.find((entry) => entry.exit !== 0);
+  if (failing !== undefined) {
+    return fail(`tests reported a failing command: ${failing.command} (exit ${failing.exit})`);
+  }
+  validation.tests = result.tests.map((entry) => ({ command: entry.command, exit: entry.exit }));
+  validation.summary = result.summary;
+  return { ok: true, reason: null, validation: { ...validation, ok: true } };
+}

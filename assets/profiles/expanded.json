@@ -34,6 +34,7 @@
     "context",
     "resolve",
     "update",
-    "retro"
+    "retro",
+    "run"
   ]
 }

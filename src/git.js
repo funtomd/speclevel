@@ -106,6 +106,47 @@ export function changedSince(ref, cwd) {
   return toLines(run(['diff', '--name-only', ref], cwd));
 }
 
+// Repository-relative paths that differ between two commits.
+export function changedBetween(from, to, cwd) {
+  return toLines(run(['diff', '--name-only', from, to], cwd));
+}
+
+// The checked-out branch name, or null on a detached HEAD or outside a repository.
+export function currentBranch(cwd) {
+  try {
+    const name = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    }).trim();
+    return name === '' ? null : name;
+  } catch {
+    return null;
+  }
+}
+
+// True when `ancestor` is an ancestor of `descendant` (or equal to it).
+export function isAncestor(ancestor, descendant, cwd) {
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], {
+      cwd,
+      stdio: ['ignore', 'ignore', 'ignore'],
+      windowsHide: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Number of commits in `from..to`.
+export function countCommitsBetween(from, to, cwd) {
+  const out = run(['rev-list', '--count', `${from}..${to}`], cwd).trim();
+  const count = Number.parseInt(out, 10);
+  return Number.isFinite(count) ? count : 0;
+}
+
 // Repository-relative files git does not track and the ignore rules do not hide. `ls-files --others`
 // names the files, never the directory that holds them, so a record of what a task changed names a
 // path a reader can open.
