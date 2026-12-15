@@ -218,7 +218,7 @@ export function dirtyPaths(cwd, paths = null) {
   if (Array.isArray(paths) && paths.length === 0) {
     return [];
   }
-  const args = ['status', '--porcelain'];
+  const args = ['status', '--porcelain', '-uall'];
   if (Array.isArray(paths)) {
     args.push('--', ...paths);
   }
