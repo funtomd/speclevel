@@ -11,6 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { checkBrief } from '../src/checker/brief.js';
+import { checkContracts } from '../src/checker/contracts.js';
+import { checkGrill } from '../src/checker/grill.js';
 import { checkRegister, parseRegister } from '../src/checker/register.js';
 import { checkRetro, parseRetro } from '../src/checker/retro.js';
 
@@ -387,6 +389,57 @@ test(
 );
 
 
+
+cases("the shipped templates avoid the first-draft fix-round pitfalls (+5)", {
+  "the tasks template answers the shipped register as pass with one guide line": () => {
+    const text = read(path.join(TEMPLATES, 'tasks.md'));
+    const section = text.slice(text.indexOf('## Constitution Check'));
+    const answers = section.split('\n').filter((line) => /^- \d+\./.test(line));
+    assert.deepEqual(
+      answers,
+      ['- 1. pass', '- 2. pass', '- 3. pass', '- 4. pass', '- 5. pass', '- 6. pass'],
+      'the shipped six rules start as pass',
+    );
+    assert.match(section, /answer every rule in `principles\.md` with `pass` or `waived: <reason>`/i);
+    assert.match(section, /custom register still requires its own ids/i);
+  },
+  "the contract example names the single none row for a contract with no error condition and stays valid": () => {
+    const text = read(path.join(TEMPLATES, 'contracts', 'example.md'));
+    assert.match(text, /\| none \| no error condition; always succeeds \| 0 \|/);
+    assert.match(text, /no error condition keeps `## Errors` with one `none` row/);
+    assert.deepEqual(
+      checkContracts({ files: [{ file: 'contracts/example.md', text }] }),
+      [],
+      'the example contract still passes the contract check',
+    );
+  },
+  "the intent template carries the command proof, bound and check carriers, edge-cell citation and escaped pipe": () => {
+    const text = read(path.join(TEMPLATES, 'intent.md'));
+    assert.ok(text.includes('(check: cmd: <command>)'), 'the command proof form is named');
+    assert.match(text, /names the values in\s+backticks or carries `\(bound: <path>\)` or `\(check: <proof>\)`/);
+    assert.match(text, /edge-matrix cell cites\s+`?\(check: <criterion id>\)`? whose criterion test actually exercises that cell/);
+    assert.match(text, /source clause that\s+contains a pipe writes `\\\|` inside its table cell/);
+  },
+  "the architecture template names the bound or check carrier beside a data-model enumeration": () => {
+    const text = read(path.join(TEMPLATES, 'architecture.md'));
+    const section = text.slice(text.indexOf('## Data Model'), text.indexOf('## Error Model'));
+    assert.match(section, /enumeration of fields or values carries \(bound: <path>\) or \(check: <proof>\)/);
+  },
+  "the grill template Change lines link a requirement, criterion or contract": () => {
+    const text = read(path.join(TEMPLATES, 'grill.md'));
+    const changes = text.split('\n').filter((line) => line.startsWith('**Change.**'));
+    assert.equal(changes.length, 3, 'the template carries three Change lines');
+    assert.ok(changes.some((line) => line.includes('Requirement 1 criterion 1.1')));
+    assert.ok(changes.some((line) => line.includes('Requirement 2 criterion 2.1')));
+    assert.ok(changes.some((line) => line.includes('contracts/tasks.md error table')));
+    const codes = checkGrill({ text, file: 'grill.md' }).map((finding) => finding.code);
+    assert.equal(
+      codes.includes('GRILL_CHANGE_UNLINKED'),
+      false,
+      'the shipped Change lines carry a link, so no GRILL_CHANGE_UNLINKED is reported',
+    );
+  },
+});
 
 test(
   'the six block names are the rows of the brief contract table',

@@ -16,6 +16,8 @@ src/
 
 ## Data Model
 
+<!-- An enumeration of fields or values carries (bound: <path>) or (check: <proof>) beside it. -->
+
 What is stored, where, and which fields each record carries.
 
 ## Error Model

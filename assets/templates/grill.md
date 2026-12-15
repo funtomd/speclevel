@@ -6,16 +6,16 @@
 
 **Recommended.** Only into an empty directory - a second run reports each file unchanged.
 **Answer.** NEEDS CLARIFICATION
-**Change.** Names the scope line it narrowed.
+**Change.** Narrows Requirement 1 criterion 1.1, the empty-directory scope line.
 
 ### Q2. Which data does a second run keep, and which does it rebuild?
 
 **Recommended.** Keep what it wrote and rebuild only what is missing.
 **Answer.** TBD
-**Change.** Names the requirement or data model line it moved.
+**Change.** Moves the architecture.md Data Model line and Requirement 2 criterion 2.1.
 
 ### Q3. What does the project refuse rather than fix?
 
 **Recommended.** Refuse a second specification in the same directory.
 **Answer.** ???
-**Change.** Adds the refusal to the error table.
+**Change.** Adds the refusal row to the contracts/tasks.md error table.

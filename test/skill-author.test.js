@@ -334,3 +334,21 @@ cases("the skill states the additive API rule, control table scope and refusal p
   assert.doesNotMatch(text, /names its values in backticks/, 'the backtick rule is gone');
 },
 });
+
+cases("the author skill names the first-draft fixes: Constitution, none row, claim carrier, command proof, grill link, slash prose, edge cell and source file (+2)", {
+  "the author skill names the Constitution answers, the none row and the claim carriers": () => {
+    const text = flatten(skill);
+    assert.match(text, /answers every rule of `principles\.md` in `## Constitution Check` with `pass` or `waived: <reason>` per rule/);
+    assert.match(text, /the shipped six start as `pass` in the template, and a custom register requires all its own rule ids/);
+    assert.match(text, /A contract with no error condition keeps the `## Errors` table with one `none` row, `\| none \| no error condition; always succeeds \| 0 \|`/);
+    assert.match(text, /An enumeration or closed-set paragraph names the values in backticks or carries `\(bound: <path>\)` or `\(check: \.\.\.\)` beside it, otherwise `CLAIM_UNBOUND`/);
+  },
+  "the author skill names the command proof, grill link, slash prose, edge-cell citation and source file": () => {
+    const text = flatten(skill);
+    assert.ok(text.includes('(check: cmd: <command>)'));
+    assert.match(text, /A `\*\*Change\.\*\*` line names the requirement, criterion or contract line it changed, otherwise `GRILL_CHANGE_UNLINKED`/);
+    assert.match(text, /Task prose writes `enabled or disabled`, never `enabled\/disabled`: a slash token reads as a path and fires `PROSE_PATH`/);
+    assert.match(text, /An edge-matrix cell cites the criterion whose test actually exercises that cell/);
+    assert.match(text, /or is JSON, `--source-file <path>` reads it from a file and `--source -` reads it from stdin/);
+  },
+});

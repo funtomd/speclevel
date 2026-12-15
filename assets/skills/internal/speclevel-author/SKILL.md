@@ -147,6 +147,13 @@ domain carries the shape the checker reads:
 | --- | --- | --- |
 ```
 
+A contract with no error condition keeps the `## Errors` table with one `none` row,
+`| none | no error condition; always succeeds | 0 |`.
+
+A plan answers every rule of `principles.md` in `## Constitution Check` with `pass` or
+`waived: <reason>` per rule; the shipped six start as `pass` in the template, and a custom register
+requires all its own rule ids.
+
 In the light lane, `speclevel-light` defines the `## Diagnosis` block `fix` adds to the brief.
 
 ## Where a block starts
@@ -163,7 +170,8 @@ artifact's frontmatter, before a single requirement, because that line is the gr
 reader - and the reviewer - compares a criterion against.
 `speclevel new <slug> --source "<the request>"` fills it in the same call, and `check` reports an
 empty `source:` as `SOURCE_MISSING`. When the request carries quotes, commas or parentheses a shell
-would split, `--source-file <path>` reads it from a file and `--source -` reads it from stdin.
+would split, or is JSON, `--source-file <path>` reads it from a file and `--source -` reads it from
+stdin.
 
 Every field a block leaves to the author carries a placeholder marker - `NEEDS CLARIFICATION`, `TBD`,
 `TODO`, `FIXME` or `???` - and the fresh skeleton is deliberately red. A block is green only when
@@ -180,9 +188,11 @@ rows instead of inventing the headers.
 Write one edge matrix for every requirement whose acceptance criteria mutate state, with the header
 `| operation | empty | exhausted | position | repeat | interleave | failure |`: one row per
 `operation`, and every edge cell either `n/a`, `-` or an em dash, or a 2-4 word behaviour with a short
-proof reference `(check: <criterion id>)` or `(observable: <text>)`. The full test citation is written
-once, on the criterion, never repeated in the cell. A mutating requirement without a complete matrix
-is `EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's `## Errors` table declares must be
+proof reference `(check: <criterion id>)` or `(observable: <text>)`. An edge-matrix cell cites the
+criterion whose test actually exercises that cell; a command proof is `(check: cmd: <command>)`. The
+full test citation is written once, on the criterion, never repeated in the cell. A mutating
+requirement without a complete matrix is `EDGE_MATRIX_UNSTATED` at warn. Every error code a
+contract's `## Errors` table declares must be
 named by a criterion, or `CONTRACT_ERROR_NO_CRITERION` reports it.
 
 Derived state has one owning pure function or selector named in the contract: one `count(items, done)`
@@ -201,7 +211,8 @@ the signature, the errors table and only what the caller may rely on. `grill.md`
 short lines: Q, Recommended, Answer, Change. Templates keep headings, placeholders and at most
 one-line hints; the grammar of `kind`, `evidence`, sources, edges, boundaries and error tables lives
 in speclevel-format and is never copied into an artifact. A `## Non-Goals` section with nothing to
-exclude is one line, `- none`.
+exclude is one line, `- none`. A `**Change.**` line names the requirement, criterion or contract line
+it changed, otherwise `GRILL_CHANGE_UNLINKED`.
 
 ## Lean spec
 
@@ -217,11 +228,14 @@ A path the author writes belongs in one of the carriers the format allows and no
 blocks of a brief, and the `(check: <file> > <test name fragment>)` of an acceptance item. A path copied into behaviour
 prose is `PROSE_PATH` at critical, and a fenced block outside those two brief blocks is `PROSE_CODE`.
 The rule is singular: the scope of the work is the diff the claim family records, and a second, copied
-path in the prose goes stale the day the work moves.
+path in the prose goes stale the day the work moves. Task prose writes `enabled or disabled`, never
+`enabled/disabled`: a slash token reads as a path and fires `PROSE_PATH`.
 
 The criterion names the value, never its spellings: a user-visible string that depends on a value is
 written once, as that value's name; it is never written out once per value. `names the active filter`
 is a relation a test can assert with `toContain`, while three literals are three chances to be wrong.
+An enumeration or closed-set paragraph names the values in backticks or carries `(bound: <path>)` or
+`(check: ...)` beside it, otherwise `CLAIM_UNBOUND`.
 
 A block in the heavy suite carries the same rule, so the behaviour a task describes names no file of
 its own. A task that only lists files, or says "make it work", is unfinished: write the behaviour the
