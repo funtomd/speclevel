@@ -56,6 +56,55 @@ cases("MARKERS is the fixed three-marker list (+2)", {
   assert.deepEqual(parseTaskLine('- [ ] 10. Create\n  - Modifies: none', 1).modifies, []);
   assert.deepEqual(parseTaskLine('- [ ] 11. Create', 1).modifies, []);
 },
+  "a bare comma list parses on `Files:`, `Outputs:` and `Inputs:` too": () => {
+  const task = parseTaskLine(
+    [
+      '- [ ] 12. Bare paths',
+      '  - Files: src/a.js, src/b.js',
+      '  - Outputs: src/a.js, src/b.js',
+      '  - Inputs: src/c.js, src/d.js',
+      '  - Modifies: src/a.js',
+    ].join('\n'),
+    1,
+  );
+  assert.deepEqual(task.files, ['src/a.js', 'src/b.js']);
+  assert.deepEqual(task.outputs, ['src/a.js', 'src/b.js']);
+  assert.deepEqual(task.inputs, ['src/c.js', 'src/d.js']);
+  assert.deepEqual(task.modifies, ['src/a.js']);
+},
+  "a mixed list keeps only the backticked paths": () => {
+  const task = parseTaskLine(
+    [
+      '- [ ] 13. Mixed',
+      '  - Files: `src/a.js`, bare.js, `src/b.js`',
+      '  - Outputs: `src/a.js`, bare.js',
+      '  - Inputs: `src/c.js`, bare.js',
+      '  - Modifies: `src/a.js`, bare.js',
+    ].join('\n'),
+    1,
+  );
+  assert.deepEqual(task.files, ['src/a.js', 'src/b.js']);
+  assert.deepEqual(task.outputs, ['src/a.js']);
+  assert.deepEqual(task.inputs, ['src/c.js']);
+  assert.deepEqual(task.modifies, ['src/a.js']);
+},
+  "`none` stays empty and bare lists dedupe": () => {
+  const none = parseTaskLine(
+    '- [ ] 14. Nothing\n  - Files: NONE\n  - Outputs: None\n  - Inputs: none\n  - Modifies: none',
+    1,
+  );
+  assert.deepEqual(none.files, []);
+  assert.deepEqual(none.outputs, []);
+  assert.deepEqual(none.inputs, []);
+  assert.deepEqual(none.modifies, []);
+
+  const dupes = parseTaskLine(
+    '- [ ] 15. Dupes\n  - Files: src/a.js, src/a.js, , src/b.js, src/a.js\n  - Outputs: `src/a.js`, `src/a.js`',
+    1,
+  );
+  assert.deepEqual(dupes.files, ['src/a.js', 'src/b.js']);
+  assert.deepEqual(dupes.outputs, ['src/a.js']);
+},
 });
 
 
