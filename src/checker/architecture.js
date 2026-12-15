@@ -90,11 +90,21 @@ export function parseSections(text) {
 // Every backticked flat `contracts/<name>.md` path, unique, in first-appearance
 // order. A backticked path that merely ends in `.md` but is not under
 // `contracts/` is not a reference, and neither is a nested or ascending path.
-export function parseContractRefs(text) {
-  return collectRefs(text).map((ref) => ref.path);
+// With `dir` (the spec directory, e.g. `specs/x`) a path prefixed with it —
+// `<dir>/contracts/<name>.md` — is accepted and normalized to `contracts/<name>.md`.
+export function parseContractRefs(text, dir) {
+  return collectRefs(text, dir).map((ref) => ref.path);
 }
 
-function collectRefs(text) {
+function normalizeRef(candidate, dir) {
+  if (!dir) {
+    return candidate;
+  }
+  const prefix = `${String(dir).replace(/\/+$/, '')}/`;
+  return candidate.startsWith(prefix) ? candidate.slice(prefix.length) : candidate;
+}
+
+function collectRefs(text, dir) {
   if (typeof text !== 'string' || text === '') {
     return [];
   }
@@ -105,7 +115,7 @@ function collectRefs(text) {
     TICKED.lastIndex = 0;
     let match;
     while ((match = TICKED.exec(lines[index])) !== null) {
-      const candidate = match[1].trim();
+      const candidate = normalizeRef(match[1].trim(), dir);
       if (!isContractRef(candidate) || seen.has(candidate)) {
         continue;
       }
@@ -155,7 +165,7 @@ export function checkArchitecture({ text, file = 'architecture.md', tree, dir, d
     .filter((name) => !tree.isDir(`${contractsDir}/${name}`))
     .map((name) => `${CONTRACTS_DIR}/${name}`);
   const presentSet = new Set(present);
-  const refs = collectRefs(text);
+  const refs = collectRefs(text, dir);
   const referenced = new Set(refs.map((ref) => ref.path));
 
   for (const path of present) {
