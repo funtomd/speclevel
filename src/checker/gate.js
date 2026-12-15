@@ -134,6 +134,13 @@ function diffOf(tree, paths) {
 // Unresolvable proof references are critical at the gate: the intent checker runs in the `gate`
 // phase over the specification's own intent.md, and only the proof findings are kept, because the
 // gate judges the frontmatter, lane and record rather than the whole checker set.
+const PROOF_CODES = new Set([
+  'PROOF_REF_UNRESOLVED',
+  'INTENT_CHECK_FILE_MISSING',
+  'INTENT_CHECK_TEST_MISSING',
+  'INTENT_CHECK_UNNAMED',
+]);
+
 function proofFindings(files, tree, status) {
   if (typeof files.intent !== 'string') {
     return [];
@@ -151,7 +158,7 @@ function proofFindings(files, tree, status) {
     tree,
     tasks,
     phase: 'gate',
-  }).filter((finding) => finding.code === 'PROOF_REF_UNRESOLVED');
+  }).filter((finding) => PROOF_CODES.has(finding.code));
 }
 
 // The frontmatter values the gate reads. `status` stays the raw value (null when

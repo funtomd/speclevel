@@ -281,14 +281,20 @@ export function checkIntent(options = {}) {
     findings.push(makeFinding(code, file, line, message));
   };
 
-  // The two check-reference findings carry the mode, so a written check whose file or fragment is not
-  // there yet is a warning under `evidence: optional` and stays a critical under `evidence: required`.
+  // The three check-reference findings carry the mode while authoring, so a written check whose file
+  // or fragment is not there yet is a warning under `evidence: optional` and a critical under
+  // `evidence: required`. In the close and gate phases every unresolved criterion check is critical
+  // regardless of the evidence mode.
   const pushChecked = (code, line, message) => {
     const key = `${code}\u0000${line}`;
     if (seen.has(key)) {
       return;
     }
     seen.add(key);
+    if (phase === 'close' || phase === 'gate') {
+      findings.push({ ...makeFinding(code, file, line, message), severity: 'critical' });
+      return;
+    }
     findings.push(evidenceFinding(code, file, line, message, evidence));
   };
 
@@ -365,7 +371,7 @@ export function checkIntent(options = {}) {
       // fragment check to judge; a `cmd:` with no command is an unnamed check.
       if (target.command !== undefined) {
         if (target.command === '') {
-          push(
+          pushChecked(
             'INTENT_CHECK_UNNAMED',
             criterion.line,
             'acceptance criterion names a "cmd:" check with no command; write (check: cmd: command)',
@@ -374,7 +380,7 @@ export function checkIntent(options = {}) {
         continue;
       }
       if (target.file === '' || target.test === null) {
-        push(
+        pushChecked(
           'INTENT_CHECK_UNNAMED',
           criterion.line,
           'acceptance criterion names a check without a test; write (check: path > text in the file) or (check: cmd: command)',

@@ -229,6 +229,104 @@ test('an open task deferring the proof path is silent until the task is done', (
   assert.match(judged[0].message, /does not exist/);
 });
 
+test('a direct criterion check warns while authoring and is critical in close and gate', () => {
+  const directIntent = (check) => [
+    '---',
+    'status: grilled',
+    'updated: 2026-12-07',
+    'revision: 1',
+    '---',
+    '',
+    '# Intent: demo',
+    '',
+    '## Scope',
+    '',
+    'One visible behaviour.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing.',
+    '',
+    '### Requirement 1: A visible answer',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    `1. WHEN the command runs THE TOOL SHALL print the answer ${check}.`,
+  ].join('\n');
+  const tree = createMemoryTree({
+    'test/demo.test.js': "test('the answer', () => {});\n",
+  });
+  const cases = [
+    ['(check: test/missing.test.js > the answer)', 'INTENT_CHECK_FILE_MISSING'],
+    ['(check: test/demo.test.js > a missing title)', 'INTENT_CHECK_TEST_MISSING'],
+    ['(check: test/demo.test.js)', 'INTENT_CHECK_UNNAMED'],
+  ];
+  for (const [check, code] of cases) {
+    const text = directIntent(check);
+    const ordinary = checkIntent({ text, tree, evidence: 'optional' })
+      .filter((finding) => finding.code === code);
+    assert.equal(ordinary.length, 1, `${code}: authoring finding`);
+    assert.equal(ordinary[0].severity, 'warn', `${code}: authoring stays a warning under optional`);
+
+    for (const phase of ['close', 'gate']) {
+      const gated = checkIntent({ text, tree, evidence: 'optional', phase })
+        .filter((finding) => finding.code === code);
+      assert.equal(gated.length, 1, `${code}: ${phase} finding`);
+      assert.equal(gated[0].severity, 'critical', `${code}: ${phase} is critical under optional`);
+    }
+  }
+});
+
+test('checkGate reports unresolved direct criterion checks as critical', () => {
+  const intent = (check) => [
+    '---',
+    'status: approved',
+    'updated: 2026-12-07',
+    'revision: 1',
+    'blockers: 0',
+    '---',
+    '',
+    '# Intent: demo',
+    '',
+    '## Scope',
+    '',
+    'One visible behaviour.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing.',
+    '',
+    '### Requirement 1: A visible answer',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    `1. WHEN the command runs THE TOOL SHALL print the answer ${check}.`,
+  ].join('\n');
+  const cases = [
+    ['(check: test/missing.test.js > the answer)', 'INTENT_CHECK_FILE_MISSING', {}],
+    [
+      '(check: test/demo.test.js > a missing title)',
+      'INTENT_CHECK_TEST_MISSING',
+      { 'test/demo.test.js': "test('the answer', () => {});\n" },
+    ],
+    [
+      '(check: test/demo.test.js)',
+      'INTENT_CHECK_UNNAMED',
+      { 'test/demo.test.js': "test('the answer', () => {});\n" },
+    ],
+  ];
+  for (const [check, code, extra] of cases) {
+    const tree = createMemoryTree({
+      'specs/demo/intent.md': intent(check),
+      ...extra,
+    });
+    const { findings } = checkGate({ tree, changed: ['specs/demo/intent.md'], specsDir: 'specs' });
+    const found = findings.filter((finding) => finding.code === code);
+    assert.equal(found.length, 1, `${code}: gate finding`);
+    assert.equal(found[0].severity, 'critical', `${code}: gate severity`);
+  }
+});
+
 test('checkGate reports an unresolvable proof reference as critical', () => {
   const intent = [
     '---',
@@ -307,7 +405,7 @@ Nothing beyond that behaviour.
 #### Acceptance Criteria
 
 1. WHEN the command runs THE TOOL SHALL print the answer (check: 9.9).
-2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).
+2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js > E_EMPTY).
 `;
 
 const CLOSE_ARCHITECTURE = `# Architecture: demo
@@ -433,25 +531,32 @@ function write(dir, file, text) {
   writeFileSync(full, text);
 }
 
-test('close refuses a specification whose proof reference does not resolve', async () => {
+function closeProject(intentText, { withDemoTest = true } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-proof-close-'));
-  try {
-    write(dir, 'principles.md', PRINCIPLES);
-    write(dir, 'specs/demo/intent.md', CLOSE_INTENT);
-    write(dir, 'specs/demo/architecture.md', CLOSE_ARCHITECTURE);
-    write(dir, 'specs/demo/grill.md', CLOSE_GRILL);
-    write(dir, 'specs/demo/contracts/core.md', CLOSE_CONTRACT);
-    write(dir, 'specs/demo/tasks.md', CLOSE_TASKS);
-    write(dir, 'specs/demo/evidence/1.json', CLOSE_EVIDENCE);
-    write(dir, 'specs/demo/review.md', CLOSE_REVIEW);
-    const before = readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8');
+  write(dir, 'principles.md', PRINCIPLES);
+  write(dir, 'specs/demo/intent.md', intentText);
+  write(dir, 'specs/demo/architecture.md', CLOSE_ARCHITECTURE);
+  write(dir, 'specs/demo/grill.md', CLOSE_GRILL);
+  write(dir, 'specs/demo/contracts/core.md', CLOSE_CONTRACT);
+  write(dir, 'specs/demo/tasks.md', CLOSE_TASKS);
+  write(dir, 'specs/demo/evidence/1.json', CLOSE_EVIDENCE);
+  write(dir, 'specs/demo/review.md', CLOSE_REVIEW);
+  if (withDemoTest) {
+    write(dir, 'test/demo.test.js', "test('the answer', () => {});\ntest('E_EMPTY', () => {});\n");
+  }
+  return dir;
+}
 
+async function assertCloseRefuses(intentText, expectedCode, options) {
+  const dir = closeProject(intentText, options);
+  try {
+    const before = readFileSync(path.join(dir, 'specs/demo/intent.md'), 'utf8');
     await assert.rejects(
       closeRun('close', ['demo'], { dir, out: () => {} }),
       (error) => {
         assert.ok(error instanceof CliError);
         assert.equal(error.code, 'E_CLOSE_CHECK');
-        assert.match(error.message, /PROOF_REF_UNRESOLVED/);
+        assert.match(error.message, new RegExp(expectedCode));
         return true;
       },
     );
@@ -459,4 +564,21 @@ test('close refuses a specification whose proof reference does not resolve', asy
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+test('close refuses an unresolvable proof reference and unresolved direct criterion checks', async () => {
+  await assertCloseRefuses(CLOSE_INTENT, 'PROOF_REF_UNRESOLVED');
+
+  await assertCloseRefuses(
+    CLOSE_INTENT.replace('(check: 9.9)', '(check: test/missing.test.js > the answer)'),
+    'INTENT_CHECK_FILE_MISSING',
+  );
+  await assertCloseRefuses(
+    CLOSE_INTENT.replace('(check: 9.9)', '(check: test/demo.test.js > a missing title)'),
+    'INTENT_CHECK_TEST_MISSING',
+  );
+  await assertCloseRefuses(
+    CLOSE_INTENT.replace('(check: 9.9)', '(check: test/demo.test.js)'),
+    'INTENT_CHECK_UNNAMED',
+  );
 });
