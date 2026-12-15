@@ -310,7 +310,12 @@ is a repository-root path. `contracts/*.md` fix the interfaces and every
 error code with the condition that raises it; a contract with no error condition keeps `## Errors`
 with one `none` row, `| none | no error condition; always succeeds | 0 |`. `tasks.md` is the plan: one
 numbered block per task with its files, inputs, outputs and wave, plus a `## Constitution Check` that
-answers the project's rules, one line per rule. On the light lane the brief's `State:` line reads
+answers the project's rules, one line per rule. Task path lines (`Files:`, `Outputs:`, `Inputs:`,
+`Modifies:`) accept backticked paths (preferred) or the same bare comma-separated list, and `none`
+(or empty) declares an empty list. On the heavy lane each acceptance criterion under
+`#### Acceptance Criteria` is a markdown numbered list item (`1. ...`, `2. ...`); its id (`1.1`,
+`1.2`) is derived from the requirement number and list position, never written as a prefix
+(`1.1 WHEN ...`). On the light lane the brief's `State:` line reads
 `open`, `claimed` or `done`, and a task block's `_Requirements:` lists bare `## Acceptance` item
 numbers (`1, 2, 3`), never `1.1`. `grill.md` records the questions that changed the scope. `review.md` logs each
 semantic round. `amendments/` and `deviations.md` record a change to a specification that is already
@@ -320,7 +325,9 @@ On the heavy lane `intent.md` carries two structured tables beside the criteria.
 table answers every sentence of the verbatim `source:` request — with a criterion id (`1.1`), an
 `out of scope: "<quote>"` mirrored in `## Out of Scope`, or a `grill: Q<n>` — and an unanswered
 sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn; a clause containing a pipe writes
-`\|` inside its table cell, inside or outside backticks. Every requirement whose acceptance
+`\|` inside its table cell, inside or outside backticks. Clause matching keeps a trailing inline-code
+backtick (``default `normal`.``): trailing punctuation goes first, and only a matching surrounding
+quote or backtick pair is stripped. Every requirement whose acceptance
 criteria contain a mutating verb — or that shows or changes a UI control, or preserves existing
 behaviour whose criteria mention one — carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells are

@@ -105,9 +105,11 @@ flowchart LR
   F --> RED
 ```
 
-A task block carries `Files:`, `Outputs:`, `Inputs:` and optionally `_Type`, `_Tests`,
-`_Requirements`. `_Requirements:` lists bare `## Acceptance` item numbers from the brief (`1, 2, 3`),
-never `1.1`. A path belongs in those carriers and nowhere else; a path copied into behaviour prose
+A task block carries `Files:`, `Outputs:`, `Inputs:` and optionally `Modifies:`, `_Type`, `_Tests`,
+`_Requirements`. Path lines accept backticked paths (preferred) or the same bare comma-separated
+list, and `none` (or an empty value) declares an empty list. `_Requirements:` lists bare
+`## Acceptance` item numbers from the brief (`1, 2, 3`), never `1.1`. A path belongs in those
+carriers and nowhere else; a path copied into behaviour prose
 is `PROSE_PATH` at critical. A slash token is path-shaped only when its last segment carries a known
 extension, it contains a backslash, it starts with `./`, `../` or `~/`, it has three or more segments,
 or the tree holds that path; a two-word pair such as `disabled/enabled` is prose (write
@@ -140,14 +142,20 @@ the `## Testing` and `## Seams` sections of `architecture.md` are required too. 
 any warning of either mode, so a project that wants the strict reading has one switch for the whole
 run.
 
-The heavy lane carries two structured tables beside the criteria. The `## Source Clauses` table in
+The heavy lane carries two structured tables beside the criteria. Under `#### Acceptance Criteria`,
+each criterion is a markdown numbered list item (`1. WHEN ...`, `2. ...`); the checker derives its
+id (`1.1`, `1.2`) from the requirement number and list position, so a criterion line never carries
+its id as a prefix (`1.1 WHEN ...`), and `## Source Clauses` answers use those derived ids. The
+`## Source Clauses` table in
 `intent.md` answers every sentence of the verbatim `source:` request with a criterion id, an
 `out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or a
 `grill: Q<n>` from `grill.md`; in the heavy lane the answer is a criterion id (`1.1`), never a bare
 requirement number (`1`, `2`); every clause is answered with the criteria that cover it, never with a
 silent default, and an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn.
 A clause containing a pipe writes `\|` inside its table cell — inside or outside backticks — and
-resolves.
+resolves. Clause comparison strips trailing punctuation before quote removal and removes only a
+matching surrounding quote or backtick pair, so a sentence ending in inline code keeps its closing
+backtick (``default `normal`.``) and still matches.
 Every requirement whose acceptance criteria contain a mutating verb (`add`, `remove`, `delete`,
 `update`, `change`, `set`, `toggle`, `undo`, `redo`, `restore`, `move`, `reset`, `clear`, `filter`,
 `sort`, `create`, `write`, `save`, `select` or a form of one), including UI/control requirements and
