@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { checkIntent } from '../../src/checker/intent.js';
+import { parseCheckTarget } from '../../src/checker/proofs.js';
 import { checkGate } from '../../src/checker/gate.js';
 import { createMemoryTree } from '../../src/tree.js';
 import { run as closeRun } from '../../src/commands/close.js';
@@ -239,6 +240,113 @@ test('a cell criterion id that is unknown, cyclic or unresolved fails with PROOF
     proofs(checkIntent({ text: edgeGate, tree: TEST_TREE, phase: 'gate' })).map((f) => f.severity),
     ['critical'],
   );
+});
+
+function intentDocument(body) {
+  return [
+    '---',
+    'status: grilled',
+    'updated: 2026-12-07',
+    'revision: 1',
+    '---',
+    '',
+    '# Intent: demo',
+    '',
+    '## Scope',
+    '',
+    'The tool prints rows.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing beyond that.',
+    '',
+    body,
+  ].join('\n');
+}
+
+const LIST_PROOFS = `
+### Requirement 2: Source proofs
+
+#### Acceptance Criteria
+
+1. WHEN the tool runs THEN THE TOOL SHALL print one (check: test/a.test.js > proves one).
+2. WHEN the tool runs twice THEN THE TOOL SHALL print two (check: test/toggle.test.js > toggles twice).
+3. WHEN the tool runs thrice THEN THE TOOL SHALL print three (check: test/toggle.test.js > toggles the middle row).
+4. WHEN the tool runs four times THEN THE TOOL SHALL show it (observable: the row appears).
+5. WHEN the tool runs five times THEN THE TOOL SHALL print five (check: test/missing.test.js > the row appears).
+
+### Requirement 5: Listed proofs
+
+#### Acceptance Criteria
+
+1. WHEN the list resolves THEN THE TOOL SHALL pass (check: 2.2, 2.4).
+`;
+
+const LIST_CYCLE = `
+### Requirement 2: Cycle through a list
+
+#### Acceptance Criteria
+
+1. WHEN the list runs THEN THE TOOL SHALL loop (check: 2.2, 2.3).
+2. WHEN the loop runs THEN THE TOOL SHALL recurse (check: 2.1).
+3. WHEN the row exists THEN THE TOOL SHALL show it (observable: the row appears).
+
+### Requirement 5: Direct through a list
+
+#### Acceptance Criteria
+
+1. WHEN the list is followed THEN THE TOOL SHALL pass (check: 2.1).
+`;
+
+test('a comma-separated criterion list resolves every id in cells and direct criteria', () => {
+  const edge = edgeIntent('(check: 2.2, 2.4)', LIST_PROOFS);
+  assert.deepEqual(proofs(checkIntent({ text: edge, tree: TEST_TREE })), []);
+
+  const boundary = boundaryIntent('(check: 2.2,2.4)', LIST_PROOFS);
+  assert.deepEqual(proofs(checkIntent({ text: boundary, tree: TEST_TREE })), []);
+
+  const direct = intentDocument(LIST_PROOFS);
+  assert.deepEqual(proofs(checkIntent({ text: direct, tree: TEST_TREE })), []);
+
+  assert.deepEqual(parseCheckTarget('2.2, 2.4'), { criteria: ['2.2', '2.4'], file: null, test: null });
+});
+
+test('a comma-separated criterion list fails when any id is unknown or unresolved', () => {
+  const edgeUnknown = edgeIntent('(check: 2.2, 9.9)', LIST_PROOFS);
+  const unknownFindings = proofs(checkIntent({ text: edgeUnknown, tree: TEST_TREE }));
+  assert.equal(unknownFindings.length, 1);
+  assert.equal(unknownFindings[0].line, lineOf(edgeUnknown, '| toggle(id)'));
+  assert.match(unknownFindings[0].message, /criterion 9\.9 .*does not exist/);
+
+  const edgeUnresolved = edgeIntent('(check: 2.2, 2.5)', LIST_PROOFS);
+  const unresolvedFindings = proofs(checkIntent({ text: edgeUnresolved, tree: TEST_TREE }));
+  assert.equal(unresolvedFindings.length, 1);
+  assert.match(unresolvedFindings[0].message, /does not exist/);
+
+  const directUnknown = intentDocument(LIST_PROOFS.replace('(check: 2.2, 2.4)', '(check: 2.2, 9.9)'));
+  const directFindings = proofs(checkIntent({ text: directUnknown, tree: TEST_TREE }));
+  assert.equal(directFindings.length, 1);
+  assert.match(directFindings[0].message, /does not exist/);
+});
+
+test('a comma-separated criterion list fails on a cycle reached through the list', () => {
+  const edgeCycle = edgeIntent('(check: 2.1)', LIST_CYCLE);
+  const edgeFindings = proofs(checkIntent({ text: edgeCycle, tree: TEST_TREE }))
+    .filter((finding) => finding.line === lineOf(edgeCycle, '| toggle(id)'));
+  assert.equal(edgeFindings.length, 1);
+  assert.match(edgeFindings[0].message, /cycle/);
+
+  const edgeListCycle = edgeIntent('(check: 2.2, 2.1)', LIST_CYCLE);
+  const edgeListFindings = proofs(checkIntent({ text: edgeListCycle, tree: TEST_TREE }))
+    .filter((finding) => finding.line === lineOf(edgeListCycle, '| toggle(id)'));
+  assert.equal(edgeListFindings.length, 1);
+  assert.match(edgeListFindings[0].message, /cycle/);
+
+  const directCycle = intentDocument(LIST_CYCLE);
+  const directFindings = proofs(checkIntent({ text: directCycle, tree: TEST_TREE }))
+    .filter((finding) => finding.line === lineOf(directCycle, 'WHEN the list is followed'));
+  assert.equal(directFindings.length, 1);
+  assert.match(directFindings[0].message, /cycle/);
 });
 
 test('a criterion reference resolves recursively, with unknown ids and cycles rejected', () => {

@@ -36,6 +36,10 @@ export function parseCheckTarget(value) {
   if (CRITERION_ID.test(trimmed)) {
     return { criterion: trimmed, file: null, test: null };
   }
+  const criteria = trimmed.split(',').map((part) => stripTicks(part));
+  if (criteria.length > 1 && criteria.every((part) => CRITERION_ID.test(part))) {
+    return { criteria, file: null, test: null };
+  }
   if (/^cmd:/i.test(trimmed)) {
     return { command: trimmed.slice(4).trim(), file: null, test: null };
   }
@@ -150,35 +154,62 @@ export function resolveCriterionRef(id, { criteriaById = new Map(), tree = null,
       return { ok: false, reason: `criterion reference cycle through ${current}` };
     }
     visiting.add(current);
-    const entry = criteriaById.get(current);
-    if (entry === undefined) {
-      return { ok: false, reason: `criterion ${current} does not exist` };
-    }
-    if (entry.checkRef === null || entry.checkRef === undefined) {
-      if (entry.observable !== null && entry.observable !== undefined) {
+    try {
+      const entry = criteriaById.get(current);
+      if (entry === undefined) {
+        return { ok: false, reason: `criterion ${current} does not exist` };
+      }
+      if (entry.checkRef === null || entry.checkRef === undefined) {
+        if (entry.observable !== null && entry.observable !== undefined) {
+          return { ok: true };
+        }
+        return { ok: false, reason: `criterion ${current} names no proof` };
+      }
+      const target = parseCheckTarget(entry.checkRef);
+      if (target === null) {
+        return { ok: false, reason: `criterion ${current} names no proof` };
+      }
+      if (target.criterion !== undefined) {
+        return resolve(target.criterion, visiting);
+      }
+      if (target.criteria !== undefined) {
+        for (const next of target.criteria) {
+          const resolved = resolve(next, visiting);
+          if (!resolved.ok) {
+            return resolved;
+          }
+        }
         return { ok: true };
       }
-      return { ok: false, reason: `criterion ${current} names no proof` };
+      if (target.command !== undefined) {
+        return target.command === ''
+          ? { ok: false, reason: `criterion ${current} names a cmd: check with no command` }
+          : { ok: true };
+      }
+      const resolved = resolveConcrete(target, tree, tasks);
+      if (!resolved.ok) {
+        return { ok: false, reason: `criterion ${current} ${resolved.reason}` };
+      }
+      return resolved;
+    } finally {
+      visiting.delete(current);
     }
-    const target = parseCheckTarget(entry.checkRef);
-    if (target === null) {
-      return { ok: false, reason: `criterion ${current} names no proof` };
-    }
-    if (target.criterion !== undefined) {
-      return resolve(target.criterion, visiting);
-    }
-    if (target.command !== undefined) {
-      return target.command === ''
-        ? { ok: false, reason: `criterion ${current} names a cmd: check with no command` }
-        : { ok: true };
-    }
-    const resolved = resolveConcrete(target, tree, tasks);
-    if (!resolved.ok) {
-      return { ok: false, reason: `criterion ${current} ${resolved.reason}` };
-    }
-    return resolved;
   };
   return resolve(id, new Set());
+}
+
+/** Resolve a parsed check target that names one criterion id or a comma-separated list of them. */
+export function resolveCriterionTarget(target, options = {}) {
+  if (target !== null && target !== undefined && target.criteria !== undefined) {
+    for (const id of target.criteria) {
+      const resolved = resolveCriterionRef(id, options);
+      if (!resolved.ok) {
+        return resolved;
+      }
+    }
+    return { ok: true };
+  }
+  return resolveCriterionRef(target.criterion, options);
 }
 
 export function criteriaMapFrom(requirements) {
@@ -224,10 +255,13 @@ export function validateCellProofs(text, { tree = null, tasks = null, criteriaBy
       problems.push('names an empty check proof');
       continue;
     }
-    if (target.criterion !== undefined) {
-      const resolved = resolveCriterionRef(target.criterion, { criteriaById, tree, tasks });
+    if (target.criterion !== undefined || target.criteria !== undefined) {
+      const label = target.criteria !== undefined
+        ? `criteria ${target.criteria.join(', ')} do not resolve`
+        : `criterion ${target.criterion} does not resolve`;
+      const resolved = resolveCriterionTarget(target, { criteriaById, tree, tasks });
       if (!resolved.ok) {
-        problems.push(`criterion ${target.criterion} does not resolve: ${resolved.reason}`);
+        problems.push(`${label}: ${resolved.reason}`);
       }
       continue;
     }

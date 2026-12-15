@@ -17,7 +17,7 @@ import {
   observableReference,
   parseCheckTarget,
   proofFinding,
-  resolveCriterionRef,
+  resolveCriterionTarget,
 } from './proofs.js';
 import { checkSourceClauses } from './source-clauses.js';
 
@@ -358,12 +358,15 @@ export function checkIntent(options = {}) {
       const target = parseCheckTarget(criterion.checkRef);
       // A bare criterion id points at another criterion's proof, followed recursively with cycle
       // protection: a chain that never reaches a concrete test proof or an observable is unresolved.
-      if (target.criterion !== undefined) {
-        const resolved = resolveCriterionRef(target.criterion, { criteriaById, tree, tasks });
+      if (target.criterion !== undefined || target.criteria !== undefined) {
+        const resolved = resolveCriterionTarget(target, { criteriaById, tree, tasks });
         if (!resolved.ok) {
+          const ref = target.criteria !== undefined
+            ? `criteria ${target.criteria.join(', ')}, which do not`
+            : `criterion ${target.criterion}, which does not`;
           pushProof(
             criterion.line,
-            `acceptance criterion references criterion ${target.criterion}, which does not resolve: ${resolved.reason}`,
+            `acceptance criterion references ${ref} resolve: ${resolved.reason}`,
           );
         }
         continue;
