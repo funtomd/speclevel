@@ -86,7 +86,14 @@ are never algorithm prose; only numbered procedure steps outside acceptance head
 `ALGORITHM_IN_PROSE`. A `(bound: <path>::<symbol>)` for a path declared in the plan's `Outputs:` is
 valid while the file does not exist yet; once it exists the module's exports are checked. A contract
 with no error condition keeps `## Errors` with one `none` row, `| none | no error condition; always
-succeeds | 0 |`.
+succeeds | 0 |`. A test-title fragment matches an escaped quote (`item\'s` matches `item's`). An `E_`
+code appearing only inside a `(check: ...)` or `(observable: ...)` proof does not require a boundaries
+table, while one in the criterion body does (`BOUNDARY_UNSTATED`), and every `E_` code a criterion
+names must appear in a contract's `## Errors` table with its order and exit. In `architecture.md`
+the `## Contracts` section names `contracts/<domain>.md` relative to the specification directory; the
+`specs/<slug>/contracts/<domain>.md` spelling is accepted and normalized, while `(bound: <path>)`
+paths are repository-root paths. A pipe in a source-clause table cell is written `\|`, inside or
+outside backticks.
 
 ## 7.3 The merge gate
 

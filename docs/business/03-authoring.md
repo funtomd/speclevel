@@ -34,7 +34,8 @@ The templates carry headings and placeholders only: the grammar of every artifac
 artifact.
 
 `new <slug> --source "<the request>"` records the request verbatim; when it holds quotes, commas,
-parentheses or JSON, `--source-file <path>` reads it from a file and `--source -` reads stdin. Every
+parentheses or JSON, `--source-file <path>` reads it from a file and `--source -` reads stdin, each
+stripping a leading UTF-8 BOM. Every
 artifact is read as UTF-8 with a leading BOM stripped, so a BOM-led file parses like a clean one.
 
 A light brief carries `## Boundaries` as a first-class section: one four-column table,
@@ -129,7 +130,8 @@ Every acceptance criterion still names its proof in one of three forms: `(check:
 as a bare id `(check: N.M)`, followed recursively with cycle protection; edge-matrix and boundary
 cells accept the same forms, a bare criterion id included, and every chain must end in a concrete
 check, a command or an observable. A concrete check must name an existing file whose text contains
-the fragment, except a path an open task declares in `Outputs:` (that deferral ends when the task is
+the fragment — an escaped quote in the test title (`item\'s`) matches the unescaped fragment (`item's`)
+— except a path an open task declares in `Outputs:` (that deferral ends when the task is
 done); `cmd:` and `observable:` are terminal. An unknown criterion id, a cycle, a missing file or a
 missing fragment is `PROOF_REF_UNRESOLVED`: a warning while authoring, and a critical in `close` and
 `check --gate` regardless of `evidence`. Under `optional` a named test file or fragment that is not
@@ -141,10 +143,15 @@ run.
 The heavy lane carries two structured tables beside the criteria. The `## Source Clauses` table in
 `intent.md` answers every sentence of the verbatim `source:` request with a criterion id, an
 `out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or a
-`grill: Q<n>` from `grill.md`; every clause is answered with the criteria that cover it, never with a
+`grill: Q<n>` from `grill.md`; in the heavy lane the answer is a criterion id (`1.1`), never a bare
+requirement number (`1`, `2`); every clause is answered with the criteria that cover it, never with a
 silent default, and an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn.
-A clause containing a pipe writes `\|` inside its table cell and resolves.
-Every requirement whose acceptance criteria mutate state carries an edge matrix
+A clause containing a pipe writes `\|` inside its table cell — inside or outside backticks — and
+resolves.
+Every requirement whose acceptance criteria contain a mutating verb (`add`, `remove`, `delete`,
+`update`, `change`, `set`, `toggle`, `undo`, `redo`, `restore`, `move`, `reset`, `clear`, `filter`,
+`sort`, `create`, `write`, `save`, `select` or a form of one), including UI/control requirements and
+preserved-behaviour requirements, carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
 are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference — a concrete
 `(check: ...)`, an `(observable: ...)` or a bare criterion id resolved recursively to one; an unknown
@@ -154,12 +161,20 @@ cell; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at
 specification targets roughly 1800-2200 words and a light brief at most 550: cut duplication, never
 Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or grill Decisions. Every
 error code a contract's `## Errors` table declares must be named by a criterion, or
-`CONTRACT_ERROR_NO_CRITERION` warns on the requirement section. A contract with no error condition
+`CONTRACT_ERROR_NO_CRITERION` warns on the requirement section; every `E_` code a criterion names —
+including an existing code named by a preservation criterion — must appear in a contract's `## Errors`
+table with its order and exit. An `E_` code appearing only inside a `(check: ...)` or
+`(observable: ...)` proof does not require a boundaries table; one in the criterion body does, or
+`BOUNDARY_UNSTATED` is reported. A contract with no error condition
 keeps `## Errors` with one `none` row, `| none | no error condition; always succeeds | 0 |`. An
 enumeration or closed-set paragraph names the values in backticks or carries `(bound: <path>)` or
 `(check: ...)` beside it, otherwise `CLAIM_UNBOUND`; a command proof is `(check: cmd: <command>)`. A
 `(bound: <path>::<symbol>)` for a path declared in the plan's `Outputs:` is valid at authoring while
-the file does not exist yet; once the file exists its exports are checked as before. Boundary-table rows
+the file does not exist yet; once the file exists its exports are checked as before. A bound path is
+relative to the repository root (`specs/<slug>/contracts/<file>.md`), while `architecture.md`'s
+`## Contracts` section names `contracts/<domain>.md` relative to the specification directory; the
+prefixed spelling `specs/<slug>/contracts/<domain>.md` is also accepted there and normalized for
+reference matching (`ARCH_UNREFERENCED_CONTRACT`, `ARCH_UNKNOWN_CONTRACT`). Boundary-table rows
 treat `omitted` and an explicit `undefined` as two inputs, and refusal precedence is stated in the
 acceptance criterion text (and/or the contract's order), not only in a boundary matrix or grill. New
 behaviour is additive: an existing exported signal, method, function or field keeps its semantics,

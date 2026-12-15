@@ -72,10 +72,17 @@ a new round, an amendment, or a scope change; the ladder itself is one-way (`E_T
 
 The locks stop an agent from *calling* a state it has not earned. They cannot stop a human with an
 editor, and they do not judge quality. Every artifact read by a lock is UTF-8 with a leading BOM
-stripped, so a BOM-led file is judged like a clean one; the checker accepts a
+stripped, so a BOM-led file is judged like a clean one, and `new --source-file <path>` / `--source -`
+strip a leading BOM from the request as well; the checker accepts a
 `(bound: <path>::<symbol>)` for an output the plan declares while the file does not exist yet, and
 checks the module's exports once it exists. A contract with no error condition keeps `## Errors`
-with one `none` row (`| none | no error condition; always succeeds | 0 |`).
+with one `none` row (`| none | no error condition; always succeeds | 0 |`). In `architecture.md` the
+`## Contracts` section names `contracts/<domain>.md` relative to the specification directory (the
+prefixed `specs/<slug>/contracts/<domain>.md` is accepted and normalized), while `(bound: <path>)`
+is a repository-root path; a criterion that names an `E_` code in its body needs its boundaries table
+(`BOUNDARY_UNSTATED`), a code only inside a `(check: ...)` or `(observable: ...)` proof does not, and
+every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and
+exit.
 
 | Still procedural | Why |
 | --- | --- |
