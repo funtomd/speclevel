@@ -321,3 +321,14 @@ cases("the never list refuses to leave a block at a width that is a wave (+1)", 
 
 // The plan is sliced by file: two blocks writing one file cannot each be verified alone, so the shape
 // of the plan moves, never the demand that each behaviour has a block.
+
+cases("the skill states the additive API rule, control table scope and universal-word rule (+1)", {
+  "the skill states the additive API rule, control table scope and universal-word rule": () => {
+  const text = flatten(skill);
+  assert.match(text, /New behaviour is additive: an existing exported signal, method, function or field keeps its semantics, order and return shape unless the source sentence explicitly asks to change it/, 'existing exports stay additive');
+  assert.match(text, /prefer a new field,\s*method or computed \(for example `orderedItems`\) over redefining the existing collection/, 'a new field is preferred over redefining a collection');
+  assert.match(text, /For each\s+existing exported symbol the change touches, state it in the contract or architecture and carry one\s+preservation criterion with its own check/, 'each touched export gets a preservation criterion');
+  assert.match(text, /The `control \| label \| states \| placement \| default` table is required only when the source names a\s+user-visible control, not for every UI line or cosmetic detail/, 'the control table is required only for a source-named control');
+  assert.match(text, /A universal word in a criterion or\s+cell - `all`, `every`, `each`, `any`, `unchanged`, `still` - names its values in backticks so the\s+existing set rules can check it; prefer naming the exact value over `all`/, 'universal words name their values in backticks');
+},
+});
