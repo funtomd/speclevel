@@ -94,7 +94,9 @@ const ABSOLUTE = new RegExp(
   'i',
 );
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const ACCEPTANCE_SUFFIX = 'acceptance criteria';
+// A heading ending in either form is an acceptance section: `## Acceptance` is what a light brief
+// writes, `#### Acceptance Criteria` what a heavy intent writes.
+const ACCEPTANCE_SUFFIXES = Object.freeze(['acceptance criteria', 'acceptance']);
 
 const ROLES = Object.freeze(['intent', 'architecture', 'plan']);
 
@@ -124,6 +126,10 @@ function basename(file) {
 
 function endsWith(text, suffix) {
   return text !== null && text !== undefined && text.toLowerCase().endsWith(suffix);
+}
+
+function isAcceptanceTitle(title) {
+  return ACCEPTANCE_SUFFIXES.some((suffix) => endsWith(title, suffix));
 }
 
 // `carriesClaimWord` is imported from setclaim.js.
@@ -455,6 +461,11 @@ function unresolvedOf(span, outputs, tree) {
   if (span.symbol === null) {
     return null;
   }
+  // A planned module that does not exist yet is a symbol the author has not written: the plan's
+  // `Outputs:` binds it at authoring time. Once the file exists, its exports are checked exactly.
+  if (!inTree && inPlan) {
+    return null;
+  }
   const exportsOf = tree !== null && tree !== undefined && typeof tree.exportsOf === 'function'
     ? tree.exportsOf(span.path)
     : null;
@@ -542,7 +553,7 @@ function insideTaskBlock(line, tasks) {
 function criterionCarrier(role, paragraph, outline, tasks) {
   const title = outline.titles[paragraph.start - 1] ?? null;
   if (role === 'intent') {
-    return NUMBERED.test(paragraph.lines[0].text) && endsWith(title, ACCEPTANCE_SUFFIX);
+    return NUMBERED.test(paragraph.lines[0].text) && isAcceptanceTitle(title);
   }
   if (role === 'architecture') {
     return title !== null && (title.toLowerCase() === 'verification' || title.toLowerCase() === 'testing');
@@ -583,7 +594,7 @@ function isStepAt(lines, index, outline) {
   if (!STEP.test(stripCr(asText(lines[index])))) {
     return false;
   }
-  return !endsWith(outline.titles[index], ACCEPTANCE_SUFFIX);
+  return !isAcceptanceTitle(outline.titles[index]);
 }
 
 function procedureFindings(lines, file, outline) {

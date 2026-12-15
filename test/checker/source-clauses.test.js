@@ -207,6 +207,17 @@ test('source-clauses cells strip backticks and trim whitespace', () => {
   assert.deepEqual(sourceFindings(text), []);
 });
 
+test('escaped pipes in a source-clauses row match a source carrying pipes', () => {
+  const text = intent({
+    source: 'The level is low | normal | high. The row spans low | normal | high across levels.',
+    clauses: [
+      '| The level is low \\| normal \\| high | 1.1 |',
+      '| low \\| normal \\| high across levels | 1.1 |',
+    ],
+  });
+  assert.deepEqual(sourceFindings(text), []);
+});
+
 test('an absent or empty source reports nothing at all', () => {
   assert.deepEqual(sourceFindings(intent({})), []);
   assert.deepEqual(sourceFindings(intent({ source: '   ' })), []);

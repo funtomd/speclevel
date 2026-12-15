@@ -212,6 +212,24 @@ for (const [name, files, expected] of CASES) {
   });
 }
 
+test('a single none row under Errors passes while an empty condition still fires', () => {
+  const noneRow = contract(
+    '| Code | Condition | Exit |',
+    '| --- | --- | --- |',
+    '| none | no error condition; always succeeds | 0 |',
+  );
+  assert.deepEqual(checkContracts({ files: [file('contracts/a.md', noneRow)] }), []);
+
+  const noneEmpty = contract(
+    '| Code | Condition |',
+    '| --- | --- |',
+    '| none |  |',
+  );
+  assert.deepEqual(outline(checkContracts({ files: [file('contracts/a.md', noneEmpty)] })), [
+    ['contracts/a.md', 'CONTRACT_ERROR_NO_CONDITION', 17],
+  ]);
+});
+
 test('parseInterfaceSymbols reads a markdown table first column beside a fence', () => {
   const text = [
     '## Interface',
