@@ -8,7 +8,10 @@ directly — `claim` and `done` still own the bookkeeping files and their commit
 ## Configuration: `.speclevel/orchestration.json`
 
 The file is optional and versioned inside itself (`version: 1`). `--orchestration <path>` overrides
-its location. An absent default file means the safe manual handoff:
+its location. It is a per-machine setting and sits in the managed `.gitignore` block `init` writes,
+together with `.speclevel/runs/`, so a fresh project can run without committing either; `run` also
+tolerates both untracked when the project's ignore block predates them. An absent default file means
+the safe manual handoff:
 
 ```json
 { "version": 1, "isolation": "workspace", "concurrency": 1, "roles": { "worker": { "runner": "manual" } } }

@@ -48,7 +48,18 @@ function git(cwd, args) {
   return result.stdout.trim();
 }
 
-function withRepo(tasks, body) {
+const MANAGED_BLOCK = [
+  '# speclevel: start',
+  'specs/*/.run.json',
+  'specs/*/.run.jsonl',
+  '.speclevel/history.jsonl',
+  '.speclevel/runs/',
+  '.speclevel/orchestration.json',
+  '# speclevel: end',
+  '',
+].join('\n');
+
+function withRepo(tasks, body, gitignore = '.speclevel/\n') {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-scope-'));
   try {
     git(dir, ['init', '-q']);
@@ -58,7 +69,7 @@ function withRepo(tasks, body) {
     git(dir, ['config', 'maintenance.auto', 'false']);
     mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
     writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
-    writeFileSync(path.join(dir, '.gitignore'), '.speclevel/\n');
+    writeFileSync(path.join(dir, '.gitignore'), gitignore);
     git(dir, ['add', '-A']);
     git(dir, ['commit', '-q', '-m', 'initial']);
     body(dir);
@@ -154,5 +165,42 @@ cases("done refuses a changed path outside the task's declared write set (+2)", 
       assert.deepEqual(done.files, ['src/a.js', 'src/b.js']);
       assert.deepEqual(done.commitPaths, ['src/a.js', 'src/b.js']);
     });
+  },
+});
+
+function writeIgnoredToolFiles(dir) {
+  mkdirSync(path.join(dir, '.speclevel', 'runs'), { recursive: true });
+  writeFileSync(path.join(dir, '.speclevel', 'orchestration.json'), '{"version":1}\n');
+  writeFileSync(path.join(dir, '.speclevel', 'runs', '2026-01-01-run.jsonl'), '{"event":"run_started"}\n');
+}
+
+cases("ignored tool files stay out of done evidence", {
+  "a scoped task succeeds with untracked ignored orchestration config and run logs present": () => {
+    withRepo(SINGLE_SCOPED_TASK, (dir) => {
+      writeIgnoredToolFiles(dir);
+      assert.equal(cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1']).status, 0);
+      writeWork(dir, ['src/a.js']);
+
+      const result = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
+
+      assert.equal(result.status, 0, result.stderr);
+      const done = record(dir, '1');
+      assert.deepEqual(done.files, ['src/a.js']);
+      assert.equal(done.files.some((file) => file.startsWith('.speclevel/')), false);
+    }, MANAGED_BLOCK);
+  },
+  "a legacy task evidence excludes ignored orchestration config and run logs": () => {
+    withRepo(LEGACY_TASKS, (dir) => {
+      writeIgnoredToolFiles(dir);
+      assert.equal(cli(dir, ['claim', 'demo', '1', '--owner', 'agent-1']).status, 0);
+      writeWork(dir, ['src/a.js']);
+
+      const result = cli(dir, ['done', 'demo', '1', '--owner', 'agent-1']);
+
+      assert.equal(result.status, 0, result.stderr);
+      const done = record(dir, '1');
+      assert.deepEqual(done.files, ['src/a.js']);
+      assert.deepEqual(done.commitPaths, ['src/a.js']);
+    }, MANAGED_BLOCK);
   },
 });

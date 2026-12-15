@@ -7,6 +7,8 @@ build/
 specs/*/.run.json
 specs/*/.run.jsonl
 .speclevel/history.jsonl
+.speclevel/runs/
+.speclevel/orchestration.json
 
 # Specification text is a planning artefact, not source: carried to worktrees by specs-sync, never committed.
 /specs/

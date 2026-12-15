@@ -23,6 +23,17 @@ const GIT_ENV = {
 };
 const PASS = [process.execPath, '-e', 'process.exit(0)'];
 
+// The managed ignore block before the orchestration patterns were added: a project that ran `init`
+// earlier keeps these lines and has neither `.speclevel/runs/` nor the orchestration config ignored.
+const OLD_IGNORE_BLOCK = [
+  '# speclevel: start',
+  'specs/*/.run.json',
+  'specs/*/.run.jsonl',
+  '.speclevel/history.jsonl',
+  '# speclevel: end',
+  '',
+].join('\n');
+
 function git(cwd, args) {
   const result = spawnSync('git', args, {
     cwd,
@@ -561,6 +572,71 @@ test('a critical check finding refuses in preflight', () => withRepo(async (dir)
   assert.equal(result.status, 1);
   assert.match(result.stderr, /^E_PREFLIGHT: check reports \d+ critical finding\(s\): brief\.md:\d+/m);
   assert.match(taskLine(dir, '1'), /^- \[ \] 1\. /);
+}));
+
+test('an untracked orchestration config and run log do not cause E_DIRTY', () => withRepo(async (dir) => {
+  write(dir, '.gitignore', OLD_IGNORE_BLOCK);
+  commitAll(dir, 'old ignore block');
+  writeConfig(dir, { version: 1, roles: { worker: { runner: 'manual' } } });
+  write(dir, '.speclevel/runs/20260101T000000Z-old.jsonl', '{"event":"run_started"}\n');
+
+  const result = runCliOn(dir, ['--json']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(lastJson(result.stdout).outcome, 'manual');
+
+  const second = runCliOn(dir, ['--json']);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(lastJson(second.stdout).outcome, 'manual', 'the log written by the first run is tolerated too');
+}));
+
+test('--orchestration path is tolerated when untracked', () => withRepo(async (dir) => {
+  write(dir, '.gitignore', OLD_IGNORE_BLOCK);
+  commitAll(dir, 'old ignore block');
+  write(dir, 'custom/orchestration.json', JSON.stringify({ version: 1, roles: { worker: { runner: 'manual' } } }));
+
+  const result = runCliOn(dir, ['--orchestration', path.join(dir, 'custom', 'orchestration.json'), '--json']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(lastJson(result.stdout).outcome, 'manual');
+}));
+
+test('another untracked file still triggers E_DIRTY while tool files are tolerated', () => withRepo(async (dir) => {
+  write(dir, '.gitignore', OLD_IGNORE_BLOCK);
+  commitAll(dir, 'old ignore block');
+  writeConfig(dir, { version: 1, roles: { worker: { runner: 'manual' } } });
+  write(dir, '.speclevel/runs/20260101T000000Z-old.jsonl', '{"event":"run_started"}\n');
+  write(dir, 'notes.txt', 'left over\n');
+
+  const result = runCliOn(dir);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^E_DIRTY: working tree has uncommitted changes: notes\.txt/m);
+  assert.doesNotMatch(result.stderr, /orchestration\.json|\.speclevel\/runs/);
+}));
+
+test('a tracked orchestration config change still triggers E_DIRTY', () => withRepo(async (dir) => {
+  write(dir, '.gitignore', OLD_IGNORE_BLOCK);
+  writeConfig(dir, { version: 1, roles: { worker: { runner: 'manual' } } });
+  commitAll(dir, 'track config');
+  writeConfig(dir, { version: 1, roles: { worker: { runner: 'manual' } }, humanGate: { required: 'auto', reason: 'edited' } });
+
+  const result = runCliOn(dir);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^E_DIRTY: working tree has uncommitted changes: \.speclevel\/orchestration\.json/m);
+}));
+
+test('the event log written by an E_DIRTY refusal does not cause the next E_DIRTY', () => withRepo(async (dir) => {
+  write(dir, '.gitignore', OLD_IGNORE_BLOCK);
+  commitAll(dir, 'old ignore block');
+  writeConfig(dir, { version: 1, roles: { worker: { runner: 'manual' } } });
+  write(dir, 'notes.txt', 'left over\n');
+
+  const first = runCliOn(dir);
+  assert.equal(first.status, 1);
+  assert.match(first.stderr, /^E_DIRTY: .*notes\.txt/m);
+  rmSync(path.join(dir, 'notes.txt'));
+
+  const second = runCliOn(dir, ['--json']);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(lastJson(second.stdout).outcome, 'manual');
 }));
 
 test('a dirty working tree is refused with E_DIRTY and records the event', () => withRepo(async (dir) => {

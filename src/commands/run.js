@@ -24,11 +24,13 @@ import { renderBundle, selectCommands } from '../context.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { readText } from '../fs-utils.js';
-import { currentBranch, dirtyPaths, resolveRef } from '../git.js';
+import {
+  currentBranch, dirtyPaths, resolveRef, trackedPaths, untrackedPaths,
+} from '../git.js';
 import { hasBlockers } from '../lifecycle.js';
 import { parseTasks } from '../markers.js';
 import {
-  expandArgv, readOrchestrationConfig, splitCommandString,
+  DEFAULT_ORCHESTRATION_REL, expandArgv, readOrchestrationConfig, splitCommandString,
 } from '../orchestration/config.js';
 import {
   prepareAttempt, roleArgv, roleValues, runCommand, validateResult,
@@ -111,6 +113,52 @@ function eventLog(projectRoot, runId) {
 
 function normalise(value) {
   return String(value).replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+// Repository-relative path of a CLI path, or null when it escapes the project root.
+function projectRelative(projectRoot, filePath) {
+  if (typeof filePath !== 'string' || filePath === '') {
+    return null;
+  }
+  const absolute = path.isAbsolute(filePath) ? filePath : path.resolve(projectRoot, filePath);
+  const relative = path.relative(projectRoot, absolute);
+  if (relative === '' || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    return null;
+  }
+  return relative.split(path.sep).join('/');
+}
+
+// The tool's own files a fresh project may carry untracked before the first run: the active
+// orchestration config and the append-only run logs. A project whose `.gitignore` predates the
+// managed block still reaches the rest of preflight; tracked changes and any other untracked file
+// stay dirty.
+function dirtyBeforeRun(projectRoot, orchestrationPath) {
+  const configRel = orchestrationPath === undefined || orchestrationPath === null || orchestrationPath === ''
+    ? DEFAULT_ORCHESTRATION_REL.join('/')
+    : projectRelative(projectRoot, orchestrationPath);
+  const tolerated = (file) => {
+    if (trackedPaths([file], projectRoot).length > 0) {
+      return false;
+    }
+    if (configRel !== null && file === configRel) {
+      return true;
+    }
+    return file === '.speclevel/runs/' || file.startsWith('.speclevel/runs/');
+  };
+  let paths = dirtyPaths(projectRoot);
+  if (paths.some((file) => file.endsWith('/'))) {
+    // `git status --porcelain` collapses a wholly untracked directory to one `dir/` entry; expand
+    // it to the files git actually sees so only a tolerated file is dropped and its siblings stay.
+    const untracked = untrackedPaths(projectRoot);
+    paths = paths.flatMap((file) => {
+      if (!file.endsWith('/')) {
+        return [file];
+      }
+      const under = untracked.filter((entry) => entry.startsWith(file));
+      return under.length > 0 ? under : [file];
+    });
+  }
+  return paths.filter((file) => !tolerated(file));
 }
 
 // Resolve the spec through the same discovery every reader uses, so `run demo` and `show demo`
@@ -299,7 +347,7 @@ export async function run(name, argv, globals = {}) {
   // The dirty-tree check runs before the event log exists when the project does not ignore
   // `.speclevel/`, so the log itself never makes a clean tree look dirty. A refusal still emits
   // its event through a log created after the check.
-  const dirtyBefore = dirtyPaths(projectRoot);
+  const dirtyBefore = dirtyBeforeRun(projectRoot, parsed.orchestration);
   if (dirtyBefore.length > 0) {
     const log = eventLog(projectRoot, runId);
     log.emit({ event: 'run_started', spec: specName, lane, status, base: baseHead, branch, runner: worker.runner });
