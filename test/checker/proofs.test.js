@@ -155,23 +155,90 @@ test('a concrete cell check resolves against the named test file and fragment', 
   assert.match(noFragment[0].message, /does not contain/);
 });
 
-test('a bare criterion id is not a proof in an edge or boundary cell, while an observable passes', () => {
-  const edgeBare = edgeIntent('(check: 3.1)', THIRD);
-  const edgeFindings = proofs(checkIntent({ text: edgeBare, tree: TEST_TREE }));
-  assert.equal(edgeFindings.length, 1);
-  assert.equal(edgeFindings[0].severity, 'warn');
-  assert.match(edgeFindings[0].message, /not a proof for this cell/);
+const THIRD_CHAIN = `
+### Requirement 3: Show the row
+
+#### Acceptance Criteria
+
+1. WHEN the row exists THEN THE TOOL SHALL show it (check: 3.2).
+2. WHEN the row is listed THEN THE TOOL SHALL show one (check: test/a.test.js > proves one).
+`;
+
+const THIRD_MISSING = `
+### Requirement 3: Show the row
+
+#### Acceptance Criteria
+
+1. WHEN the row exists THEN THE TOOL SHALL show it (check: test/missing.test.js > the row appears).
+`;
+
+const THIRD_CYCLE = `
+### Requirement 3: Show the row
+
+#### Acceptance Criteria
+
+1. WHEN the row exists THEN THE TOOL SHALL show it (check: 3.2).
+2. WHEN the row is listed THEN THE TOOL SHALL show one (check: 3.1).
+`;
+
+test('a criterion id in an edge or boundary cell resolves recursively through its criterion', () => {
+  const edgeResolved = edgeIntent('(check: 3.1)', THIRD);
+  assert.deepEqual(proofs(checkIntent({ text: edgeResolved, tree: TEST_TREE })), []);
+
+  const edgeChain = edgeIntent('(check: 3.1)', THIRD_CHAIN);
+  assert.deepEqual(proofs(checkIntent({ text: edgeChain, tree: TEST_TREE })), []);
 
   const edgeObservable = edgeIntent('(observable: the row stays unchanged)', THIRD);
   assert.deepEqual(proofs(checkIntent({ text: edgeObservable, tree: TEST_TREE })), []);
 
-  const boundaryBare = boundaryIntent('(check: 3.1)', THIRD);
-  const boundaryFindings = proofs(checkIntent({ text: boundaryBare, tree: TEST_TREE }));
-  assert.equal(boundaryFindings.length, 1);
-  assert.match(boundaryFindings[0].message, /not a proof for this cell/);
+  const boundaryResolved = boundaryIntent('(check: 3.1)', THIRD);
+  assert.deepEqual(proofs(checkIntent({ text: boundaryResolved, tree: TEST_TREE })), []);
 
   const boundaryObservable = boundaryIntent('(observable: the row stays unchanged)', THIRD);
   assert.deepEqual(proofs(checkIntent({ text: boundaryObservable, tree: TEST_TREE })), []);
+});
+
+test('a cell criterion id that is unknown, cyclic or unresolved fails with PROOF_REF_UNRESOLVED', () => {
+  const edgeUnknown = edgeIntent('(check: 9.9)', THIRD);
+  const unknownFindings = proofs(checkIntent({ text: edgeUnknown, tree: TEST_TREE }));
+  assert.equal(unknownFindings.length, 1);
+  assert.equal(unknownFindings[0].severity, 'warn');
+  assert.equal(unknownFindings[0].line, lineOf(edgeUnknown, '| toggle(id)'));
+  assert.match(unknownFindings[0].message, /criterion 9\.9 .*does not exist/);
+
+  const edgeCycle = edgeIntent('(check: 3.1)', THIRD_CYCLE);
+  const edgeCycleRow = proofs(checkIntent({ text: edgeCycle, tree: TEST_TREE }))
+    .filter((finding) => finding.line === lineOf(edgeCycle, '| toggle(id)'));
+  assert.equal(edgeCycleRow.length, 1);
+  assert.match(edgeCycleRow[0].message, /cycle/);
+
+  const edgeMissing = edgeIntent('(check: 3.1)', THIRD_MISSING);
+  const edgeMissingRow = proofs(checkIntent({ text: edgeMissing, tree: TEST_TREE }))
+    .filter((finding) => finding.line === lineOf(edgeMissing, '| toggle(id)'));
+  assert.equal(edgeMissingRow.length, 1);
+  assert.match(edgeMissingRow[0].message, /does not exist/);
+
+  const boundaryUnknown = boundaryIntent('(check: 9.9)', THIRD);
+  const boundaryFindings = proofs(checkIntent({ text: boundaryUnknown, tree: TEST_TREE }));
+  assert.equal(boundaryFindings.length, 1);
+  assert.equal(boundaryFindings[0].severity, 'warn');
+  assert.match(boundaryFindings[0].message, /criterion 9\.9 .*does not exist/);
+
+  const boundaryCycle = boundaryIntent('(check: 3.1)', THIRD_CYCLE);
+  const boundaryCycleRow = proofs(checkIntent({ text: boundaryCycle, tree: TEST_TREE }))
+    .filter((finding) => finding.line === lineOf(boundaryCycle, '| id | none'));
+  assert.equal(boundaryCycleRow.length, 1);
+  assert.match(boundaryCycleRow[0].message, /cycle/);
+
+  const edgeGate = edgeIntent('(check: 9.9)', THIRD);
+  assert.deepEqual(
+    proofs(checkIntent({ text: edgeGate, tree: TEST_TREE, phase: 'close' })).map((f) => f.severity),
+    ['critical'],
+  );
+  assert.deepEqual(
+    proofs(checkIntent({ text: edgeGate, tree: TEST_TREE, phase: 'gate' })).map((f) => f.severity),
+    ['critical'],
+  );
 });
 
 test('a criterion reference resolves recursively, with unknown ids and cycles rejected', () => {

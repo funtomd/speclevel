@@ -481,8 +481,9 @@ export function checkIntent(options = {}) {
     tree,
     tasks,
     phase,
+    criteriaById,
   }));
-  findings.push(...checkEdgeMatrix({ blocks, file, tree, tasks, phase }));
+  findings.push(...checkEdgeMatrix({ blocks, file, tree, tasks, phase, criteriaById }));
   findings.push(...checkSourceClauses({ text, file, criterionIds, grill }));
   findings.push(...checkCriterionCodes({
     criteria,

@@ -126,12 +126,13 @@ function validateTable(table, file, findings, ctx) {
  * Check the edge matrices of a list of blocks (requirements of `intent.md`, or the acceptance section
  * of a brief), each `{ id, line, lines: [{ line, text }], criteria: [{ line, text }] }`. A requirement
  * whose criteria mutate state must carry an edge-matrix table; an edge table must carry all seven
- * columns, at least one row, and in every edge cell either `n/a` or a named proof. Boundary tables
+ * columns, at least one row, and in every edge cell either `n/a` or a proof token that resolves
+ * (a concrete check, a command, an observable, or a criterion id followed to one). Boundary tables
  * and other tables are ignored.
  */
-export function checkEdgeMatrix({ blocks = [], file = 'intent.md', tree = null, tasks = null, phase = 'check' } = {}) {
+export function checkEdgeMatrix({ blocks = [], file = 'intent.md', tree = null, tasks = null, phase = 'check', criteriaById = new Map() } = {}) {
   const findings = [];
-  const ctx = { tree, tasks, phase };
+  const ctx = { tree, tasks, phase, criteriaById };
   for (const block of Array.isArray(blocks) ? blocks : []) {
     if (block === null || typeof block !== 'object') {
       continue;

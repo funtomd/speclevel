@@ -178,8 +178,8 @@ function validateTable(table, file, info, findings, ctx) {
   const cell = (row, index) => (index === -1 ? '' : String(row.cells[index] ?? '').trim());
 
   for (const row of table.rows) {
-    // Any proof token a boundary cell carries must resolve; a bare criterion id is never a proof
-    // for a cell, even when the criterion exists.
+    // Any proof token a boundary cell carries must resolve; a bare criterion id follows that
+    // criterion's own proof recursively and must end in a concrete proof, observable or command.
     for (const raw of Array.isArray(row.cells) ? row.cells : []) {
       const value = String(raw ?? '').trim();
       for (const problem of validateCellProofs(value, ctx)) {
@@ -278,13 +278,13 @@ function validateTable(table, file, info, findings, ctx) {
  * text }] }`. A block whose criteria name an E_ code has an input; it must carry a boundaries table
  * with at least one row. `contracts` is a `contractInfo` result or the contract entries themselves.
  */
-export function checkBoundaries({ blocks = [], file = 'intent.md', contracts = null, tree = null, tasks = null, phase = 'check' } = {}) {
+export function checkBoundaries({ blocks = [], file = 'intent.md', contracts = null, tree = null, tasks = null, phase = 'check', criteriaById = new Map() } = {}) {
   // A specification with no contract has no `## Errors` table to judge refusals against.
   const info = Array.isArray(contracts)
     ? (contracts.length === 0 ? null : contractInfo(contracts))
     : contracts;
   const findings = [];
-  const ctx = { tree, tasks, phase };
+  const ctx = { tree, tasks, phase, criteriaById };
   for (const block of Array.isArray(blocks) ? blocks : []) {
     if (block === null || typeof block !== 'object') {
       continue;
