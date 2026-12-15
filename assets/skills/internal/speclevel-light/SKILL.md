@@ -79,7 +79,9 @@ One row per accepted or refused input, under `## Boundaries` (an older brief may
 table under `## Acceptance`; both pass). `normalize` is `exact: <values>`, `trim`, `trim+lower`,
 `number` or `none`. `refusals (in order)` names `E_` codes from the owning contract's error table
 in its order, or `none`. `after` is `resets`, `keeps`, `navigates` or `unchanged`, optionally with
-its target. A criterion that names an `E_` code with no table is `BOUNDARY_UNSTATED`.
+its target. A criterion that names an `E_` code with no table is `BOUNDARY_UNSTATED`. Every `E_`
+code an acceptance item names must appear in the owning contract's `## Errors` table with its order
+and exit, including an existing code named by a preservation item.
 
 ## Task grammar
 

@@ -150,6 +150,16 @@ domain carries the shape the checker reads:
 A contract with no error condition keeps the `## Errors` table with one `none` row,
 `| none | no error condition; always succeeds | 0 |`.
 
+In `architecture.md` the `## Contracts` section names each file as `contracts/<domain>.md` relative
+to the specification directory, not `specs/<slug>/contracts/<domain>.md`; a `(bound: <path>)`
+elsewhere is a repository-root path (`specs/<slug>/contracts/<domain>.md`).
+
+Every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and
+exit, including an existing code named by a preservation criterion (add that existing row to the
+contract). A criterion that names any `E_` code needs the boundaries table on its requirement -
+`| input | normalize | refusals (in order) | after |`, one row per input - or `BOUNDARY_UNSTATED` is
+reported.
+
 A plan answers every rule of `principles.md` in `## Constitution Check` with `pass` or
 `waived: <reason>` per rule; the shipped six start as `pass` in the template, and a custom register
 requires all its own rule ids.
@@ -191,7 +201,9 @@ Write one edge matrix for every requirement whose acceptance criteria contain a 
 checker's list - `add`, `remove`, `delete`, `update`, `change`, `set`, `toggle`, `undo`, `redo`,
 `restore`, `move`, `reset`, `clear`, `filter`, `sort`, `create`, `write`, `save`, `select` and their
 forms - including a requirement about preserved existing behaviour whose criteria mention one of them;
-check every requirement before running `author`. The header is
+check every requirement before running `author`. Every requirement whose criteria change state or a
+control carries its edge matrix: a UI requirement that shows, opens or closes a confirmation or
+changes a control is not exempt, and neither is preserved behaviour. The header is
 `| operation | empty | exhausted | position | repeat | interleave | failure |`: one row per
 `operation`, and every edge cell either `n/a`, `-` or an em dash, or a 2-4 word behaviour with a short
 proof reference `(check: <criterion id>)` or `(observable: <text>)`. An edge-matrix cell cites the

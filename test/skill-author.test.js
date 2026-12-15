@@ -357,5 +357,10 @@ cases("the author skill names the first-draft fixes: Constitution, none row, cla
     assert.ok(text.includes('`add`, `remove`, `delete`, `update`, `change`, `set`, `toggle`, `undo`, `redo`, `restore`, `move`, `reset`, `clear`, `filter`, `sort`, `create`, `write`, `save`, `select` and their forms'));
     assert.match(text, /including a requirement about preserved existing behaviour whose criteria mention one of them; check every requirement before running `author`/);
     assert.match(text, /A bound path is relative to the repository root \(for a contract, `specs\/<slug>\/contracts\/<file>\.md`\), not relative to the spec directory/);
+    assert.match(text, /In `architecture\.md` the `## Contracts` section names each file as `contracts\/<domain>\.md` relative to the specification directory, not `specs\/<slug>\/contracts\/<domain>\.md`/);
+    assert.match(text, /a `\(bound: <path>\)` elsewhere is a repository-root path \(`specs\/<slug>\/contracts\/<domain>\.md`\)/);
+    assert.match(text, /Every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and exit, including an existing code named by a preservation criterion/);
+    assert.match(text, /A criterion that names any `E_` code needs the boundaries table on its requirement .* one row per input .* or `BOUNDARY_UNSTATED` is reported/);
+    assert.match(text, /Every requirement whose criteria change state or a control carries its edge matrix: a UI requirement that shows, opens or closes a confirmation or changes a control is not exempt, and neither is preserved behaviour/);
   },
 });
