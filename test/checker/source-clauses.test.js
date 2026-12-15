@@ -233,6 +233,30 @@ test('escaped pipes in a source-clauses row match a source carrying pipes', () =
   assert.deepEqual(sourceFindings(text), []);
 });
 
+test('the full priority sentence and its row resolve with escaped and raw pipes', () => {
+  const source = 'Add a priority to every task: `low | normal | high`, default `normal`.';
+  const criteria = [
+    '1. WHEN a task is created THEN THE TOOL SHALL default its priority to normal (check: cmd: npm test).',
+    '2. WHEN a task is created THEN THE TOOL SHALL accept low, normal and high (check: cmd: npm test).',
+  ];
+  const rows = [
+    '| Add a priority to every task: `low \\| normal \\| high`, default `normal`. | 1.1, 1.2 |',
+    '| Add a priority to every task: `low | normal | high`, default `normal`. | 1.1, 1.2 |',
+  ];
+  for (const row of rows) {
+    const text = intent({ source, clauses: [row], criteria });
+    assert.deepEqual(sourceFindings(text), [], row);
+  }
+});
+
+test('a quote-wrapped clause matches with punctuation inside the quotes', () => {
+  const text = intent({
+    source: 'The tool prints the answer.',
+    clauses: ['| "The tool prints the answer." | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(text), []);
+});
+
 test('an absent or empty source reports nothing at all', () => {
   assert.deepEqual(sourceFindings(intent({})), []);
   assert.deepEqual(sourceFindings(intent({ source: '   ' })), []);
