@@ -286,20 +286,17 @@ requirement block ship both tables as live skeletons so the author fills the row
 inventing them. New behaviour is additive: an existing exported signal, method, function or field
 keeps its semantics, order and return shape unless the source sentence explicitly asks to change it;
 prefer a new field, method or computed (for example `orderedItems`) over redefining the existing
-collection, and each touched existing export gets a preservation criterion with its own check. The
-template carries a compact `control | label | states | placement | default` table only where the
-source names a user-visible control, not for every UI line or cosmetic detail; boundary rows treat
-`omitted` and an explicit `undefined` as two inputs. The grill skill forbids a recommendation or
-`out of scope:` entry that narrows or redefines a source clause: a question touching the source takes
-the inclusive recommendation, its `**Change.**` quotes the source clause, and an autonomous run never
-drops a source obligation as a default. The review skill's assertion-quote trace covers each claim
-with a universal word (`all`, `every`, `each`, `any`, `unchanged`, `still`) and each cell referencing
-a criterion whose test was added by this change: the reviewer quotes `file:line` plus the exact
-`expect(...)` or assert expression, and a paraphrase or tick is a blocker; a single-value test must be
-named by the claim or loop over the declared set. The review also asks for the source quote when an
-existing export changes semantics, order or return shape, requires a closed label set to be one
-exported constant or array imported by the component, and requires a unique accessible name on
-repeated row controls (`Priority for <text>`, not the same `aria-label` on every row).
+collection. A preservation criterion says existing callers keep working unchanged, cites the
+existing test that already guards it, and adds one regression assertion only where none exists —
+never a duplicate copy test. The template carries a compact `control | label | states | placement |
+default` table only where the source names a user-visible control; boundary rows treat `omitted` and
+an explicit `undefined` as two inputs, and refusal precedence is stated in the acceptance criterion
+text (and/or the contract's order), not only in a boundary matrix or grill. A grill recommendation
+must preserve every source clause; an exclusion quotes the clause it limits. The review skill asks
+for the source quote when an existing export changes semantics, order or return shape, requires a
+closed label set to be one exported constant or array imported by the component, and requires a
+unique accessible name on repeated row controls (`Priority for <text>`, not the same `aria-label` on
+every row).
 
 The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
 filled rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
