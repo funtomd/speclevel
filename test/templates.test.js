@@ -437,6 +437,10 @@ cases("the shipped templates avoid the first-draft fix-round pitfalls (+5)", {
       'every E_ code named by a criterion appears in a contract Errors table',
     );
     assert.ok(
+      flat.includes('A criterion that names any `E_` code - including an existing code named by a preservation requirement - requires a boundaries table on that requirement (`| input | normalize | refusals (in order) | after |`), or `BOUNDARY_UNSTATED` is reported.'),
+      'any criterion naming an E_ code, preservation included, requires a boundaries table',
+    );
+    assert.ok(
       flat.includes('UI and control requirements and preserved-behaviour requirements are not exempt.'),
       'UI and control requirements are not exempt from the edge matrix',
     );
