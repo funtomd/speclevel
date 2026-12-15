@@ -28,14 +28,19 @@ export const DEFAULT_ORCHESTRATION_CONFIG = Object.freeze({
 export const ISOLATIONS = Object.freeze(['workspace', 'task', 'worktree']);
 export const RUNNERS = Object.freeze(['manual', 'command']);
 export const TEMPLATE_VARIABLES = Object.freeze(['model', 'agent', 'effort']);
+const RESUME_TEMPLATE_VARIABLES = Object.freeze([...TEMPLATE_VARIABLES, 'session']);
 
-const TOP_KEYS = new Set(['version', 'isolation', 'concurrency', 'shared', 'roles', 'verify', 'humanGate']);
+const TOP_KEYS = new Set(['version', 'isolation', 'concurrency', 'shared', 'roles', 'verify', 'humanGate', 'flow']);
 const SHARED_KEYS = new Set(['parallelWrite']);
-const ROLE_NAMES = new Set(['worker', 'reviewer']);
+const ROLE_NAMES = new Set(['worker', 'reviewer', 'author']);
 const ROLE_KEYS = new Set([
   'runner', 'command', 'model', 'agent', 'effort', 'env', 'timeoutSec', 'attempts', 'preflight', 'readOnly',
+  'resumeCommand',
 ]);
 const HUMAN_GATE_KEYS = new Set(['required', 'mode', 'reason']);
+const FLOW_KEYS = new Set(['maxAttempts', 'warnings']);
+const FLOW_WARNINGS = Object.freeze(['record', 'block']);
+const FLOW_DEFAULTS = Object.freeze({ maxAttempts: 3, warnings: 'record' });
 
 function configError(description) {
   return new CliError('E_CONFIG', description, EXIT_ERROR);
@@ -59,7 +64,7 @@ function unknownKeys(body, allowed, where) {
 const WHOLE_VARIABLE = /^\{([A-Za-z_][A-Za-z0-9_]*)\}$/;
 const ANY_VARIABLE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/;
 
-export function validateTemplateArgv(argv, where, values) {
+export function validateTemplateArgv(argv, where, values, variables = TEMPLATE_VARIABLES) {
   if (!Array.isArray(argv) || argv.length === 0) {
     throw configError(`${where} must be a non-empty array of strings`);
   }
@@ -71,12 +76,14 @@ export function validateTemplateArgv(argv, where, values) {
     const whole = WHOLE_VARIABLE.exec(item);
     if (whole !== null) {
       const name = whole[1];
-      if (!TEMPLATE_VARIABLES.includes(name)) {
-        throw configError(`${where} uses unknown template variable {${name}}; allowed: ${TEMPLATE_VARIABLES.map((v) => `{${v}}`).join(', ')}`);
+      if (!variables.includes(name)) {
+        throw configError(`${where} uses unknown template variable {${name}}; allowed: ${variables.map((v) => `{${v}}`).join(', ')}`);
       }
-      const value = values === null || values === undefined ? undefined : values[name];
-      if (typeof value !== 'string' || value === '') {
-        throw configError(`${where} uses {${name}}, but that role sets no ${name}`);
+      if (TEMPLATE_VARIABLES.includes(name)) {
+        const value = values === null || values === undefined ? undefined : values[name];
+        if (typeof value !== 'string' || value === '') {
+          throw configError(`${where} uses {${name}}, but that role sets no ${name}`);
+        }
       }
       resolved.push(item);
       continue;
@@ -94,8 +101,8 @@ export function validateTemplateArgv(argv, where, values) {
 
 // Resolve a validated argv array against a role's values. Whole-item variables only; the function
 // refuses anything it did not validate first.
-export function expandArgv(argv, values, where = 'command') {
-  validateTemplateArgv(argv, where, values);
+export function expandArgv(argv, values, where = 'command', variables = TEMPLATE_VARIABLES) {
+  validateTemplateArgv(argv, where, values, variables);
   return argv.map((item) => {
     const whole = WHOLE_VARIABLE.exec(item);
     if (whole === null) {
@@ -186,6 +193,16 @@ function validateRole(name, raw, file) {
     }
     command = validateTemplateArgv(raw.command, `${where}.command`, values);
   }
+  let resumeCommand;
+  if (raw.resumeCommand !== undefined) {
+    if (raw.runner !== 'command') {
+      throw roleError(where, 'declares resumeCommand without runner "command"; only a command role may resume');
+    }
+    resumeCommand = validateTemplateArgv(raw.resumeCommand, `${where}.resumeCommand`, values, RESUME_TEMPLATE_VARIABLES);
+    if (!resumeCommand.includes('{session}')) {
+      throw roleError(where, 'resumeCommand must carry {session} as a whole argv item at least once');
+    }
+  }
   let env = {};
   if (raw.env !== undefined) {
     if (!isPlainObject(raw.env)) {
@@ -230,11 +247,37 @@ function validateRole(name, raw, file) {
   }
   const role = { runner: raw.runner, env, timeoutSec, attempts, readOnly };
   if (command !== undefined) role.command = command;
+  if (resumeCommand !== undefined) role.resumeCommand = resumeCommand;
   for (const field of ['model', 'agent', 'effort']) {
     if (raw[field] !== undefined) role[field] = raw[field];
   }
   if (preflight !== undefined) role.preflight = preflight;
   return role;
+}
+
+function validateFlow(raw, file) {
+  if (raw === undefined) {
+    return { ...FLOW_DEFAULTS };
+  }
+  if (!isPlainObject(raw)) {
+    throw configError(`${file}: flow must be an object`);
+  }
+  unknownKeys(raw, FLOW_KEYS, `${file}: flow`);
+  let maxAttempts = FLOW_DEFAULTS.maxAttempts;
+  if (raw.maxAttempts !== undefined) {
+    if (!Number.isInteger(raw.maxAttempts) || raw.maxAttempts < 1) {
+      throw configError(`${file}: flow.maxAttempts must be an integer >= 1`);
+    }
+    maxAttempts = raw.maxAttempts;
+  }
+  let warnings = FLOW_DEFAULTS.warnings;
+  if (raw.warnings !== undefined) {
+    if (!FLOW_WARNINGS.includes(raw.warnings)) {
+      throw configError(`${file}: flow.warnings must be "record" or "block"`);
+    }
+    warnings = raw.warnings;
+  }
+  return { maxAttempts, warnings };
 }
 
 function validateHumanGate(raw, file) {
@@ -311,7 +354,7 @@ export function validateOrchestrationConfig(body, file = 'orchestration.json') {
   }
   for (const name of Object.keys(body.roles)) {
     if (!ROLE_NAMES.has(name)) {
-      throw configError(`${file}: roles declares unknown role '${name}'; expected worker or reviewer`);
+      throw configError(`${file}: roles declares unknown role '${name}'; expected worker, reviewer or author`);
     }
   }
   if (body.roles.worker === undefined) {
@@ -320,6 +363,9 @@ export function validateOrchestrationConfig(body, file = 'orchestration.json') {
   const roles = { worker: validateRole('worker', body.roles.worker, file) };
   if (body.roles.reviewer !== undefined) {
     roles.reviewer = validateRole('reviewer', body.roles.reviewer, file);
+  }
+  if (body.roles.author !== undefined) {
+    roles.author = validateRole('author', body.roles.author, file);
   }
   let verify;
   if (body.verify !== undefined) {
@@ -334,9 +380,64 @@ export function validateOrchestrationConfig(body, file = 'orchestration.json') {
     }
   }
   const humanGate = validateHumanGate(body.humanGate, file);
-  const config = { version: ORCHESTRATION_VERSION, isolation, concurrency, shared, roles, humanGate };
+  const flow = validateFlow(body.flow, file);
+  const config = { version: ORCHESTRATION_VERSION, isolation, concurrency, shared, roles, humanGate, flow };
   if (verify !== undefined) config.verify = verify;
   return config;
+}
+
+// Preflight for the `flow` verb: the flow-specific rules the shared shape validation cannot
+// enforce, because `run` accepts configurations that do not satisfy them. An empty list means the
+// configuration is valid for flow; the command turns a non-empty list into E_CONFIG.
+export function flowConfigErrors(config) {
+  if (!isPlainObject(config)) {
+    return ['configuration must be a JSON object'];
+  }
+  const problems = [];
+  const roles = isPlainObject(config.roles) ? config.roles : {};
+  for (const name of ['author', 'reviewer', 'worker']) {
+    const role = roles[name];
+    if (!isPlainObject(role)) {
+      problems.push(`roles.${name} is required for flow`);
+      continue;
+    }
+    if (role.runner !== 'command') {
+      problems.push(`roles.${name} must have runner "command" for flow`);
+    }
+    if (!Array.isArray(role.command) || role.command.length === 0
+      || role.command.some((item) => typeof item !== 'string' || item === '')) {
+      problems.push(`roles.${name} must declare a non-empty command argv for flow`);
+    }
+  }
+  const readOnlyOf = (role, fallback) => (role.readOnly === undefined ? fallback : role.readOnly);
+  if (isPlainObject(roles.reviewer) && readOnlyOf(roles.reviewer, true) !== true) {
+    problems.push('roles.reviewer.readOnly must be true for flow');
+  }
+  if (isPlainObject(roles.author) && readOnlyOf(roles.author, false) !== false) {
+    problems.push('roles.author.readOnly must be false for flow');
+  }
+  if (isPlainObject(roles.worker) && readOnlyOf(roles.worker, false) !== false) {
+    problems.push('roles.worker.readOnly must be false for flow');
+  }
+  const gate = config.humanGate;
+  if (gate === 'auto') {
+    problems.push('humanGate auto requires a non-empty reason');
+  } else if (isPlainObject(gate)) {
+    const mode = gate.required ?? gate.mode ?? 'required';
+    if (mode === 'auto' && (typeof gate.reason !== 'string' || gate.reason.trim() === '')) {
+      problems.push('humanGate auto requires a non-empty reason');
+    }
+  }
+  try {
+    validateFlow(config.flow, 'config');
+  } catch (error) {
+    if (error instanceof CliError && error.code === 'E_CONFIG') {
+      problems.push(error.message);
+    } else {
+      throw error;
+    }
+  }
+  return problems;
 }
 
 // Read the orchestration configuration. An absent default file means the defaults; an explicit
