@@ -122,6 +122,13 @@ const WIDTH_TABLE = {
   url: new URL('../specs/task-width/contracts/width.md', import.meta.url),
 };
 
+// The closure rows, appended after the width table: the closure contract is the newest table the
+// catalogue unions.
+const CLOSURE_TABLE = {
+  label: 'specs/authoring-closure/contracts/closure.md',
+  url: new URL('../specs/authoring-closure/contracts/closure.md', import.meta.url),
+};
+
 const LIVE_TABLES = TABLES.map(readTable);
 const LIVE_ASSETS = readTable(ASSET_TABLE);
 const LIVE_SPEC = SPEC_TABLES.map(readTable);
@@ -130,6 +137,7 @@ const LIVE_FRONTIER = readTable(FRONTIER_TABLE);
 const LIVE_SEAM = readTable(SEAM_TABLE);
 const LIVE_NORMFORM = readTable(NORMFORM_TABLE);
 const LIVE_WIDTH = readTable(WIDTH_TABLE);
+const LIVE_CLOSURE = readTable(CLOSURE_TABLE);
 const LIVE_MISSING = [
   ...LIVE_TABLES.map((table) => table.missing),
   LIVE_ASSETS.missing,
@@ -139,6 +147,7 @@ const LIVE_MISSING = [
   LIVE_SEAM.missing,
   LIVE_NORMFORM.missing,
   LIVE_WIDTH.missing,
+  LIVE_CLOSURE.missing,
 ].filter(Boolean);
 
 // The rows of the `## Errors` section that carry a severity, from either table shape -
@@ -212,6 +221,8 @@ test('catalogue matches the union of the contract tables exactly, in order', {
   );
   const widthRows = severityRows(LIVE_WIDTH.text);
   assert.equal(widthRows.length, 2, "the width contract's Errors table carries the count's two codes");
+  const closureRows = severityRows(LIVE_CLOSURE.text);
+  assert.equal(closureRows.length, 6, "the closure contract's Errors table carries this unit's six codes");
   const rows = [
     ...LIVE_TABLES.flatMap((table) => contractRows(table.text)),
     ...assets,
@@ -221,6 +232,7 @@ test('catalogue matches the union of the contract tables exactly, in order', {
     ...seamRows,
     ...normRows,
     ...widthRows,
+    ...closureRows,
   ];
   assert.ok(rows.length > baseRows.length, 'the lane and brief tables added rows');
 
