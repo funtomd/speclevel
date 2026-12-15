@@ -286,9 +286,11 @@ text the file must contain, as `(check: <file> > <text>)` — a plain substring,
 declaration, where an escaped quote in the test title (`item\'s`) matches the unescaped fragment
 (`item's`); a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
 confirms by reading or running the app, as `(observable: <text>)`. A criterion may also name another
-criterion's proof as a bare id, `(check: 2.1)`, followed recursively with cycle protection.
-Edge-matrix and boundary-table cells accept the same forms, a bare criterion id included, and every
-chain must end in a concrete check, a command or an observable. A concrete check must name an
+criterion's proof as a bare id, `(check: 2.1)`, or as a comma-separated list of criterion ids in one
+token, `(check: 2.2, 2.4)`; every id is followed recursively with cycle protection, and if any id
+does not resolve the finding is `PROOF_REF_UNRESOLVED`. Edge-matrix and boundary-table cells accept
+the same forms, a bare or comma-separated criterion id included, and every chain must end in a
+concrete check, a command or an observable. A concrete check must name an
 existing file whose text contains the fragment, except a path an open task declares in `Outputs:`,
 which waits for that task; a `(bound: <path>::<symbol>)` for a declared output is valid while that
 file does not exist yet, and once it exists the module's exports are checked; `cmd:` and `observable:`
@@ -336,8 +338,8 @@ behaviour whose criteria mention one — carries an edge matrix
 by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns; every `E_` code a criterion names — including
 an existing code in a preservation criterion — must appear in a contract's `## Errors` table with its
 order and exit, and a criterion that names one in its body needs its requirement's boundaries table
-(`BOUNDARY_UNSTATED`), while a code appearing only inside a `(check: ...)` or `(observable: ...)`
-proof does not. A derived value has one owning pure function
+(`BOUNDARY_UNSTATED`), including a preservation criterion naming an existing code, while a code
+appearing only inside a `(check: ...)` or `(observable: ...)` proof does not. A derived value has one owning pure function
 or selector named in the contract, never a per-value special case. The `intent.md` template and the
 requirement block ship both tables as live skeletons so the author fills the rows instead of
 inventing them. New behaviour is additive: an existing exported signal, method, function or field
@@ -346,9 +348,11 @@ prefer a new field, method or computed (for example `orderedItems`) over redefin
 collection. A preservation criterion says existing callers keep working unchanged, cites the
 existing test that already guards it, and adds one regression assertion only where none exists —
 never a duplicate copy test. The template carries a compact `control | label | states | placement |
-default` table only where the source names a user-visible control; boundary rows treat `omitted` and
-an explicit `undefined` as two inputs, and refusal precedence is stated in the acceptance criterion
-text (and/or the contract's order), not only in a boundary matrix or grill. A grill recommendation
+default` table only where the source names a user-visible control; the boundaries table's `after`
+column keeps the canonical words `resets`, `keeps`, `navigates` and `unchanged` (optionally with
+their target) and also accepts the equivalent `defaults to <value>` / `defaults <value>`; boundary
+rows treat `omitted` and an explicit `undefined` as two inputs, and refusal precedence is stated in
+the acceptance criterion text (and/or the contract's order), not only in a boundary matrix or grill. A grill recommendation
 must preserve every source clause; an exclusion quotes the clause it limits. The review skill asks
 for the source quote when an existing export changes semantics, order or return shape, requires a
 closed label set to be one exported constant or array imported by the component, and requires a
@@ -608,7 +612,9 @@ such as `disabled/enabled` is prose (write `enabled or disabled`). Numbered acce
 `## Acceptance` (light brief) or `#### Acceptance Criteria` (heavy intent) are never algorithm prose;
 only numbered procedure steps outside acceptance headings fire `ALGORITHM_IN_PROSE`. An enumeration or
 closed-set paragraph names its values in backticks or carries `(bound: ...)` or `(check: ...)` beside
-it, otherwise `CLAIM_UNBOUND`. For a
+it, otherwise `CLAIM_UNBOUND`; a paragraph that names only closed-set values already anchored by a
+`(bound: ...)` or `(check: ...)` paragraph in the same artifact does not warn, while values unanchored
+anywhere still do. For a
 pull request, the merge gate judges the specifications the diff touched:
 
 ```sh

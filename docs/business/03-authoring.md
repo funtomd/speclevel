@@ -40,8 +40,11 @@ artifact is read as UTF-8 with a leading BOM stripped, so a BOM-led file parses 
 
 A light brief carries `## Boundaries` as a first-class section: one four-column table,
 `| input | normalize | refusals (in order) | after |`, for every input that may be refused (an older
-brief that keeps the table under `## Acceptance` still passes). The brief's other sections are
-`## Behaviour`, `## Acceptance`, `## Out of Scope`, `## Verification` and, for a bug, `## Diagnosis`.
+brief that keeps the table under `## Acceptance` still passes). The `after` column keeps the
+canonical words `resets`, `keeps`, `navigates` and `unchanged` (optionally with their target) and
+also accepts the equivalent `defaults to <value>` / `defaults <value>`. The brief's other sections
+are `## Behaviour`, `## Acceptance`, `## Out of Scope`, `## Verification` and, for a bug,
+`## Diagnosis`.
 
 `--only=<artifact>` accepts the fourteen artifact ids (`intent`, `architecture`, `contracts`,
 `tasks`, `graph`, `grill`, `principles`, `amendments`, `deviations`, `brief`, `kind`, `prose`,
@@ -129,9 +132,10 @@ in the default `optional` mode the line may be omitted, and when it is present i
 default, which reads as `optional`, so a specification written before the mode existed keeps passing.
 Every acceptance criterion still names its proof in one of three forms: `(check: <file> > <text>)`,
 `(check: cmd: <command>)` or `(observable: <text>)`. A criterion may name another criterion's proof
-as a bare id `(check: N.M)`, followed recursively with cycle protection; edge-matrix and boundary
-cells accept the same forms, a bare criterion id included, and every chain must end in a concrete
-check, a command or an observable. A concrete check must name an existing file whose text contains
+as a bare id `(check: N.M)`, or as comma-separated criterion ids in one token (`(check: 2.2, 2.4)`);
+every id is followed recursively with cycle protection, and any id that does not resolve is
+`PROOF_REF_UNRESOLVED`. Edge-matrix and boundary cells accept the same forms, bare or comma-separated
+criterion ids included, and every chain must end in a concrete check, a command or an observable. A concrete check must name an existing file whose text contains
 the fragment — an escaped quote in the test title (`item\'s`) matches the unescaped fragment (`item's`)
 — except a path an open task declares in `Outputs:` (that deferral ends when the task is
 done); `cmd:` and `observable:` are terminal. An unknown criterion id, a cycle, a missing file or a
@@ -162,8 +166,8 @@ Every requirement whose acceptance criteria contain a mutating verb (`add`, `rem
 preserved-behaviour requirements, carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
 are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference — a concrete
-`(check: ...)`, an `(observable: ...)` or a bare criterion id resolved recursively to one; an unknown
-id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
+`(check: ...)`, an `(observable: ...)` or a bare or comma-separated criterion id resolved recursively
+to one; an unknown id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
 once, on the criterion; an edge-matrix cell cites the criterion whose test actually exercises that
 cell; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean heavy
 specification targets roughly 1800-2200 words and a light brief at most 550: cut duplication, never
@@ -172,11 +176,13 @@ error code a contract's `## Errors` table declares must be named by a criterion,
 `CONTRACT_ERROR_NO_CRITERION` warns on the requirement section; every `E_` code a criterion names —
 including an existing code named by a preservation criterion — must appear in a contract's `## Errors`
 table with its order and exit. An `E_` code appearing only inside a `(check: ...)` or
-`(observable: ...)` proof does not require a boundaries table; one in the criterion body does, or
-`BOUNDARY_UNSTATED` is reported. A contract with no error condition
-keeps `## Errors` with one `none` row, `| none | no error condition; always succeeds | 0 |`. An
+`(observable: ...)` proof does not require a boundaries table; one in the criterion body does,
+including an existing code named by a preservation criterion, or `BOUNDARY_UNSTATED` is reported.
+A contract with no error condition keeps `## Errors` with one `none` row, `| none | no error condition; always succeeds | 0 |`. An
 enumeration or closed-set paragraph names the values in backticks or carries `(bound: <path>)` or
-`(check: ...)` beside it, otherwise `CLAIM_UNBOUND`; a command proof is `(check: cmd: <command>)`. A
+`(check: ...)` beside it, otherwise `CLAIM_UNBOUND`; a paragraph that names only values already
+anchored by a `(bound: ...)` or `(check: ...)` paragraph in the same artifact does not warn, while
+values unanchored anywhere still do. A command proof is `(check: cmd: <command>)`. A
 `(bound: <path>::<symbol>)` for a path declared in the plan's `Outputs:` is valid at authoring while
 the file does not exist yet; once the file exists its exports are checked as before. A bound path is
 relative to the repository root (`specs/<slug>/contracts/<file>.md`), while `architecture.md`'s

@@ -130,8 +130,8 @@ reports but the working tree no longer holds is a deletion, and a deletion is on
 light declaration cannot survive. Unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown
 criterion id, a cycle, a missing file or a missing fragment — and the direct criterion codes for a
 missing file, fragment or unnamed check) are critical at the gate regardless of `evidence: optional`;
-a bare criterion id in a criterion or cell resolves recursively through that criterion's own proof.
-The gate cannot be combined with `--all`.
+a bare or comma-separated criterion id (`(check: 2.1)`, `(check: 2.2, 2.4)`) in a criterion or cell
+resolves recursively through each named criterion's own proof. The gate cannot be combined with `--all`.
 
 ## 7.4 Exit codes
 
