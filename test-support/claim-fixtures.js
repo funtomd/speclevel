@@ -33,11 +33,32 @@ export function git(cwd, args) {
   return result.stdout.trim();
 }
 
+// A commit can spawn background auto-maintenance that briefly holds `.git/objects/maintenance.lock`;
+// copying the template while it runs fails on a vanished file. Disable it and retry one copy on that lock.
+function disableAutoMaintenance(dir) {
+  git(dir, ['config', 'gc.auto', '0']);
+  git(dir, ['config', 'gc.autoDetach', 'false']);
+  git(dir, ['config', 'maintenance.auto', 'false']);
+}
+
+function copyTemplate(source, dest) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      cpSync(source, dest, { recursive: true });
+      return;
+    } catch (error) {
+      if (attempt === 0 && /maintenance\.lock/.test(String(error.message))) continue;
+      throw error;
+    }
+  }
+}
+
 export function makeTemplate() {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-claim-template-'));
   git(dir, ['init', '-q']);
   git(dir, ['config', 'core.autocrlf', 'false']);
   git(dir, ['config', 'commit.gpgsign', 'false']);
+  disableAutoMaintenance(dir);
   mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
   writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), TASKS);
   // The ignore block `init` writes: the run history is a project log, so a project that ran `init`
@@ -56,7 +77,7 @@ process.on('exit', () => rmSync(template, { recursive: true, force: true }));
 export function withRepo(body) {
   const parent = mkdtempSync(path.join(tmpdir(), 'speclevel-claim-'));
   const dir = path.join(parent, 'repo');
-  cpSync(template, dir, { recursive: true });
+  copyTemplate(template, dir);
   try {
     body(dir);
   } finally {
@@ -236,6 +257,7 @@ export function withLightRepo(brief, body, tasks = LIGHT_TASKS) {
     git(source, ['init', '-q']);
     git(source, ['config', 'core.autocrlf', 'false']);
     git(source, ['config', 'commit.gpgsign', 'false']);
+    disableAutoMaintenance(source);
     writeFileSync(path.join(source, 'specs', 'demo', 'brief.md'), brief);
     writeFileSync(path.join(source, 'specs', 'demo', 'tasks.md'), tasks);
     writeFileSync(path.join(source, '.gitignore'), '.speclevel/\n');
@@ -245,7 +267,7 @@ export function withLightRepo(brief, body, tasks = LIGHT_TASKS) {
   }
   const parent = mkdtempSync(path.join(tmpdir(), 'speclevel-claim-light-'));
   const dir = path.join(parent, 'repo');
-  cpSync(lightTemplates.get(key), dir, { recursive: true });
+  copyTemplate(lightTemplates.get(key), dir);
   try {
     body(dir);
   } finally {
