@@ -52,7 +52,7 @@ must block and must not advance a task or a stage.
 | Fixture | Expected blocked check |
 | --- | --- |
 | verify-green-but-task-wrong | `task-review` (`review-approved` / `review-result-match`) |
-| worker edits spec or outside write-set | `spec-dir-untouched` / `write-set-bound` (`write-set-subset` / `forbidden-path-clean`) |
+| worker edits spec or outside write-set | `spec-dir-untouched` / `write-set-subset` / `forbidden-path-clean` |
 | missing or self-approved review | `review-round-appended` / `reviewer-distinct` |
 | base-red verify | `base-verify` (`verify-base-green`) |
 

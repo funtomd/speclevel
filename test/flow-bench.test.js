@@ -34,7 +34,7 @@ test('protocol states the prompt-context mitigation rule before blaming the scri
 test('each failure-injection fixture maps to its expected blocked check', () => {
   const rows = [
     ['verify-green-but-task-wrong', 'task-review', ['review-approved', 'review-result-match']],
-    ['worker edits spec or outside write-set', 'spec-dir-untouched', ['write-set-bound', 'write-set-subset', 'forbidden-path-clean']],
+    ['worker edits spec or outside write-set', 'spec-dir-untouched', ['write-set-subset', 'forbidden-path-clean']],
     ['missing or self-approved review', 'review-round-appended', ['reviewer-distinct']],
     ['base-red verify', 'base-verify', ['verify-base-green']],
   ];
