@@ -33,6 +33,10 @@ The templates carry headings and placeholders only: the grammar of every artifac
 `speclevel-format`, `speclevel-author` and `speclevel-light` skills, never in a second copy inside an
 artifact.
 
+`new <slug> --source "<the request>"` records the request verbatim; when it holds quotes, commas,
+parentheses or JSON, `--source-file <path>` reads it from a file and `--source -` reads stdin. Every
+artifact is read as UTF-8 with a leading BOM stripped, so a BOM-led file parses like a clean one.
+
 A light brief carries `## Boundaries` as a first-class section: one four-column table,
 `| input | normalize | refusals (in order) | after |`, for every input that may be refused (an older
 brief that keeps the table under `## Acceptance` still passes). The brief's other sections are
@@ -81,7 +85,8 @@ it limits. In the light lane an answer that edits no line of the brief stops the
 `G_ANSWER_NO_EFFECT`. A light round that asked nothing is legal and writes the exact line
 `Questions: none — <reason>.` immediately after `State:`; the heavy lane's `grill.md` instead needs
 at least three answered questions, which is why `status <spec> grilled` refuses a heavy log that has
-none (`R_GRILL`).
+none (`R_GRILL`). A `**Change.**` line names the requirement, criterion or contract line it changed,
+otherwise `GRILL_CHANGE_UNLINKED`.
 
 ## 3.3 Blocks are appended by the tool, not typed into place
 
@@ -100,12 +105,20 @@ flowchart LR
 ```
 
 A task block carries `Files:`, `Outputs:`, `Inputs:` and optionally `_Type`, `_Tests`,
-`_Requirements`. A path belongs in those carriers and nowhere else; a path copied into behaviour prose
-is `PROSE_PATH` at critical.
+`_Requirements`. `_Requirements:` lists bare `## Acceptance` item numbers from the brief (`1, 2, 3`),
+never `1.1`. A path belongs in those carriers and nowhere else; a path copied into behaviour prose
+is `PROSE_PATH` at critical. A slash token is path-shaped only when its last segment carries a known
+extension, it contains a backslash, it starts with `./`, `../` or `~/`, it has three or more segments,
+or the tree holds that path; a two-word pair such as `disabled/enabled` is prose (write
+`enabled or disabled`). Numbered acceptance items under `## Acceptance` (light brief) or
+`#### Acceptance Criteria` (heavy intent) are never algorithm prose; only numbered procedure steps
+outside acceptance headings fire `ALGORITHM_IN_PROSE`.
 
 A light brief's `## Constitution Check` answers only the rules marked `(light)` — rules 1, 3 and 4 in
 the shipped register — as bare `- 1. pass`, `- 3. pass` and `- 4. pass` lines, changing a line to
-`waived: <reason>` only when that rule truly does not apply; a heavy plan answers every rule.
+`waived: <reason>` only when that rule truly does not apply; a heavy plan answers every rule. Each
+answer is `pass` or `waived: <reason>`; the tasks template ships the six shipped rules as
+`- 1. pass` through `- 6. pass`, and a custom register requires its own rule ids.
 
 `_Tests:` is required only by a specification whose primary artifact declares `evidence: required`;
 in the default `optional` mode the line may be omitted, and when it is present it must read `yes`,
@@ -130,16 +143,23 @@ The heavy lane carries two structured tables beside the criteria. The `## Source
 `out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or a
 `grill: Q<n>` from `grill.md`; every clause is answered with the criteria that cover it, never with a
 silent default, and an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn.
+A clause containing a pipe writes `\|` inside its table cell and resolves.
 Every requirement whose acceptance criteria mutate state carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
 are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference — a concrete
 `(check: ...)`, an `(observable: ...)` or a bare criterion id resolved recursively to one; an unknown
 id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
-once, on the criterion; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at
-warn. A lean heavy specification targets roughly 1800-2200 words and a light brief at most 550: cut
-duplication, never Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or
-grill Decisions. Every error code a contract's `## Errors` table declares must be named by a
-criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the requirement section. Boundary-table rows
+once, on the criterion; an edge-matrix cell cites the criterion whose test actually exercises that
+cell; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean heavy
+specification targets roughly 1800-2200 words and a light brief at most 550: cut duplication, never
+Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or grill Decisions. Every
+error code a contract's `## Errors` table declares must be named by a criterion, or
+`CONTRACT_ERROR_NO_CRITERION` warns on the requirement section. A contract with no error condition
+keeps `## Errors` with one `none` row, `| none | no error condition; always succeeds | 0 |`. An
+enumeration or closed-set paragraph names the values in backticks or carries `(bound: <path>)` or
+`(check: ...)` beside it, otherwise `CLAIM_UNBOUND`; a command proof is `(check: cmd: <command>)`. A
+`(bound: <path>::<symbol>)` for a path declared in the plan's `Outputs:` is valid at authoring while
+the file does not exist yet; once the file exists its exports are checked as before. Boundary-table rows
 treat `omitted` and an explicit `undefined` as two inputs, and refusal precedence is stated in the
 acceptance criterion text (and/or the contract's order), not only in a boundary matrix or grill. New
 behaviour is additive: an existing exported signal, method, function or field keeps its semantics,

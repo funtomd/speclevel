@@ -77,6 +77,16 @@ finding, never a step of the loop. The author writes every block and then runs o
 
 A whole-specification run (one target) takes that specification's `.run.json` lock and announces each
 stage before it blocks; a subset run, a gate and a project-wide run take no lock and write nothing.
+Every artifact is read as UTF-8 with a leading BOM stripped, so a BOM-led file is judged like a clean
+one. In the `prose` check a slash token is path-shaped only when its last segment carries a known
+extension, it contains a backslash, it starts with `./`, `../` or `~/`, it has three or more segments,
+or the tree holds that path; a two-word pair such as `disabled/enabled` is prose (write
+`enabled or disabled`). Numbered acceptance items under `## Acceptance` or `#### Acceptance Criteria`
+are never algorithm prose; only numbered procedure steps outside acceptance headings fire
+`ALGORITHM_IN_PROSE`. A `(bound: <path>::<symbol>)` for a path declared in the plan's `Outputs:` is
+valid while the file does not exist yet; once it exists the module's exports are checked. A contract
+with no error condition keeps `## Errors` with one `none` row, `| none | no error condition; always
+succeeds | 0 |`.
 
 ## 7.3 The merge gate
 
@@ -108,7 +118,8 @@ reports but the working tree no longer holds is a deletion, and a deletion is on
 light declaration cannot survive. Unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown
 criterion id, a cycle, a missing file or a missing fragment — and the direct criterion codes for a
 missing file, fragment or unnamed check) are critical at the gate regardless of `evidence: optional`;
-a bare criterion id in a criterion or cell resolves recursively through that criterion's own proof. The gate cannot be combined with `--all`.
+a bare criterion id in a criterion or cell resolves recursively through that criterion's own proof.
+The gate cannot be combined with `--all`.
 
 ## 7.4 Exit codes
 

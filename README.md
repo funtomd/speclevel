@@ -148,7 +148,9 @@ speclevel check specs
 run state out of every commit; the package keeps the template set, so `init --templates` is the
 opt-in that also writes the project copy. It prints one `<status> <path>` line per planned file; the
 first is `created .speclevel/config.json`. `new demo`
-prints `created specs/demo/intent.md` and one line for each of the other three artifacts. `check specs`
+prints `created specs/demo/intent.md` and one line for each of the other three artifacts.
+`new <slug> --source "<the request>"` records the request verbatim; when it carries quotes, commas,
+parentheses or JSON, `--source-file <path>` reads it from a file and `--source -` from stdin. `check specs`
 prints one block per specification and closes with the summary line
 `<n> specs, <c> critical, <w> warn, <i> info`; a fresh `demo` is `draft`, so `check` skips it until
 the grill is answered and `status demo grilled` (or `review demo`) moves it forward, and the process
@@ -286,7 +288,9 @@ criterion's proof as a bare id, `(check: 2.1)`, followed recursively with cycle 
 Edge-matrix and boundary-table cells accept the same forms, a bare criterion id included, and every
 chain must end in a concrete check, a command or an observable. A concrete check must name an
 existing file whose text contains the fragment, except a path an open task declares in `Outputs:`,
-which waits for that task; `cmd:` and `observable:` are terminal forms. An unknown criterion id, a
+which waits for that task; a `(bound: <path>::<symbol>)` for a declared output is valid while that
+file does not exist yet, and once it exists the module's exports are checked; `cmd:` and `observable:`
+are terminal forms. An unknown criterion id, a
 cycle, a missing file or a missing fragment is `PROOF_REF_UNRESOLVED`, a warn while authoring and a
 critical in `close` and `check --gate` regardless of `evidence: optional`; the direct criterion codes
 (`INTENT_CHECK_UNNAMED`, `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`) escalate the same
@@ -298,16 +302,20 @@ hold is a warning, because a task may write it later; under `required` it is a c
 `## Testing` and `## Seams` sections are required only under `required`. `architecture.md` holds the
 components, the data model, the error model and the CLI surface, and the testing strategy when the
 mode requires it. `contracts/*.md` fix the interfaces and every
-error code with the condition that raises it. `tasks.md` is the plan: one numbered block per task with
-its files, inputs, outputs and wave, plus a `## Constitution Check` that answers the project's rules,
-one line per rule. `grill.md` records the questions that changed the scope. `review.md` logs each
+error code with the condition that raises it; a contract with no error condition keeps `## Errors`
+with one `none` row, `| none | no error condition; always succeeds | 0 |`. `tasks.md` is the plan: one
+numbered block per task with its files, inputs, outputs and wave, plus a `## Constitution Check` that
+answers the project's rules, one line per rule. On the light lane the brief's `State:` line reads
+`open`, `claimed` or `done`, and a task block's `_Requirements:` lists bare `## Acceptance` item
+numbers (`1, 2, 3`), never `1.1`. `grill.md` records the questions that changed the scope. `review.md` logs each
 semantic round. `amendments/` and `deviations.md` record a change to a specification that is already
 approved.
 
 On the heavy lane `intent.md` carries two structured tables beside the criteria. A `## Source Clauses`
 table answers every sentence of the verbatim `source:` request — with a criterion id (`1.1`), an
 `out of scope: "<quote>"` mirrored in `## Out of Scope`, or a `grill: Q<n>` — and an unanswered
-sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn. Every requirement whose acceptance
+sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn; a clause containing a pipe writes
+`\|` inside its table cell. Every requirement whose acceptance
 criteria mutate state carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells are
 `n/a` or a behaviour with a named proof; a missing matrix or column or an unproved cell is
@@ -574,7 +582,16 @@ speclevel check --file specs/demo/tasks.md
 `principles`, `amendments`, `deviations`, `brief`, `kind`, `prose`, `seams` or `retro`, plus any
 artifact id a declared lane defines — and `--file` infers the same checker from the path.
 `principles` is the project-level rule register: `--only=principles` judges the whole register and
-counts no specification, so its summary names the register rather than reading `0 specs`. For a
+counts no specification, so its summary names the register rather than reading `0 specs`.
+
+Every artifact is read as UTF-8 with a leading BOM stripped. In the prose checks a slash token is
+path-shaped only when its last segment carries a known extension, it contains a backslash, it starts
+with `./`, `../` or `~/`, it has three or more segments, or the tree holds that path; a two-word pair
+such as `disabled/enabled` is prose (write `enabled or disabled`). Numbered acceptance items under
+`## Acceptance` (light brief) or `#### Acceptance Criteria` (heavy intent) are never algorithm prose;
+only numbered procedure steps outside acceptance headings fire `ALGORITHM_IN_PROSE`. An enumeration or
+closed-set paragraph names its values in backticks or carries `(bound: ...)` or `(check: ...)` beside
+it, otherwise `CLAIM_UNBOUND`. For a
 pull request, the merge gate judges the specifications the diff touched:
 
 ```sh
@@ -600,9 +617,9 @@ guarantees the checkers describe runs `speclevel check specs --strict` in CI.
 ## Migrating to 0.3
 
 A project that carries `principles.md` gives every plan a `## Constitution Check`, one
-`- <n>. pass`, `- <n>. pass: <why>` or `- <n>. waived: <reason>` line per rule in order — every
-rule for a heavy specification, only the rules marked `(light)` for a light one. Replace the
-template's `waived:` stubs with the project's own answers. `speclevel check` reports
+`- <n>. pass` or `- <n>. waived: <reason>` line per rule in order — every rule for a heavy
+specification, only the rules marked `(light)` for a light one. The template ships the six shipped
+rules as `- 1. pass` … `- 6. pass`; a custom register requires its own rule ids. `speclevel check` reports
 `CONSTITUTION_UNANSWERED` as a warning and `--strict` makes it fail the run. `check --gate --base
 <ref>` judges approval, blockers, the lane and the recorded scope; it does not run the register
 check.
