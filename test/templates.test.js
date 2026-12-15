@@ -432,11 +432,31 @@ cases("the shipped templates avoid the first-draft fix-round pitfalls (+5)", {
       flat.includes('A bound path is relative to the repository root (for a contract, `specs/<slug>/contracts/<file>.md`), not relative to the spec directory.'),
       'the bound path is relative to the repository root',
     );
+    assert.ok(
+      flat.includes('Every `E_` code a criterion names must appear in a contract\'s `## Errors` table with its order and exit, including an existing code named by a preservation criterion.'),
+      'every E_ code named by a criterion appears in a contract Errors table',
+    );
+    assert.ok(
+      flat.includes('UI and control requirements and preserved-behaviour requirements are not exempt.'),
+      'UI and control requirements are not exempt from the edge matrix',
+    );
   },
   "the architecture template names the bound or check carrier beside a data-model enumeration": () => {
     const text = read(path.join(TEMPLATES, 'architecture.md'));
     const section = text.slice(text.indexOf('## Data Model'), text.indexOf('## Error Model'));
     assert.match(section, /enumeration of fields or values carries \(bound: <path>\) or \(check: <proof>\)/);
+  },
+  "the architecture template names the Contracts path relative to the specification directory": () => {
+    const text = read(path.join(TEMPLATES, 'architecture.md'));
+    const flat = text.slice(text.indexOf('## Contracts')).replace(/\s+/g, ' ');
+    assert.ok(
+      flat.includes('A name here is relative to this specification directory: contracts/<domain>.md, never specs/<slug>/contracts/<domain>.md.'),
+      'a Contracts name is spec-relative',
+    );
+    assert.ok(
+      flat.includes('A (bound: <path>) elsewhere is a repository-root path: `specs/<slug>/contracts/<domain>.md`.'),
+      'a bound path elsewhere is repository-root',
+    );
   },
   "the grill template Change lines link a requirement, criterion or contract": () => {
     const text = read(path.join(TEMPLATES, 'grill.md'));
