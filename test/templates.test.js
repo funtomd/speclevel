@@ -289,6 +289,19 @@ cases("the architecture template carries a Verification table and an optional co
   assert.match(text, /^kind: heavy$/m, 'the intent template declares the heavy lane');
   assert.match(text, /a light specification has no intent/, 'the template says which lane keeps no intent');
 },
+  "the intent template pins the additive API rule, the UI control scope and the default parameter edge": () => {
+  const text = read(path.join(TEMPLATES, 'intent.md'));
+  assert.match(text, /New behaviour is additive/i, 'new behaviour is additive');
+  assert.match(text, /keeps its\s+semantics, order and return shape unless the source sentence explicitly asks to change it/, 'existing exports keep their semantics, order and shape');
+  assert.match(text, /`orderedItems`/, 'a new computed field is preferred over redefining a collection');
+  assert.match(text, /carry one preservation criterion: existing callers keep working unchanged — cite the existing test\s+that already guards it; add one regression assertion only where none exists; never a duplicate copy\s+test/, 'existing callers keep their contract via the existing test');
+  assert.doesNotMatch(text, /universal word/i, 'the universal-word rule is gone');
+  assert.doesNotMatch(text, /names\s+its values in backticks/, 'the backtick rule is gone');
+  assert.match(text, /\| control \| label \| states \| placement \| default \|/, 'the UI control table header is spelled');
+  assert.match(text, /Only a requirement whose source names a user-visible control carries that table/, 'the table is required only when the source names a control');
+  assert.match(text, /no table is required for a UI line or cosmetic detail that\s+names no control/, 'cosmetic details need no control table');
+  assert.match(text, /`omitted` and an explicit `undefined` as two inputs/, 'omitted and undefined are separate inputs');
+},
   "the retro template carries one mechanical and one judgement finding and passes the retro check": () => {
   const text = read(path.join(TEMPLATES, 'retro.md'));
 

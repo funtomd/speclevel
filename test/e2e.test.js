@@ -826,7 +826,8 @@ cases("done demo 1 closes the marker and fills the evidence files (+2)", {
 cases("check --gate refuses an unapproved spec and passes an approved one (+2)", {
   "check --gate refuses an unapproved spec and passes an approved one": () => {
   const draft = read(dir, 'specs/second/intent.md');
-  write(dir, 'specs/second/intent.md', `${draft}Touched by the gate step.\n`);
+  const corrected = draft.replace(/\(check: [^)]*\)/g, '(check: cmd: npm test)');
+  write(dir, 'specs/second/intent.md', `${corrected}Touched by the gate step.\n`);
 
   const blocked = cli(dir, ['check', '--gate', '--base', initialCommit, '--json']);
   assert.equal(blocked.status, 1, blocked.stderr);

@@ -403,3 +403,15 @@ The same one pass also checks the structured tables on the heavy lane:
   special case.
 - **Error codes and public symbols.** Every error code in a contract is named by a criterion, and no
   public symbol exists beyond the task.
+
+### API and UI questions
+
+Three questions the pass answers in the round, each a blocker when its answer fails:
+
+- **Additive API.** Does the diff change the semantics, order or return shape of an existing export?
+  If yes, quote the source sentence that asks for it; otherwise it is a blocker.
+- **Closed label set.** A closed label set (`Low`, `Normal`, `High`) is declared once as one exported
+  constant or array and imported by the component, not repeated in the template or component; a
+  repeated literal is a blocker.
+- **Repeated row controls.** A repeated row control needs a unique accessible name (`Priority for
+  <text>`), not the same `aria-label` on every row; a duplicated `aria-label` is a blocker.

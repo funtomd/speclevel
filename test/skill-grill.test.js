@@ -82,6 +82,15 @@ cases("the skill exists, names itself, is internal and is long enough to be a sk
   assert.match(skill, /The recommended answer comes first/);
   assert.match(skill, /the log's own check needs\s+three answered questions/);
 },
+  "a recommendation preserves every source clause and an exclusion quotes the clause it limits": () => {
+  assert.match(skill, /When the source names an action a user performs/);
+  assert.match(skill, /name the control \(element, label,\s+default, reset\) and record it as a criterion/);
+  assert.match(skill, /A recommendation must preserve every source clause; an\s+exclusion quotes the clause it limits\./);
+  assert.match(skill, /A non-goal may exclude a user-visible control only with a\s+grill question that quotes the source clause/);
+  assert.doesNotMatch(skill, /removes or redefines a behaviour the source sentence names is forbidden/);
+  assert.doesNotMatch(skill, /`\*\*Change\.\*\*` paragraph\s+quotes the source clause it interprets or limits/);
+  assert.doesNotMatch(skill, /never dropped as a "default"/);
+},
 });
 
 

@@ -7,6 +7,7 @@
 
 import { makeFinding } from '../findings.js';
 import { parseErrorRows, splitRow, isSeparator } from './contracts.js';
+import { proofFinding, validateCellProofs } from './proofs.js';
 
 export const NORMALIZE_WORDS = Object.freeze(['trim', 'trim+lower', 'number', 'none']);
 export const AFTER_WORDS = Object.freeze(['resets', 'keeps', 'navigates', 'unchanged']);
@@ -146,7 +147,7 @@ function checkAfter(value) {
   return AFTER_VALUE.test(value);
 }
 
-function validateTable(table, file, info, findings) {
+function validateTable(table, file, info, findings, ctx) {
   const inputAt = columnIndex(table.columns, 'input');
   const normalizeAt = columnIndex(table.columns, 'normalize');
   const refusalsAt = columnIndex(table.columns, 'refusals');
@@ -177,6 +178,19 @@ function validateTable(table, file, info, findings) {
   const cell = (row, index) => (index === -1 ? '' : String(row.cells[index] ?? '').trim());
 
   for (const row of table.rows) {
+    // Any proof token a boundary cell carries must resolve; a bare criterion id follows that
+    // criterion's own proof recursively and must end in a concrete proof, observable or command.
+    for (const raw of Array.isArray(row.cells) ? row.cells : []) {
+      const value = String(raw ?? '').trim();
+      for (const problem of validateCellProofs(value, ctx)) {
+        findings.push(proofFinding(
+          file,
+          row.line,
+          `boundary cell "${value}" ${problem}`,
+          ctx.phase,
+        ));
+      }
+    }
     const input = cell(row, inputAt);
     if (inputAt !== -1 && input === '') {
       findings.push(makeFinding(
@@ -264,12 +278,13 @@ function validateTable(table, file, info, findings) {
  * text }] }`. A block whose criteria name an E_ code has an input; it must carry a boundaries table
  * with at least one row. `contracts` is a `contractInfo` result or the contract entries themselves.
  */
-export function checkBoundaries({ blocks = [], file = 'intent.md', contracts = null } = {}) {
+export function checkBoundaries({ blocks = [], file = 'intent.md', contracts = null, tree = null, tasks = null, phase = 'check', criteriaById = new Map() } = {}) {
   // A specification with no contract has no `## Errors` table to judge refusals against.
   const info = Array.isArray(contracts)
     ? (contracts.length === 0 ? null : contractInfo(contracts))
     : contracts;
   const findings = [];
+  const ctx = { tree, tasks, phase, criteriaById };
   for (const block of Array.isArray(blocks) ? blocks : []) {
     if (block === null || typeof block !== 'object') {
       continue;
@@ -292,7 +307,7 @@ export function checkBoundaries({ blocks = [], file = 'intent.md', contracts = n
       if (!hasInput && table.rows.length === 0) {
         continue;
       }
-      validateTable(table, file, info, findings);
+      validateTable(table, file, info, findings, ctx);
     }
   }
   return findings;

@@ -1,0 +1,235 @@
+// Proof resolution: every proof token a specification or a table cell names must resolve to an
+// existing test file and fragment, an observable, or a non-empty command. A bare criterion id in a
+// criterion or a table cell chains to that criterion's own proof with cycle protection, and the
+// chain must end in a concrete proof, an observable or a command.
+
+import { makeFinding } from '../findings.js';
+import { resolvePath } from './forward.js';
+
+const CHECK_SEPARATOR = /\s>/;
+const CRITERION_ID = /^\d+(?:\.\d+)+$/;
+const OBSERVABLE_REFERENCE = /\(observable:\s*([^)]*)\)/;
+const PROOF_TOKEN = /\(\s*(check|observable):\s*([^)]*)\)/g;
+
+export function stripTicks(value) {
+  const text = String(value ?? '').trim();
+  return text.length >= 2 && text.startsWith('`') && text.endsWith('`')
+    ? text.slice(1, -1).trim()
+    : text;
+}
+
+function normalizeProofFile(raw) {
+  return resolvePath(stripTicks(raw)).path;
+}
+
+/**
+ * Split a `(check: ...)` value into what it names. Returns `{ criterion }` for a bare criterion id
+ * (`3.1`), `{ command, file: null, test: null }` for `cmd: <command>`, or `{ file, test }` for a
+ * path and optional `> fragment`. Returns null when the value itself is null.
+ */
+export function parseCheckTarget(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const text = typeof value === 'string' ? value : String(value);
+  const trimmed = stripTicks(text);
+  if (CRITERION_ID.test(trimmed)) {
+    return { criterion: trimmed, file: null, test: null };
+  }
+  if (/^cmd:/i.test(trimmed)) {
+    return { command: trimmed.slice(4).trim(), file: null, test: null };
+  }
+  const at = text.search(CHECK_SEPARATOR);
+  if (at === -1) {
+    return { file: normalizeProofFile(text), test: null };
+  }
+  const file = normalizeProofFile(text.slice(0, at));
+  const test = stripTicks(text.slice(at + 2));
+  return { file, test: test === '' ? null : test };
+}
+
+export function observableReference(text) {
+  const match = OBSERVABLE_REFERENCE.exec(String(text ?? ''));
+  if (match === null) {
+    return null;
+  }
+  const value = match[1].trim();
+  return value === '' ? null : value;
+}
+
+/** Every proof token in a string, in order: `{ kind: 'check'|'observable', value }`. */
+export function proofTokensIn(text) {
+  const tokens = [];
+  const source = String(text ?? '');
+  PROOF_TOKEN.lastIndex = 0;
+  let match = PROOF_TOKEN.exec(source);
+  while (match !== null) {
+    tokens.push({ kind: match[1].toLowerCase(), value: match[2].trim() });
+    match = PROOF_TOKEN.exec(source);
+  }
+  return tokens;
+}
+
+export function proofSeverity(phase) {
+  return phase === 'close' || phase === 'gate' ? 'critical' : 'warn';
+}
+
+export function proofFinding(file, line, message, phase = 'check') {
+  return { ...makeFinding('PROOF_REF_UNRESOLVED', file, line, message), severity: proofSeverity(phase) };
+}
+
+// A path an open task declares in `Outputs:` is deferred while that task is open.
+export function deferredByOpenTask(file, tasks) {
+  if (!Array.isArray(tasks)) {
+    return false;
+  }
+  return tasks.some((task) => {
+    if (task === null || typeof task !== 'object' || task.done === true) {
+      return false;
+    }
+    const outputs = Array.isArray(task.outputs) ? task.outputs : [];
+    return outputs.some((output) => normalizeProofFile(output) === file);
+  });
+}
+
+function canRead(tree) {
+  return tree !== null && tree !== undefined
+    && typeof tree.exists === 'function' && typeof tree.read === 'function';
+}
+
+function resolveConcrete(target, tree, tasks) {
+  if (!target.file || target.test === null) {
+    return { ok: false, reason: 'names a check without a test fragment' };
+  }
+  if (!canRead(tree)) {
+    return { ok: true, skipped: true };
+  }
+  if (deferredByOpenTask(target.file, tasks)) {
+    return { ok: true };
+  }
+  const isFile = tree.exists(target.file)
+    && !(typeof tree.isDir === 'function' && tree.isDir(target.file));
+  if (!isFile) {
+    return { ok: false, reason: `names a check file that does not exist: ${target.file}` };
+  }
+  let content = null;
+  try {
+    content = tree.read(target.file);
+  } catch {
+    content = null;
+  }
+  if (typeof content !== 'string' || !content.includes(target.test)) {
+    return { ok: false, reason: `names text "${target.test}" that ${target.file} does not contain` };
+  }
+  return { ok: true };
+}
+
+/**
+ * Follow a criterion reference from `id` through the map built by `criteriaMapFrom` until a
+ * concrete test proof, an observable or a command is reached. Unknown ids, cycles, criteria with no
+ * proof and a chain ending in a missing file or fragment all fail.
+ */
+export function resolveCriterionRef(id, { criteriaById = new Map(), tree = null, tasks = null } = {}) {
+  const resolve = (current, visiting) => {
+    if (visiting.has(current)) {
+      return { ok: false, reason: `criterion reference cycle through ${current}` };
+    }
+    visiting.add(current);
+    const entry = criteriaById.get(current);
+    if (entry === undefined) {
+      return { ok: false, reason: `criterion ${current} does not exist` };
+    }
+    if (entry.checkRef === null || entry.checkRef === undefined) {
+      if (entry.observable !== null && entry.observable !== undefined) {
+        return { ok: true };
+      }
+      return { ok: false, reason: `criterion ${current} names no proof` };
+    }
+    const target = parseCheckTarget(entry.checkRef);
+    if (target === null) {
+      return { ok: false, reason: `criterion ${current} names no proof` };
+    }
+    if (target.criterion !== undefined) {
+      return resolve(target.criterion, visiting);
+    }
+    if (target.command !== undefined) {
+      return target.command === ''
+        ? { ok: false, reason: `criterion ${current} names a cmd: check with no command` }
+        : { ok: true };
+    }
+    const resolved = resolveConcrete(target, tree, tasks);
+    if (!resolved.ok) {
+      return { ok: false, reason: `criterion ${current} ${resolved.reason}` };
+    }
+    return resolved;
+  };
+  return resolve(id, new Set());
+}
+
+export function criteriaMapFrom(requirements) {
+  const map = new Map();
+  for (const requirement of Array.isArray(requirements) ? requirements : []) {
+    if (requirement === null || typeof requirement !== 'object') {
+      continue;
+    }
+    for (const criterion of Array.isArray(requirement.criteria) ? requirement.criteria : []) {
+      const match = /^\s*(\d+)\./.exec(String(criterion?.text ?? ''));
+      if (match === null) {
+        continue;
+      }
+      const id = `${requirement.number}.${match[1]}`;
+      const block = typeof criterion.block === 'string' ? criterion.block : String(criterion.text ?? '');
+      map.set(id, {
+        line: criterion.line,
+        checkRef: criterion.checkRef === undefined ? null : criterion.checkRef,
+        observable: observableReference(block),
+      });
+    }
+  }
+  return map;
+}
+
+/**
+ * Validate every proof token in a table cell. A bare criterion id is followed through
+ * `resolveCriterionRef` until a concrete test proof, an observable or a command is reached; an
+ * unknown id, a cycle or a chain ending in a missing file or fragment is unresolved. Returns one
+ * message per unresolved token.
+ */
+export function validateCellProofs(text, { tree = null, tasks = null, criteriaById = new Map() } = {}) {
+  const problems = [];
+  for (const token of proofTokensIn(text)) {
+    if (token.kind === 'observable') {
+      if (token.value === '') {
+        problems.push('names an empty observable proof');
+      }
+      continue;
+    }
+    const target = parseCheckTarget(token.value);
+    if (target === null) {
+      problems.push('names an empty check proof');
+      continue;
+    }
+    if (target.criterion !== undefined) {
+      const resolved = resolveCriterionRef(target.criterion, { criteriaById, tree, tasks });
+      if (!resolved.ok) {
+        problems.push(`criterion ${target.criterion} does not resolve: ${resolved.reason}`);
+      }
+      continue;
+    }
+    if (target.command !== undefined) {
+      if (target.command === '') {
+        problems.push('names a cmd: check with no command');
+      }
+      continue;
+    }
+    if (target.file === '' || target.test === null) {
+      problems.push(`names a check without a test fragment: ${token.value}`);
+      continue;
+    }
+    const resolved = resolveConcrete(target, tree, tasks);
+    if (!resolved.ok) {
+      problems.push(`proof ${token.value} ${resolved.reason}`);
+    }
+  }
+  return problems;
+}

@@ -288,6 +288,9 @@ const ERROR_TABLE = [
   // edge matrix with a named proof.
   ['SOURCE_CLAUSE_UNCOVERED', 'warn'],
   ['EDGE_MATRIX_UNSTATED', 'warn'],
+  // From the quality-boost branch, appended last: a proof token that names an unknown criterion, a
+  // cycle, a missing test file or a missing fragment. Warn in authoring, critical in close and gate.
+  ['PROOF_REF_UNRESOLVED', 'warn'],
 ];
 
 export const CATALOGUE = Object.freeze(

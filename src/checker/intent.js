@@ -8,10 +8,19 @@
 // them.
 
 import { evidenceFinding, makeFinding } from '../findings.js';
-import { resolvePath } from './forward.js';
 import { checkBoundaries, checkContractErrorCodes, checkCriterionCodes, contractInfo } from './boundaries.js';
 import { checkEdgeMatrix } from './edge-matrix.js';
+import {
+  criteriaMapFrom,
+  deferredByOpenTask,
+  observableReference,
+  parseCheckTarget,
+  proofFinding,
+  resolveCriterionRef,
+} from './proofs.js';
 import { checkSourceClauses } from './source-clauses.js';
+
+export { parseCheckTarget };
 
 export const PLACEHOLDER_MARKERS = Object.freeze([
   'NEEDS CLARIFICATION',
@@ -67,12 +76,7 @@ const CHECK_REFERENCE = /\(check:\s*([^)]*)\)/;
 // The second proof form a criterion may name: a behaviour a reviewer confirms by reading or running
 // the app, written `(observable: <short text>)`. It has no file to resolve and no fragment to match,
 // so it satisfies the proof rule and nothing else.
-const OBSERVABLE_REFERENCE = /\(observable:\s*([^)]*)\)/;
-// The separator between the file a check names and the test-name fragment that proves the
-// criterion: a `>` with whitespace before it, as `path > test name`. The whitespace guards the split
-// from a `>` that lives inside a check's own text (a quoted `<argument>` in an older command
-// reference), so only the documented `path > test` form is read as the analysed form.
-const CHECK_SEPARATOR = /\s>/;
+
 
 // A word boundary that keeps `todo-cli` one word: a letter, a digit, `_` or `-`
 // on either side means the match is part of a longer token. `\b` cannot be used
@@ -113,78 +117,6 @@ function checkReference(line) {
   }
   const value = match[1].trim();
   return value === '' ? null : value;
-}
-
-function observableReference(line) {
-  const match = OBSERVABLE_REFERENCE.exec(line);
-  if (match === null) {
-    return null;
-  }
-  const value = match[1].trim();
-  return value === '' ? null : value;
-}
-
-// A check's surrounding pair of backticks is presentation, not path: the old form wrapped the
-// path in one and the new form may wrap either half the same way, so both are stripped before the
-// file is resolved and before the fragment is matched.
-function stripTicks(value) {
-  const trimmed = value.trim();
-  if (trimmed.length >= 2 && trimmed.startsWith('`') && trimmed.endsWith('`')) {
-    return trimmed.slice(1, -1).trim();
-  }
-  return trimmed;
-}
-
-// The file half of a check is resolved the way a task's `Outputs:` is (`resolvePath`): a leading
-// `./`, a backslash and a duplicate slash are normalised, so a criterion authored on Windows does not
-// produce a false INTENT_CHECK_FILE_MISSING for a file the tree holds under its POSIX spelling.
-function normalizeCheckFile(raw) {
-  return resolvePath(stripTicks(raw)).path;
-}
-
-// A criterion naming a path that an open task declares in `Outputs:` is silent — both the file check
-// and the test-name check — because that task writes the test the criterion names, so authoring must
-// not be blocked by a file or a test the plan already promises. The criterion is judged once the task
-// is marked done; a path no open task declares is judged at once.
-function deferredByOpenTask(file, tasks) {
-  if (!Array.isArray(tasks)) {
-    return false;
-  }
-  return tasks.some((task) => {
-    if (task === null || typeof task !== 'object' || task.done === true) {
-      return false;
-    }
-    const outputs = Array.isArray(task.outputs) ? task.outputs : [];
-    return outputs.some((output) => normalizeCheckFile(output) === file);
-  });
-}
-
-/**
- * Split a `(check: ...)` value into what it names. The file form is `<file>` or `<file> > <text>`:
- * `file` is normalised to a repository-relative path, and `test` is the text the file must contain,
- * null when the value carries no separator or an empty one (which `INTENT_CHECK_UNNAMED` reports).
- * The command form is `cmd: <command>`, which names a command and no file, so `file` and `test` are
- * null. Backticks around a value or a half are stripped. Returns null when the value itself is null.
- */
-export function parseCheckTarget(value) {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  const text = typeof value === 'string' ? value : String(value);
-  // A third form, `cmd: <command>`, names a command to run and no file: the criterion is proven by
-  // running it, so neither a path nor a fragment applies. It is checked before the `>` split, because
-  // a command may contain its own arguments and even a `>`.
-  const trimmed = stripTicks(text);
-  if (/^cmd:/i.test(trimmed)) {
-    return { command: trimmed.slice(4).trim(), file: null, test: null };
-  }
-  const at = text.search(CHECK_SEPARATOR);
-  if (at === -1) {
-    return { file: normalizeCheckFile(text), test: null };
-  }
-  const file = normalizeCheckFile(text.slice(0, at));
-  const test = stripTicks(text.slice(at + 2));
-  return { file, test: test === '' ? null : test };
 }
 
 function findPlaceholder(line) {
@@ -332,6 +264,9 @@ export function checkIntent(options = {}) {
   // reading, so a caller that names no mode keeps today's severities; `checkSpec` passes the mode it
   // read from the primary artifact.
   const evidence = input.evidence === 'optional' ? 'optional' : 'required';
+  // The phase decides the severity of a proof that cannot resolve: warning while authoring, critical
+  // when close or the merge gate judges the finished specification.
+  const phase = input.phase === 'close' || input.phase === 'gate' ? input.phase : 'check';
   const canRead = tree !== null && tree !== undefined
     && typeof tree.exists === 'function' && typeof tree.read === 'function';
   const findings = [];
@@ -346,15 +281,30 @@ export function checkIntent(options = {}) {
     findings.push(makeFinding(code, file, line, message));
   };
 
-  // The two check-reference findings carry the mode, so a written check whose file or fragment is not
-  // there yet is a warning under `evidence: optional` and stays a critical under `evidence: required`.
+  // The three check-reference findings carry the mode while authoring, so a written check whose file
+  // or fragment is not there yet is a warning under `evidence: optional` and a critical under
+  // `evidence: required`. In the close and gate phases every unresolved criterion check is critical
+  // regardless of the evidence mode.
   const pushChecked = (code, line, message) => {
     const key = `${code}\u0000${line}`;
     if (seen.has(key)) {
       return;
     }
     seen.add(key);
+    if (phase === 'close' || phase === 'gate') {
+      findings.push({ ...makeFinding(code, file, line, message), severity: 'critical' });
+      return;
+    }
     findings.push(evidenceFinding(code, file, line, message, evidence));
+  };
+
+  const pushProof = (line, message) => {
+    const key = `PROOF_REF_UNRESOLVED\u0000${line}`;
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    findings.push(proofFinding(file, line, message, phase));
   };
 
   if (input.text === null || input.text === undefined) {
@@ -369,6 +319,7 @@ export function checkIntent(options = {}) {
   }
 
   const { requirements, headings } = parseRequirements(text);
+  const criteriaById = criteriaMapFrom(requirements);
 
   if (headings.scope === null) {
     push('INTENT_NO_SCOPE', null, 'intent.md has no "## Scope" section');
@@ -404,11 +355,23 @@ export function checkIntent(options = {}) {
         continue;
       }
       const target = parseCheckTarget(criterion.checkRef);
+      // A bare criterion id points at another criterion's proof, followed recursively with cycle
+      // protection: a chain that never reaches a concrete test proof or an observable is unresolved.
+      if (target.criterion !== undefined) {
+        const resolved = resolveCriterionRef(target.criterion, { criteriaById, tree, tasks });
+        if (!resolved.ok) {
+          pushProof(
+            criterion.line,
+            `acceptance criterion references criterion ${target.criterion}, which does not resolve: ${resolved.reason}`,
+          );
+        }
+        continue;
+      }
       // A command check names a command to run and no file, so it has nothing for the file or the
       // fragment check to judge; a `cmd:` with no command is an unnamed check.
       if (target.command !== undefined) {
         if (target.command === '') {
-          push(
+          pushChecked(
             'INTENT_CHECK_UNNAMED',
             criterion.line,
             'acceptance criterion names a "cmd:" check with no command; write (check: cmd: command)',
@@ -417,7 +380,7 @@ export function checkIntent(options = {}) {
         continue;
       }
       if (target.file === '' || target.test === null) {
-        push(
+        pushChecked(
           'INTENT_CHECK_UNNAMED',
           criterion.line,
           'acceptance criterion names a check without a test; write (check: path > text in the file) or (check: cmd: command)',
@@ -511,8 +474,16 @@ export function checkIntent(options = {}) {
       return match === null ? null : `${requirement.number}.${match[1]}`;
     })
     .filter((id) => id !== null));
-  findings.push(...checkBoundaries({ blocks, file, contracts: contractFacts }));
-  findings.push(...checkEdgeMatrix({ blocks, file }));
+  findings.push(...checkBoundaries({
+    blocks,
+    file,
+    contracts: contractFacts,
+    tree,
+    tasks,
+    phase,
+    criteriaById,
+  }));
+  findings.push(...checkEdgeMatrix({ blocks, file, tree, tasks, phase, criteriaById }));
   findings.push(...checkSourceClauses({ text, file, criterionIds, grill }));
   findings.push(...checkCriterionCodes({
     criteria,

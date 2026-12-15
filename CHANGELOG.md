@@ -2,6 +2,39 @@
 
 Notable changes to speclevel, newest first. Versions follow `package.json`.
 
+## Unreleased
+
+### Checks
+- Proof references resolve recursively: `(check: N.M)` in a criterion and in an edge-matrix or
+  boundary-table cell is allowed and follows criterion N.M's own concrete `(check: <path> > <fragment>)`,
+  `(check: cmd: ...)` or `(observable: ...)` with cycle protection; a concrete check must name an
+  existing file containing the fragment (open-task `Outputs:` deferral still applies); `cmd:` and
+  `observable:` are terminal.
+- New `PROOF_REF_UNRESOLVED` for an unknown criterion id, a cycle, a missing file or a missing
+  fragment (warn in authoring `check`, critical in `close` and `check --gate` regardless of `evidence:
+  optional`); the direct criterion codes (`INTENT_CHECK_UNNAMED`, `INTENT_CHECK_FILE_MISSING`,
+  `INTENT_CHECK_TEST_MISSING`) escalate the same way at `close` and `--gate`.
+
+### Skills and templates
+- Grill: a recommendation must preserve every source clause; an exclusion quotes the clause it limits.
+- Author: the `## Source Clauses` table answers every clause with the criteria that cover it; new
+  behaviour is additive — an existing exported signal, method, function or field keeps its semantics,
+  order and return shape unless the source sentence explicitly asks to change it; prefer a new field,
+  method or computed (e.g. `orderedItems`) over redefining the existing collection. A preservation
+  criterion says existing callers keep working unchanged, cites the existing test that already
+  guards it, and adds one regression assertion only where none exists — never a duplicate copy test.
+  The intent template carries a compact `control | label | states | placement | default` table only
+  where the source names a user-visible control, and boundary rows treating `omitted` and explicit
+  `undefined` as two inputs; refusal precedence is stated in the acceptance criterion text (and/or
+  the contract's order), not only in a boundary matrix or grill.
+- Review: asks for the source quote when an existing export changes semantics, order or return shape,
+  requires a closed label set to be one exported constant or array imported by the component (not
+  repeated), and requires a unique accessible name on repeated row controls (`Priority for <text>`,
+  not the same `aria-label` on every row).
+
+The wider quality experiment (per-cell concrete test mandate, assertion-quote trace, universal-claim
+rule) was measured and not merged: two independent blind panels did not rank it above 0.3.0.
+
 ## 0.3.0 — 2026-12-15
 
 The step-model and verification release: the flow closed the measured holes of 0.2.0 (round count,
