@@ -299,6 +299,28 @@ and their synonyms — printing that verb, its slug and one line naming the keyw
 text carrying neither a phrase nor a keyword resolves to `new <slug>` with that note; a text made
 only of filler words, or one matching two families equally, prints the verb list with one question
 instead of guessing.
+
+## The flow command
+
+`speclevel flow <slug>` runs or resumes the scripted specification cycle: it creates an absent
+specification, walks the authoring stages, pauses for the human gate, runs the text review, drives
+every ready task and calls `close`. It reads the same `.speclevel/orchestration.json` as `run`
+(`version: 1` plus the existing keys) and adds three keys: `roles.author`, the optional
+`resumeCommand` (only on a `command` role; `{session}` stands as a whole argv item at least once and
+never in `command`), and the `flow` block (`maxAttempts`, default `3`; `warnings`, `"record"` or
+`"block"`, default `"record"`). `flow` requires `roles.author`, `roles.reviewer` and `roles.worker`,
+each with `runner: "command"` and a non-empty `command`, the reviewer read-only and the other two
+writable.
+
+```sh
+speclevel flow <slug> [--source <text>|--source-file <path>|--source -] [--kind <lane>] [--branch <branch>] [--orchestration <path>] [--specs-dir <path>]
+```
+
+Every invocation writes its event log to `.speclevel/runs/<runId>.jsonl`. In text mode it prints
+one live step line per completed step (`flow <step> · role=<role> · durationMs=<n> · guard=<pass|fail>
+· session=<id|->`) and one outcome line; `flow` ends at `close` and never calls `ship`, merges a
+branch or opens a pull request. The manual path — the skills and the individual verbs — is unchanged.
+
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
