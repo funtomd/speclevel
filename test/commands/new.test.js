@@ -263,6 +263,21 @@ cases("--source-file and --source - carry a quoted JSON request on one line (+2)
 },
 });
 
+cases("--source-file strips a leading byte-order mark from the request (+1)", {
+  "--source-file strips a leading byte-order mark from the request": () => {
+  inProject((dir) => {
+    const request = '"items": ["a"]';
+    writeFileSync(path.join(dir, 'bom-request.json'), `\uFEFF${request}\n`, 'utf8');
+
+    const result = cli(dir, ['bom-file', '--source-file', 'bom-request.json']);
+    assert.equal(result.status, 0, result.stderr);
+    const intent = read(dir, 'specs/bom-file/intent.md');
+    assert.ok(intent.includes(`\nsource: ${request}\n`), 'the BOM never reaches the source line');
+    assert.equal(intent.startsWith('\uFEFF'), false, 'no BOM at the head of the artifact');
+  });
+},
+});
+
 cases("an invalid name is E_BAD_NAME, exits 2 and builds no path (+2)", {
   "an invalid name is E_BAD_NAME, exits 2 and builds no path": () => {
   inProject((dir) => {

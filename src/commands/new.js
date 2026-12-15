@@ -20,7 +20,8 @@ import path from 'node:path';
 
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
-import { isNonEmptyDir, writeAtomic } from '../fs-utils.js';
+import { stripBom } from '../frontmatter.js';
+import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
 import { substitute, templateText } from '../templates.js';
 
 export { substitute, templateText };
@@ -142,13 +143,13 @@ function resolveSource(flag, value, projectRoot) {
   if (flag === '--source' && !stdin) {
     text = value;
   } else if (stdin) {
-    text = readFileSync(0, 'utf8').replace(/[\r\n]+$/, '');
+    text = stripBom(readFileSync(0, 'utf8')).replace(/[\r\n]+$/, '');
   } else {
     const absolute = path.resolve(projectRoot, value);
     if (!existsSync(absolute)) {
       throw new CliError('E_NOT_FOUND', `--source-file "${value}" does not exist`);
     }
-    text = readFileSync(absolute, 'utf8').replace(/[\r\n]+$/, '');
+    text = readText(absolute).replace(/[\r\n]+$/, '');
   }
   if (text.trim() === '' || /[\r\n]/.test(text)) {
     throw usage(`${name} must carry the request on one line, non-empty`);
