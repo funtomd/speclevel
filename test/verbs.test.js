@@ -119,9 +119,10 @@ test('every shipped row is the contract\'s row, field by field', {
   assert.ok(contract.size >= 15, 'the contract\'s verb table was parsed');
 
   for (const row of verbRows()) {
-    if (row.command === 'record') {
-      // The recording verb ships with its own contract (`contracts/record.md`), whose interface line
-      // is its row; the dedicated test below compares it there instead of against this table.
+    if (row.command === 'record' || row.command === 'flow') {
+      // The recording verb ships with its own contract (`contracts/record.md`), and `flow` with
+      // `specs/flow-harness/contracts/flow.md`; the dedicated tests compare them there instead of
+      // against this table.
       continue;
     }
     const contractRow = contract.get(row.command);
@@ -146,7 +147,7 @@ test('every shipped row is the contract\'s row, field by field', {
   }
 });
 
-cases("every row carries the shape the dispatch and --help read (+2)", {
+cases("every row carries the shape the dispatch and --help read (+3)", {
   "every row carries the shape the dispatch and --help read": () => {
   for (const row of verbRows()) {
     assert.equal(typeof row.verb, 'string', 'verb');
@@ -182,6 +183,31 @@ cases("every row carries the shape the dispatch and --help read (+2)", {
   );
   assert.ok(profile.verbs.includes('record'), 'the bundled default profile hides the recording verb');
 },
+  "the flow row is the flow contract's interface and the expanded profile lists it": () => {
+  const row = findVerb('flow');
+  assert.ok(row, 'the table carries the flow row');
+  assert.equal(row.module, './commands/flow.js');
+  assert.equal(row.skill, null, 'the verb calls no model');
+  assert.deepEqual(row.exit, [0, 1, 2]);
+  assert.deepEqual(row.flags, ['--source', '--source-file', '--kind', '--branch', '--orchestration', '--specs-dir']);
+  assert.equal(row.summary, 'Run or resume the scripted specification cycle');
+  if (FLOW_CONTRACT !== null) {
+    assert.ok(
+      FLOW_CONTRACT.replace(/<slug>/g, '<spec>').includes(`speclevel ${row.usage}`),
+      'the usage line is the contract interface line',
+    );
+    assert.ok(FLOW_CONTRACT.includes(row.summary), 'the summary is the contract summary');
+    assert.ok(FLOW_CONTRACT.includes('| `flow` |'), 'the contract carries the flow row');
+  }
+  const expanded = JSON.parse(
+    readFileSync(new URL('../assets/profiles/expanded.json', import.meta.url), 'utf8'),
+  );
+  const profile = JSON.parse(
+    readFileSync(new URL('../assets/profiles/default.json', import.meta.url), 'utf8'),
+  );
+  assert.ok(expanded.verbs.includes('flow'), 'the expanded profile lists flow');
+  assert.equal(profile.verbs.includes('flow'), false, 'the default profile hides flow');
+},
   "the retro row carries both forms and the flags its command reads": () => {
   const row = findVerb('retro');
   assert.ok(row, 'the table carries the retro row');
@@ -201,6 +227,14 @@ cases("every row carries the shape the dispatch and --help read (+2)", {
 const RECORD_CONTRACT = (() => {
   try {
     return readFileSync(new URL('../specs/schema-profiles-explore/contracts/record.md', import.meta.url), 'utf8');
+  } catch {
+    return null;
+  }
+})();
+
+const FLOW_CONTRACT = (() => {
+  try {
+    return readFileSync(new URL('../specs/flow-harness/contracts/flow.md', import.meta.url), 'utf8');
   } catch {
     return null;
   }

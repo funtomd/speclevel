@@ -35,6 +35,7 @@
     "resolve",
     "update",
     "retro",
-    "run"
+    "run",
+    "flow"
   ]
 }
