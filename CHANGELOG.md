@@ -2,6 +2,30 @@
 
 Notable changes to speclevel, newest first. Versions follow `package.json`.
 
+## Unreleased
+
+### Checks
+- Proof references resolve: a criterion may chain to another criterion's proof by bare id `(check:
+  N.M)` with cycle protection; a concrete check must name an existing file containing the fragment
+  (open-task `Outputs:` deferral still applies); `cmd:` and `observable:` are terminal.
+- In edge-matrix and boundary cells a bare criterion id is not a proof; the cell needs its own
+  concrete check or observable.
+- New `PROOF_REF_UNRESOLVED` (warn in authoring `check`, critical in `close` and `check --gate`
+  regardless of `evidence: optional`); the direct criterion codes (`INTENT_CHECK_UNNAMED`,
+  `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`) escalate the same way at `close` and
+  `--gate`.
+
+### Skills and templates
+- Grill: a recommendation or `out of scope:` entry may not narrow or redefine a source clause; a
+  question touching the source takes the inclusive recommendation, its `**Change.**` quotes the
+  clause, and autonomous runs never drop a source obligation as a default.
+- Author: the `## Source Clauses` table answers every clause with the criteria that cover it.
+- Review: one trace line per proof naming the assertion that fails if a criterion or cell is false;
+  a named test with no such assertion is a blocker.
+- Intent template: a preservation criterion for existing callers, a compact UI control table
+  (`control | label | states | placement | default`) for requirements adding or changing a control,
+  and boundary rows treating `omitted` and explicit `undefined` as two inputs.
+
 ## 0.3.0 — 2026-12-14
 
 The step-model and verification release: the flow closed the measured holes of 0.2.0 (round count,
