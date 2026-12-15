@@ -13,6 +13,7 @@ import { checkEdgeMatrix } from './edge-matrix.js';
 import {
   criteriaMapFrom,
   deferredByOpenTask,
+  fragmentInContent,
   observableReference,
   parseCheckTarget,
   proofFinding,
@@ -411,9 +412,9 @@ export function checkIntent(options = {}) {
       } catch {
         text = null;
       }
-      // A plain, case-sensitive substring: the fragment is text the file must contain, never a
-      // pattern and never a parsed test declaration.
-      if (typeof text !== 'string' || !text.includes(target.test)) {
+      // A plain, case-sensitive substring (raw, or with an escaped quote unescaped): the fragment
+      // is text the file must contain, never a pattern and never a parsed test declaration.
+      if (!fragmentInContent(text, target.test)) {
         pushChecked(
           'INTENT_CHECK_TEST_MISSING',
           criterion.line,

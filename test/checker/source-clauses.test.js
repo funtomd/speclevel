@@ -207,6 +207,21 @@ test('source-clauses cells strip backticks and trim whitespace', () => {
   assert.deepEqual(sourceFindings(text), []);
 });
 
+test('escaped pipes inside backticks match a source carrying a backticked value range', () => {
+  const source = 'Add a priority to every task: `low | normal | high`, default `normal`.';
+  const escaped = intent({
+    source,
+    clauses: ['| `low \\| normal \\| high` | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(escaped), []);
+
+  const raw = intent({
+    source,
+    clauses: ['| `low | normal | high` | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(raw), []);
+});
+
 test('escaped pipes in a source-clauses row match a source carrying pipes', () => {
   const text = intent({
     source: 'The level is low | normal | high. The row spans low | normal | high across levels.',
