@@ -146,6 +146,41 @@ cases('fact citation: every shape resolves and each broken citation is reported'
       tasks: '- [ ] 1. Do it\n  - Files: `src/a.js`\n  - _Requirements: 8.8_\n',
     }), []);
   },
+  'a Fact Register table inside an HTML comment is documentation, not a register': () => {
+    const intent = `# Intent: fresh
+
+<!-- An example register:
+
+## Fact Register
+
+| fact | source |
+| --- | --- |
+| an uncited fact | see the docs |
+-->
+
+<!-- criterion 9.9 is also commented out -->
+
+### Requirement 1: First
+
+1.1 WHEN a THEN b (check: \`test/demo.test.js\` > first).
+`;
+    assert.deepEqual(checkFacts({ text: intent, tree: memoryTree() }), []);
+    assert.deepEqual(runClosure({
+      intent,
+      architecture: 'criterion 9.9',
+    }), []);
+    const beside = `${intent}
+## Fact Register
+
+| fact | source |
+| --- | --- |
+| a real fact | \`src/a.js:1\` |
+| a broken fact | src/missing.js:1 |
+`;
+    assert.deepEqual(pairs(checkFacts({ text: beside, tree: memoryTree() })), [
+      ['FACT_CITATION_UNRESOLVED', 'intent.md', lineOf(beside, 'a broken fact')],
+    ]);
+  },
 });
 
 cases('closed set binding: literal arrays compare and non-literal arrays warn', {

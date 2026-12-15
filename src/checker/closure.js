@@ -12,6 +12,7 @@ import { isSeparator, parseInterfaceSymbols, splitRow } from './contracts.js';
 import { paragraphsOf, spansOf } from './normform.js';
 import { parseRequirements } from './intent.js';
 import { criteriaMapFrom } from './proofs.js';
+import { maskComments } from './boundaries.js';
 
 const FACT_REGISTER_HEADING = /^##[ \t]+Fact Register[ \t]*#*[ \t]*$/;
 const SECTION_END = /^#{1,2}[ \t]/;
@@ -49,6 +50,13 @@ function stripCr(line) {
 
 function splitLines(text) {
   return asText(text).split(/\r?\n/);
+}
+
+// Blank every HTML comment while keeping each line and its number: an example table or heading in a
+// comment is documentation, never a live artifact.
+function maskText(text) {
+  const lines = splitLines(text).map((line, index) => ({ line: index + 1, text: stripCr(line) }));
+  return maskComments(lines).map((entry) => entry.text).join('\n');
 }
 
 function escapeRegExp(value) {
@@ -228,7 +236,7 @@ function resolutionProblem(source, tree, questionsById) {
  */
 export function checkFacts(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
-  const text = asText(input.text);
+  const text = maskText(asText(input.text));
   if (!hasFactRegister(text)) {
     return [];
   }
@@ -665,17 +673,24 @@ function noopConflictFindings(intentText) {
 export function checkClosure(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
   const files = input.files !== null && typeof input.files === 'object' ? input.files : {};
-  const intentText = asText(files.intent);
+  const intentText = maskText(asText(files.intent));
   if (!hasFactRegister(intentText)) {
     return [];
   }
+  const architectureText = maskText(asText(files.architecture));
+  const tasksText = maskText(asText(files.tasks));
+  const grillText = maskText(asText(files.grill));
   const tree = input.tree ?? null;
-  const contracts = Array.isArray(input.contracts) ? input.contracts : [];
+  const contracts = (Array.isArray(input.contracts) ? input.contracts : []).map((entry) => (
+    entry !== null && typeof entry === 'object'
+      ? { ...entry, text: maskText(asText(entry.text)) }
+      : entry
+  ));
   const findings = [];
 
   const bindingArtifacts = [
     { file: 'intent.md', text: intentText },
-    { file: 'architecture.md', text: asText(files.architecture) },
+    { file: 'architecture.md', text: architectureText },
     ...contracts.map((entry) => ({
       file: typeof entry?.file === 'string' && entry.file !== '' ? entry.file : 'contract.md',
       text: asText(entry?.text),
@@ -686,8 +701,8 @@ export function checkClosure(options = {}) {
   }
 
   const info = criteriaInfoOf(intentText, input.criteria);
-  findings.push(...referenceFindingsInText(asText(files.architecture), 'architecture.md', info));
-  findings.push(...referenceFindingsInText(asText(files.tasks), 'tasks.md', info));
+  findings.push(...referenceFindingsInText(architectureText, 'architecture.md', info));
+  findings.push(...referenceFindingsInText(tasksText, 'tasks.md', info));
   for (const entry of contracts) {
     if (entry === null || typeof entry !== 'object') {
       continue;
@@ -695,11 +710,11 @@ export function checkClosure(options = {}) {
     const file = typeof entry.file === 'string' && entry.file !== '' ? entry.file : 'contract.md';
     findings.push(...referenceFindingsInText(asText(entry.text), file, info));
   }
-  for (const line of grillChangeLines(asText(files.grill))) {
+  for (const line of grillChangeLines(grillText)) {
     findings.push(...referenceFindingsInLine(line.text, 'grill.md', line.line, info));
   }
 
-  findings.push(...contractSymbolFindings(contracts, input.tasks, asText(files.tasks)));
+  findings.push(...contractSymbolFindings(contracts, input.tasks, tasksText));
   findings.push(...noopConflictFindings(intentText));
 
   findings.sort(compareFindings);
