@@ -24,4 +24,4 @@ Nothing beyond that toggle.
 
 | operation | empty | exhausted | position | repeat | interleave | failure |
 | --- | --- | --- | --- | --- | --- | --- |
-| toggle(id) | n/a | n/a | toggles the middle row (check: test/toggle.test.js > toggles the middle row) | toggling twice restores the row (check: test/toggle.test.js > toggles twice) | n/a | a refused id leaves the row unchanged (observable: the row keeps its state) |
+| toggle(id) | n/a | n/a | toggles the middle row (check: checks/toggle.txt > toggles the middle row) | toggling twice restores the row (check: checks/toggle.txt > toggles twice) | n/a | a refused id leaves the row unchanged (observable: the row keeps its state) |

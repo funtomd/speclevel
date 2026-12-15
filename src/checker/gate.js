@@ -23,8 +23,11 @@ import { laneFacts, laneVerdict } from '../lanes.js';
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
 
+import { parseTasks } from '../markers.js';
+
 import { briefWords } from './brief.js';
 import { primaryArtifact, readSpecFiles } from './discover.js';
+import { checkIntent } from './intent.js';
 import { checkRecord } from './record.js';
 
 // The two states a merge may land: a shipped specification is already in the
@@ -128,6 +131,36 @@ function diffOf(tree, paths) {
   return { paths: touched, deletions };
 }
 
+// Unresolvable proof references are critical at the gate: the intent checker runs in the `gate`
+// phase over the specification's own intent.md, and only the proof findings are kept, because the
+// gate judges the frontmatter, lane and record rather than the whole checker set.
+const PROOF_CODES = new Set([
+  'PROOF_REF_UNRESOLVED',
+  'INTENT_CHECK_FILE_MISSING',
+  'INTENT_CHECK_TEST_MISSING',
+  'INTENT_CHECK_UNNAMED',
+]);
+
+function proofFindings(files, tree, status) {
+  if (typeof files.intent !== 'string') {
+    return [];
+  }
+  const taskSet = parseTasks(files.tasks ?? '');
+  const tasks = ['done', 'shipped', 'archived'].includes(status)
+    ? []
+    : [...taskSet.items.values()].map((task) => ({
+      outputs: task.outputs,
+      done: task.marker === 'x',
+    }));
+  return checkIntent({
+    text: files.intent,
+    file: 'intent.md',
+    tree,
+    tasks,
+    phase: 'gate',
+  }).filter((finding) => PROOF_CODES.has(finding.code));
+}
+
 // The frontmatter values the gate reads. `status` stays the raw value (null when
 // the block is missing or unparsable, so it is not one of GATE_STATES);
 // `blockers` is a number only when the field is a non-negative integer, because
@@ -227,6 +260,7 @@ export function checkGate({ tree, base = 'HEAD', specsDir = 'specs', changed } =
     // merge cannot land on a scope only a delta-only round produced
     // (contracts/record.md, "## Findings").
     findings.push(...checkRecord({ dir, files, tree }));
+    findings.push(...proofFindings(files, tree, status));
     entries.push({ dir, status, blockers, findings });
   }
 

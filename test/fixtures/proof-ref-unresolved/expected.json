@@ -1,0 +1,11 @@
+{
+  "only": "intent",
+  "codes": [
+    "PROOF_REF_UNRESOLVED"
+  ],
+  "lines": {
+    "PROOF_REF_UNRESOLVED": [
+      21
+    ]
+  }
+}
