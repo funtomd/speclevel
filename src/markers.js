@@ -25,7 +25,7 @@ const TASK_LINE = /^- \[([ ~x])\](?:\*)? ([0-9]+)\. (\S.*)$/;
 const OWNER_SUFFIX = /[ \t]*<!--[ \t]*owner:[ \t]*([^<>\s]+)[ \t]*-->[ \t]*$/;
 
 // A block metadata line, indented under the task line.
-const FIELD_LINE = /^\s*-\s*(Files|Outputs|Inputs|Modifies|_BlockedBy|_Type|_Tests|_Requirements):\s*(.*)$/;
+const FIELD_LINE = /^\s*-\s*(Files|Outputs|Inputs|Modifies|_BlockedBy|_Type|_Tests|_Requirements|_Verify):\s*(.*)$/;
 
 // The two grammars of the declared blocker: a task number of this plan, and a
 // `<spec>#<task>` id a brief names.
@@ -72,6 +72,17 @@ function splitLines(text) {
 function fieldValue(raw) {
   const trimmed = raw.trim();
   return trimmed.endsWith('_') ? trimmed.slice(0, -1).trimEnd() : trimmed;
+}
+
+// One `_Verify:` command: trimmed, with the markdown ticks around a ticked command dropped the
+// same way `Files:` drops them from its paths. The command stays one string; splitting it into
+// argv is the guard library's job.
+function commandValue(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('`') && trimmed.endsWith('`')) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
 }
 
 // Every backticked path on one metadata line, in order, deduplicated.
@@ -202,6 +213,7 @@ function parseFields(blockLines) {
     type: null,
     tests: null,
     refs: [],
+    verify: '',
   };
   for (const rawLine of blockLines) {
     const match = FIELD_LINE.exec(stripCr(rawLine));
@@ -226,6 +238,8 @@ function parseFields(blockLines) {
       fields.tests = TASK_TESTS.includes(value) ? value : null;
     } else if (name === '_Requirements') {
       fields.refs = referenceList(value);
+    } else if (name === '_Verify') {
+      fields.verify = commandValue(value);
     }
   }
   return fields;
@@ -268,9 +282,9 @@ export function parseStateLine(line, lineNumber = null) {
  * The first line must be the task header `- [<marker>][*] <n>. <title>`; a
  * string that does not start with one yields null. When the string carries the
  * block's following lines too, `Files:`, `Outputs:`, `Inputs:`, `Modifies:`,
- * `_BlockedBy:`, `_Type:`, `_Tests:` and `_Requirements:` are read from them; on a
- * bare header line the lists are empty, `blockedBy` declares nothing and the two
- * enums are null.
+ * `_BlockedBy:`, `_Type:`, `_Tests:`, `_Requirements:` and `_Verify:` are read from them; on a
+ * bare header line the lists are empty, `blockedBy` declares nothing, `verify` is empty and the
+ * two enums are null.
  *
  * `lineNumber` is the 1-based line the header sits on and is stored as `line`.
  */
@@ -294,6 +308,7 @@ export function parseTaskLine(line, lineNumber = null) {
     type: fields.type,
     tests: fields.tests,
     refs: fields.refs,
+    verify: fields.verify,
     title: header.title,
     line: lineNumber === null || lineNumber === undefined ? null : lineNumber,
   };
@@ -406,6 +421,7 @@ export function parseTasks(text) {
       type: marker.type,
       tests: marker.tests,
       refs: marker.refs,
+      verify: marker.verify,
       block: { start: block.start, end: block.end },
     };
 

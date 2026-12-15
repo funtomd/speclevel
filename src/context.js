@@ -631,11 +631,15 @@ export function buildBundle(options = {}) {
   // the architecture's section follows as the specification-wide fallback, and the heading names the
   // document the commands came from. The light lane has no architecture: its brief's own block is
   // the one that proves the work.
+  const taskVerify = task !== null && typeof task.verify === 'string' ? task.verify.trim() : '';
+  const verifyCommands = taskVerify === '' ? [] : [taskVerify];
   const ownCommands = selectCommands(taskText, 'Verification');
   const commands = light
-    ? dedupe(briefVerificationCommands(briefText))
-    : dedupe([...ownCommands, ...selectCommands(architectureText, 'Verification')]);
-  const verificationSource = light ? 'brief.md' : (ownCommands.length > 0 ? 'tasks.md' : 'architecture.md');
+    ? dedupe([...verifyCommands, ...briefVerificationCommands(briefText)])
+    : dedupe([...verifyCommands, ...ownCommands, ...selectCommands(architectureText, 'Verification')]);
+  const verificationSource = light
+    ? 'brief.md'
+    : (verifyCommands.length > 0 || ownCommands.length > 0 ? 'tasks.md' : 'architecture.md');
   const checks = light ? [] : dedupe(requirementBlocks.flatMap((block) => block.checks));
 
   const payload = {

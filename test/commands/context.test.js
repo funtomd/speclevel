@@ -555,6 +555,35 @@ cases("the task bundle carries a Decisions block for the answers that name its r
 },
 });
 
+cases("task bundle verification includes the task's `_Verify:` command (+1)", {
+  "task bundle verification includes the task's `_Verify:` command first": () => {
+    inProject((dir) => {
+      const tasks = TASKS.replace(
+        '  - _Tests: yes_\n\n- [ ] 4.',
+        '  - _Tests: yes_\n  - _Verify: `node --test test/verify.test.js`_\n\n- [ ] 4.',
+      );
+      writeFileSync(path.join(dir, 'specs', 'demo', 'tasks.md'), tasks);
+
+      const json = cli(dir, ['context', 'demo', '35', '--json']);
+      assert.equal(json.status, 0, json.stderr);
+      const lines = json.stdout.trimEnd().split('\n');
+      const payload = JSON.parse(lines[lines.length - 1]);
+      assert.deepEqual(payload.verification.commands, [
+        'node --test test/verify.test.js',
+        'node --test test/a.test.js',
+        'echo done',
+      ]);
+
+      const out = cli(dir, ['context', 'demo', '35']);
+      assert.equal(out.status, 0, out.stderr);
+      assert.match(out.stdout, /## Verification - specs\/demo\/tasks\.md/);
+      const verify = out.stdout.indexOf('node --test test/verify.test.js');
+      assert.notEqual(verify, -1, 'the _Verify command is missing from the bundle');
+      assert.ok(verify < out.stdout.indexOf('node --test test/a.test.js'), 'the _Verify command renders first');
+    });
+  },
+});
+
 cases("an unknown task and an unknown spec are exit 2 and write nothing (+1)", {
   "an unknown task and an unknown spec are exit 2 and write nothing": () => {
   inProject((dir) => {

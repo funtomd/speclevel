@@ -36,6 +36,7 @@ cases("MARKERS is the fixed three-marker list (+2)", {
     type: null,
     tests: null,
     refs: [],
+    verify: '',
     title: 'Imperative title',
     line: 12,
   });
@@ -178,6 +179,27 @@ cases("a claimed line carries its owner and keeps the comment out of the title (
 });
 
 
+
+cases("the marker parser reads `_Verify:` commands (+4)", {
+  "a `_Verify:` line with backticks parses to the command": () => {
+    const line = '- [ ] 1. Ticked verify\n  - _Verify: `node --test test/a.test.js`_';
+    assert.equal(parseTaskLine(line, 1).verify, 'node --test test/a.test.js');
+    assert.equal(parseTasks(line).items.get('1').verify, 'node --test test/a.test.js');
+  },
+  "a `_Verify:` line with a plain command parses as written": () => {
+    const task = parseTaskLine('- [ ] 2. Plain verify\n  - _Verify: node --test test/b.test.js_', 1);
+    assert.equal(task.verify, 'node --test test/b.test.js');
+  },
+  "an absent `_Verify:` line leaves verify empty": () => {
+    const task = parseTaskLine('- [ ] 3. No verify\n  - Files: `src/a.js`', 1);
+    assert.equal(task.verify, '');
+    assert.equal(parseTasks('- [ ] 4. No verify\n  - Files: `src/a.js`').items.get('4').verify, '');
+  },
+  "an empty `_Verify:` line stays empty": () => {
+    assert.equal(parseTaskLine('- [ ] 5. Empty verify\n  - _Verify: _', 1).verify, '');
+    assert.equal(parseTaskLine('- [ ] 6. Bare verify\n  - _Verify:', 1).verify, '');
+  },
+});
 
 cases("`none` is an empty list for Outputs and Inputs (+2)", {
   "`none` is an empty list for Outputs and Inputs": () => {
