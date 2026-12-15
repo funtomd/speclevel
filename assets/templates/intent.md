@@ -15,6 +15,20 @@ updated: {{date}}
 
 <!-- a light specification has no intent. Field and table grammar lives in speclevel-format. -->
 
+<!-- A new heavy specification carries a `## Fact Register`: a two-column table with header
+`| fact | source |`, where every row carries one source form - `path:line`, `cmd: <command>`,
+`grill: Q<n>` or `unknown: <reason>`:
+
+## Fact Register
+
+| fact | source |
+| --- | --- |
+| the existing command writes the layout | `src/cli.js:12` |
+| the layout check passes | `cmd: node bin/speclevel.js check specs/<slug> --all` |
+| the output directory was chosen by the owner | `grill: Q1` |
+| the repository root holds no index | `unknown: the checkout has no index directory` |
+-->
+
 <!--
 New behaviour is additive: an existing exported signal, method, function or field keeps its
 semantics, order and return shape unless the source sentence explicitly asks to change it; prefer a
