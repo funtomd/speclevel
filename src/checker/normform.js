@@ -552,11 +552,9 @@ function claimFinding(paragraph, file, anchored) {
   if (claimsClosedSetUnbound(text) === false) {
     return null;
   }
-  if (anchored.size > 0) {
-    const values = runs.flat().map((token) => tokenValue(text, token));
-    if (values.every((value) => anchored.has(value))) {
-      return null;
-    }
+  if (anchored.size > 0 && runs.some((run) => run.length >= 2
+    && run.every((token) => anchored.has(tokenValue(text, token))))) {
+    return null;
   }
   return makeFinding('CLAIM_UNBOUND', file, paragraph.start, CLAIM_MESSAGE);
 }

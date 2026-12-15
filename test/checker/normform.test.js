@@ -91,6 +91,22 @@ test('a claim whose values are anchored by a carrier paragraph of the same artif
   assert.deepEqual(run(checked), []);
 });
 
+test('unrelated backticked method names do not defeat an anchored closed-set run', () => {
+  const withMethods = [
+    'The priority is a closed set of `low`, `normal` and `high`, and the methods `setPriority`, `items` and `list` take it.',
+    '',
+    'Priority accepts `low`, `normal` and `high` (bound: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(run(withMethods), []);
+
+  const unanchoredValues = [
+    'The priority is a closed set of `low`, `normal` and `critical`, and the methods `setPriority`, `items` and `list` take it.',
+    '',
+    'Priority accepts `low`, `normal` and `high` (bound: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(marks(run(unanchoredValues)), ['CLAIM_UNBOUND@1']);
+});
+
 test('a claim stays unbound when its values are not anchored anywhere in the artifact', () => {
   const unanchored = 'The priority is a closed set of `low`, `normal` and `high`.\n';
   assert.deepEqual(marks(run(unanchored)), ['CLAIM_UNBOUND@1']);
