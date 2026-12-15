@@ -150,7 +150,8 @@ opt-in that also writes the project copy. It prints one `<status> <path>` line p
 first is `created .speclevel/config.json`. `new demo`
 prints `created specs/demo/intent.md` and one line for each of the other three artifacts.
 `new <slug> --source "<the request>"` records the request verbatim; when it carries quotes, commas,
-parentheses or JSON, `--source-file <path>` reads it from a file and `--source -` from stdin. `check specs`
+parentheses or JSON, `--source-file <path>` reads it from a file and `--source -` from stdin; a leading
+UTF-8 BOM is stripped from either. `check specs`
 prints one block per specification and closes with the summary line
 `<n> specs, <c> critical, <w> warn, <i> info`; a fresh `demo` is `draft`, so `check` skips it until
 the grill is answered and `status demo grilled` (or `review demo`) moves it forward, and the process
@@ -282,7 +283,8 @@ instead of guessing.
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
 requirements, each acceptance criterion naming its proof in one of three forms: the file and the
 text the file must contain, as `(check: <file> > <text>)` — a plain substring, not a parsed test
-declaration; a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
+declaration, where an escaped quote in the test title (`item\'s`) matches the unescaped fragment
+(`item's`); a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
 confirms by reading or running the app, as `(observable: <text>)`. A criterion may also name another
 criterion's proof as a bare id, `(check: 2.1)`, followed recursively with cycle protection.
 Edge-matrix and boundary-table cells accept the same forms, a bare criterion id included, and every
@@ -301,7 +303,10 @@ existed keeps passing. Under `optional` a test file or fragment a criterion name
 hold is a warning, because a task may write it later; under `required` it is a critical. `_Tests:` and the
 `## Testing` and `## Seams` sections are required only under `required`. `architecture.md` holds the
 components, the data model, the error model and the CLI surface, and the testing strategy when the
-mode requires it. `contracts/*.md` fix the interfaces and every
+mode requires it. In `architecture.md` the `## Contracts` section names each file as
+`contracts/<domain>.md` relative to the specification directory; a `specs/<slug>/contracts/<domain>.md`
+spelling is also accepted and normalized for reference matching, while a `(bound: <path>)` elsewhere
+is a repository-root path. `contracts/*.md` fix the interfaces and every
 error code with the condition that raises it; a contract with no error condition keeps `## Errors`
 with one `none` row, `| none | no error condition; always succeeds | 0 |`. `tasks.md` is the plan: one
 numbered block per task with its files, inputs, outputs and wave, plus a `## Constitution Check` that
@@ -315,12 +320,17 @@ On the heavy lane `intent.md` carries two structured tables beside the criteria.
 table answers every sentence of the verbatim `source:` request — with a criterion id (`1.1`), an
 `out of scope: "<quote>"` mirrored in `## Out of Scope`, or a `grill: Q<n>` — and an unanswered
 sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn; a clause containing a pipe writes
-`\|` inside its table cell. Every requirement whose acceptance
-criteria mutate state carries an edge matrix
+`\|` inside its table cell, inside or outside backticks. Every requirement whose acceptance
+criteria contain a mutating verb — or that shows or changes a UI control, or preserves existing
+behaviour whose criteria mention one — carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells are
 `n/a` or a behaviour with a named proof; a missing matrix or column or an unproved cell is
 `EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's `## Errors` table declares must be named
-by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns. A derived value has one owning pure function
+by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns; every `E_` code a criterion names — including
+an existing code in a preservation criterion — must appear in a contract's `## Errors` table with its
+order and exit, and a criterion that names one in its body needs its requirement's boundaries table
+(`BOUNDARY_UNSTATED`), while a code appearing only inside a `(check: ...)` or `(observable: ...)`
+proof does not. A derived value has one owning pure function
 or selector named in the contract, never a per-value special case. The `intent.md` template and the
 requirement block ship both tables as live skeletons so the author fills the rows instead of
 inventing them. New behaviour is additive: an existing exported signal, method, function or field
