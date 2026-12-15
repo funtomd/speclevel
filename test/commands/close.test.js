@@ -370,6 +370,44 @@ cases("close refuses a specification its own check reports critical, with E_CLOS
 },
 });
 
+// `close` judges the specification's own findings, the same scope `check <spec>` reports: a
+// project-level critical finding (report.global) is the project run's business and refuses nothing
+// here, while a critical finding inside the specification still refuses.
+cases("close ignores project-level findings and judges its own (+2)", {
+  "close proceeds when only a project-level critical finding exists": async () => {
+  const dir = cleanProject();
+  try {
+    write(
+      dir,
+      'principles.md',
+      PRINCIPLES.replace('Check: review Does the artifact live outside the root?', 'Check: mechanical no-dependencies'),
+    );
+    write(dir, 'package.json', JSON.stringify({ name: 'demo', dependencies: { left: '1.0.0' } }));
+    const sink = capture();
+    const code = await closeRun('close', ['demo'], { dir, out: sink.out });
+    assert.equal(code, 0, sink.lines.join(''));
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: done$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+  "close still refuses a specification-level critical finding": async () => {
+  const dir = cleanProject();
+  try {
+    rmSync(path.join(dir, 'specs', 'demo', 'grill.md'), { force: true });
+    const sink = capture();
+    await assert.rejects(closeRun('close', ['demo'], { dir, out: sink.out }), (error) => {
+      assert.equal(error.code, 'E_CLOSE_CHECK');
+      assert.match(error.description, /GRILL_MISSING/);
+      return true;
+    });
+    assert.match(read(dir, 'specs/demo/intent.md'), /^status: in-progress$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+},
+});
+
 // An absent ledger never reaches this check: `review.md` is required from `approved` on, so the
 // mechanical check refuses it first (E_CLOSE_CHECK, proved beside this test). The advice names the one
 // form that closes from here, because `review --close` would be refused on a log whose round exists.

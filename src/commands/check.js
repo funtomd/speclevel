@@ -456,6 +456,18 @@ export function projectDataFor(rootDir, tree = createTree(rootDir)) {
   };
 }
 
+// A project-level finding that names a file of one specification (its plan's ownership pair, an empty
+// directory, a misplaced exploration inside it) is that specification's own; the rest of the global
+// bucket belongs to the project run and never refuses one specification's gate.
+function globalOfSpec(globals, relative) {
+  const base = String(relative).replace(/\\/g, '/').replace(/\/+$/, '');
+  const prefix = `${base}/`;
+  return globals.filter((finding) => {
+    const file = String(finding.file ?? '').replace(/\\/g, '/');
+    return file === base || file.startsWith(prefix);
+  });
+}
+
 /**
  * The specification's own mechanical check, refused as `code` when it reports a critical finding.
  * The project data is read here when the caller passes none, so a tree without `.speclevel/`
@@ -473,6 +485,10 @@ export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, cod
       ...(data ?? projectDataFor(rootDir)),
     },
   });
+  // A specification-scoped run judges that specification only; project-level findings (`report.global`)
+  // stay on a project-scoped run (`check specs`), except those about this specification's own files.
+  report.global = globalOfSpec(report.global, spec.relative);
+  summarize(report);
   if (!(report.summary.critical > 0)) {
     return;
   }
@@ -675,8 +691,8 @@ async function runOneSpecification({ rootDir, specsDir, tree, target, all, refs,
       });
       const findings = result.report.checked.flatMap((entry) => entry.findings);
       // A specification-scoped run reports findings about that specification only; project-level
-      // findings stay on a project-scoped run (`check specs`).
-      result.report.global = [];
+      // findings stay on a project-scoped run (`check specs`), except those about its own files.
+      result.report.global = globalOfSpec(result.report.global, target);
       summarize(result.report);
       return { ...result, findings };
     });
