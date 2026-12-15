@@ -516,6 +516,21 @@
       "flags": ["--orchestration", "--specs-dir"],
       "module": "./commands/run.js",
       "door": null
+    },
+    {
+      "verb": "flow",
+      "command": "flow",
+      "aliases": [],
+      "argument": "slug, optional source and branch",
+      "preconditions": "the orchestration configuration validates for flow; the working tree is clean; an absent specification has a `--source`",
+      "artifact": "the completed or paused cycle, its event log and the tasks moved by receipts",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "flow <spec> [--source <text>|--source-file <path>|--source -] [--kind <lane>] [--branch <branch>] [--orchestration <path>] [--specs-dir <path>]",
+      "summary": "Run or resume the scripted specification cycle",
+      "flags": ["--source", "--source-file", "--kind", "--branch", "--orchestration", "--specs-dir"],
+      "module": "./commands/flow.js",
+      "door": null
     }
   ]
 }
