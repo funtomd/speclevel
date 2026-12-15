@@ -200,6 +200,10 @@ function tableSymbolName(cell) {
     return null;
   }
   const unquoted = raw.length >= 2 && raw.startsWith('`') && raw.endsWith('`') ? raw.slice(1, -1).trim() : raw;
+  // A shape-table placeholder such as `cmd: <command>` names a grammar slot, not a declaration.
+  if (/<[^<>\n]+>/.test(unquoted)) {
+    return null;
+  }
   const declared = FUNCTION_DECL.exec(unquoted)
     ?? ARROW_DECL.exec(unquoted)
     ?? PROPERTY_ARROW.exec(unquoted)
