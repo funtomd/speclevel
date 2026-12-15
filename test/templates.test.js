@@ -415,10 +415,23 @@ cases("the shipped templates avoid the first-draft fix-round pitfalls (+5)", {
   },
   "the intent template carries the command proof, bound and check carriers, edge-cell citation and escaped pipe": () => {
     const text = read(path.join(TEMPLATES, 'intent.md'));
+    const flat = text.replace(/\s+/g, ' ');
     assert.ok(text.includes('(check: cmd: <command>)'), 'the command proof form is named');
     assert.match(text, /names the values in\s+backticks or carries `\(bound: <path>\)` or `\(check: <proof>\)`/);
     assert.match(text, /edge-matrix cell cites\s+`?\(check: <criterion id>\)`? whose criterion test actually exercises that cell/);
     assert.match(text, /source clause that\s+contains a pipe writes `\\\|` inside its table cell/);
+    assert.ok(
+      flat.includes('criterion id (`1.1`, `2.1`, `2.2`), never a bare requirement number (`1`, `2`); an out of scope quote and a grill answer keep their forms'),
+      'the source-clause guidance names criterion ids, not bare requirement numbers',
+    );
+    assert.ok(
+      flat.includes('Every requirement whose acceptance criteria contain a mutating verb (`add`, `remove`, `delete`, `update`, `change`, `set`, `toggle`, `undo`, `redo`, `restore`, `move`, `reset`, `clear`, `filter`, `sort`, `create`, `write`, `save`, `select`, or a form of one) carries its edge matrix, including a requirement about preserved existing behaviour; check every requirement before running `author`.'),
+      'the intent guide names the mutating verb list and preserved-behaviour requirement',
+    );
+    assert.ok(
+      flat.includes('A bound path is relative to the repository root (for a contract, `specs/<slug>/contracts/<file>.md`), not relative to the spec directory.'),
+      'the bound path is relative to the repository root',
+    );
   },
   "the architecture template names the bound or check carrier beside a data-model enumeration": () => {
     const text = read(path.join(TEMPLATES, 'architecture.md'));

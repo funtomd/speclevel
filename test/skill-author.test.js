@@ -335,7 +335,7 @@ cases("the skill states the additive API rule, control table scope and refusal p
 },
 });
 
-cases("the author skill names the first-draft fixes: Constitution, none row, claim carrier, command proof, grill link, slash prose, edge cell and source file (+2)", {
+cases("the author skill names the first-draft fixes: Constitution, none row, claim carrier, command proof, grill link, slash prose, edge cell and source file (+3)", {
   "the author skill names the Constitution answers, the none row and the claim carriers": () => {
     const text = flatten(skill);
     assert.match(text, /answers every rule of `principles\.md` in `## Constitution Check` with `pass` or `waived: <reason>` per rule/);
@@ -350,5 +350,12 @@ cases("the author skill names the first-draft fixes: Constitution, none row, cla
     assert.match(text, /Task prose writes `enabled or disabled`, never `enabled\/disabled`: a slash token reads as a path and fires `PROSE_PATH`/);
     assert.match(text, /An edge-matrix cell cites the criterion whose test actually exercises that cell/);
     assert.match(text, /or is JSON, `--source-file <path>` reads it from a file and `--source -` reads it from stdin/);
+  },
+  "the author skill names heavy source-clause criterion ids, the mutating verb list and the bound-path root": () => {
+    const text = flatten(skill);
+    assert.match(text, /In the heavy lane that answer is a criterion id \(`1\.1`, `2\.1`, `2\.2`\), never a bare requirement number \(`1`, `2`\); the out of scope and grill answers keep their forms/);
+    assert.ok(text.includes('`add`, `remove`, `delete`, `update`, `change`, `set`, `toggle`, `undo`, `redo`, `restore`, `move`, `reset`, `clear`, `filter`, `sort`, `create`, `write`, `save`, `select` and their forms'));
+    assert.match(text, /including a requirement about preserved existing behaviour whose criteria mention one of them; check every requirement before running `author`/);
+    assert.match(text, /A bound path is relative to the repository root \(for a contract, `specs\/<slug>\/contracts\/<file>\.md`\), not relative to the spec directory/);
   },
 });

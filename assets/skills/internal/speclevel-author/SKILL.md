@@ -179,13 +179,19 @@ every marker inside it holds a real answer; a marker kept as a reminder is a cri
 
 Write the `## Source Clauses` table before the first criterion: one row per verbatim clause of
 `source:`, and every clause ends as a criterion id (`1.1`), an `out of scope: "<quote>"` whose words
-appear in the clause and are mirrored in `## Out of Scope`, or a `grill: Q<n>` from `grill.md`. A
+appear in the clause and are mirrored in `## Out of Scope`, or a `grill: Q<n>` from `grill.md`. In
+the heavy lane that answer is a criterion id (`1.1`, `2.1`, `2.2`), never a bare requirement number
+(`1`, `2`); the out of scope and grill answers keep their forms. A
 sentence of `source:` no row answers is `SOURCE_CLAUSE_UNCOVERED` at warn. The table answers every
 clause with the criteria that cover it, never with a silent default. The intent template ships
 both tables live - `## Source Clauses` and each requirement's edge matrix - so an author fills their
 rows instead of inventing the headers.
 
-Write one edge matrix for every requirement whose acceptance criteria mutate state, with the header
+Write one edge matrix for every requirement whose acceptance criteria contain a mutating verb from the
+checker's list - `add`, `remove`, `delete`, `update`, `change`, `set`, `toggle`, `undo`, `redo`,
+`restore`, `move`, `reset`, `clear`, `filter`, `sort`, `create`, `write`, `save`, `select` and their
+forms - including a requirement about preserved existing behaviour whose criteria mention one of them;
+check every requirement before running `author`. The header is
 `| operation | empty | exhausted | position | repeat | interleave | failure |`: one row per
 `operation`, and every edge cell either `n/a`, `-` or an em dash, or a 2-4 word behaviour with a short
 proof reference `(check: <criterion id>)` or `(observable: <text>)`. An edge-matrix cell cites the
@@ -235,7 +241,8 @@ The criterion names the value, never its spellings: a user-visible string that d
 written once, as that value's name; it is never written out once per value. `names the active filter`
 is a relation a test can assert with `toContain`, while three literals are three chances to be wrong.
 An enumeration or closed-set paragraph names the values in backticks or carries `(bound: <path>)` or
-`(check: ...)` beside it, otherwise `CLAIM_UNBOUND`.
+`(check: ...)` beside it, otherwise `CLAIM_UNBOUND`. A bound path is relative to the repository root
+(for a contract, `specs/<slug>/contracts/<file>.md`), not relative to the spec directory.
 
 A block in the heavy suite carries the same rule, so the behaviour a task describes names no file of
 its own. A task that only lists files, or says "make it work", is unfinished: write the behaviour the
