@@ -205,6 +205,8 @@ cases("CHECK_ORDER fixes the pipeline order and the subset names the contract al
   assert.equal(CHECK_ORDER[0], 'lifecycle');
   assert.equal(CHECK_ORDER[CHECK_ORDER.length - 1], 'refs');
   assert.equal(CHECK_ORDER[CHECK_ORDER.indexOf('prose') + 1], 'normform', 'the normal form runs after prose');
+  assert.equal(CHECK_ORDER[CHECK_ORDER.indexOf('grill') + 1], 'facts', 'the fact checker runs after grill');
+  assert.equal(CHECK_ORDER[CHECK_ORDER.indexOf('facts') + 1], 'closure', 'the closure checker runs after facts');
   assert.ok(Object.isFrozen(CHECK_ORDER));
   assert.deepEqual([...SUBSET_ARTIFACTS], [
     'intent',
@@ -242,7 +244,7 @@ cases("CHECK_ORDER fixes the pipeline order and the subset names the contract al
   ]);
   assert.deepEqual(
     [...LANE_CHECKS.heavy].filter((name) => !LANE_CHECKS.light.includes(name)),
-    ['intent', 'architecture', 'seams', 'contracts', 'grill', 'structure', 'amendment', 'deviations', 'retro'],
+    ['intent', 'architecture', 'seams', 'contracts', 'grill', 'facts', 'closure', 'structure', 'amendment', 'deviations', 'retro'],
   );
   // The checkers a light plan needs run in both lanes; the ones that stay behind read the
   // heavy suite alone.
@@ -1014,6 +1016,31 @@ const WITH_RECORDS = {
 
 
 
+// The closure checkers are opt-in through the `## Fact Register` heading: one unresolved citation
+// proves the facts checker ran, one stale criterion reference in architecture proves the closure
+// checker ran, and the same spec without the section receives none of their codes.
+const CLOSURE_FACT_CODES = Object.freeze([
+  'FACT_CITATION_UNRESOLVED',
+  'CLOSED_SET_BINDING_MISMATCH',
+  'CLOSED_SET_UNCHECKED',
+  'STALE_CRITERION_REFERENCE',
+  'CONTRACT_SYMBOL_UNOWNED',
+  'NOOP_SIDE_EFFECT_CONFLICT',
+]);
+
+const FACT_INTENT = INTENT.replace('## Non-Goals', `## Fact Register
+
+| fact | source |
+| --- | --- |
+| The command prints the answer | \`src/missing.js:1\` |
+
+## Non-Goals`);
+
+const CLOSURE_ARCH = ARCHITECTURE.replace(
+  'The command is specified in `contracts/core.md`.',
+  'The command is specified in `contracts/core.md`; see criterion 1.9 and Requirement 7.',
+);
+
 cases("--only=amendments reads both grammars of the family (+2)", {
   "--only=amendments reads both grammars of the family": () => {
   const { report } = check(WITH_RECORDS, { artifact: 'amendments' });
@@ -1029,6 +1056,27 @@ cases("--only=amendments reads both grammars of the family (+2)", {
 
   assert.equal(report.subset, 'retro');
   assert.deepEqual(findings.map((finding) => finding.code), ['RETRO_BAD_KIND']);
+},
+  "a Fact Register reaches both closure checkers and its absence yields none of their codes": () => {
+  const withRegister = entryOf(
+    check({ ...CLEAN, 'specs/demo/intent.md': FACT_INTENT, 'specs/demo/architecture.md': CLOSURE_ARCH }).report,
+    'specs/demo',
+  );
+  const codes = withRegister.findings.map((finding) => finding.code);
+
+  assert.ok(codes.includes('FACT_CITATION_UNRESOLVED'), JSON.stringify(codes));
+  assert.ok(codes.includes('STALE_CRITERION_REFERENCE'), JSON.stringify(codes));
+
+  const withoutRegister = entryOf(
+    check({ ...CLEAN, 'specs/demo/architecture.md': CLOSURE_ARCH }).report,
+    'specs/demo',
+  );
+  assert.deepEqual(
+    withoutRegister.findings
+      .map((finding) => finding.code)
+      .filter((code) => CLOSURE_FACT_CODES.includes(code)),
+    [],
+  );
 },
   "a unit started before the constant reports none of the six, and the same text after it reports them": () => {
   const early = check({ 'specs/alpha/intent.md': judgedIntent('alpha', '2026-12-10') });
