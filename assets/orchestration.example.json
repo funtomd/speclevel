@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "isolation": "workspace",
+  "concurrency": 1,
+  "shared": {
+    "parallelWrite": false
+  },
+  "humanGate": {
+    "required": "required"
+  },
+  "verify": "node -e \"process.exit(0)\"",
+  "roles": {
+    "worker": {
+      "runner": "command",
+      "command": ["node", "scripts/worker.js"],
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "agent": "backend",
+      "effort": "medium",
+      "env": {
+        "SPECLEVEL_WORKER": "1"
+      },
+      "timeoutSec": 1800,
+      "attempts": 1,
+      "preflight": ["node", "-e", "process.exit(0)"],
+      "readOnly": false
+    }
+  }
+}
