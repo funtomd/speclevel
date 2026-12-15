@@ -540,9 +540,11 @@ export async function runExecutionEngine(options = {}) {
     const evidenceValidAtClaim = evidenceAtClaim !== null
       && isValidEvidenceRecord(evidenceAtClaim)
       && evidenceAtClaim.owner === owner;
-    const claimCommitRaw = typeof evidenceAtClaim?.claimCommit === 'string' && evidenceAtClaim.claimCommit !== ''
-      ? evidenceAtClaim.claimCommit
-      : (typeof claimPayload?.commit === 'string' ? claimPayload.commit : null);
+    const claimCommitRaw = typeof claimPayload?.commit === 'string' && claimPayload.commit !== ''
+      ? claimPayload.commit
+      : (typeof evidenceAtClaim?.claimCommit === 'string' && evidenceAtClaim.claimCommit !== ''
+        ? evidenceAtClaim.claimCommit
+        : null);
     const claimBase = claimCommitRaw !== null ? await git.resolveRef(claimCommitRaw) : null;
     const claimOk = claimResult.exitCode === 0
       && markerAfterClaim === '~'
