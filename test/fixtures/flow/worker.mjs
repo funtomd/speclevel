@@ -15,6 +15,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+if (!process.env.SPECLEVEL_ROLE) process.exit(0);
+
 const root = process.cwd();
 const slug = process.env.SPECLEVEL_SPEC;
 const attempt = process.env.SPECLEVEL_ATTEMPT || '1';
