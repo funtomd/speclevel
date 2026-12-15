@@ -207,6 +207,56 @@ test('source-clauses cells strip backticks and trim whitespace', () => {
   assert.deepEqual(sourceFindings(text), []);
 });
 
+test('escaped pipes inside backticks match a source carrying a backticked value range', () => {
+  const source = 'Add a priority to every task: `low | normal | high`, default `normal`.';
+  const escaped = intent({
+    source,
+    clauses: ['| `low \\| normal \\| high` | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(escaped), []);
+
+  const raw = intent({
+    source,
+    clauses: ['| `low | normal | high` | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(raw), []);
+});
+
+test('escaped pipes in a source-clauses row match a source carrying pipes', () => {
+  const text = intent({
+    source: 'The level is low | normal | high. The row spans low | normal | high across levels.',
+    clauses: [
+      '| The level is low \\| normal \\| high | 1.1 |',
+      '| low \\| normal \\| high across levels | 1.1 |',
+    ],
+  });
+  assert.deepEqual(sourceFindings(text), []);
+});
+
+test('the full priority sentence and its row resolve with escaped and raw pipes', () => {
+  const source = 'Add a priority to every task: `low | normal | high`, default `normal`.';
+  const criteria = [
+    '1. WHEN a task is created THEN THE TOOL SHALL default its priority to normal (check: cmd: npm test).',
+    '2. WHEN a task is created THEN THE TOOL SHALL accept low, normal and high (check: cmd: npm test).',
+  ];
+  const rows = [
+    '| Add a priority to every task: `low \\| normal \\| high`, default `normal`. | 1.1, 1.2 |',
+    '| Add a priority to every task: `low | normal | high`, default `normal`. | 1.1, 1.2 |',
+  ];
+  for (const row of rows) {
+    const text = intent({ source, clauses: [row], criteria });
+    assert.deepEqual(sourceFindings(text), [], row);
+  }
+});
+
+test('a quote-wrapped clause matches with punctuation inside the quotes', () => {
+  const text = intent({
+    source: 'The tool prints the answer.',
+    clauses: ['| "The tool prints the answer." | 1.1 |'],
+  });
+  assert.deepEqual(sourceFindings(text), []);
+});
+
 test('an absent or empty source reports nothing at all', () => {
   assert.deepEqual(sourceFindings(intent({})), []);
   assert.deepEqual(sourceFindings(intent({ source: '   ' })), []);

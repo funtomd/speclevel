@@ -10,6 +10,7 @@ import { makeFinding } from '../findings.js';
 import { parseTasks } from '../markers.js';
 import {
   CLAIM_WORDS,
+  DECLARES,
   carriesClaimWord,
   claimsClosedSetUnbound,
   combinedSetClaimMessage,
@@ -94,7 +95,9 @@ const ABSOLUTE = new RegExp(
   'i',
 );
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const ACCEPTANCE_SUFFIX = 'acceptance criteria';
+// A heading ending in either form is an acceptance section: `## Acceptance` is what a light brief
+// writes, `#### Acceptance Criteria` what a heavy intent writes.
+const ACCEPTANCE_SUFFIXES = Object.freeze(['acceptance criteria', 'acceptance']);
 
 const ROLES = Object.freeze(['intent', 'architecture', 'plan']);
 
@@ -124,6 +127,10 @@ function basename(file) {
 
 function endsWith(text, suffix) {
   return text !== null && text !== undefined && text.toLowerCase().endsWith(suffix);
+}
+
+function isAcceptanceTitle(title) {
+  return ACCEPTANCE_SUFFIXES.some((suffix) => endsWith(title, suffix));
 }
 
 // `carriesClaimWord` is imported from setclaim.js.
@@ -455,6 +462,11 @@ function unresolvedOf(span, outputs, tree) {
   if (span.symbol === null) {
     return null;
   }
+  // A planned module that does not exist yet is a symbol the author has not written: the plan's
+  // `Outputs:` binds it at authoring time. Once the file exists, its exports are checked exactly.
+  if (!inTree && inPlan) {
+    return null;
+  }
   const exportsOf = tree !== null && tree !== undefined && typeof tree.exportsOf === 'function'
     ? tree.exportsOf(span.path)
     : null;
@@ -490,7 +502,32 @@ function spanOfLines(paragraph) {
 // so either one binds the paragraph - read wider than `spansOf`, which resolves a path and keeps
 // `check:` to its backticked form, because a declaration the resolver declines to resolve still means
 // the claim names its carrier.
-function claimFinding(paragraph, file) {
+function tokenValue(text, token) {
+  return text.slice(token.start + 1, token.end - 1).trim();
+}
+
+// The closed-set values anchored by a `(check: ...)` or `(bound: ...)` paragraph of one artifact, so
+// a summary that names only those values is not reported as an unbound claim.
+function anchoredValuesOf(paragraphs) {
+  const anchored = new Set();
+  for (const paragraph of paragraphs) {
+    const text = paragraph.lines.map((line) => line.text).join('\n');
+    if (!DECLARES.test(text)) {
+      continue;
+    }
+    for (const run of valueRunsOf(text)) {
+      if (run.length < 2) {
+        continue;
+      }
+      for (const token of run) {
+        anchored.add(tokenValue(text, token));
+      }
+    }
+  }
+  return anchored;
+}
+
+function claimFinding(paragraph, file, anchored) {
   const text = paragraph.lines.map((line) => line.text).join('\n');
   if (!carriesClaimWord(text)) {
     return null;
@@ -508,10 +545,15 @@ function claimFinding(paragraph, file) {
       combinedSetClaimMessage(unvalued.count, unvalued.noun),
     );
   }
-  if (!valueRunsOf(text).some((run) => run.length >= 2)) {
+  const runs = valueRunsOf(text);
+  if (!runs.some((run) => run.length >= 2)) {
     return null;
   }
   if (claimsClosedSetUnbound(text) === false) {
+    return null;
+  }
+  if (anchored.size > 0 && runs.some((run) => run.length >= 2
+    && run.every((token) => anchored.has(tokenValue(text, token))))) {
     return null;
   }
   return makeFinding('CLAIM_UNBOUND', file, paragraph.start, CLAIM_MESSAGE);
@@ -542,7 +584,7 @@ function insideTaskBlock(line, tasks) {
 function criterionCarrier(role, paragraph, outline, tasks) {
   const title = outline.titles[paragraph.start - 1] ?? null;
   if (role === 'intent') {
-    return NUMBERED.test(paragraph.lines[0].text) && endsWith(title, ACCEPTANCE_SUFFIX);
+    return NUMBERED.test(paragraph.lines[0].text) && isAcceptanceTitle(title);
   }
   if (role === 'architecture') {
     return title !== null && (title.toLowerCase() === 'verification' || title.toLowerCase() === 'testing');
@@ -555,7 +597,9 @@ function criterionCarrier(role, paragraph, outline, tasks) {
 
 function paragraphFindings(artifact, lines, outline, tasks) {
   const findings = [];
-  for (const paragraph of paragraphsOf(lines)) {
+  const paragraphs = paragraphsOf(lines);
+  const anchored = anchoredValuesOf(paragraphs);
+  for (const paragraph of paragraphs) {
     if (criterionCarrier(artifact.role, paragraph, outline, tasks)) {
       const criterion = criterionFinding(paragraph, artifact.file);
       if (criterion !== null) {
@@ -565,7 +609,7 @@ function paragraphFindings(artifact, lines, outline, tasks) {
         continue;
       }
     }
-    const claim = claimFinding(paragraph, artifact.file);
+    const claim = claimFinding(paragraph, artifact.file, anchored);
     if (claim !== null) {
       findings.push(claim);
     }
@@ -583,7 +627,7 @@ function isStepAt(lines, index, outline) {
   if (!STEP.test(stripCr(asText(lines[index])))) {
     return false;
   }
-  return !endsWith(outline.titles[index], ACCEPTANCE_SUFFIX);
+  return !isAcceptanceTitle(outline.titles[index]);
 }
 
 function procedureFindings(lines, file, outline) {

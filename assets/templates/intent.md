@@ -40,6 +40,8 @@ One line: what this builds, for whom, and what exists once it ships.
 
 ## Source Clauses
 
+<!-- In the heavy lane each answer is a criterion id (`1.1`, `2.1`, `2.2`), never a bare requirement number (`1`, `2`); an out of scope quote and a grill answer keep their forms. -->
+
 | clause | answer |
 | --- | --- |
 
@@ -59,7 +61,25 @@ One line: what this builds, for whom, and what exists once it ships.
 
 `normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is one of
 `resets`, `keeps`, `navigates`, `unchanged`, optionally followed by its target; every refusal names a
-code in the owning contract's `## Errors` table, in the order that table's `Order` column states. -->
+code in the owning contract's `## Errors` table, in the order that table's `Order` column states.
+Every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and
+exit, including an existing code named by a preservation criterion. A criterion that names any `E_` code -
+including an existing code named by a preservation requirement - requires a boundaries table on that
+requirement (`| input | normalize | refusals (in order) | after |`), or `BOUNDARY_UNSTATED` is reported.
+
+A command proof reads `(check: cmd: <command>)`. An enumeration or closed set names the values in
+backticks or carries `(bound: <path>)` or `(check: <proof>)` beside it. A bound path is relative to the repository root
+(for a contract, `specs/<slug>/contracts/<file>.md`), not relative to the spec directory. An
+edge-matrix cell cites `(check: <criterion id>)` whose criterion test actually exercises that cell.
+Every requirement whose acceptance criteria contain a mutating verb (`add`, `remove`, `delete`,
+`update`, `change`, `set`, `toggle`, `undo`, `redo`, `restore`, `move`, `reset`, `clear`, `filter`,
+`sort`, `create`, `write`, `save`, `select`, or a form of one) carries its edge matrix, including a
+requirement about preserved existing behaviour; check every requirement before running `author`. UI
+and control requirements and preserved-behaviour requirements are not exempt. Under
+`#### Acceptance Criteria`, each criterion is a markdown numbered list item (`1. WHEN ...`,
+`2. ...`): the checker derives its id (`1.1`, `1.2`) from the requirement number and list position,
+so never prefix a criterion line with its id (`1.1`); `## Source Clauses` answers use those derived
+ids. A source clause that contains a pipe writes `\|` inside its table cell. -->
 
 
 ## Scope

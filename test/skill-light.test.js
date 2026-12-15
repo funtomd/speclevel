@@ -95,6 +95,7 @@ cases("the light skill opens with new, ends tasks.md with the Constitution Check
     for (const line of ['- 1. pass', '- 3. pass', '- 4. pass']) {
       assert.ok(skill.includes(line), `the Constitution Check example carries ${line}`);
     }
+    assert.match(skill, /Each answer is `pass` or `waived: <reason>`/);
     assert.match(skill, /only when that rule truly does not\s+apply/i);
   },
   "the loop starts with new and task/fix only open the skill": () => {
@@ -106,9 +107,18 @@ cases("the light skill opens with new, ends tasks.md with the Constitution Check
     assert.match(skill, /opens this skill only and creates no\s+directory/i);
     assert.match(skill, /`task`\/`fix` only open this skill and create\s+nothing/i);
   },
-  "_Requirements names acceptance items by number with a criterion-level form": () => {
-    assert.match(skill, /numbered\s+items are requirements `1\.\.N`/);
-    assert.match(skill, /`1\.1` names criterion 1 of\s+item 1/);
+  "_Requirements names the bare acceptance item numbers and lists every implemented item": () => {
+    assert.match(skill, /bare `## Acceptance` item numbers from the brief \(`1, 2, 3`\)/);
+    assert.match(skill, /never `1\.1`/);
     assert.ok(skill.includes('- _Requirements: 1, 2_'));
+    assert.match(skill, /list every item the block implements/);
+    assert.ok(skill.includes('COVERAGE_UNCOVERED_REQUIREMENT'));
+    assert.equal(skill.includes('`1.1` names criterion 1 of'), false, 'the dotted criterion form is gone');
+  },
+  "the light skill states the brief state values, prose slash rule and command proof form": () => {
+    assert.match(skill, /`State:` one of `open \| claimed \| done`/);
+    assert.match(skill, /`enabled or disabled`, never `enabled\/disabled`/);
+    assert.match(skill, /slash token reads as a path and fires `PROSE_PATH`/);
+    assert.ok(skill.includes('(check: cmd: <command>)'));
   },
 });

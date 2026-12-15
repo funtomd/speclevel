@@ -334,3 +334,34 @@ cases("the skill states the additive API rule, control table scope and refusal p
   assert.doesNotMatch(text, /names its values in backticks/, 'the backtick rule is gone');
 },
 });
+
+cases("the author skill names the first-draft fixes: Constitution, none row, claim carrier, command proof, grill link, slash prose, edge cell and source file (+3)", {
+  "the author skill names the Constitution answers, the none row and the claim carriers": () => {
+    const text = flatten(skill);
+    assert.match(text, /answers every rule of `principles\.md` in `## Constitution Check` with `pass` or `waived: <reason>` per rule/);
+    assert.match(text, /the shipped six start as `pass` in the template, and a custom register requires all its own rule ids/);
+    assert.match(text, /A contract with no error condition keeps the `## Errors` table with one `none` row, `\| none \| no error condition; always succeeds \| 0 \|`/);
+    assert.match(text, /An enumeration or closed-set paragraph names the values in backticks or carries `\(bound: <path>\)` or `\(check: \.\.\.\)` beside it, otherwise `CLAIM_UNBOUND`/);
+  },
+  "the author skill names the command proof, grill link, slash prose, edge-cell citation and source file": () => {
+    const text = flatten(skill);
+    assert.ok(text.includes('(check: cmd: <command>)'));
+    assert.match(text, /A `\*\*Change\.\*\*` line names the requirement, criterion or contract line it changed, otherwise `GRILL_CHANGE_UNLINKED`/);
+    assert.match(text, /Task prose writes `enabled or disabled`, never `enabled\/disabled`: a slash token reads as a path and fires `PROSE_PATH`/);
+    assert.match(text, /An edge-matrix cell cites the criterion whose test actually exercises that cell/);
+    assert.match(text, /or is JSON, `--source-file <path>` reads it from a file and `--source -` reads it from stdin/);
+  },
+  "the author skill names heavy source-clause criterion ids, the mutating verb list and the bound-path root": () => {
+    const text = flatten(skill);
+    assert.match(text, /In the heavy lane that answer is a criterion id \(`1\.1`, `2\.1`, `2\.2`\), never a bare requirement number \(`1`, `2`\); the out of scope and grill answers keep their forms/);
+    assert.ok(text.includes('`add`, `remove`, `delete`, `update`, `change`, `set`, `toggle`, `undo`, `redo`, `restore`, `move`, `reset`, `clear`, `filter`, `sort`, `create`, `write`, `save`, `select` and their forms'));
+    assert.match(text, /including a requirement about preserved existing behaviour whose criteria mention one of them; check every requirement before running `author`/);
+    assert.match(text, /A bound path is relative to the repository root \(for a contract, `specs\/<slug>\/contracts\/<file>\.md`\), not relative to the spec directory/);
+    assert.match(text, /In `architecture\.md` the `## Contracts` section names each file as `contracts\/<domain>\.md` relative to the specification directory, not `specs\/<slug>\/contracts\/<domain>\.md`/);
+    assert.match(text, /a `\(bound: <path>\)` elsewhere is a repository-root path \(`specs\/<slug>\/contracts\/<domain>\.md`\)/);
+    assert.match(text, /Every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and exit, including an existing code named by a preservation criterion/);
+    assert.match(text, /A criterion that names any `E_` code - including an existing code named by a preservation requirement - requires a boundaries table on that requirement \(`\| input \| normalize \| refusals \(in order\) \| after \|`\), or `BOUNDARY_UNSTATED` is reported/);
+    assert.match(text, /Every requirement whose criteria change state or a control carries its edge matrix: a UI requirement that shows, opens or closes a confirmation or changes a control is not exempt, and neither is preserved behaviour/);
+    assert.match(text, /Under `#### Acceptance Criteria`, each criterion is a markdown numbered list item \(`1\. WHEN \.\.\.`, `2\. \.\.\.`\): the checker derives its id \(`1\.1`, `1\.2`\) from the requirement number and list position, so a criterion line never carries its id \(`1\.1`\) as a prefix, and `## Source Clauses` answers use those derived ids/);
+  },
+});

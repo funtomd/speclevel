@@ -75,6 +75,50 @@ cases("a frozen claim fires once at its paragraph start and a span silences it (
 
 
 
+test('a claim whose values are anchored by a carrier paragraph of the same artifact passes', () => {
+  const anchored = [
+    'The priority is a closed set of `low`, `normal` and `high`.',
+    '',
+    'Priority accepts `low`, `normal` and `high` (bound: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(run(anchored), []);
+
+  const checked = [
+    'The priority is a closed set of `low`, `normal` and `high`.',
+    '',
+    'Priority accepts `low`, `normal` and `high` (check: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(run(checked), []);
+});
+
+test('unrelated backticked method names do not defeat an anchored closed-set run', () => {
+  const withMethods = [
+    'The priority is a closed set of `low`, `normal` and `high`, and the methods `setPriority`, `items` and `list` take it.',
+    '',
+    'Priority accepts `low`, `normal` and `high` (bound: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(run(withMethods), []);
+
+  const unanchoredValues = [
+    'The priority is a closed set of `low`, `normal` and `critical`, and the methods `setPriority`, `items` and `list` take it.',
+    '',
+    'Priority accepts `low`, `normal` and `high` (bound: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(marks(run(unanchoredValues)), ['CLAIM_UNBOUND@1']);
+});
+
+test('a claim stays unbound when its values are not anchored anywhere in the artifact', () => {
+  const unanchored = 'The priority is a closed set of `low`, `normal` and `high`.\n';
+  assert.deepEqual(marks(run(unanchored)), ['CLAIM_UNBOUND@1']);
+
+  const otherValues = [
+    'The priority is a closed set of `low`, `normal` and `high`.',
+    '',
+    'Priority accepts `alpha` and `beta` (bound: `test/checker/normform.test.js`).',
+  ].join('\n');
+  assert.deepEqual(marks(run(otherValues)), ['CLAIM_UNBOUND@1']);
+});
+
 cases("a placeholder declares nothing and a record is never read (+2)", {
   "a placeholder declares nothing and a record is never read": () => {
   const placeholder = 'A sentence about the grammar carries (bound: <path>) and the set of `a` and `b`.';
@@ -179,8 +223,12 @@ cases("a declared block is silent and an unresolvable declaration is the only fi
   assert.deepEqual(run('```json\n{ "waves": [ { "id": 0, "tasks": ["1", "2"] } ] }\n```\n'), []);
 },
   "a numbered run under an acceptance heading is excluded": () => {
-  const text = '## Acceptance Criteria\n1. One\n2. Two\n3. Three\n4. Four\n\n## Notes\n';
-  assert.deepEqual(run(text, { artifacts: [{ file: 'intent.md', text }] }), []);
+  const criteria = '## Acceptance Criteria\n1. One\n2. Two\n3. Three\n4. Four\n\n## Notes\n';
+  assert.deepEqual(run(criteria, { artifacts: [{ file: 'intent.md', text: criteria }] }), []);
+
+  const acceptance = '## Acceptance\n1. One\n2. Two\n3. Three\n4. Four\n';
+  assert.deepEqual(run(acceptance, { artifacts: [{ file: 'intent.md', text: acceptance }] }), []);
+  assert.deepEqual(run(acceptance, { artifacts: [{ file: 'brief.md', text: acceptance }] }), []);
 },
 });
 
@@ -240,6 +288,36 @@ cases("a brief keeps only the claims rules and drops the structural ones (+2)", 
       ['CLAIM_UNBOUND@3'],
     );
   },
+});
+
+test('a planned output symbol binds at authoring while an existing module still needs its export', () => {
+  const plan = [
+    '- [ ] 1. Write the module',
+    '  - Files: `src/planned.js`',
+    '  - Outputs: `src/planned.js`',
+  ].join('\n');
+  const planned = checkNormalForm({
+    artifacts: [{ file: 'contracts/sample.md', text: 'Prose (bound: `src/planned.js::run`).' }],
+    plan,
+    tree: TREE,
+    unit: { name: 'sample', started: SINCE },
+  });
+  assert.deepEqual(planned, []);
+
+  const existingPlan = [
+    '- [ ] 1. Touch the module',
+    '  - Files: `src/checker/normform.js`',
+    '  - Outputs: `src/checker/normform.js`',
+  ].join('\n');
+  const existing = checkNormalForm({
+    artifacts: [{ file: 'contracts/sample.md', text: 'Prose (bound: `src/checker/normform.js::gone`).' }],
+    plan: existingPlan,
+    tree: TREE,
+    unit: { name: 'sample', started: SINCE },
+  });
+  assert.deepEqual(marks(existing), ['BINDING_UNRESOLVED@1']);
+
+  assert.deepEqual(marks(run('Prose (bound: `src/unplanned.js::run`).')), ['BINDING_UNRESOLVED@1']);
 });
 
 test('every EXEMPT row names a directory in the tree, a date before the constant and a reason', (t) => {

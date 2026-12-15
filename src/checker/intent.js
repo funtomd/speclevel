@@ -13,10 +13,11 @@ import { checkEdgeMatrix } from './edge-matrix.js';
 import {
   criteriaMapFrom,
   deferredByOpenTask,
+  fragmentInContent,
   observableReference,
   parseCheckTarget,
   proofFinding,
-  resolveCriterionRef,
+  resolveCriterionTarget,
 } from './proofs.js';
 import { checkSourceClauses } from './source-clauses.js';
 
@@ -357,12 +358,15 @@ export function checkIntent(options = {}) {
       const target = parseCheckTarget(criterion.checkRef);
       // A bare criterion id points at another criterion's proof, followed recursively with cycle
       // protection: a chain that never reaches a concrete test proof or an observable is unresolved.
-      if (target.criterion !== undefined) {
-        const resolved = resolveCriterionRef(target.criterion, { criteriaById, tree, tasks });
+      if (target.criterion !== undefined || target.criteria !== undefined) {
+        const resolved = resolveCriterionTarget(target, { criteriaById, tree, tasks });
         if (!resolved.ok) {
+          const ref = target.criteria !== undefined
+            ? `criteria ${target.criteria.join(', ')}, which do not`
+            : `criterion ${target.criterion}, which does not`;
           pushProof(
             criterion.line,
-            `acceptance criterion references criterion ${target.criterion}, which does not resolve: ${resolved.reason}`,
+            `acceptance criterion references ${ref} resolve: ${resolved.reason}`,
           );
         }
         continue;
@@ -411,9 +415,9 @@ export function checkIntent(options = {}) {
       } catch {
         text = null;
       }
-      // A plain, case-sensitive substring: the fragment is text the file must contain, never a
-      // pattern and never a parsed test declaration.
-      if (typeof text !== 'string' || !text.includes(target.test)) {
+      // A plain, case-sensitive substring (raw, or with an escaped quote unescaped): the fragment
+      // is text the file must contain, never a pattern and never a parsed test declaration.
+      if (!fragmentInContent(text, target.test)) {
         pushChecked(
           'INTENT_CHECK_TEST_MISSING',
           criterion.line,

@@ -49,8 +49,8 @@ Frontmatter: `kind: light`, `type: change` or `bug`, `source:` with the request 
 tool-owned lifecycle fields (`branch`, `started`, `shipped`, `updated`, `verdict`, `reviewed`,
 `blockers`). Body:
 
-- `State: open` (then `claimed`, `done`), followed immediately by the question record: `Questions:
-  none — <reason>.` or `grill.md`.
+- `State:` one of `open | claimed | done`, starting `open`, followed immediately by the question
+  record: `Questions: none — <reason>.` or `grill.md`.
 - `## Behaviour`: one paragraph of what a caller observes.
 - `## Acceptance`: numbered criteria, each with a proof - `(check: <file> > <test name fragment>)`
   or `(observable: <text>)`. A user-visible string that depends on a value is named once.
@@ -70,7 +70,8 @@ unanswered.
 
 A criterion states what a caller observes, never a file and never a code sample. Its proof sits on
 the criterion: `(check: <file> > <fragment>)` names a test, `(check: cmd: <command>)` a command, and
-`(observable: <text>)` an observed effect. Missing proof is `BRIEF_AC_UNTESTABLE`.
+`(observable: <text>)` an observed effect. Missing proof is `BRIEF_AC_UNTESTABLE`. In prose write
+`enabled or disabled`, never `enabled/disabled`: a slash token reads as a path and fires `PROSE_PATH`.
 
 ## Boundaries table
 
@@ -78,7 +79,9 @@ One row per accepted or refused input, under `## Boundaries` (an older brief may
 table under `## Acceptance`; both pass). `normalize` is `exact: <values>`, `trim`, `trim+lower`,
 `number` or `none`. `refusals (in order)` names `E_` codes from the owning contract's error table
 in its order, or `none`. `after` is `resets`, `keeps`, `navigates` or `unchanged`, optionally with
-its target. A criterion that names an `E_` code with no table is `BOUNDARY_UNSTATED`.
+its target. A criterion that names an `E_` code with no table is `BOUNDARY_UNSTATED`. Every `E_`
+code an acceptance item names must appear in the owning contract's `## Errors` table with its order
+and exit, including an existing code named by a preservation item.
 
 ## Task grammar
 
@@ -94,8 +97,9 @@ with one JSON object `{"waves":[...]}` and optional `dependsOn` and `after` edge
 - 4. pass
 ```
 
-No text follows `pass`; change one line to `waived: <reason>` only when that rule truly does not
-apply. Without this section `check` warns `CONSTITUTION_UNANSWERED` on every run.
+Each answer is `pass` or `waived: <reason>`; no text follows `pass`, and a line changes to
+`waived: <reason>` only when that rule truly does not apply. Without this section `check` warns
+`CONSTITUTION_UNANSWERED` on every run.
 
 Each block carries:
 
@@ -104,9 +108,9 @@ Each block carries:
 - `Inputs:` every path it reads beyond its outputs, or `none`
 - `Modifies:` optional, an existing `Outputs:` path it changes
 - `_Type:` `backend`, `ui` or `docs`
-- `_Requirements:` comma-separated acceptance ids from the brief's `## Acceptance`: its numbered
-  items are requirements `1..N`, so `1, 2` names items 1 and 2 and `1.1` names criterion 1 of
-  item 1 (for example `- _Requirements: 1, 2_`)
+- `_Requirements:` comma-separated bare `## Acceptance` item numbers from the brief (`1, 2, 3`),
+  never `1.1` (for example `- _Requirements: 1, 2_`); list every item the block implements, and an
+  item no block lists is `COVERAGE_UNCOVERED_REQUIREMENT`
 - `_Tests:` `yes`, `no` or `mvp`
 
 A block states one observable result, at most five paths, and never splits one file across two

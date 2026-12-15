@@ -58,70 +58,89 @@ needs judgement, is a skill your agent runs; the structural half is this tool.
 
 ## How it compares
 
-A by-type bench on an existing Angular 22 to-do application (`todo-angular`, six change types, bases
-`bench/base` 2226056 and `bench/base-bug` 73e6629) gave `speclevel` 0.3.0, GitHub Spec Kit 1.5.0 and
-OpenSpec 2.4.0 the same briefs and the same agent and model (DeepSeek Flash in OpenCode): 18 cells in
-all, three tools across six types (report `RESULTS-v3r.md`). Each implementation was reviewed by an independent diff gate
-against its own specification, and the three artifacts of each type were scored blind by fresh
-reviewers who saw only the task text and the code — and, in a second panel, only the three
-specification sets; two reviewers judged each type.
+Same stand for both six-type runs: `todo-angular`, bases `bench/base` 2226056 and `bench/base-bug`
+73e6629, the same six change types, and the same agent and model, DeepSeek Flash in OpenCode. The
+`speclevel` column of Table A is re-measured after the `zero/boost` first-pass fixes (PR #22, commit
+`d855697`, report `spec-bench/RESULTS-zero-rounds.md`). The Spec Kit 1.5.0 and OpenSpec 2.4.0
+columns of Table A are from the earlier v3r run on 0.3.2-era artifacts and were not re-run now. The
+blind panels in Table B judged 0.3.2-era artifacts and were not repeated on the new ones. The
+light-lane rows in Table C are snapshots of 0.3.6 (light change, bug fix) and 0.3.5 (refactor) and were not part of this run.
 
-| | speclevel 0.3.0 | Spec Kit 1.5.0 | OpenSpec 2.4.0 |
+Table A — six-type run (v3r protocol; `speclevel` column from the zero/boost re-run, Spec Kit 1.5.0
+and OpenSpec 2.4.0 columns from the earlier v3r run on 0.3.2-era artifacts):
+
+| Six-type run (v3r protocol) | speclevel (zero/boost re-run) | Spec Kit 1.5.0 (v3r run) | OpenSpec 2.4.0 (v3r run) |
 | --- | --- | --- | --- |
-| Blind specification review (12 reviewers; points, lower is better) | **17** (8 firsts) | 26 (1) | 29 (3) |
-| Blind code review (12 reviewers; points, lower is better) | 26 (2) | **16** (9) | 30 (1) |
-| Diff gate SHIP on the first pass | **6/6** | 5/6 (one CHANGES, fix, SHIP) | **6/6** |
-| Six cells, no gate: cost | $0.2327 | $0.1698 | **$0.1392** |
-| Six cells with the gate and its fix rounds: cost | $0.2620 | $0.2171 | **$0.1638** |
-| Time across the six cells | 20.1 min | **17.8 min** | 18.4 min |
-| Fix rounds | 13 | 5 | **0** |
-| Tests written | 138 | **156** | 134 |
-| Specification weight (words / files) | 10 027 / 22 | 18 811 / 47 | **6 361 / 21** |
+| Cost | $0.1975 | $0.1698 | $0.1392 |
+| Time | 15.1 min | 17.8 min | 18.4 min |
+| Fix rounds | 0 | 5 | 0 |
+| Tests written | 137 | 156 | 134 |
+| Specification weight (words / files) | 10 497 / 22 | 18 811 / 47 | 6 361 / 21 |
+| Tool calls | 291 | 347 | 319 |
+| Tool errors | 0 | 0 | 0 |
 
-The light lane was measured in three light-class cells on the same repository
-(`RESULTS-v3r-lightcheap.md` and `v3r-r7-data.json`); each cell reads cost / time / specification
-words / tests:
+Fix rounds = `check` passes that report a finding after which the spec was edited; semantic review
+rounds are not counted here. The zero/boost re-run measured 0 mechanical and 0 semantic changes in
+all six types; the earlier v3r `speclevel` run (0.3.2-era artifacts) measured 13 fix rounds.
 
-| Light-class cell | speclevel | OpenSpec 2.4.0 | Spec Kit 1.5.0 |
+Table B — blind review panel and diff gate (v3r panel, 0.3.2-era artifacts; the new zero/boost
+artifacts were not re-scored blind):
+
+| v3r panel, 0.3.2-era artifacts | speclevel (0.3.2-era) | Spec Kit 1.5.0 | OpenSpec 2.4.0 |
 | --- | --- | --- | --- |
-| Light change (0.3.0) | **$0.0232 / 2.0 min / 557 / 18** | $0.0223 / 3.0 min / 539 / 19 | $0.0225 / 2.6 min / 2294 / 19 |
-| Bug fix (0.3.0) | $0.0269 / 1.8 min / 476 / 16 | **$0.0247 / 3.0 min / 673 / 16** | $0.0322 / 3.3 min / 2421 / 20 |
-| Refactor (0.3.0 light lane) | $0.0342 / 2.2 min / 783 / 16 | **$0.0219 / 2.5 min / 709 / 15** | $0.0292 / 3.1 min / 3783 / 21 |
+| Blind specification review (12 reviewers; points, lower is better) | 17 (8 firsts) | 26 (1) | 29 (3) |
+| Blind code review (12 reviewers; points, lower is better) | 26 (2) | 16 (9) | 30 (1) |
+| Diff gate SHIP on the first pass | 6/6 | 5/6 (one CHANGES, fix, SHIP) | 6/6 |
+| Gated cost (v3r 0.3.2 run; new build gated cost not measured) | $0.2620 | $0.2171 | $0.1638 |
 
-The refactor row was measured on an earlier 0.3.0 light-lane snapshot: in the final 0.3.0 snapshot the
-refactor cell hit the deletion-word trigger and fell back to the heavy lane.
+Table C — light-lane snapshot (0.3.6 light change and bug fix, 0.3.5 refactor; not part of the zero/boost run). Each cell reads
+cost / time / specification words / tests:
 
-Why a person or an agent should reach for `speclevel` on that evidence:
+| Light-class cell (snapshot version) | speclevel | OpenSpec 2.4.0 | Spec Kit 1.5.0 |
+| --- | --- | --- | --- |
+| Light change (speclevel 0.3.6 snapshot) | $0.0232 / 2.0 min / 557 / 18 | $0.0223 / 3.0 min / 539 / 19 | $0.0225 / 2.6 min / 2294 / 19 |
+| Bug fix (speclevel 0.3.6 snapshot) | $0.0269 / 1.8 min / 476 / 16 | $0.0247 / 3.0 min / 673 / 16 | $0.0322 / 3.3 min / 2421 / 20 |
+| Refactor (speclevel 0.3.5 light-lane snapshot) | $0.0342 / 2.2 min / 783 / 16 | $0.0219 / 2.5 min / 709 / 15 | $0.0292 / 3.1 min / 3783 / 21 |
 
-- **The specifications win the blind review and the diff gate holds on the first pass.** Twelve blind
-  reviewers gave our specifications 17 points with 8 firsts against 26 points and 1 first for Spec
-  Kit and 29 points and 3 firsts for OpenSpec; the diff gate shipped 6 of 6 cells on the first pass,
-  alongside OpenSpec and ahead of Spec Kit's 5 of 6.
-- **The heavy specification stays much lighter than Spec Kit's.** 10 027 words in 22 files against
-  18 811 words in 47 files is roughly half; OpenSpec is lighter still at 6 361 words and 21 files.
-- **On the light lane we match OpenSpec's cost and finish sooner on light changes and bug fixes.** A
-  light change costs $0.0232 against OpenSpec's $0.0223 and Spec Kit's $0.0225 and takes 2.0 minutes
-  against 3.0 and 2.6; a bug fix costs $0.0269 against OpenSpec's $0.0247 and Spec Kit's $0.0322
-  and takes 1.8 minutes against 3.0 and 3.3. OpenSpec's light specs are smaller on these cells (539
-  and 673 words against 557 and 476) and its refactor is cheaper ($0.0219 against $0.0342).
-- **We are second on blind code review, behind Spec Kit.** Spec Kit took 16 points and 9 firsts
-  against our 26 points and 2 firsts; OpenSpec took 30 points and 1 first.
-- **On the heavy lane we are not the cheapest.** Six cells cost $0.2327 against $0.1698 for Spec Kit
-  and $0.1392 for OpenSpec, and $0.2620 with the gate against $0.2171 and $0.1638. We ran more fix
-  rounds (13 against 5 and 0), wrote 138 tests against Spec Kit's 156 and OpenSpec's 134, took 20.1
-  minutes against 17.8 and 18.4, and our heavy specifications are about 1.6 times OpenSpec's words
-  (10 027 against 6 361).
-- **The structure does the work before a model is paid.** Source-clause and edge-case matrices,
-  boundary tables, contract error tables, acceptance criteria that name their proving test, the stage
-  walk with one human gate at `requirements`, the task bundle that travels into a worktree, optional
-  tests as a declared choice, and a deterministic `check` that costs nothing per run are what the
-  blind reviewers found in the specifications.
-- **It fits an agent's loop rather than a chat.** `speclevel start` prints the batch, `claim` prints
-  the bundle the task needs, `done` records the diff, `check --gate` is a merge gate a CI job can run
-  with no model call, and the flow works in OpenCode, Claude Code and Codex.
+The refactor row is the 0.3.5 light-lane snapshot; in the 0.3.6 snapshot the refactor cell hit the
+deletion trigger and fell back to the heavy lane.
 
-One run per type on one repository for the heavy bench, and one run per class for the light cells;
-treat the numbers as a direction, not a guarantee.
+What the measurements show:
+
+- **Blind specification review and the diff gate (Table B, v3r panel, 0.3.2-era artifacts).** Twelve
+  blind reviewers gave the `speclevel` specifications 17 points with 8 firsts against Spec Kit's 26
+  points with 1 first and OpenSpec's 29 points with 3 firsts. The diff gate shipped 6 of 6 cells on
+  the first pass, alongside OpenSpec 6 of 6 and ahead of Spec Kit 5 of 6 (one CHANGES, fix, SHIP). The
+  new zero/boost artifacts were not re-scored blind.
+- **Zero/boost six-type run (Table A; Spec Kit and OpenSpec columns from the v3r run).** The
+  `speclevel` re-run measured 0 fix rounds in all six types, against 5 for Spec Kit and 0 for
+  OpenSpec in the v3r run; 15.1 minutes against 17.8 and 18.4; and a heavy specification of 10 497
+  words in 22 files against 18 811 words in 47 files for Spec Kit and 6 361 words in 21 files for
+  OpenSpec.
+- **Where the numbers are not ahead.** Cost in the zero/boost re-run was $0.1975 against $0.1698 for
+  Spec Kit and $0.1392 for OpenSpec in the v3r run, third of three. The v3r blind code review gave 26
+  points with 2 firsts against Spec Kit's 16 points with 9 firsts and OpenSpec's 30 points with 1
+  first, second of three. Tests written were 137 against 156 for Spec Kit and 134 for OpenSpec, second
+  of three. The heavy specification is heavier than OpenSpec's 6 361 words in 21 files.
+- **Light lane (Table C, 0.3.6 and 0.3.5 snapshots).** On 0.3.6, a light change cost $0.0232 and took
+  2.0 minutes with 557 words and 18 tests, against OpenSpec's $0.0223, 3.0 minutes, 539 words and 19
+  tests, and Spec Kit's $0.0225, 2.6 minutes, 2294 words and 19 tests; a bug fix cost $0.0269 and took
+  1.8 minutes with 476 words and 16 tests, against OpenSpec's $0.0247, 3.0 minutes, 673 words and 16
+  tests, and Spec Kit's $0.0322, 3.3 minutes, 2421 words and 20 tests. On the 0.3.5 light-lane
+  snapshot, refactor cost $0.0342 and took 2.2 minutes with 783 words and 16 tests, against
+  OpenSpec's $0.0219, 2.5 minutes, 709 words and 15 tests, and Spec Kit's $0.0292, 3.1 minutes, 3783
+  words and 21 tests. OpenSpec's light specs are smaller only on the light-change cell (539 words against 557); on
+  bug-fix our spec is smaller (476 words against OpenSpec's 673), and its refactor is cheaper ($0.0219
+  against $0.0342).
+- **Structure and tool properties (current tool, repository facts).** Deterministic `check` with no
+  model call and no network; contract error tables, boundary tables, source-clause and edge-case
+  matrices; one human gate at `requirements`; the task bundle that travels into a worktree;
+  `check --gate` usable in a CI job; works with OpenCode, Claude Code and Codex; optional tests as a
+  declared choice.
+
+One run per type on one repository for the six-type bench, and one run per class for the light cells;
+single-run spread is large; treat the numbers as a direction, not a guarantee. The zero/boost
+artifacts were not blind-reviewed.
 
 ## Quick start
 
@@ -148,7 +167,10 @@ speclevel check specs
 run state out of every commit; the package keeps the template set, so `init --templates` is the
 opt-in that also writes the project copy. It prints one `<status> <path>` line per planned file; the
 first is `created .speclevel/config.json`. `new demo`
-prints `created specs/demo/intent.md` and one line for each of the other three artifacts. `check specs`
+prints `created specs/demo/intent.md` and one line for each of the other three artifacts.
+`new <slug> --source "<the request>"` records the request verbatim; when it carries quotes, commas,
+parentheses or JSON, `--source-file <path>` reads it from a file and `--source -` from stdin; a leading
+UTF-8 BOM is stripped from either. `check specs`
 prints one block per specification and closes with the summary line
 `<n> specs, <c> critical, <w> warn, <i> info`; a fresh `demo` is `draft`, so `check` skips it until
 the grill is answered and `status demo grilled` (or `review demo`) moves it forward, and the process
@@ -281,13 +303,18 @@ instead of guessing.
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
 requirements, each acceptance criterion naming its proof in one of three forms: the file and the
 text the file must contain, as `(check: <file> > <text>)` — a plain substring, not a parsed test
-declaration; a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
+declaration, where an escaped quote in the test title (`item\'s`) matches the unescaped fragment
+(`item's`); a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
 confirms by reading or running the app, as `(observable: <text>)`. A criterion may also name another
-criterion's proof as a bare id, `(check: 2.1)`, followed recursively with cycle protection.
-Edge-matrix and boundary-table cells accept the same forms, a bare criterion id included, and every
-chain must end in a concrete check, a command or an observable. A concrete check must name an
+criterion's proof as a bare id, `(check: 2.1)`, or as a comma-separated list of criterion ids in one
+token, `(check: 2.2, 2.4)`; every id is followed recursively with cycle protection, and if any id
+does not resolve the finding is `PROOF_REF_UNRESOLVED`. Edge-matrix and boundary-table cells accept
+the same forms, a bare or comma-separated criterion id included, and every chain must end in a
+concrete check, a command or an observable. A concrete check must name an
 existing file whose text contains the fragment, except a path an open task declares in `Outputs:`,
-which waits for that task; `cmd:` and `observable:` are terminal forms. An unknown criterion id, a
+which waits for that task; a `(bound: <path>::<symbol>)` for a declared output is valid while that
+file does not exist yet, and once it exists the module's exports are checked; `cmd:` and `observable:`
+are terminal forms. An unknown criterion id, a
 cycle, a missing file or a missing fragment is `PROOF_REF_UNRESOLVED`, a warn while authoring and a
 critical in `close` and `check --gate` regardless of `evidence: optional`; the direct criterion codes
 (`INTENT_CHECK_UNNAMED`, `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`) escalate the same
@@ -298,22 +325,41 @@ existed keeps passing. Under `optional` a test file or fragment a criterion name
 hold is a warning, because a task may write it later; under `required` it is a critical. `_Tests:` and the
 `## Testing` and `## Seams` sections are required only under `required`. `architecture.md` holds the
 components, the data model, the error model and the CLI surface, and the testing strategy when the
-mode requires it. `contracts/*.md` fix the interfaces and every
-error code with the condition that raises it. `tasks.md` is the plan: one numbered block per task with
-its files, inputs, outputs and wave, plus a `## Constitution Check` that answers the project's rules,
-one line per rule. `grill.md` records the questions that changed the scope. `review.md` logs each
+mode requires it. In `architecture.md` the `## Contracts` section names each file as
+`contracts/<domain>.md` relative to the specification directory; a `specs/<slug>/contracts/<domain>.md`
+spelling is also accepted and normalized for reference matching, while a `(bound: <path>)` elsewhere
+is a repository-root path. `contracts/*.md` fix the interfaces and every
+error code with the condition that raises it; a contract with no error condition keeps `## Errors`
+with one `none` row, `| none | no error condition; always succeeds | 0 |`. `tasks.md` is the plan: one
+numbered block per task with its files, inputs, outputs and wave, plus a `## Constitution Check` that
+answers the project's rules, one line per rule. Task path lines (`Files:`, `Outputs:`, `Inputs:`,
+`Modifies:`) accept backticked paths (preferred) or the same bare comma-separated list, and `none`
+(or empty) declares an empty list. On the heavy lane each acceptance criterion under
+`#### Acceptance Criteria` is a markdown numbered list item (`1. ...`, `2. ...`); its id (`1.1`,
+`1.2`) is derived from the requirement number and list position, never written as a prefix
+(`1.1 WHEN ...`). On the light lane the brief's `State:` line reads
+`open`, `claimed` or `done`, and a task block's `_Requirements:` lists bare `## Acceptance` item
+numbers (`1, 2, 3`), never `1.1`. `grill.md` records the questions that changed the scope. `review.md` logs each
 semantic round. `amendments/` and `deviations.md` record a change to a specification that is already
 approved.
 
 On the heavy lane `intent.md` carries two structured tables beside the criteria. A `## Source Clauses`
 table answers every sentence of the verbatim `source:` request — with a criterion id (`1.1`), an
 `out of scope: "<quote>"` mirrored in `## Out of Scope`, or a `grill: Q<n>` — and an unanswered
-sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn. Every requirement whose acceptance
-criteria mutate state carries an edge matrix
+sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn; a clause containing a pipe writes
+`\|` inside its table cell, inside or outside backticks. Clause matching keeps a trailing inline-code
+backtick (``default `normal`.``): trailing punctuation goes first, and only a matching surrounding
+quote or backtick pair is stripped. Every requirement whose acceptance
+criteria contain a mutating verb — or that shows or changes a UI control, or preserves existing
+behaviour whose criteria mention one — carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells are
 `n/a` or a behaviour with a named proof; a missing matrix or column or an unproved cell is
 `EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's `## Errors` table declares must be named
-by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns. A derived value has one owning pure function
+by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns; every `E_` code a criterion names — including
+an existing code in a preservation criterion — must appear in a contract's `## Errors` table with its
+order and exit, and a criterion that names one in its body needs its requirement's boundaries table
+(`BOUNDARY_UNSTATED`), including a preservation criterion naming an existing code, while a code
+appearing only inside a `(check: ...)` or `(observable: ...)` proof does not. A derived value has one owning pure function
 or selector named in the contract, never a per-value special case. The `intent.md` template and the
 requirement block ship both tables as live skeletons so the author fills the rows instead of
 inventing them. New behaviour is additive: an existing exported signal, method, function or field
@@ -322,9 +368,11 @@ prefer a new field, method or computed (for example `orderedItems`) over redefin
 collection. A preservation criterion says existing callers keep working unchanged, cites the
 existing test that already guards it, and adds one regression assertion only where none exists —
 never a duplicate copy test. The template carries a compact `control | label | states | placement |
-default` table only where the source names a user-visible control; boundary rows treat `omitted` and
-an explicit `undefined` as two inputs, and refusal precedence is stated in the acceptance criterion
-text (and/or the contract's order), not only in a boundary matrix or grill. A grill recommendation
+default` table only where the source names a user-visible control; the boundaries table's `after`
+column keeps the canonical words `resets`, `keeps`, `navigates` and `unchanged` (optionally with
+their target) and also accepts the equivalent `defaults to <value>` / `defaults <value>`; boundary
+rows treat `omitted` and an explicit `undefined` as two inputs, and refusal precedence is stated in
+the acceptance criterion text (and/or the contract's order), not only in a boundary matrix or grill. A grill recommendation
 must preserve every source clause; an exclusion quotes the clause it limits. The review skill asks
 for the source quote when an existing export changes semantics, order or return shape, requires a
 closed label set to be one exported constant or array imported by the component, and requires a
@@ -576,7 +624,18 @@ speclevel check --file specs/demo/tasks.md
 `principles`, `amendments`, `deviations`, `brief`, `kind`, `prose`, `seams` or `retro`, plus any
 artifact id a declared lane defines — and `--file` infers the same checker from the path.
 `principles` is the project-level rule register: `--only=principles` judges the whole register and
-counts no specification, so its summary names the register rather than reading `0 specs`. For a
+counts no specification, so its summary names the register rather than reading `0 specs`.
+
+Every artifact is read as UTF-8 with a leading BOM stripped. In the prose checks a slash token is
+path-shaped only when its last segment carries a known extension, it contains a backslash, it starts
+with `./`, `../` or `~/`, it has three or more segments, or the tree holds that path; a two-word pair
+such as `disabled/enabled` is prose (write `enabled or disabled`). Numbered acceptance items under
+`## Acceptance` (light brief) or `#### Acceptance Criteria` (heavy intent) are never algorithm prose;
+only numbered procedure steps outside acceptance headings fire `ALGORITHM_IN_PROSE`. An enumeration or
+closed-set paragraph names its values in backticks or carries `(bound: ...)` or `(check: ...)` beside
+it, otherwise `CLAIM_UNBOUND`; a paragraph that names only closed-set values already anchored by a
+`(bound: ...)` or `(check: ...)` paragraph in the same artifact does not warn, while values unanchored
+anywhere still do. For a
 pull request, the merge gate judges the specifications the diff touched:
 
 ```sh
@@ -602,9 +661,9 @@ guarantees the checkers describe runs `speclevel check specs --strict` in CI.
 ## Migrating to 0.3
 
 A project that carries `principles.md` gives every plan a `## Constitution Check`, one
-`- <n>. pass`, `- <n>. pass: <why>` or `- <n>. waived: <reason>` line per rule in order — every
-rule for a heavy specification, only the rules marked `(light)` for a light one. Replace the
-template's `waived:` stubs with the project's own answers. `speclevel check` reports
+`- <n>. pass` or `- <n>. waived: <reason>` line per rule in order — every rule for a heavy
+specification, only the rules marked `(light)` for a light one. The template ships the six shipped
+rules as `- 1. pass` … `- 6. pass`; a custom register requires its own rule ids. `speclevel check` reports
 `CONSTITUTION_UNANSWERED` as a warning and `--strict` makes it fail the run. `check --gate --base
 <ref>` judges approval, blockers, the lane and the recorded scope; it does not run the register
 check.

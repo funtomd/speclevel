@@ -298,6 +298,43 @@ cases("a nested contract reference is prose, not a match for a flat contract (+2
 
 
 
+cases("a contract reference prefixed with the spec directory matches the flat contract (+3)", {
+  "a spec-dir-prefixed contract path references the contract": () => {
+    const text = `${ALL_SECTIONS}\n\n## Contracts\n\n` + '`specs/x/contracts/cli.md`\n';
+    const tree = createMemoryTree({
+      'specs/x/architecture.md': text,
+      'specs/x/contracts/cli.md': '# CLI\n',
+    });
+    assert.deepEqual(checkArchitecture({ text, tree, dir: 'specs/x' }), []);
+    assert.deepEqual(parseContractRefs(text, 'specs/x'), ['contracts/cli.md']);
+    assert.deepEqual(
+      parseContractRefs('`specs/x/contracts/cli.md` `contracts/cli.md`', 'specs/x'),
+      ['contracts/cli.md'],
+      'the prefixed and plain spellings dedupe after normalization',
+    );
+  },
+  "a prefixed reference to a missing contract is ARCH_UNKNOWN_CONTRACT": () => {
+    const text = `${ALL_SECTIONS}\n\n` + '`specs/x/contracts/ghost.md`\n';
+    const tree = createMemoryTree({
+      'specs/x/architecture.md': text,
+      'specs/x/contracts/cli.md': '# CLI\n',
+    });
+    const findings = checkArchitecture({ text, tree, dir: 'specs/x' });
+    assert.deepEqual(codesOf(findings), ['ARCH_UNREFERENCED_CONTRACT', 'ARCH_UNKNOWN_CONTRACT']);
+    const unknown = findings.find((finding) => finding.code === 'ARCH_UNKNOWN_CONTRACT');
+    assert.equal(unknown.line, 14);
+    assert.equal(unknown.message, 'architecture.md references missing contract "contracts/ghost.md"');
+  },
+  "a plain contracts path is unchanged": () => {
+    const text = `${ALL_SECTIONS}\n\n## Contracts\n\n` + '`contracts/cli.md`\n';
+    const tree = createMemoryTree({
+      'specs/x/architecture.md': text,
+      'specs/x/contracts/cli.md': '# CLI\n',
+    });
+    assert.deepEqual(checkArchitecture({ text, tree, dir: 'specs/x' }), []);
+  },
+});
+
 cases("a tree that throws is left alone (+1)", {
   "a tree that throws is left alone": () => {
   const tree = {

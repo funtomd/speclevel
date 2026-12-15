@@ -744,19 +744,28 @@ function runOne(name, context) {
 // at a time with the line its header sits on. The counted-set scan runs over every
 // artifact the run already holds with the kind `artifactForPath` returns for it,
 // handed over unchanged: the scan itself knows which of those kinds are records.
-function runProse({ lane, files, taskSet, artifactEntries }) {
+function runProse({ lane, files, taskSet, artifactEntries, tree }) {
   const findings = [];
+  const exists = tree !== null && tree !== undefined && typeof tree.exists === 'function'
+    ? (path) => {
+      try {
+        return tree.exists(path) === true;
+      } catch {
+        return false;
+      }
+    }
+    : undefined;
   for (const entry of artifactEntries) {
     findings.push(...checkSetParagraphs(entry.text, entry.file, artifactForPath(entry.file)));
   }
   if (lane === 'light') {
-    findings.push(...checkBriefBody(files.brief ?? '', { file: 'brief.md' }));
+    findings.push(...checkBriefBody(files.brief ?? '', { file: 'brief.md', exists }));
     return findings;
   }
   const text = files.tasks ?? '';
   for (const start of taskSet.byLine.keys()) {
     const block = blockAt(text, start);
-    findings.push(...checkTaskBlock(block.text, { file: 'tasks.md', startLine: block.start }));
+    findings.push(...checkTaskBlock(block.text, { file: 'tasks.md', startLine: block.start, exists }));
   }
   return findings;
 }

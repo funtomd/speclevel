@@ -25,17 +25,21 @@ function normalizeSpace(value) {
 
 // Both sides of every containment test go through this, so a clause copied with the source's
 // trailing punctuation, different case, extra whitespace, dash variant or surrounding quotes still
-// matches the sentence it came from.
+// matches the sentence it came from. Trailing punctuation goes before any quote stripping so a
+// closing inline-code backtick survives a sentence whose period splitSentences already removed,
+// and only a matching surrounding pair is removed so that backtick is never mistaken for a quote.
 function normalizeClause(value) {
-  return asText(value)
+  let text = asText(value)
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^["'`]+|["'`]+$/g, '')
-    .trim()
     .replace(/[.,;:!?]+$/, '')
-    .trim()
-    .replace(/[\u2013\u2014\u2212]/g, '-')
-    .toLowerCase();
+    .trim();
+  const first = text[0];
+  const last = text[text.length - 1];
+  if (text.length >= 2 && first === last && (first === '"' || first === "'" || first === '`')) {
+    text = text.slice(1, -1).trim().replace(/[.,;:!?]+$/, '').trim();
+  }
+  return text.replace(/[\u2013\u2014\u2212]/g, '-').toLowerCase();
 }
 
 function splitSentences(source) {

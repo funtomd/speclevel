@@ -16,6 +16,8 @@ src/
 
 ## Data Model
 
+<!-- An enumeration of fields or values carries (bound: <path>) or (check: <proof>) beside it. -->
+
 What is stored, where, and which fields each record carries.
 
 ## Error Model
@@ -61,4 +63,4 @@ Which existing data this work reads, rewrites or deletes, and what a reader keep
 
 ## Contracts
 
-One file per domain under `contracts/`, each named here in backticks; a specification that touches no interface leaves the directory empty.
+One file per domain under `contracts/`, each named here in backticks; a specification that touches no interface leaves the directory empty. <!-- A name here is relative to this specification directory: contracts/<domain>.md, never specs/<slug>/contracts/<domain>.md. A (bound: <path>) elsewhere is a repository-root path: `specs/<slug>/contracts/<domain>.md`. -->

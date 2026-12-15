@@ -90,16 +90,10 @@ function tickedPaths(value) {
   return paths;
 }
 
-// `Outputs:` and `Inputs:` accept the literal word `none` for an empty list.
-function listValue(value) {
-  return value.trim().toLowerCase() === 'none' ? [] : tickedPaths(value);
-}
-
-// `Modifies:` names the files a task changes rather than creates, comma-separated. The block's other
-// path lines write every path in backticks, so a list written that way is read first; a plain
-// comma-separated list is read the same way, so an author who leaves the backticks out is still heard.
-// The word `none` declares that the task only creates, which is the same as omitting the line.
-function modifiesValue(value) {
+// One path list on `Files:`, `Outputs:`, `Inputs:` or `Modifies:`. Backticks are the preferred
+// spelling and are read first; a value with no backticks is split on commas, so a plain list is
+// still heard. The empty value and the word `none` both declare an empty list.
+function pathList(value) {
   const text = value.trim();
   if (text === '' || text.toLowerCase() === 'none') {
     return [];
@@ -217,13 +211,13 @@ function parseFields(blockLines) {
     const name = match[1];
     const value = fieldValue(match[2]);
     if (name === 'Files') {
-      fields.files = tickedPaths(value);
+      fields.files = pathList(value);
     } else if (name === 'Outputs') {
-      fields.outputs = listValue(value);
+      fields.outputs = pathList(value);
     } else if (name === 'Inputs') {
-      fields.inputs = listValue(value);
+      fields.inputs = pathList(value);
     } else if (name === 'Modifies') {
-      fields.modifies = modifiesValue(value);
+      fields.modifies = pathList(value);
     } else if (name === '_BlockedBy') {
       fields.blockedBy = parseBlockedBy(value);
     } else if (name === '_Type') {

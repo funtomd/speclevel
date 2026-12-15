@@ -111,8 +111,6 @@ cases("new creates the four artifacts, an empty contracts directory and the slug
       codes,
       [
         'CLARIFY_OPEN',
-        'CONSTITUTION_UNANSWERED',
-        'GRILL_CHANGE_UNLINKED',
         'GRILL_TOO_FEW',
         'GRILL_UNANSWERED',
         'INTENT_CHECK_UNNAMED',
@@ -120,7 +118,7 @@ cases("new creates the four artifacts, an empty contracts directory and the slug
         'SOURCE_MISSING',
         'TASK_STATUS',
       ],
-      'only the template placeholders the author must fill remain, and the register warning waits for approval',
+      'only the template placeholders the author must fill remain, and the shipped Constitution and Change lines pass',
     );
   });
 },
@@ -265,6 +263,21 @@ cases("--source-file and --source - carry a quoted JSON request on one line (+2)
 },
 });
 
+cases("--source-file strips a leading byte-order mark from the request (+1)", {
+  "--source-file strips a leading byte-order mark from the request": () => {
+  inProject((dir) => {
+    const request = '"items": ["a"]';
+    writeFileSync(path.join(dir, 'bom-request.json'), `\uFEFF${request}\n`, 'utf8');
+
+    const result = cli(dir, ['bom-file', '--source-file', 'bom-request.json']);
+    assert.equal(result.status, 0, result.stderr);
+    const intent = read(dir, 'specs/bom-file/intent.md');
+    assert.ok(intent.includes(`\nsource: ${request}\n`), 'the BOM never reaches the source line');
+    assert.equal(intent.startsWith('\uFEFF'), false, 'no BOM at the head of the artifact');
+  });
+},
+});
+
 cases("an invalid name is E_BAD_NAME, exits 2 and builds no path (+2)", {
   "an invalid name is E_BAD_NAME, exits 2 and builds no path": () => {
   inProject((dir) => {
@@ -389,8 +402,8 @@ cases("--json returns one result object with an action per created file (+2)", {
       assert.match(read(dir, `specs/${slug}/intent.md`), /^kind: heavy$/m);
       assert.equal(existsSync(path.join(dir, 'specs', slug, 'brief.md')), false, `${slug} wrote a brief`);
       const tasks = read(dir, `specs/${slug}/tasks.md`);
-      const answers = tasks.split(/\r?\n/).filter((line) => /^- \d+\. waived:/.test(line));
-      assert.equal(answers.length, 6, 'the heavy scaffold keeps its six rule lines');
+      const answers = tasks.split(/\r?\n/).filter((line) => /^- \d+\. pass$/.test(line));
+      assert.equal(answers.length, 6, 'the heavy scaffold keeps its six rule lines answered pass');
     }
   });
 },

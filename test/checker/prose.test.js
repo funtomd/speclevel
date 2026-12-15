@@ -244,6 +244,46 @@ cases("a literal n/a cell is vocabulary, not a path (+2)", {
   },
 });
 
+test('a plain slash pair is prose while a real path, a tree path or a three-segment path is a path', () => {
+  const pairs = ['## Behaviour', '', 'The flag moves between disabled/enabled and open/closed states.'].join('\n');
+  assert.deepEqual(checkBriefBody(pairs), [], 'a two-word slash pair without an extension is prose');
+
+  const guide = ['## Behaviour', '', 'The guide lives at docs/guide.'].join('\n');
+  assert.deepEqual(checkBriefBody(guide), [], 'without a tree the two-segment path is not judged');
+  assert.deepEqual(
+    outline(checkBriefBody(guide, { exists: (path) => path === 'docs/guide' })),
+    [['PROSE_PATH', 3]],
+    'an existing tree path with no extension is a path',
+  );
+  assert.deepEqual(
+    checkBriefBody(guide, { exists: () => false }),
+    [],
+    'a missing two-segment path with no extension is prose',
+  );
+
+  const three = ['## Behaviour', '', 'The page lives at src/app/page.'].join('\n');
+  assert.deepEqual(outline(checkBriefBody(three)), [['PROSE_PATH', 3]], 'three segments are a path');
+
+  const extension = ['## Behaviour', '', 'The module lives at app/src/app.ts.'].join('\n');
+  assert.deepEqual(outline(checkBriefBody(extension)), [['PROSE_PATH', 3]], 'an extension is a path');
+
+  const task = [
+    '- [ ] 1. Keep the pair',
+    '  - Files: none',
+    '  - Outputs: none',
+    '  - Inputs: none',
+    '  - The flag is disabled/enabled and the guide is docs/guide.',
+    '  - _Type: backend_',
+    '  - _Requirements: 1.1_',
+    '  - _Tests: mvp_',
+  ].join('\n');
+  assert.deepEqual(
+    outline(checkTaskBlock(task, { exists: (path) => path === 'docs/guide' })),
+    [['PROSE_PATH', 5]],
+    'the task block carries the exists predicate to the scanner',
+  );
+});
+
 cases("the checker never throws on malformed input (+2)", {
   "the checker never throws on malformed input": () => {
   assert.deepEqual(checkTaskBlock(null), []);

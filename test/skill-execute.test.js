@@ -112,6 +112,7 @@ cases("preflight stops on a missing file and warns on a stale review (+2)", {
   assert.match(source, /missing file stops the run/i);
   assert.match(source, /older than 14 days warns/i);
   assert.match(source, /stops only on a missing file/i);
+  assert.match(source, /listed on `Outputs:` and not yet on\s+disk, is\s+expected not to exist yet; only read inputs must exist/);
   for (const code of [
     'D_PREFLIGHT_MISSING_FILE',
     'D_PREFLIGHT_STALE_SOURCE',

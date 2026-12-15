@@ -26,10 +26,12 @@ function reason(error) {
   return String(error?.message ?? error);
 }
 
-// Read a file as utf8. Any failure is E_IO.
+// Read a file as utf8, dropping a leading byte-order mark so a BOM-led artifact reads like a clean
+// one. Any failure is E_IO.
 export function readText(filePath) {
   try {
-    return readFileSync(filePath, 'utf8');
+    const text = readFileSync(filePath, 'utf8');
+    return text.startsWith('\uFEFF') ? text.slice(1) : text;
   } catch (error) {
     throw ioError(`cannot read ${filePath}: ${reason(error)}`, error);
   }

@@ -13,8 +13,11 @@ export const NORMALIZE_WORDS = Object.freeze(['trim', 'trim+lower', 'number', 'n
 export const AFTER_WORDS = Object.freeze(['resets', 'keeps', 'navigates', 'unchanged']);
 
 const CODE_TOKEN = /\bE_[A-Z][A-Z0-9_]*\b/g;
+// A proof token names how a criterion is proven, not what it refuses: an E_ code inside one (a test
+// title mentioning a code) never makes the requirement refuse a value.
+const PROOF_SPAN = /\(\s*(?:check|observable):\s*[^)]*\)/g;
 const NORMALIZE_EXACT = /^exact:\s*\S/i;
-const AFTER_VALUE = /^(resets|keeps|navigates|unchanged)(?:\s+\S.*)?$/i;
+const AFTER_VALUE = /^(?:(?:resets|keeps|navigates|unchanged)(?:\s+\S.*)?|defaults\s+(?!to\s*$)(?:to\s+)?\S.*)$/i;
 const REFUSALS_NONE = /^(?:none|-|\u2014|n\/a)$/i;
 
 export function stripTicks(value) {
@@ -218,7 +221,7 @@ function validateTable(table, file, info, findings, ctx) {
           'BOUNDARY_UNSTATED',
           file,
           row.line,
-          `after "${after}" is not resets, keeps, navigates or unchanged (optionally with its target)`,
+          `after "${after}" is not resets, keeps, navigates or unchanged (optionally with its target), or defaults to <value>`,
         ));
       }
     }
@@ -290,7 +293,10 @@ export function checkBoundaries({ blocks = [], file = 'intent.md', contracts = n
       continue;
     }
     const criteria = Array.isArray(block.criteria) ? block.criteria : [];
-    const hasInput = criteria.some((criterion) => codesIn(criterion?.text).length > 0);
+    const hasInput = criteria.some((criterion) => {
+      const body = String(criterion?.text ?? '').replace(PROOF_SPAN, '');
+      return codesIn(body).length > 0;
+    });
     const tables = tablesIn(block.lines).filter(isBoundaryTable);
     if (hasInput && tables.length === 0) {
       const label = block.id === undefined || block.id === null ? '' : ` ${block.id}`;

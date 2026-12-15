@@ -124,6 +124,17 @@ test('after takes only the closed vocabulary, optionally with its target', () =>
   assert.match(findings[0].message, /after "deletes the row" is not/);
 });
 
+test('after accepts defaults to <value> and defaults <value> beside the four words', () => {
+  for (const after of ['defaults to normal', 'defaults normal']) {
+    const table = VALID_TABLE.map((line) => line.replace('resets to normal', after));
+    assert.deepEqual(boundaryFindings(intentWith(table)), []);
+  }
+  const bare = VALID_TABLE.map((line) => line.replace('resets to normal', 'defaults to'));
+  const findings = boundaryFindings(intentWith(bare));
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /after "defaults to" is not/);
+});
+
 test('every refusal must exist in the owning contract Errors table', () => {
   const bad = VALID_TABLE.map((line) => line.replace('E_INVALID_PRIORITY', 'E_GHOST'));
   const findings = boundaryFindings(intentWith(bad));
@@ -209,6 +220,47 @@ test('CONTRACT_ERROR_NO_CRITERION reports nothing without contracts and starts a
     .filter((finding) => finding.code === 'CONTRACT_ERROR_NO_CRITERION');
   assert.equal(lone.length, 2);
   assert.ok(lone.every((finding) => finding.line === null));
+});
+
+test('an E_ code only inside a proof token does not require a boundaries table', () => {
+  const text = [
+    '## Scope',
+    '',
+    'Tasks are parsed.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing else.',
+    '',
+    '### Requirement 1: Parse tasks',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN an item is invalid THEN THE TOOL SHALL reject it (check: test/tasks.test.js > parseTasks rejects invalid items with E_IO_ITEM).',
+    '2. WHEN the result is shown THEN THE TOOL SHALL render it (observable: dialog shows E_IO_ITEM).',
+  ].join('\n');
+  assert.deepEqual(boundaryFindings(text), []);
+});
+
+test('an E_ code in the criterion body still requires a boundaries table', () => {
+  const text = [
+    '## Scope',
+    '',
+    'One value is validated.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing else.',
+    '',
+    '### Requirement 1: Validate the priority',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the priority is invalid THEN THE TOOL SHALL print E_INVALID_PRIORITY (check: cmd: npm test).',
+  ].join('\n');
+  const findings = boundaryFindings(text);
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /carries no boundaries table/);
 });
 
 test('a table without all four boundary columns is not a boundaries table', () => {

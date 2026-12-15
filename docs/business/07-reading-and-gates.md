@@ -77,6 +77,28 @@ finding, never a step of the loop. The author writes every block and then runs o
 
 A whole-specification run (one target) takes that specification's `.run.json` lock and announces each
 stage before it blocks; a subset run, a gate and a project-wide run take no lock and write nothing.
+Every artifact is read as UTF-8 with a leading BOM stripped, so a BOM-led file is judged like a clean
+one. In the `prose` check a slash token is path-shaped only when its last segment carries a known
+extension, it contains a backslash, it starts with `./`, `../` or `~/`, it has three or more segments,
+or the tree holds that path; a two-word pair such as `disabled/enabled` is prose (write
+`enabled or disabled`). Numbered acceptance items under `## Acceptance` or `#### Acceptance Criteria`
+are never algorithm prose; only numbered procedure steps outside acceptance headings fire
+`ALGORITHM_IN_PROSE`. A `(bound: <path>::<symbol>)` for a path declared in the plan's `Outputs:` is
+valid while the file does not exist yet; once it exists the module's exports are checked. A contract
+with no error condition keeps `## Errors` with one `none` row, `| none | no error condition; always
+succeeds | 0 |`. A test-title fragment matches an escaped quote (`item\'s` matches `item's`). An `E_`
+code appearing only inside a `(check: ...)` or `(observable: ...)` proof does not require a boundaries
+table, while one in the criterion body does (`BOUNDARY_UNSTATED`), and every `E_` code a criterion
+names must appear in a contract's `## Errors` table with its order and exit. In `architecture.md`
+the `## Contracts` section names `contracts/<domain>.md` relative to the specification directory; the
+`specs/<slug>/contracts/<domain>.md` spelling is accepted and normalized, while `(bound: <path>)`
+paths are repository-root paths. A pipe in a source-clause table cell is written `\|`, inside or
+outside backticks; clause matching removes trailing punctuation before quotes and strips only a
+matching surrounding quote/backtick pair, so a sentence ending in inline code (``default `normal`.``)
+keeps its closing backtick. Heavy acceptance criteria under `#### Acceptance Criteria` are numbered
+list items (`1. ...`, `2. ...`); their ids (`1.1`, `1.2`) are derived, never written as a prefix, and
+source-clause answers use them. Task path lines (`Files:`, `Outputs:`, `Inputs:`, `Modifies:`) accept
+backticked paths (preferred) or a bare comma-separated list, with `none` meaning an empty list.
 
 ## 7.3 The merge gate
 
@@ -94,7 +116,7 @@ flowchart TD
   SC -->|"yes"| LN{"Declared light while the diff raises a trigger?"}
   LN -->|"yes"| F3["KIND_UNDERSTATED: critical"]
   LN -->|"no"| PR{"Every proof reference resolves?"}
-  PR -->|"no"| F5["PROOF_REF_UNRESOLVED: critical"]
+  PR -->|"no"| F5["PROOF_REF_UNRESOLVED / INTENT_CHECK_FILE_MISSING / INTENT_CHECK_TEST_MISSING / INTENT_CHECK_UNNAMED: critical"]
   PR -->|"yes"| PASS["The specification may merge"]
   F1 --> EXIT["Exit 1"]
   F2 --> EXIT
@@ -108,7 +130,8 @@ reports but the working tree no longer holds is a deletion, and a deletion is on
 light declaration cannot survive. Unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown
 criterion id, a cycle, a missing file or a missing fragment — and the direct criterion codes for a
 missing file, fragment or unnamed check) are critical at the gate regardless of `evidence: optional`;
-a bare criterion id in a criterion or cell resolves recursively through that criterion's own proof. The gate cannot be combined with `--all`.
+a bare or comma-separated criterion id (`(check: 2.1)`, `(check: 2.2, 2.4)`) in a criterion or cell
+resolves recursively through each named criterion's own proof. The gate cannot be combined with `--all`.
 
 ## 7.4 Exit codes
 

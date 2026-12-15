@@ -33,10 +33,18 @@ The templates carry headings and placeholders only: the grammar of every artifac
 `speclevel-format`, `speclevel-author` and `speclevel-light` skills, never in a second copy inside an
 artifact.
 
+`new <slug> --source "<the request>"` records the request verbatim; when it holds quotes, commas,
+parentheses or JSON, `--source-file <path>` reads it from a file and `--source -` reads stdin, each
+stripping a leading UTF-8 BOM. Every
+artifact is read as UTF-8 with a leading BOM stripped, so a BOM-led file parses like a clean one.
+
 A light brief carries `## Boundaries` as a first-class section: one four-column table,
 `| input | normalize | refusals (in order) | after |`, for every input that may be refused (an older
-brief that keeps the table under `## Acceptance` still passes). The brief's other sections are
-`## Behaviour`, `## Acceptance`, `## Out of Scope`, `## Verification` and, for a bug, `## Diagnosis`.
+brief that keeps the table under `## Acceptance` still passes). The `after` column keeps the
+canonical words `resets`, `keeps`, `navigates` and `unchanged` (optionally with their target) and
+also accepts the equivalent `defaults to <value>` / `defaults <value>`. The brief's other sections
+are `## Behaviour`, `## Acceptance`, `## Out of Scope`, `## Verification` and, for a bug,
+`## Diagnosis`.
 
 `--only=<artifact>` accepts the fourteen artifact ids (`intent`, `architecture`, `contracts`,
 `tasks`, `graph`, `grill`, `principles`, `amendments`, `deviations`, `brief`, `kind`, `prose`,
@@ -81,7 +89,8 @@ it limits. In the light lane an answer that edits no line of the brief stops the
 `G_ANSWER_NO_EFFECT`. A light round that asked nothing is legal and writes the exact line
 `Questions: none — <reason>.` immediately after `State:`; the heavy lane's `grill.md` instead needs
 at least three answered questions, which is why `status <spec> grilled` refuses a heavy log that has
-none (`R_GRILL`).
+none (`R_GRILL`). A `**Change.**` line names the requirement, criterion or contract line it changed,
+otherwise `GRILL_CHANGE_UNLINKED`.
 
 ## 3.3 Blocks are appended by the tool, not typed into place
 
@@ -99,13 +108,23 @@ flowchart LR
   F --> RED
 ```
 
-A task block carries `Files:`, `Outputs:`, `Inputs:` and optionally `_Type`, `_Tests`,
-`_Requirements`. A path belongs in those carriers and nowhere else; a path copied into behaviour prose
-is `PROSE_PATH` at critical.
+A task block carries `Files:`, `Outputs:`, `Inputs:` and optionally `Modifies:`, `_Type`, `_Tests`,
+`_Requirements`. Path lines accept backticked paths (preferred) or the same bare comma-separated
+list, and `none` (or an empty value) declares an empty list. `_Requirements:` lists bare
+`## Acceptance` item numbers from the brief (`1, 2, 3`), never `1.1`. A path belongs in those
+carriers and nowhere else; a path copied into behaviour prose
+is `PROSE_PATH` at critical. A slash token is path-shaped only when its last segment carries a known
+extension, it contains a backslash, it starts with `./`, `../` or `~/`, it has three or more segments,
+or the tree holds that path; a two-word pair such as `disabled/enabled` is prose (write
+`enabled or disabled`). Numbered acceptance items under `## Acceptance` (light brief) or
+`#### Acceptance Criteria` (heavy intent) are never algorithm prose; only numbered procedure steps
+outside acceptance headings fire `ALGORITHM_IN_PROSE`.
 
 A light brief's `## Constitution Check` answers only the rules marked `(light)` — rules 1, 3 and 4 in
 the shipped register — as bare `- 1. pass`, `- 3. pass` and `- 4. pass` lines, changing a line to
-`waived: <reason>` only when that rule truly does not apply; a heavy plan answers every rule.
+`waived: <reason>` only when that rule truly does not apply; a heavy plan answers every rule. Each
+answer is `pass` or `waived: <reason>`; the tasks template ships the six shipped rules as
+`- 1. pass` through `- 6. pass`, and a custom register requires its own rule ids.
 
 `_Tests:` is required only by a specification whose primary artifact declares `evidence: required`;
 in the default `optional` mode the line may be omitted, and when it is present it must read `yes`,
@@ -113,10 +132,12 @@ in the default `optional` mode the line may be omitted, and when it is present i
 default, which reads as `optional`, so a specification written before the mode existed keeps passing.
 Every acceptance criterion still names its proof in one of three forms: `(check: <file> > <text>)`,
 `(check: cmd: <command>)` or `(observable: <text>)`. A criterion may name another criterion's proof
-as a bare id `(check: N.M)`, followed recursively with cycle protection; edge-matrix and boundary
-cells accept the same forms, a bare criterion id included, and every chain must end in a concrete
-check, a command or an observable. A concrete check must name an existing file whose text contains
-the fragment, except a path an open task declares in `Outputs:` (that deferral ends when the task is
+as a bare id `(check: N.M)`, or as comma-separated criterion ids in one token (`(check: 2.2, 2.4)`);
+every id is followed recursively with cycle protection, and any id that does not resolve is
+`PROOF_REF_UNRESOLVED`. Edge-matrix and boundary cells accept the same forms, bare or comma-separated
+criterion ids included, and every chain must end in a concrete check, a command or an observable. A concrete check must name an existing file whose text contains
+the fragment — an escaped quote in the test title (`item\'s`) matches the unescaped fragment (`item's`)
+— except a path an open task declares in `Outputs:` (that deferral ends when the task is
 done); `cmd:` and `observable:` are terminal. An unknown criterion id, a cycle, a missing file or a
 missing fragment is `PROOF_REF_UNRESOLVED`: a warning while authoring, and a critical in `close` and
 `check --gate` regardless of `evidence`. Under `optional` a named test file or fragment that is not
@@ -125,21 +146,49 @@ the `## Testing` and `## Seams` sections of `architecture.md` are required too. 
 any warning of either mode, so a project that wants the strict reading has one switch for the whole
 run.
 
-The heavy lane carries two structured tables beside the criteria. The `## Source Clauses` table in
+The heavy lane carries two structured tables beside the criteria. Under `#### Acceptance Criteria`,
+each criterion is a markdown numbered list item (`1. WHEN ...`, `2. ...`); the checker derives its
+id (`1.1`, `1.2`) from the requirement number and list position, so a criterion line never carries
+its id as a prefix (`1.1 WHEN ...`), and `## Source Clauses` answers use those derived ids. The
+`## Source Clauses` table in
 `intent.md` answers every sentence of the verbatim `source:` request with a criterion id, an
 `out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or a
-`grill: Q<n>` from `grill.md`; every clause is answered with the criteria that cover it, never with a
+`grill: Q<n>` from `grill.md`; in the heavy lane the answer is a criterion id (`1.1`), never a bare
+requirement number (`1`, `2`); every clause is answered with the criteria that cover it, never with a
 silent default, and an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn.
-Every requirement whose acceptance criteria mutate state carries an edge matrix
+A clause containing a pipe writes `\|` inside its table cell — inside or outside backticks — and
+resolves. Clause comparison strips trailing punctuation before quote removal and removes only a
+matching surrounding quote or backtick pair, so a sentence ending in inline code keeps its closing
+backtick (``default `normal`.``) and still matches.
+Every requirement whose acceptance criteria contain a mutating verb (`add`, `remove`, `delete`,
+`update`, `change`, `set`, `toggle`, `undo`, `redo`, `restore`, `move`, `reset`, `clear`, `filter`,
+`sort`, `create`, `write`, `save`, `select` or a form of one), including UI/control requirements and
+preserved-behaviour requirements, carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
 are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference — a concrete
-`(check: ...)`, an `(observable: ...)` or a bare criterion id resolved recursively to one; an unknown
-id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
-once, on the criterion; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at
-warn. A lean heavy specification targets roughly 1800-2200 words and a light brief at most 550: cut
-duplication, never Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or
-grill Decisions. Every error code a contract's `## Errors` table declares must be named by a
-criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the requirement section. Boundary-table rows
+`(check: ...)`, an `(observable: ...)` or a bare or comma-separated criterion id resolved recursively
+to one; an unknown id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
+once, on the criterion; an edge-matrix cell cites the criterion whose test actually exercises that
+cell; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean heavy
+specification targets roughly 1800-2200 words and a light brief at most 550: cut duplication, never
+Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or grill Decisions. Every
+error code a contract's `## Errors` table declares must be named by a criterion, or
+`CONTRACT_ERROR_NO_CRITERION` warns on the requirement section; every `E_` code a criterion names —
+including an existing code named by a preservation criterion — must appear in a contract's `## Errors`
+table with its order and exit. An `E_` code appearing only inside a `(check: ...)` or
+`(observable: ...)` proof does not require a boundaries table; one in the criterion body does,
+including an existing code named by a preservation criterion, or `BOUNDARY_UNSTATED` is reported.
+A contract with no error condition keeps `## Errors` with one `none` row, `| none | no error condition; always succeeds | 0 |`. An
+enumeration or closed-set paragraph names the values in backticks or carries `(bound: <path>)` or
+`(check: ...)` beside it, otherwise `CLAIM_UNBOUND`; a paragraph that names only values already
+anchored by a `(bound: ...)` or `(check: ...)` paragraph in the same artifact does not warn, while
+values unanchored anywhere still do. A command proof is `(check: cmd: <command>)`. A
+`(bound: <path>::<symbol>)` for a path declared in the plan's `Outputs:` is valid at authoring while
+the file does not exist yet; once the file exists its exports are checked as before. A bound path is
+relative to the repository root (`specs/<slug>/contracts/<file>.md`), while `architecture.md`'s
+`## Contracts` section names `contracts/<domain>.md` relative to the specification directory; the
+prefixed spelling `specs/<slug>/contracts/<domain>.md` is also accepted there and normalized for
+reference matching (`ARCH_UNREFERENCED_CONTRACT`, `ARCH_UNKNOWN_CONTRACT`). Boundary-table rows
 treat `omitted` and an explicit `undefined` as two inputs, and refusal precedence is stated in the
 acceptance criterion text (and/or the contract's order), not only in a boundary matrix or grill. New
 behaviour is additive: an existing exported signal, method, function or field keeps its semantics,
