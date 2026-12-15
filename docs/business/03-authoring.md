@@ -65,7 +65,10 @@ flowchart TD
 ```
 
 A round that exceeds four questions stops with `G_UNBOUNDED_ROUND`; the answer is never recorded as
-the person's own. In the light lane an answer that edits no line of the brief stops the step with
+the person's own. A recommended answer, or an `out of scope:` entry, that removes or redefines a
+behaviour a source clause names is forbidden: a question touching the source takes the inclusive
+recommendation and its `**Change.**` quotes the clause, and in an autonomous run a source obligation
+is never dropped as a default. In the light lane an answer that edits no line of the brief stops the step with
 `G_ANSWER_NO_EFFECT`. A light round that asked nothing is legal and writes the exact line
 `Questions: none — <reason>.` immediately after `State:`; the heavy lane's `grill.md` instead needs
 at least three answered questions, which is why `status <spec> grilled` refuses a heavy log that has
@@ -96,22 +99,32 @@ in the default `optional` mode the line may be omitted, and when it is present i
 `no` or `mvp`. The mode lives in the frontmatter of `intent.md` or `brief.md` and is absent by
 default, which reads as `optional`, so a specification written before the mode existed keeps passing.
 Every acceptance criterion still names its proof in one of three forms: `(check: <file> > <text>)`,
-`(check: cmd: <command>)` or `(observable: <text>)`. Under `optional` a named test file or fragment
-that is not there yet is a warning, because a later task may write it; under `required` it is a
-critical, and the `## Testing` and `## Seams` sections of `architecture.md` are required too.
-`--strict` fails on any warning of either mode, so a project that wants the strict reading has one
-switch for the whole run.
+`(check: cmd: <command>)` or `(observable: <text>)`. A criterion may name another criterion's proof
+as a bare id `(check: N.M)`, followed recursively with cycle protection; a concrete check must name
+an existing file whose text contains the fragment, except a path an open task declares in `Outputs:`
+(that deferral ends when the task is done); `cmd:` and `observable:` are terminal. An unresolved
+reference is `PROOF_REF_UNRESOLVED`: a warning while authoring, and a critical in `close` and
+`check --gate` regardless of `evidence`. Under `optional` a named test file or fragment that is not
+there yet is a warning, because a later task may write it; under `required` it is a critical, and
+the `## Testing` and `## Seams` sections of `architecture.md` are required too. `--strict` fails on
+any warning of either mode, so a project that wants the strict reading has one switch for the whole
+run.
 
 The heavy lane carries two structured tables beside the criteria. The `## Source Clauses` table in
 `intent.md` answers every sentence of the verbatim `source:` request with a criterion id, an
 `out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or a
-`grill: Q<n>` from `grill.md`; an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED`
-at warn. Every requirement whose acceptance criteria mutate state carries an edge matrix
+`grill: Q<n>` from `grill.md`; every clause is answered with the criteria that cover it, never with a
+silent default, and an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn.
+Every requirement whose acceptance criteria mutate state carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
-are `n/a` or a behaviour with a named `(check: ...)` or `(observable: ...)` proof; a missing table or
-column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's
+are `n/a` or a behaviour with a named `(check: ...)` or `(observable: ...)` proof; a bare criterion
+id is not a proof for a cell, which needs its own concrete test or observable, and a missing table
+or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's
 `## Errors` table declares must be named by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the
-requirement section. Derived state has one owning pure function or selector named in the contract,
+requirement section. Boundary-table rows treat `omitted` and an explicit `undefined` as two inputs,
+and the intent template adds a preservation criterion for existing callers when an exported contract
+changes, plus a compact `control | label | states | placement | default` table under a requirement
+that adds or changes a UI control. Derived state has one owning pure function or selector named in the contract,
 never a per-value special case and never a value computed twice.
 
 ## 3.4 Review: the semantic half
@@ -120,7 +133,10 @@ never a per-value special case and never a value computed twice.
 round in `review.md`, and `review spec --scope` copies the round's verdict, blockers, reviewer and
 date into the frontmatter; the only state the command moves is a `draft` to `grilled`. The skill runs
 `check --json` first, then one read-only pass over the whole specification — every artifact and every
-contract in one read — which judges each file and the links between them together.
+contract in one read — which judges each file and the links between them together. In the same round
+each requirement carries one trace line per proof — every criterion's `(check: <path> > <test name>)`
+and every edge-matrix or boundary-table cell marked with a check — naming the assertion that fails if
+the criterion or cell is false; a named test with no such assertion is a blocker.
 
 ```mermaid
 flowchart TD

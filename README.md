@@ -249,11 +249,19 @@ A specification is an artifact set. `intent.md` states the problem, the scope an
 requirements, each acceptance criterion naming its proof in one of three forms: the file and the
 text the file must contain, as `(check: <file> > <text>)` — a plain substring, not a parsed test
 declaration; a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
-confirms by reading or running the app, as `(observable: <text>)`. The primary artifact declares how
-strictly a test is judged, as `evidence: required` or `evidence: optional` in its frontmatter, and
-an absent field reads as `optional`, so a specification written before the mode existed keeps
-passing. Under `optional` a test file or fragment a criterion names but does not yet hold is a
-warning, because a task may write it later; under `required` it is a critical. `_Tests:` and the
+confirms by reading or running the app, as `(observable: <text>)`. A criterion may also name another
+criterion's proof as a bare id, `(check: 2.1)`, followed recursively with cycle protection. A
+concrete check must name an existing file whose text contains the fragment, except a path an open
+task declares in `Outputs:`, which waits for that task; `cmd:` and `observable:` are terminal forms.
+Every proof token in an edge-matrix or boundary cell must resolve, and a bare criterion id there is
+not a proof: the cell needs its own concrete check or observable. An unresolved proof reference is
+`PROOF_REF_UNRESOLVED`, a warn while authoring and a critical in `close` and `check --gate`
+regardless of `evidence: optional`; the direct criterion codes (`INTENT_CHECK_UNNAMED`,
+`INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`) escalate the same way. The primary artifact
+declares how strictly a test is judged, as `evidence: required` or `evidence: optional` in its
+frontmatter, and an absent field reads as `optional`, so a specification written before the mode
+existed keeps passing. Under `optional` a test file or fragment a criterion names but does not yet
+hold is a warning, because a task may write it later; under `required` it is a critical. `_Tests:` and the
 `## Testing` and `## Seams` sections are required only under `required`. `architecture.md` holds the
 components, the data model, the error model and the CLI surface, and the testing strategy when the
 mode requires it. `contracts/*.md` fix the interfaces and every
@@ -274,7 +282,14 @@ criteria mutate state carries an edge matrix
 by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns. A derived value has one owning pure function
 or selector named in the contract, never a per-value special case. The `intent.md` template and the
 requirement block ship both tables as live skeletons so the author fills the rows instead of
-inventing them.
+inventing them. The template also carries a preservation criterion for existing callers when an
+exported contract changes, and a compact `control | label | states | placement | default` table for
+a requirement that adds or changes a UI control; boundary rows treat `omitted` and an explicit
+`undefined` as two inputs. The grill skill forbids a recommendation or `out of scope:` entry that
+narrows or redefines a source clause: a question touching the source takes the inclusive
+recommendation, its `**Change.**` quotes the source clause, and an autonomous run never drops a
+source obligation as a default. The review skill adds one trace line per proof naming the assertion
+that fails if the criterion or cell is false; a named test with no such assertion is a blocker.
 
 The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
 filled rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
@@ -530,7 +545,9 @@ speclevel lane <spec>
 
 `--gate` reads `git diff --name-only <ref>` and refuses a specification whose status is neither
 `approved` nor `shipped`, that still carries blockers, whose recorded scope is narrower than its
-artifacts require (`RECORD_SCOPE_NARROW`), or whose `light` lane the diff itself raises. `lane` prints the
+artifacts require (`RECORD_SCOPE_NARROW`), whose `light` lane the diff itself raises, or whose
+proof references do not resolve (`PROOF_REF_UNRESOLVED` and the direct criterion codes, critical
+here regardless of `evidence: optional`). `lane` prints the
 declared lane, the facts behind it and the triggers that fired, and exits 0 whatever the verdict.
 
 `--strict` is the adoption switch: it makes any warning fail the run, whatever `--fail-on` says. The
@@ -554,8 +571,10 @@ check.
 A project on the heavy lane also answers every sentence of its `source:` request in a
 `## Source Clauses` table and gives every requirement whose acceptance criteria mutate state an edge
 matrix. `SOURCE_CLAUSE_UNCOVERED`, `EDGE_MATRIX_UNSTATED` and `CONTRACT_ERROR_NO_CRITERION` are
-warnings; `--strict` makes them fail the run. The `intent.md` template ships both tables as live
-skeletons.
+warnings; `--strict` makes them fail the run. `PROOF_REF_UNRESOLVED` is a warning while authoring
+and a critical in `close` and `check --gate`; the direct criterion codes that name a missing file,
+test fragment or unnamed check escalate the same way. The `intent.md` template ships both tables as
+live skeletons.
 
 ## Exit codes
 
