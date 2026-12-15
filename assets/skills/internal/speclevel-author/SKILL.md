@@ -197,6 +197,11 @@ clause with the criteria that cover it, never with a silent default. The intent 
 both tables live - `## Source Clauses` and each requirement's edge matrix - so an author fills their
 rows instead of inventing the headers.
 
+Under `#### Acceptance Criteria`, each criterion is a markdown numbered list item (`1. WHEN ...`,
+`2. ...`): the checker derives its id (`1.1`, `1.2`) from the requirement number and list position,
+so a criterion line never carries its id (`1.1`) as a prefix, and `## Source Clauses` answers use
+those derived ids.
+
 Write one edge matrix for every requirement whose acceptance criteria contain a mutating verb from the
 checker's list - `add`, `remove`, `delete`, `update`, `change`, `set`, `toggle`, `undo`, `redo`,
 `restore`, `move`, `reset`, `clear`, `filter`, `sort`, `create`, `write`, `save`, `select` and their

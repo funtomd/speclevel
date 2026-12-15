@@ -81,8 +81,10 @@ single task.
 Preflight runs once per run, before any claim, and prints one line per condition it checked - the
 path and its result, the date and its age, so the reader can tell that the check happened.
 
-- every file named in the selected task's `Files:` line exists. A missing file stops the run and
-  is reported as `D_PREFLIGHT_MISSING_FILE`; nothing is claimed on a task whose files are absent.
+- every read input of the selected task exists: the paths on its `Inputs:` line and any `Files:`
+  path it modifies. A path a task will create, listed on `Outputs:` and not yet on disk, is
+  expected not to exist yet; only read inputs must exist. A missing file stops the run and is
+  reported as `D_PREFLIGHT_MISSING_FILE`; nothing is claimed on a task whose inputs are absent.
 - a source file a task will touch has not changed since the specification's `reviewed` date. A
   changed file is a warning, `D_PREFLIGHT_STALE_SOURCE`: the review is stale, the run continues.
 - the `reviewed` date is recent. A specification older than 14 days warns,
