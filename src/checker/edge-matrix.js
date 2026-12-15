@@ -5,6 +5,7 @@
 
 import { makeFinding } from '../findings.js';
 import { stripTicks, tablesIn } from './boundaries.js';
+import { proofFinding, proofTokensIn, validateCellProofs } from './proofs.js';
 
 // Closed verb list: a requirement mutates state when one of its criteria carries one of these words
 // as a whole word, case-insensitive. Kept conservative; extend only when a fixture shows a clear miss.
@@ -33,7 +34,6 @@ export const MUTATING_VERBS = Object.freeze([
 const EDGE_COLUMNS = Object.freeze(['empty', 'exhausted', 'position', 'repeat', 'interleave', 'failure']);
 const MATRIX_COLUMNS = Object.freeze(['operation', ...EDGE_COLUMNS]);
 const NONE_CELL = /^(?:n\/a|-|\u2014)$/i;
-const PROOF = /\((?:check|observable):\s*([^)]*)\)/;
 const PROOF_REFERENCE = /\(\s*(?:check|observable):\s*[^)]*\)/g;
 const MUTATING = new RegExp(
   `(?<![\\p{L}\\p{N}_-])(?:${MUTATING_VERBS.join('|')})(?![\\p{L}\\p{N}_-])`,
@@ -57,11 +57,10 @@ function isEdgeTable(table) {
 }
 
 function hasProof(value) {
-  const match = PROOF.exec(value);
-  return match !== null && match[1].trim() !== '';
+  return proofTokensIn(value).some((token) => token.value !== '');
 }
 
-function validateTable(table, file, findings) {
+function validateTable(table, file, findings, ctx) {
   const columns = table.columns.map(normalizeColumn);
   const missing = MATRIX_COLUMNS.filter((name) => !columns.includes(name));
   if (missing.length > 0) {
@@ -99,15 +98,26 @@ function validateTable(table, file, findings) {
         continue;
       }
       const value = cell(at);
-      if (NONE_CELL.test(value) || hasProof(value)) {
+      if (NONE_CELL.test(value)) {
         continue;
       }
-      findings.push(makeFinding(
-        'EDGE_MATRIX_UNSTATED',
-        file,
-        row.line,
-        `edge "${name}" cell "${value}" is neither n/a nor carries a proof (check: ...) or (observable: ...)`,
-      ));
+      if (!hasProof(value)) {
+        findings.push(makeFinding(
+          'EDGE_MATRIX_UNSTATED',
+          file,
+          row.line,
+          `edge "${name}" cell "${value}" is neither n/a nor carries a proof (check: ...) or (observable: ...)`,
+        ));
+        continue;
+      }
+      for (const problem of validateCellProofs(value, ctx)) {
+        findings.push(proofFinding(
+          file,
+          row.line,
+          `edge "${name}" cell "${value}" ${problem}`,
+          ctx.phase,
+        ));
+      }
     }
   }
 }
@@ -116,11 +126,13 @@ function validateTable(table, file, findings) {
  * Check the edge matrices of a list of blocks (requirements of `intent.md`, or the acceptance section
  * of a brief), each `{ id, line, lines: [{ line, text }], criteria: [{ line, text }] }`. A requirement
  * whose criteria mutate state must carry an edge-matrix table; an edge table must carry all seven
- * columns, at least one row, and in every edge cell either `n/a` or a named proof. Boundary tables
+ * columns, at least one row, and in every edge cell either `n/a` or a proof token that resolves
+ * (a concrete check, a command, an observable, or a criterion id followed to one). Boundary tables
  * and other tables are ignored.
  */
-export function checkEdgeMatrix({ blocks = [], file = 'intent.md' } = {}) {
+export function checkEdgeMatrix({ blocks = [], file = 'intent.md', tree = null, tasks = null, phase = 'check', criteriaById = new Map() } = {}) {
   const findings = [];
+  const ctx = { tree, tasks, phase, criteriaById };
   for (const block of Array.isArray(blocks) ? blocks : []) {
     if (block === null || typeof block !== 'object') {
       continue;
@@ -139,7 +151,7 @@ export function checkEdgeMatrix({ blocks = [], file = 'intent.md' } = {}) {
       ));
     }
     for (const table of tables) {
-      validateTable(table, file, findings);
+      validateTable(table, file, findings, ctx);
     }
   }
   return findings;

@@ -346,6 +346,18 @@ cases("the rubric asks the two seam questions in the pass and records both answe
   assert.ok(skill.includes('TASK_UNCLEAR'));
   assert.match(skill, /make it work/);
 },
+  "the assertion-quote trace and its universal-word rule are gone": () => {
+  assert.equal(skill.includes('The assertion-quote trace'), false, 'the assertion-quote trace section is removed');
+  assert.doesNotMatch(flatten(skill), /universal word/i, 'the universal-word rule is removed');
+  assert.doesNotMatch(flatten(skill), /exact assertion from the named test/, 'the assertion-quote requirement is removed');
+},
+  "the review asks the additive-API question and the two UI questions": () => {
+  const questions = flatten(section(skill, '### API and UI questions').join('\n'));
+  assert.match(questions, /Does the diff change the semantics, order or return shape of an existing export\?/, 'the additive API question is asked');
+  assert.match(questions, /If yes, quote the source sentence that asks for it; otherwise it is a blocker/, 'a changed export needs a source sentence or is a blocker');
+  assert.match(questions, /closed label set \(`Low`, `Normal`, `High`\) is declared once as one exported\s+constant or array and imported by the component, not repeated in the template or component/, 'the label set is declared once and imported');
+  assert.match(questions, /repeated row control needs a unique accessible name \(`Priority for\s+<text>`\), not the same `aria-label` on every row/, 'each repeated row control has a unique accessible name');
+},
 });
 // The retro-register rule: the pass reads the refused decisions before it judges, a repeat of one is
 // a blocker that names the record, and the round says which register it read.

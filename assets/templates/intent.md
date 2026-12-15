@@ -15,6 +15,25 @@ updated: {{date}}
 
 <!-- a light specification has no intent. Field and table grammar lives in speclevel-format. -->
 
+<!--
+New behaviour is additive: an existing exported signal, method, function or field keeps its
+semantics, order and return shape unless the source sentence explicitly asks to change it; prefer a
+new field, method or computed (for example `orderedItems`) over redefining the existing collection.
+For each existing exported symbol the change touches, state it in the contract or architecture and
+carry one preservation criterion: existing callers keep working unchanged — cite the existing test
+that already guards it; add one regression assertion only where none exists; never a duplicate copy
+test.
+When the source names a user-visible control, add one compact table under the requirement, one row
+per control, each row naming its proof; no table is required for a UI line or cosmetic detail that
+names no control:
+
+| control | label | states | placement | default |
+| --- | --- | --- | --- | --- |
+| priority picker | Priority | disabled / enabled / error | add form, below text | normal (check: `test/add.test.js` > default priority is normal) |
+
+Only a requirement whose source names a user-visible control carries that table.
+-->
+
 # Intent: {{name}}
 
 One line: what this builds, for whom, and what exists once it ships.
@@ -29,6 +48,19 @@ One line: what this builds, for whom, and what exists once it ships.
 
 - ...
 -->
+
+<!-- Every requirement that consumes an input carries a boundaries table, one row per input. Treat
+`omitted` and an explicit `undefined` as two inputs, each with its own row stating what it does:
+
+| input | normalize | refusals (in order) | after |
+| --- | --- | --- | --- |
+| priority | exact: low / normal / high | E_INVALID_PRIORITY | resets to normal |
+| add(text, undefined) | trim | none | resets to normal |
+
+`normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is one of
+`resets`, `keeps`, `navigates`, `unchanged`, optionally followed by its target; every refusal names a
+code in the owning contract's `## Errors` table, in the order that table's `Order` column states. -->
+
 
 ## Scope
 

@@ -229,8 +229,8 @@ Nothing beyond that behaviour.
 
 #### Acceptance Criteria
 
-1. WHEN the command runs THE TOOL SHALL print the answer (check: test/demo.test.js).
-2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: test/demo.test.js).
+1. WHEN the command runs THE TOOL SHALL print the answer (check: cmd: npm test).
+2. IF the input is empty THEN THE TOOL SHALL print E_EMPTY (check: cmd: npm test).
 `;
 
 const ARCHITECTURE = `# Architecture: demo

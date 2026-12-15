@@ -462,13 +462,14 @@ export function projectDataFor(rootDir, tree = createTree(rootDir)) {
  * resolves a lane that falls back to `heavy` exactly as `check` does — every caller is correct by
  * construction rather than by remembering to pass the data.
  */
-export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, code, data }) {
+export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, code, data, phase }) {
   const { report } = checkTree({
     rootDir,
     specsDir,
     options: {
       target: spec.relative,
       specPathOf: (dir) => path.resolve(rootDir, dir),
+      ...(phase === undefined ? {} : { phase }),
       ...(data ?? projectDataFor(rootDir)),
     },
   });

@@ -121,8 +121,9 @@ exceeded the bound. Split the round, or drop the question it names, and ask agai
 
 When the source names an action a user performs - "lets an existing task's priority be changed", "the
 user chooses a view" - the recommended answer is the inclusive one: name the control (element, label,
-default, reset) and record it as a criterion. A non-goal may exclude a user-visible control only with
-a grill question that quotes the source clause.
+default, reset) and record it as a criterion. A recommendation must preserve every source clause; an
+exclusion quotes the clause it limits. A non-goal may exclude a user-visible control only with a
+grill question that quotes the source clause.
 
 ## Where the round is written
 

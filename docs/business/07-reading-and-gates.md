@@ -93,16 +93,22 @@ flowchart TD
   SC -->|"no"| F4["RECORD_SCOPE_NARROW: critical"]
   SC -->|"yes"| LN{"Declared light while the diff raises a trigger?"}
   LN -->|"yes"| F3["KIND_UNDERSTATED: critical"]
-  LN -->|"no"| PASS["The specification may merge"]
+  LN -->|"no"| PR{"Every proof reference resolves?"}
+  PR -->|"no"| F5["PROOF_REF_UNRESOLVED: critical"]
+  PR -->|"yes"| PASS["The specification may merge"]
   F1 --> EXIT["Exit 1"]
   F2 --> EXIT
   F3 --> EXIT
   F4 --> EXIT
+  F5 --> EXIT
 ```
 
 The gate does not validate the tree; it judges the specifications the diff touched. A path the diff
 reports but the working tree no longer holds is a deletion, and a deletion is one of the triggers a
-light declaration cannot survive. The gate cannot be combined with `--all`.
+light declaration cannot survive. Unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown
+criterion id, a cycle, a missing file or a missing fragment — and the direct criterion codes for a
+missing file, fragment or unnamed check) are critical at the gate regardless of `evidence: optional`;
+a bare criterion id in a criterion or cell resolves recursively through that criterion's own proof. The gate cannot be combined with `--all`.
 
 ## 7.4 Exit codes
 
@@ -118,6 +124,7 @@ finding's own level, so a project that wants the guarantees the checkers describ
 `speclevel check specs --strict` in CI. The default `evidence: optional` mode reports a named test
 file or fragment that is not there yet as a warning, and `--strict` turns that warning into a
 failure; a specification that declares `evidence: required` keeps those findings at critical.
+In the `close` and `--gate` phases unresolved proof references are critical regardless of that mode.
 Under `--gate` every finding already fails the run, so
 `--strict` adds nothing there. The code is part of the command contract: a script can tell a refusal
 from a fault without reading the message.

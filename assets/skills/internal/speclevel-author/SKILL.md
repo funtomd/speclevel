@@ -172,7 +172,8 @@ every marker inside it holds a real answer; a marker kept as a reminder is a cri
 Write the `## Source Clauses` table before the first criterion: one row per verbatim clause of
 `source:`, and every clause ends as a criterion id (`1.1`), an `out of scope: "<quote>"` whose words
 appear in the clause and are mirrored in `## Out of Scope`, or a `grill: Q<n>` from `grill.md`. A
-sentence of `source:` no row answers is `SOURCE_CLAUSE_UNCOVERED` at warn. The intent template ships
+sentence of `source:` no row answers is `SOURCE_CLAUSE_UNCOVERED` at warn. The table answers every
+clause with the criteria that cover it, never with a silent default. The intent template ships
 both tables live - `## Source Clauses` and each requirement's edge matrix - so an author fills their
 rows instead of inventing the headers.
 
@@ -233,6 +234,20 @@ A symbol, a return value or a parameter the task does not ask for is either just
 architecture by the task sentence that needs it, or listed under `Out of scope`; it is never added
 "for later". Every grill answer that changes behaviour is copied into the contract's error table or
 the acceptance criterion as well: `grill.md` records the decision and is never its only carrier.
+
+## Additive changes and user-visible controls
+
+New behaviour is additive: an existing exported signal, method, function or field keeps its semantics,
+order and return shape unless the source sentence explicitly asks to change it; prefer a new field,
+method or computed (for example `orderedItems`) over redefining the existing collection. For each
+existing exported symbol the change touches, state it in the contract or architecture and carry one
+preservation criterion: existing callers keep working unchanged — cite the existing test that
+already guards it; add one regression assertion only where none exists; never a duplicate copy test.
+
+The `control | label | states | placement | default` table is required only when the source names a
+user-visible control, not for every UI line or cosmetic detail. Refusal precedence is stated in the
+acceptance criterion text (and/or the contract's Order column), not only in a boundary matrix or
+grill log.
 
 A task states one observable behaviour, is proved by one verification run with one expected result, and
 names at most five paths across its `Files:` and `Outputs:` lines; six to eight is `TASK_TOO_WIDE` and nine

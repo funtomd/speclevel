@@ -282,11 +282,20 @@ A specification is an artifact set. `intent.md` states the problem, the scope an
 requirements, each acceptance criterion naming its proof in one of three forms: the file and the
 text the file must contain, as `(check: <file> > <text>)` — a plain substring, not a parsed test
 declaration; a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
-confirms by reading or running the app, as `(observable: <text>)`. The primary artifact declares how
-strictly a test is judged, as `evidence: required` or `evidence: optional` in its frontmatter, and
-an absent field reads as `optional`, so a specification written before the mode existed keeps
-passing. Under `optional` a test file or fragment a criterion names but does not yet hold is a
-warning, because a task may write it later; under `required` it is a critical. `_Tests:` and the
+confirms by reading or running the app, as `(observable: <text>)`. A criterion may also name another
+criterion's proof as a bare id, `(check: 2.1)`, followed recursively with cycle protection.
+Edge-matrix and boundary-table cells accept the same forms, a bare criterion id included, and every
+chain must end in a concrete check, a command or an observable. A concrete check must name an
+existing file whose text contains the fragment, except a path an open task declares in `Outputs:`,
+which waits for that task; `cmd:` and `observable:` are terminal forms. An unknown criterion id, a
+cycle, a missing file or a missing fragment is `PROOF_REF_UNRESOLVED`, a warn while authoring and a
+critical in `close` and `check --gate` regardless of `evidence: optional`; the direct criterion codes
+(`INTENT_CHECK_UNNAMED`, `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`) escalate the same
+way. The primary artifact
+declares how strictly a test is judged, as `evidence: required` or `evidence: optional` in its
+frontmatter, and an absent field reads as `optional`, so a specification written before the mode
+existed keeps passing. Under `optional` a test file or fragment a criterion names but does not yet
+hold is a warning, because a task may write it later; under `required` it is a critical. `_Tests:` and the
 `## Testing` and `## Seams` sections are required only under `required`. `architecture.md` holds the
 components, the data model, the error model and the CLI surface, and the testing strategy when the
 mode requires it. `contracts/*.md` fix the interfaces and every
@@ -307,7 +316,20 @@ criteria mutate state carries an edge matrix
 by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns. A derived value has one owning pure function
 or selector named in the contract, never a per-value special case. The `intent.md` template and the
 requirement block ship both tables as live skeletons so the author fills the rows instead of
-inventing them.
+inventing them. New behaviour is additive: an existing exported signal, method, function or field
+keeps its semantics, order and return shape unless the source sentence explicitly asks to change it;
+prefer a new field, method or computed (for example `orderedItems`) over redefining the existing
+collection. A preservation criterion says existing callers keep working unchanged, cites the
+existing test that already guards it, and adds one regression assertion only where none exists —
+never a duplicate copy test. The template carries a compact `control | label | states | placement |
+default` table only where the source names a user-visible control; boundary rows treat `omitted` and
+an explicit `undefined` as two inputs, and refusal precedence is stated in the acceptance criterion
+text (and/or the contract's order), not only in a boundary matrix or grill. A grill recommendation
+must preserve every source clause; an exclusion quotes the clause it limits. The review skill asks
+for the source quote when an existing export changes semantics, order or return shape, requires a
+closed label set to be one exported constant or array imported by the component, and requires a
+unique accessible name on repeated row controls (`Priority for <text>`, not the same `aria-label` on
+every row).
 
 The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
 filled rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
@@ -564,7 +586,9 @@ speclevel lane <spec>
 
 `--gate` reads `git diff --name-only <ref>` and refuses a specification whose status is neither
 `approved` nor `shipped`, that still carries blockers, whose recorded scope is narrower than its
-artifacts require (`RECORD_SCOPE_NARROW`), or whose `light` lane the diff itself raises. `lane` prints the
+artifacts require (`RECORD_SCOPE_NARROW`), whose `light` lane the diff itself raises, or whose
+proof references do not resolve (`PROOF_REF_UNRESOLVED` and the direct criterion codes, critical
+here regardless of `evidence: optional`). `lane` prints the
 declared lane, the facts behind it and the triggers that fired, and exits 0 whatever the verdict.
 
 `--strict` is the adoption switch: it makes any warning fail the run, whatever `--fail-on` says. The
@@ -588,8 +612,10 @@ check.
 A project on the heavy lane also answers every sentence of its `source:` request in a
 `## Source Clauses` table and gives every requirement whose acceptance criteria mutate state an edge
 matrix. `SOURCE_CLAUSE_UNCOVERED`, `EDGE_MATRIX_UNSTATED` and `CONTRACT_ERROR_NO_CRITERION` are
-warnings; `--strict` makes them fail the run. The `intent.md` template ships both tables as live
-skeletons.
+warnings; `--strict` makes them fail the run. `PROOF_REF_UNRESOLVED` is a warning while authoring
+and a critical in `close` and `check --gate`; the direct criterion codes that name a missing file,
+test fragment or unnamed check escalate the same way. The `intent.md` template ships both tables as
+live skeletons.
 
 ## Exit codes
 

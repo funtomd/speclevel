@@ -76,7 +76,8 @@ flowchart TD
 ```
 
 A round that exceeds four questions stops with `G_UNBOUNDED_ROUND`; the answer is never recorded as
-the person's own. In the light lane an answer that edits no line of the brief stops the step with
+the person's own. A recommendation must preserve every source clause; an exclusion quotes the clause
+it limits. In the light lane an answer that edits no line of the brief stops the step with
 `G_ANSWER_NO_EFFECT`. A light round that asked nothing is legal and writes the exact line
 `Questions: none — <reason>.` immediately after `State:`; the heavy lane's `grill.md` instead needs
 at least three answered questions, which is why `status <spec> grilled` refuses a heavy log that has
@@ -111,26 +112,45 @@ in the default `optional` mode the line may be omitted, and when it is present i
 `no` or `mvp`. The mode lives in the frontmatter of `intent.md` or `brief.md` and is absent by
 default, which reads as `optional`, so a specification written before the mode existed keeps passing.
 Every acceptance criterion still names its proof in one of three forms: `(check: <file> > <text>)`,
-`(check: cmd: <command>)` or `(observable: <text>)`. Under `optional` a named test file or fragment
-that is not there yet is a warning, because a later task may write it; under `required` it is a
-critical, and the `## Testing` and `## Seams` sections of `architecture.md` are required too.
-`--strict` fails on any warning of either mode, so a project that wants the strict reading has one
-switch for the whole run.
+`(check: cmd: <command>)` or `(observable: <text>)`. A criterion may name another criterion's proof
+as a bare id `(check: N.M)`, followed recursively with cycle protection; edge-matrix and boundary
+cells accept the same forms, a bare criterion id included, and every chain must end in a concrete
+check, a command or an observable. A concrete check must name an existing file whose text contains
+the fragment, except a path an open task declares in `Outputs:` (that deferral ends when the task is
+done); `cmd:` and `observable:` are terminal. An unknown criterion id, a cycle, a missing file or a
+missing fragment is `PROOF_REF_UNRESOLVED`: a warning while authoring, and a critical in `close` and
+`check --gate` regardless of `evidence`. Under `optional` a named test file or fragment that is not
+there yet is a warning, because a later task may write it; under `required` it is a critical, and
+the `## Testing` and `## Seams` sections of `architecture.md` are required too. `--strict` fails on
+any warning of either mode, so a project that wants the strict reading has one switch for the whole
+run.
 
 The heavy lane carries two structured tables beside the criteria. The `## Source Clauses` table in
 `intent.md` answers every sentence of the verbatim `source:` request with a criterion id, an
 `out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or a
-`grill: Q<n>` from `grill.md`; an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED`
-at warn. Every requirement whose acceptance criteria mutate state carries an edge matrix
+`grill: Q<n>` from `grill.md`; every clause is answered with the criteria that cover it, never with a
+silent default, and an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn.
+Every requirement whose acceptance criteria mutate state carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
-are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference
-`(check: <criterion id>)` or `(observable: <text>)` — the full test citation lives once, on the
-criterion; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean
-heavy specification targets roughly 1800-2200 words and a light brief at most 550: cut duplication,
-never Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or grill Decisions. Every error code a contract's
-`## Errors` table declares must be named by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the
-requirement section. Derived state has one owning pure function or selector named in the contract,
-never a per-value special case and never a value computed twice.
+are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference — a concrete
+`(check: ...)`, an `(observable: ...)` or a bare criterion id resolved recursively to one; an unknown
+id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
+once, on the criterion; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at
+warn. A lean heavy specification targets roughly 1800-2200 words and a light brief at most 550: cut
+duplication, never Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or
+grill Decisions. Every error code a contract's `## Errors` table declares must be named by a
+criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the requirement section. Boundary-table rows
+treat `omitted` and an explicit `undefined` as two inputs, and refusal precedence is stated in the
+acceptance criterion text (and/or the contract's order), not only in a boundary matrix or grill. New
+behaviour is additive: an existing exported signal, method, function or field keeps its semantics,
+order and return shape unless the source sentence explicitly asks to change it; prefer a new field,
+method or computed (e.g. `orderedItems`) over redefining the existing collection. A preservation
+criterion says existing callers keep working unchanged, cites the existing test that already guards
+it, and adds one regression assertion only where none exists — never a duplicate copy test. The
+intent template adds a compact `control | label | states | placement | default` table only where the
+source names a user-visible control, not for every UI line or cosmetic detail. Derived state has one
+owning pure function or selector named in the contract, never a per-value special case and never a
+value computed twice.
 
 ## 3.4 Review: the semantic half
 
@@ -139,7 +159,11 @@ round in `review.md`, and `review spec --scope` copies the round's verdict, bloc
 date into the frontmatter; the only state the command moves is a `draft` to `grilled`. The skill runs
 `check --json` first, then one read-only pass: on the heavy lane every artifact and every contract in
 one read, and on the light lane the brief, its plan, the diff against the recorded branch and the
-previous rounds, judging each file and the links between them together.
+previous rounds, judging each file and the links between them together. The review asks for the
+source quote when an existing export changes semantics, order or return shape, requires a closed
+label set to be one exported constant or array imported by the component, and requires a unique
+accessible name on repeated row controls (`Priority for <text>`, not the same `aria-label` on every
+row).
 
 ```mermaid
 flowchart TD

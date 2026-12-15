@@ -594,6 +594,7 @@ function runOne(name, context) {
         grill: files.grill ?? null,
         evidence: context.evidence,
         contracts: contractEntries,
+        phase: context.phase,
         // A criterion's test may be written by an open task, so the intent checker sees which paths
         // an open task promises in `Outputs:` and defers a file or a test it will fill in. The
         // deferral is tied to the lifecycle: a manual task can declare the path and never finish, so
@@ -1030,6 +1031,8 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     specNames: Array.isArray(opts.specNames) ? opts.specNames : null,
     // The `--strict` switch, read by the one checker with a finding to escalate (`REVIEW_SELF_CLOSED`).
     strict: opts.strict === true,
+    // The phase a proof is judged in: `check` (authoring, warning), `close` or `gate` (critical).
+    phase: opts.phase === 'close' || opts.phase === 'gate' ? opts.phase : 'check',
   };
 
   let findings;
@@ -1267,6 +1270,7 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           defaultWorkflow: opts.defaultWorkflow,
           stages: opts.stages,
           strict: opts.strict === true,
+          phase: opts.phase,
           clarifyScope: opts.clarifyScope,
         },
       });

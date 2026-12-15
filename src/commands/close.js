@@ -417,7 +417,7 @@ export async function run(name, argv, globals = {}) {
   // commission a review of a specification that still has open tasks (contracts/lifecycle.md).
   assertEveryTaskClosed(specName, tasks);
   assertEveryEvidence(spec.absolute, specName, tasks);
-  assertCheckIsGreen({ rootDir, specsDir, spec, slug: specName, command: 'close', code: 'E_CLOSE_CHECK' });
+  assertCheckIsGreen({ rootDir, specsDir, spec, slug: specName, command: 'close', code: 'E_CLOSE_CHECK', phase: 'close' });
 
   const reviewFile = path.join(spec.absolute, REVIEW_FILE);
   const reviewText = existsSync(reviewFile) ? readText(reviewFile) : '';
