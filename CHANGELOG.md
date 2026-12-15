@@ -16,26 +16,24 @@ Notable changes to speclevel, newest first. Versions follow `package.json`.
   `INTENT_CHECK_TEST_MISSING`) escalate the same way at `close` and `--gate`.
 
 ### Skills and templates
-- Grill: a recommendation or `out of scope:` entry may not narrow or redefine a source clause; a
-  question touching the source takes the inclusive recommendation, its `**Change.**` quotes the
-  clause, and autonomous runs never drop a source obligation as a default.
+- Grill: a recommendation must preserve every source clause; an exclusion quotes the clause it limits.
 - Author: the `## Source Clauses` table answers every clause with the criteria that cover it; new
   behaviour is additive — an existing exported signal, method, function or field keeps its semantics,
-  order and return shape unless the source sentence explicitly asks to change it, prefer a new
-  field, method or computed (e.g. `orderedItems`) over redefining the existing collection, and each
-  touched existing export gets a preservation criterion with its own check.
-- Review: the assertion-quote trace applies to claims with universal words (`all`, `every`, `each`,
-  `any`, `unchanged`, `still`) and cells referencing a criterion whose test was added by this change —
-  the reviewer quotes `file:line` plus the exact `expect(...)` or assert expression (a paraphrase or
-  tick is not accepted), and when the test uses one value the claim names that value or the test
-  loops over the declared set. The review also asks for the source quote if an existing export changes
-  semantics, order or return shape, requires a closed label set to be one exported constant or array
-  imported by the component (not repeated), and requires a unique accessible name on repeated row
-  controls (`Priority for <text>`, not the same `aria-label` on every row).
-- Intent template: additive API rule and a preservation criterion per touched existing export, a
-  compact UI control table (`control | label | states | placement | default`) only where the source
-  names a user-visible control, and boundary rows treating `omitted` and explicit `undefined` as two
-  inputs.
+  order and return shape unless the source sentence explicitly asks to change it; prefer a new field,
+  method or computed (e.g. `orderedItems`) over redefining the existing collection. A preservation
+  criterion says existing callers keep working unchanged, cites the existing test that already
+  guards it, and adds one regression assertion only where none exists — never a duplicate copy test.
+  The intent template carries a compact `control | label | states | placement | default` table only
+  where the source names a user-visible control, and boundary rows treating `omitted` and explicit
+  `undefined` as two inputs; refusal precedence is stated in the acceptance criterion text (and/or
+  the contract's order), not only in a boundary matrix or grill.
+- Review: asks for the source quote when an existing export changes semantics, order or return shape,
+  requires a closed label set to be one exported constant or array imported by the component (not
+  repeated), and requires a unique accessible name on repeated row controls (`Priority for <text>`,
+  not the same `aria-label` on every row).
+
+The wider quality experiment (per-cell concrete test mandate, assertion-quote trace, universal-claim
+rule) was measured and not merged: two independent blind panels did not rank it above 0.3.0.
 
 ## 0.3.0 — 2026-12-14
 
