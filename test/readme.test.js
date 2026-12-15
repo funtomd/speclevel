@@ -552,3 +552,31 @@ test('the comparison section states its provenance and avoids promise language',
   assert.ok(!/\bwe are\b/i.test(text), 'the comparison section makes a cross-run "we are" claim');
   assert.equal((text.match(/guarantee/gi) ?? []).length, 1, 'the comparison section uses "guarantee" outside the caveat');
 });
+
+// Task 11 of flow-harness: the flow adapter is documented in the README and linked from the index.
+cases("the README names the flow command, its configuration, logs and unchanged manual path (+2)", {
+  "the README documents the flow command form, flags and configuration keys": () => {
+    const text = flat(section('The flow command'));
+    assert.ok(text.includes('speclevel flow <slug>'), 'the README omits the flow command form');
+    for (const flag of ['--source', '--source-file', '--source -', '--kind', '--branch', '--orchestration', '--specs-dir']) {
+      assert.ok(text.includes(flag), `the README omits the flow flag ${flag}`);
+    }
+    assert.ok(text.includes('.speclevel/orchestration.json'), 'the README omits the orchestration configuration file');
+    for (const key of ['roles.author', 'resumeCommand', '{session}', 'maxAttempts', 'warnings']) {
+      assert.ok(text.includes(key), `the README omits the flow configuration key ${key}`);
+    }
+  },
+  "the README names the flow logs, close boundary and unchanged manual path": () => {
+    const text = flat(section('The flow command'));
+    assert.ok(text.includes('.speclevel/runs/<runId>.jsonl'), 'the README omits the flow event log path');
+    assert.match(text, /never calls `ship`/, 'the README does not state the close boundary');
+    assert.match(text, /manual path[^.]*is unchanged/, 'the README does not say the manual path is unchanged');
+  },
+  "the business index links the flow page": () => {
+    assert.match(
+      BUSINESS_INDEX,
+      /\| \[11-flow\.md\]\(11-flow\.md\) \|[^|]*flow/,
+      'the business index has no flow page row',
+    );
+  },
+});
