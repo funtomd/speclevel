@@ -329,7 +329,13 @@ After every block and before `review`, run a pre-review closure audit that answe
 rubric's defect classes: closed-set cross references between contracts and code (`guards`,
 `check ids`, `events`, `statuses`), a no-op promise against a side-effecting statement, task
 ownership of every new parser, field or entity, code-fact citations, and stale references after
-edits. An open finding is fixed in the block that owns it, and `check --all` is run again. A grill
+edits. A second closure audit asks six further questions before review is called: read each Fact
+Register `path:line` citation and verify the cited line says what the fact claims; check every JSON
+key set names all keys and binds to its owning object or array; check every input placeholder
+states its resolution rule; check every CLI behaviour claim cites the deciding code or test line;
+check every new verb-table row names its neighbour position and every row field; and check task
+requirement references and acceptance criteria cover each other both ways. An open finding is
+fixed in the block that owns it, and `check --all` is run again. A grill
 decision lives in the criterion or contract it changes as well as in `grill.md`, never only in the
 log; an audit finding that a decision is missing from the normative artifact is fixed in its owning
 block.

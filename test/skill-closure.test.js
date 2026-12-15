@@ -88,6 +88,32 @@ test('closure audit: closed sets, no-op conflict, ownership, citations and stale
   assert.match(flatAuthor, /fixed in the block that owns it/);
 });
 
+test('second closure audit: six additional pre-review audit questions in the author skill', () => {
+  assert.match(flatAuthor, /A second closure audit asks six further questions before review is called/);
+  assert.match(flatAuthor, /read each Fact Register `path:line` citation and verify the cited line says what the fact claims/i);
+  assert.match(flatAuthor, /check every JSON key set names all keys and binds to its owning object or array/i);
+  assert.match(flatAuthor, /check every input placeholder states its resolution rule/i);
+  assert.match(flatAuthor, /check every CLI behaviour claim cites the deciding code or test line/i);
+  assert.match(flatAuthor, /check every new verb-table row names its neighbour position and every row field/i);
+  assert.match(flatAuthor, /check task requirement references and acceptance criteria cover each other both ways/i);
+});
+
+test('resolution and key sets: open input resolution rules and JSON key sets are grilled decisions', () => {
+  assert.match(flatGrill, /When the source leaves an input resolution rule or an exact JSON key set open/);
+  assert.match(flatGrill, /the grill asks it and records it as a decision before the text is written/);
+  assert.match(flatGrill, /the answer is copied into the criterion or contract/);
+  assert.match(flatGrill, /no rule is invented by the author/);
+});
+
+test('review unchanged: the second closure audit keeps review as the independent protective gate', () => {
+  assert.ok(review.includes('## The four read-only clauses'), 'the review read-only clauses remain');
+  assert.match(review, /The skill edits no specification file; it may only append to `review\.md`/);
+  assert.match(flatAuthor, /`review` remains an independent read-only protective gate/);
+  assert.match(flatAuthor, /the author never self-approves, never waives a finding/);
+  assert.match(flatAuthor, /adds no second review step or review loop/);
+  assert.match(flatAuthor, /An open finding is fixed in the block that owns it, and `check --all` is run again/);
+});
+
 test('review unchanged: the independent read-only protective gate and its verdict grammar', () => {
   assert.ok(review.includes('## The four read-only clauses'), 'the review read-only clauses remain');
   assert.match(review, /may not edit any artifact/i, 'the review never edits an artifact');
