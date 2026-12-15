@@ -344,6 +344,58 @@ test('a direct criterion check warns while authoring and is critical in close an
   }
 });
 
+test('a fragment with an apostrophe matches an escaped quote in the test file', () => {
+  const tree = createMemoryTree({
+    'test/priority.test.js': "it('setPriority changes a known item\\'s priority', () => {});\n",
+  });
+  const directText = (fragment) => [
+    '---',
+    'status: grilled',
+    'updated: 2026-12-07',
+    'revision: 1',
+    '---',
+    '',
+    '# Intent: demo',
+    '',
+    '## Scope',
+    '',
+    'One visible behaviour.',
+    '',
+    '## Non-Goals',
+    '',
+    'Nothing.',
+    '',
+    '### Requirement 1: A visible answer',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    `1. WHEN the command runs THE TOOL SHALL print the answer (check: test/priority.test.js > ${fragment}).`,
+  ].join('\n');
+
+  const matched = checkIntent({
+    text: directText("setPriority changes a known item's priority"),
+    tree,
+    evidence: 'optional',
+  }).filter((finding) => finding.code === 'INTENT_CHECK_TEST_MISSING');
+  assert.deepEqual(matched, []);
+
+  const missing = checkIntent({
+    text: directText('setPriority clears the priority'),
+    tree,
+    evidence: 'optional',
+  }).filter((finding) => finding.code === 'INTENT_CHECK_TEST_MISSING');
+  assert.equal(missing.length, 1);
+  assert.match(missing[0].message, /does not contain/);
+
+  const cell = edgeIntent("(check: test/priority.test.js > setPriority changes a known item's priority)");
+  assert.deepEqual(proofs(checkIntent({ text: cell, tree })), []);
+
+  const cellMissing = edgeIntent('(check: test/priority.test.js > setPriority clears the priority)');
+  const cellFindings = proofs(checkIntent({ text: cellMissing, tree }));
+  assert.equal(cellFindings.length, 1);
+  assert.match(cellFindings[0].message, /does not contain/);
+});
+
 test('checkGate reports unresolved direct criterion checks as critical', () => {
   const intent = (check) => [
     '---',

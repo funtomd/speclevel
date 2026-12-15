@@ -92,6 +92,21 @@ export function deferredByOpenTask(file, tasks) {
   });
 }
 
+// A test title written with an escaped quote (`it('the item\'s flag', ...)`) holds a backslash the
+// criterion fragment does not. Match the raw content first, then the content with a backslash
+// before a quote unescaped.
+const ESCAPED_QUOTE = /\\(['"`])/g;
+
+export function fragmentInContent(content, fragment) {
+  if (typeof content !== 'string' || typeof fragment !== 'string') {
+    return false;
+  }
+  if (content.includes(fragment)) {
+    return true;
+  }
+  return content.replace(ESCAPED_QUOTE, '$1').includes(fragment);
+}
+
 function canRead(tree) {
   return tree !== null && tree !== undefined
     && typeof tree.exists === 'function' && typeof tree.read === 'function';
@@ -118,7 +133,7 @@ function resolveConcrete(target, tree, tasks) {
   } catch {
     content = null;
   }
-  if (typeof content !== 'string' || !content.includes(target.test)) {
+  if (!fragmentInContent(content, target.test)) {
     return { ok: false, reason: `names text "${target.test}" that ${target.file} does not contain` };
   }
   return { ok: true };

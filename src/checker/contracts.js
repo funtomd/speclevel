@@ -49,8 +49,8 @@ export function parseSections(text) {
   }));
 }
 
-// Split one Markdown table row into trimmed cells. A pipe escaped as `\|` and a
-// pipe inside a backtick code span are cell content, not column separators.
+// Split one Markdown table row into trimmed cells. A pipe escaped as `\|` (even inside a backtick
+// code span) and a raw pipe inside a backtick code span are cell content, not column separators.
 export function splitRow(line) {
   const text = String(line).trim();
   const cells = [];
@@ -58,7 +58,7 @@ export function splitRow(line) {
   let inCode = false;
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index];
-    if (!inCode && char === '\\' && text[index + 1] === '|') {
+    if (char === '\\' && text[index + 1] === '|') {
       cell += '|';
       index += 1;
       continue;
