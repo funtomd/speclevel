@@ -94,6 +94,13 @@ choices and the wrong one would change the work: a scope boundary, an interface,
 non-goal. A question whose answer is recoverable by reading one more line is a reading defect, not a
 question.
 
+Code facts are looked up before they are asked: use a codebase indexing tool when such a tool or index
+is available, and when no index or tool is present use the fallback of direct file:line reads, tests
+or CLI help, citing the source. Every claim is a checked fact with a citation and nothing is
+invented; a fact that cannot be verified is asked of the owner or marked unknown with a reason, never
+guessed. A new-behaviour answer is copied into the criterion or contract it changes as well as into
+the log: the decision lives in the normative artifact and never only in `grill.md`.
+
 ## The bound
 
 A round asks at most four questions, and every question carries a recommended answer.

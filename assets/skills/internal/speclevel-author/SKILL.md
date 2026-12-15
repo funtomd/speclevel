@@ -313,6 +313,30 @@ disagrees with the counted one is `DERIVED_MISMATCH` at critical, naming the fil
 stated number and the counted number. A subset with no single source of truth is referenced and never
 counted.
 
+## Facts, no invention and the closure audit
+
+Facts and targeted codebase context come from a codebase indexing tool when such a tool or index is
+available; when no index or tool is present, use the fallback of direct file:line reads, tests or CLI
+help, and cite the source.
+
+Every claim is a checked fact with a citation, and nothing is invented: new behaviour comes from the
+grilling decisions, and anything unverifiable is asked of the owner or marked unknown with a reason,
+never guessed. A new heavy specification carries a `## Fact Register` section in `intent.md`: a
+two-column table with header `| fact | source |`, where every row carries one source form -
+`path:line`, `cmd: <command>`, `grill: Q<n>` or `unknown: <reason>`.
+
+After every block and before `review`, run a pre-review closure audit that answers the review
+rubric's defect classes: closed-set cross references between contracts and code (`guards`,
+`check ids`, `events`, `statuses`), a no-op promise against a side-effecting statement, task
+ownership of every new parser, field or entity, code-fact citations, and stale references after
+edits. An open finding is fixed in the block that owns it, and `check --all` is run again. A grill
+decision lives in the criterion or contract it changes as well as in `grill.md`, never only in the
+log; an audit finding that a decision is missing from the normative artifact is fixed in its owning
+block.
+
+`review` remains an independent read-only protective gate: the author never self-approves, never
+waives a finding, and adds no second review step or review loop.
+
 ## A worked loop
 
 The library's one loop is `new`, author every block, `check --all`, `review` (the agent writes the
