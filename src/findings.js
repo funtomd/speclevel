@@ -291,6 +291,14 @@ const ERROR_TABLE = [
   // From the quality-boost branch, appended last: a proof token that names an unknown criterion, a
   // cycle, a missing test file or a missing fragment. Warn in authoring, critical in close and gate.
   ['PROOF_REF_UNRESOLVED', 'warn'],
+  // From specs/authoring-closure/contracts/closure.md "## Errors": the six closure rows, in that
+  // table's order, appended last because that contract is the newest table the catalogue unions.
+  ['FACT_CITATION_UNRESOLVED', 'critical'],
+  ['CLOSED_SET_BINDING_MISMATCH', 'critical'],
+  ['CLOSED_SET_UNCHECKED', 'warn'],
+  ['STALE_CRITERION_REFERENCE', 'critical'],
+  ['CONTRACT_SYMBOL_UNOWNED', 'critical'],
+  ['NOOP_SIDE_EFFECT_CONFLICT', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(

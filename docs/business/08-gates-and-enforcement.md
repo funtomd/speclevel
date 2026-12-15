@@ -171,3 +171,14 @@ the end-to-end suite.
 - A command for an amendment's `approved`/`rejected` status, so `amend apply`'s precondition is not
   written by hand.
 - A command for closing a manual `[M]` task, so `close`'s `[x]` requirement does not need an editor.
+
+## 8.7 Closure findings and the Fact Register opt-in
+
+A new heavy specification carries a `## Fact Register` table in `intent.md` whose rows name one of
+four source shapes: `path:line`, `cmd: <command>`, `grill: Q<n>` or `unknown: <reason>`. The closure
+checks are opt-in: a specification whose `intent.md` has no `## Fact Register` heading receives no
+closure finding, an older specification without the section stays silent, and the review skill and
+its verdict grammar are unchanged. When the heading is present the mechanical closure check reports
+six findings: `FACT_CITATION_UNRESOLVED` at critical, `CLOSED_SET_BINDING_MISMATCH` at critical,
+`CLOSED_SET_UNCHECKED` at warn, `STALE_CRITERION_REFERENCE` at critical, `CONTRACT_SYMBOL_UNOWNED`
+at critical and `NOOP_SIDE_EFFECT_CONFLICT` at critical. A review blocker is authoring defect of the closure audit, recorded with its finding class in the next measurement; see [authoring-closure-bench.md](../authoring-closure-bench.md).

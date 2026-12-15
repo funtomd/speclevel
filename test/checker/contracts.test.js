@@ -251,3 +251,16 @@ test('parseInterfaceSymbols reads a markdown table first column beside a fence',
     { name: 'save', line: 9 },
   ]);
 });
+
+test('parseInterfaceSymbols skips grammar-shape table rows with angle-bracket placeholders', () => {
+  const text = [
+    '## Interface',
+    '',
+    '| shape | meaning |',
+    '| --- | --- |',
+    '| `cmd: <command>` | a non-empty command |',
+    '| `grill: Q<n>` | a question |',
+    '| `save(state)` | a real declaration |',
+  ].join('\n');
+  assert.deepEqual(parseInterfaceSymbols(text), [{ name: 'save', line: 7 }]);
+});

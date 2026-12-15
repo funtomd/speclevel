@@ -193,6 +193,14 @@ const PENDING = {
   // package ships six filled defaults, so no fixture tree can be "the shipped template with a slot" and
   // no fixture produces the code; a project's own slot is `PRINCIPLE_PLACEHOLDER`, which has one.
   PRINCIPLE_TEMPLATE_UNFILLED: 0,
+  // The six closure codes are proven by the payload-based audit test under test/fixtures/closure/
+  // (test/closure-audit.test.js), not by a corpus fixture directory with expected.json.
+  FACT_CITATION_UNRESOLVED: 0,
+  CLOSED_SET_BINDING_MISMATCH: 0,
+  CLOSED_SET_UNCHECKED: 0,
+  STALE_CRITERION_REFERENCE: 0,
+  CONTRACT_SYMBOL_UNOWNED: 0,
+  NOOP_SIDE_EFFECT_CONFLICT: 0,
 };
 
 function producedCodes() {

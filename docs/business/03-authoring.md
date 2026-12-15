@@ -261,3 +261,34 @@ specification that is neither `approved` nor already `in-progress`.
 - The start gate is separate: `start` runs the in-process `check` and refuses on a critical finding.
   See [08-gates-and-enforcement.md](08-gates-and-enforcement.md) for every lock, its code and the
   pattern the two widely used spec-driven kits follow.
+
+## 3.7 Authoring closure: code facts, the Fact Register and the pre-review audit
+
+Before `review` is called, authoring closes every question the review would otherwise find. Codebase
+facts and targeted context come from a codebase indexing tool when one is available; when no index
+or tool is present, the fallback is direct `file:line` reads, tests or CLI help, and every claim
+carries its citation. Nothing is invented: an unchecked claim is asked of the owner or marked
+unknown, and every claim is a checked fact with a citation.
+
+A new heavy specification carries one `## Fact Register` table under that heading in `intent.md`,
+with the two-column header `| fact | source |`, where every row names one of four source shapes:
+
+| shape | meaning |
+| --- | --- |
+| `path:line` | an existing repository file and a 1-based line inside it |
+| `cmd: <command>` | a non-empty command whose observed output the author judges |
+| `grill: Q<n>` | a question in `grill.md` that exists and has a non-empty, non-placeholder answer |
+| `unknown: <reason>` | an explicitly unverified fact with a non-empty reason, never a guess |
+
+Before `review`, the pre-review closure audit answers the defect classes the review rubric would
+otherwise raise: closed-set cross references between contracts and code (`guards`, `check ids`,
+`events`, `statuses`), a no-op promise against a side-effecting statement, task ownership of new
+parsers, fields and entities, code-fact citations, and stale references after edits. A review blocker is authoring defect of the closure audit, recorded with its finding class in the next measurement; `review` stays an independent read-only protective gate and is never weakened or given tolerance for blockers.
+
+The deterministic closure checks guard the mechanical classes on a specification that carries a Fact
+Register and report six findings: `FACT_CITATION_UNRESOLVED` (critical),
+`CLOSED_SET_BINDING_MISMATCH` (critical), `CLOSED_SET_UNCHECKED` (warn),
+`STALE_CRITERION_REFERENCE` (critical), `CONTRACT_SYMBOL_UNOWNED` (critical) and
+`NOOP_SIDE_EFFECT_CONFLICT` (critical). The pre-registered measurement of the next fresh
+specification, with its measurement fields and recorded baselines, is in
+[authoring-closure-bench.md](../authoring-closure-bench.md).

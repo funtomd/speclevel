@@ -47,6 +47,8 @@ import { checkSeams } from './seams.js';
 import { checkContracts } from './contracts.js';
 import { checkTasks } from './tasks.js';
 import { checkClarifyMarkers, checkGrill } from './grill.js';
+import { checkFacts, checkClosure } from './closure.js';
+import { criteriaMapFrom } from './proofs.js';
 import { checkReview } from './review.js';
 import { checkStages } from './stages.js';
 import { checkRecord } from './record.js';
@@ -78,6 +80,8 @@ export const CHECK_ORDER = Object.freeze([
   'blockedby',
   'deps',
   'grill',
+  'facts',
+  'closure',
   'review',
   'principles',
   'derived',
@@ -134,6 +138,8 @@ export const LANE_CHECKS = Object.freeze({
     'blockedby',
     'deps',
     'grill',
+    'facts',
+    'closure',
     'review',
     'principles',
     'derived',
@@ -647,6 +653,23 @@ function runOne(name, context) {
       return checkSpecDeps({ text: files.tasks ?? '', file: 'tasks.md', spec: dir, tree });
     case 'grill':
       return checkGrill({ text: files.grill });
+    case 'facts':
+      return checkFacts({ text: files.intent, file: 'intent.md', tree, grill: files.grill ?? null });
+    case 'closure': {
+      const parsedIntent = parseRequirements(files.intent ?? '');
+      return checkClosure({
+        files: {
+          intent: files.intent,
+          architecture: files.architecture,
+          tasks: files.tasks,
+          grill: files.grill,
+        },
+        tree,
+        criteria: criteriaMapFrom(parsedIntent.requirements),
+        tasks: taskSet,
+        contracts: contractEntries,
+      });
+    }
     case 'review':
       // The ledger's own grammar and the scope the recorded round claims. Both judge the review, so
       // the one checker entry carries them: a specification with no recorded scope reports nothing
