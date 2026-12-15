@@ -34,9 +34,11 @@ A task is one worker's unit of work and proof. `[M]` marks manual work; `Modifie
 
 ## Constitution Check
 
-- 1. waived:
-- 2. waived:
-- 3. waived:
-- 4. waived:
-- 5. waived:
-- 6. waived:
+<!-- Answer every rule in `principles.md` with `pass` or `waived: <reason>`; the shipped six start as pass, and a custom register still requires its own ids. -->
+
+- 1. pass
+- 2. pass
+- 3. pass
+- 4. pass
+- 5. pass
+- 6. pass

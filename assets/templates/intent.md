@@ -59,7 +59,12 @@ One line: what this builds, for whom, and what exists once it ships.
 
 `normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is one of
 `resets`, `keeps`, `navigates`, `unchanged`, optionally followed by its target; every refusal names a
-code in the owning contract's `## Errors` table, in the order that table's `Order` column states. -->
+code in the owning contract's `## Errors` table, in the order that table's `Order` column states.
+
+A command proof reads `(check: cmd: <command>)`. An enumeration or closed set names the values in
+backticks or carries `(bound: <path>)` or `(check: <proof>)` beside it. An edge-matrix cell cites
+`(check: <criterion id>)` whose criterion test actually exercises that cell. A source clause that
+contains a pipe writes `\|` inside its table cell. -->
 
 
 ## Scope

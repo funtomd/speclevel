@@ -34,3 +34,5 @@ Name who calls this operation, why it is public, and what stays private behind i
 | Code | Condition | Order | Exit |
 | --- | --- | --- | --- |
 | `E_EMPTY_VALUE` | `value` is empty or missing | 1 | 2 |
+
+<!-- A contract with no error condition keeps `## Errors` with one `none` row: | none | no error condition; always succeeds | 0 | -->
