@@ -147,7 +147,7 @@ test('every shipped row is the contract\'s row, field by field', {
   }
 });
 
-cases("every row carries the shape the dispatch and --help read (+2)", {
+cases("every row carries the shape the dispatch and --help read (+3)", {
   "every row carries the shape the dispatch and --help read": () => {
   for (const row of verbRows()) {
     assert.equal(typeof row.verb, 'string', 'verb');
