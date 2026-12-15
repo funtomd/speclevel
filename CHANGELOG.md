@@ -2,7 +2,26 @@
 
 Notable changes to speclevel, newest first. Versions follow `package.json`.
 
-## Unreleased
+## 0.4.0 - 2026-12-15
+
+The deterministic orchestration core, resolvable proof references and zero first-pass fix rounds.
+
+### Orchestration (`speclevel run`)
+- New `run` verb drives the ready tasks of one specification sequentially through a configured
+  runner adapter; it never calls a model, never dispatches in parallel (`concurrency` is validated
+  as `1`) and leaves task markers and bookkeeping to `claim` and `done`.
+- Per-machine configuration in `.speclevel/orchestration.json` (`version: 1`, ignored by `init`
+  together with `.speclevel/runs/`): `isolation` (`workspace`/`task`/`worktree`), `roles.worker`
+  (`manual` or `command` argv without a shell, optional `model`/`agent`/`effort` variables, `env`,
+  `timeoutSec`, `attempts`, `preflight`, `readOnly`), optional `roles.reviewer`, `verify` and
+  `humanGate`; validation failures are `E_CONFIG` with exit 2.
+- Runner contract: task spec, role, attempt, claim base, prompt file and result file travel through
+  `SPECLEVEL_*` environment variables and temp files, never argv; result JSON is validated and
+  `claim`/`done` own the commits; run events are written to `.speclevel/runs/*.jsonl`.
+- Evidence is derived from the task's declared write set, with `E_SCOPE_VIOLATION` for a path outside
+  it; claim/done/release take a bookkeeping lock; `plan --json` exposes `writeSet`, `conflictGroup`
+  and `parallelSafe`, treating shared/generated paths as conflicts by default.
+- Documentation in `docs/business/10-orchestration.md` and `assets/orchestration.example.json`.
 
 ### Checks
 - Proof references resolve recursively: `(check: N.M)` in a criterion and in an edge-matrix or
@@ -90,7 +109,14 @@ Notable changes to speclevel, newest first. Versions follow `package.json`.
 The wider quality experiment (per-cell concrete test mandate, assertion-quote trace, universal-claim
 rule) was measured and not merged: two independent blind panels did not rank it above 0.3.0.
 
-## 0.3.0 — 2026-12-15
+### Docs and tests
+- README `## How it compares` rebuilt from measured runs with per-table provenance (zero/boost
+  six-type re-run, v3r blind panel and gate, light-lane snapshots) and neutral facts, no promises.
+- `test/docs.test.js` audits fenced `speclevel` commands and flags against the shipped verb table and
+  all Mermaid diagrams for known codes and commands; the execution preflight and gate-reading
+  diagrams were corrected to match the code.
+
+## 0.3.0 - 2026-12-15
 
 The step-model and verification release: the flow closed the measured holes of 0.2.0 (round count,
 weight, lost context in the bundle) and added one-pass review discipline and a human gate at
