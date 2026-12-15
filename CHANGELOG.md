@@ -5,26 +5,37 @@ Notable changes to speclevel, newest first. Versions follow `package.json`.
 ## Unreleased
 
 ### Checks
-- Proof references resolve: a criterion may chain to another criterion's proof by bare id `(check:
-  N.M)` with cycle protection; a concrete check must name an existing file containing the fragment
-  (open-task `Outputs:` deferral still applies); `cmd:` and `observable:` are terminal.
-- In edge-matrix and boundary cells a bare criterion id is not a proof; the cell needs its own
-  concrete check or observable.
-- New `PROOF_REF_UNRESOLVED` (warn in authoring `check`, critical in `close` and `check --gate`
-  regardless of `evidence: optional`); the direct criterion codes (`INTENT_CHECK_UNNAMED`,
-  `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`) escalate the same way at `close` and
-  `--gate`.
+- Proof references resolve recursively: `(check: N.M)` in a criterion and in an edge-matrix or
+  boundary-table cell is allowed and follows criterion N.M's own concrete `(check: <path> > <fragment>)`,
+  `(check: cmd: ...)` or `(observable: ...)` with cycle protection; a concrete check must name an
+  existing file containing the fragment (open-task `Outputs:` deferral still applies); `cmd:` and
+  `observable:` are terminal.
+- New `PROOF_REF_UNRESOLVED` for an unknown criterion id, a cycle, a missing file or a missing
+  fragment (warn in authoring `check`, critical in `close` and `check --gate` regardless of `evidence:
+  optional`); the direct criterion codes (`INTENT_CHECK_UNNAMED`, `INTENT_CHECK_FILE_MISSING`,
+  `INTENT_CHECK_TEST_MISSING`) escalate the same way at `close` and `--gate`.
 
 ### Skills and templates
 - Grill: a recommendation or `out of scope:` entry may not narrow or redefine a source clause; a
   question touching the source takes the inclusive recommendation, its `**Change.**` quotes the
   clause, and autonomous runs never drop a source obligation as a default.
-- Author: the `## Source Clauses` table answers every clause with the criteria that cover it.
-- Review: one trace line per proof naming the assertion that fails if a criterion or cell is false;
-  a named test with no such assertion is a blocker.
-- Intent template: a preservation criterion for existing callers, a compact UI control table
-  (`control | label | states | placement | default`) for requirements adding or changing a control,
-  and boundary rows treating `omitted` and explicit `undefined` as two inputs.
+- Author: the `## Source Clauses` table answers every clause with the criteria that cover it; new
+  behaviour is additive — an existing exported signal, method, function or field keeps its semantics,
+  order and return shape unless the source sentence explicitly asks to change it, prefer a new
+  field, method or computed (e.g. `orderedItems`) over redefining the existing collection, and each
+  touched existing export gets a preservation criterion with its own check.
+- Review: the assertion-quote trace applies to claims with universal words (`all`, `every`, `each`,
+  `any`, `unchanged`, `still`) and cells referencing a criterion whose test was added by this change —
+  the reviewer quotes `file:line` plus the exact `expect(...)` or assert expression (a paraphrase or
+  tick is not accepted), and when the test uses one value the claim names that value or the test
+  loops over the declared set. The review also asks for the source quote if an existing export changes
+  semantics, order or return shape, requires a closed label set to be one exported constant or array
+  imported by the component (not repeated), and requires a unique accessible name on repeated row
+  controls (`Priority for <text>`, not the same `aria-label` on every row).
+- Intent template: additive API rule and a preservation criterion per touched existing export, a
+  compact UI control table (`control | label | states | placement | default`) only where the source
+  names a user-visible control, and boundary rows treating `omitted` and explicit `undefined` as two
+  inputs.
 
 ## 0.3.0 — 2026-12-14
 

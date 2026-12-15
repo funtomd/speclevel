@@ -104,9 +104,10 @@ flowchart TD
 
 The gate does not validate the tree; it judges the specifications the diff touched. A path the diff
 reports but the working tree no longer holds is a deletion, and a deletion is one of the triggers a
-light declaration cannot survive. Unresolved proof references (`PROOF_REF_UNRESOLVED` and the direct
-criterion codes for a missing file, fragment or unnamed check) are critical at the gate regardless
-of `evidence: optional`. The gate cannot be combined with `--all`.
+light declaration cannot survive. Unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown
+criterion id, a cycle, a missing file or a missing fragment — and the direct criterion codes for a
+missing file, fragment or unnamed check) are critical at the gate regardless of `evidence: optional`;
+a bare criterion id in a criterion or cell resolves recursively through that criterion's own proof. The gate cannot be combined with `--all`.
 
 ## 7.4 Exit codes
 

@@ -100,10 +100,12 @@ in the default `optional` mode the line may be omitted, and when it is present i
 default, which reads as `optional`, so a specification written before the mode existed keeps passing.
 Every acceptance criterion still names its proof in one of three forms: `(check: <file> > <text>)`,
 `(check: cmd: <command>)` or `(observable: <text>)`. A criterion may name another criterion's proof
-as a bare id `(check: N.M)`, followed recursively with cycle protection; a concrete check must name
-an existing file whose text contains the fragment, except a path an open task declares in `Outputs:`
-(that deferral ends when the task is done); `cmd:` and `observable:` are terminal. An unresolved
-reference is `PROOF_REF_UNRESOLVED`: a warning while authoring, and a critical in `close` and
+as a bare id `(check: N.M)`, followed recursively with cycle protection; edge-matrix and boundary
+cells accept the same forms, a bare criterion id included, and every chain must end in a concrete
+check, a command or an observable. A concrete check must name an existing file whose text contains
+the fragment, except a path an open task declares in `Outputs:` (that deferral ends when the task is
+done); `cmd:` and `observable:` are terminal. An unknown criterion id, a cycle, a missing file or a
+missing fragment is `PROOF_REF_UNRESOLVED`: a warning while authoring, and a critical in `close` and
 `check --gate` regardless of `evidence`. Under `optional` a named test file or fragment that is not
 there yet is a warning, because a later task may write it; under `required` it is a critical, and
 the `## Testing` and `## Seams` sections of `architecture.md` are required too. `--strict` fails on
@@ -117,14 +119,18 @@ The heavy lane carries two structured tables beside the criteria. The `## Source
 silent default, and an unanswered sentence or an invalid row is `SOURCE_CLAUSE_UNCOVERED` at warn.
 Every requirement whose acceptance criteria mutate state carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
-are `n/a` or a behaviour with a named `(check: ...)` or `(observable: ...)` proof; a bare criterion
-id is not a proof for a cell, which needs its own concrete test or observable, and a missing table
-or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. Every error code a contract's
-`## Errors` table declares must be named by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the
-requirement section. Boundary-table rows treat `omitted` and an explicit `undefined` as two inputs,
-and the intent template adds a preservation criterion for existing callers when an exported contract
-changes, plus a compact `control | label | states | placement | default` table under a requirement
-that adds or changes a UI control. Derived state has one owning pure function or selector named in the contract,
+are `n/a` or a behaviour with a named proof — a concrete `(check: ...)`, an `(observable: ...)` or a
+bare criterion id resolved recursively to one; an unknown id, cycle, missing file or missing fragment
+is `PROOF_REF_UNRESOLVED`, and a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED`
+at warn. Every error code a contract's `## Errors` table declares must be named by a criterion, or
+`CONTRACT_ERROR_NO_CRITERION` warns on the requirement section. Boundary-table rows treat `omitted`
+and an explicit `undefined` as two inputs. New behaviour is additive: an existing exported signal,
+method, function or field keeps its semantics, order and return shape unless the source sentence
+explicitly asks to change it; prefer a new field, method or computed (e.g. `orderedItems`) over
+redefining the existing collection, and each touched existing export gets a preservation criterion
+with its own check. The intent template adds a compact `control | label | states | placement |
+default` table only where the source names a user-visible control, not for every UI line or cosmetic
+detail. Derived state has one owning pure function or selector named in the contract,
 never a per-value special case and never a value computed twice.
 
 ## 3.4 Review: the semantic half
@@ -133,10 +139,15 @@ never a per-value special case and never a value computed twice.
 round in `review.md`, and `review spec --scope` copies the round's verdict, blockers, reviewer and
 date into the frontmatter; the only state the command moves is a `draft` to `grilled`. The skill runs
 `check --json` first, then one read-only pass over the whole specification — every artifact and every
-contract in one read — which judges each file and the links between them together. In the same round
-each requirement carries one trace line per proof — every criterion's `(check: <path> > <test name>)`
-and every edge-matrix or boundary-table cell marked with a check — naming the assertion that fails if
-the criterion or cell is false; a named test with no such assertion is a blocker.
+contract in one read — which judges each file and the links between them together. The assertion-quote
+trace covers each claim with a universal word (`all`, `every`, `each`, `any`, `unchanged`, `still`) and
+each cell referencing a criterion whose test was added by this change: the reviewer quotes `file:line`
+plus the exact `expect(...)` or assert expression, a paraphrase or tick is not accepted, and a
+single-value test must be named by the claim or loop over the declared set. The review also asks for
+the source quote when an existing export changes semantics, order or return shape, requires a closed
+label set to be one exported constant or array imported by the component, and requires a unique
+accessible name on repeated row controls (`Priority for <text>`, not the same `aria-label` on every
+row).
 
 ```mermaid
 flowchart TD
