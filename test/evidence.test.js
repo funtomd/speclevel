@@ -10,7 +10,7 @@ import { CliError } from '../src/exit.js';
 
 const CLAIMED_AT = '2026-12-07T09:15:00.000Z';
 const DONE_AT = '2026-12-07T10:40:00.000Z';
-const FIELDS = ['task', 'owner', 'claimedAt', 'claimCommit', 'doneAt', 'files', 'attempts'];
+const FIELDS = ['task', 'owner', 'claimedAt', 'claimCommit', 'doneAt', 'files', 'commitPaths', 'attempts'];
 
 function withSpecDir(body) {
   const specDir = mkdtempSync(path.join(tmpdir(), 'speclevel-evidence-'));
@@ -56,6 +56,7 @@ cases("read returns null when no record exists and the path is evidence/<task>.j
       claimCommit: 'abc1234',
       doneAt: null,
       files: [],
+      commitPaths: [],
       attempts: [{ owner: 'agent-4', at: CLAIMED_AT, outcome: 'claimed', reason: null }],
     };
     assert.deepEqual(written, expected);
@@ -95,6 +96,7 @@ cases("complete sets doneAt and the file list while preserving the claim (+2)", 
       claimCommit: 'abc1234',
       doneAt: DONE_AT,
       files: ['src/evidence.js', 'test/evidence.test.js'],
+      commitPaths: ['src/evidence.js', 'test/evidence.test.js'],
       attempts: [
         { owner: 'agent-4', at: CLAIMED_AT, outcome: 'claimed', reason: null },
         { owner: 'agent-4', at: DONE_AT, outcome: 'done', reason: null },
@@ -166,6 +168,8 @@ cases("read reports a truncated, incomplete or wrongly typed record and leaves i
     { ...base, doneAt: false },
     { ...base, files: 'src/evidence.js' },
     { ...base, files: [1] },
+    { ...base, commitPaths: 'src/evidence.js' },
+    { ...base, commitPaths: [1] },
   ];
   for (const record of wrong) {
     assert.equal(isValid(record), false, JSON.stringify(record));
@@ -222,6 +226,20 @@ cases("release appends the attempt the run left and keeps the newest five (+2)",
 });
 
 
+
+test('complete stores the full changed-path list beside the declared files', () => {
+  withSpecDir((specDir) => {
+    open(specDir, '14', { owner: 'agent-4', claimCommit: 'abc1234', claimedAt: CLAIMED_AT });
+    const record = complete(specDir, '14', {
+      doneAt: DONE_AT,
+      files: ['src/a.js'],
+      commitPaths: ['src/a.js', 'src/b.js'],
+    });
+    assert.deepEqual(record.files, ['src/a.js']);
+    assert.deepEqual(record.commitPaths, ['src/a.js', 'src/b.js']);
+    assert.deepEqual(read(specDir, '14').commitPaths, ['src/a.js', 'src/b.js']);
+  });
+});
 
 test('isValid accepts a history of attempts and rejects one outside the shape', () => {
   const base = { task: '14', owner: 'agent-4', claimedAt: CLAIMED_AT, claimCommit: 'abc1234', doneAt: null, files: [] };

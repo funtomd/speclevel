@@ -52,6 +52,8 @@ import {
   rewriteState,
 } from '../markers.js';
 import { assertValid } from '../schema.js';
+import { withBookkeepingLock } from '../lock.js';
+import { writeSetCovers, writeSetOf } from '../write-set.js';
 import { createTree } from '../tree.js';
 import { briefBlockedBy, lightEligible, makeBlockedBy, readAfter, readWaves } from './plan.js';
 import { readPlan } from './next.js';
@@ -388,6 +390,62 @@ function deliveredFiles(claimCommit, projectRoot, specDir) {
     ...changedSince(claimCommit, projectRoot),
     ...untrackedPaths(projectRoot),
   ].filter((file) => !bookkeeping(file) && !scaffolding.has(file));
+}
+
+// The project's own state directory is written by the tool (run history, install record), never by
+// the task, so a declared task's scope check ignores it.
+function projectBookkeeping(file) {
+  return file === '.speclevel' || file.startsWith('.speclevel/');
+}
+
+// The paths a `done` records and whether every changed path belongs to the task. A task with a
+// declared write set (`Files:`, `Outputs:`, `Modifies:`) refuses any changed path that is neither in
+// its own write set nor in another not-done task's write set (a foreign concurrent task, excluded
+// from `files` and not a refusal). A legacy task with no declared write set keeps recording every
+// changed path as its delivered files.
+function scopedDelivery({ tasks, taskNumber, changed }) {
+  const task = tasks.items.get(taskNumber);
+  const declared = writeSetOf(task);
+  if (declared.length === 0) {
+    return { files: changed, commitPaths: [...changed] };
+  }
+  const foreign = [];
+  for (const [number, other] of tasks.items) {
+    if (number === taskNumber || other.marker === 'x') {
+      continue;
+    }
+    const set = writeSetOf(other);
+    if (set.length > 0) {
+      foreign.push(set);
+    }
+  }
+  const files = [];
+  const violations = [];
+  for (const file of changed) {
+    if (projectBookkeeping(file)) {
+      continue;
+    }
+    if (writeSetCovers(declared, file)) {
+      files.push(file);
+    } else if (foreign.some((set) => writeSetCovers(set, file))) {
+      // A path another in-flight task declared; it is not this task's delivery and not a refusal.
+      continue;
+    } else {
+      violations.push(file);
+    }
+  }
+  if (violations.length > 0) {
+    const offending = [...new Set(violations)].sort();
+    throw new CliError(
+      'E_SCOPE_VIOLATION',
+      `done for task ${taskNumber} changed path(s) outside its declared write set: ${offending.join(', ')}`,
+      EXIT_FINDINGS,
+    );
+  }
+  return {
+    files: files.sort(),
+    commitPaths: [...changed].sort(),
+  };
 }
 
 // The light lane's artifact whose frontmatter declares the lane: a `brief.md` whose `kind` is
@@ -865,7 +923,12 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
     if (record === null) {
       throw new CliError('E_IO', `${repositoryPath(projectRoot, recordFile)}: there is no evidence record to complete`, 2);
     }
-    const files = relativeOnly(deliveredFiles(record.claimCommit, projectRoot, specDir));
+    const changed = relativeOnly(deliveredFiles(record.claimCommit, projectRoot, specDir));
+    const { files, commitPaths } = scopedDelivery({
+      tasks: plan.tasks,
+      taskNumber,
+      changed,
+    });
     const doneAt = isoNow();
     assertValid('evidence', {
       task: record.task,
@@ -874,6 +937,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
       claimCommit: record.claimCommit,
       doneAt,
       files,
+      commitPaths,
     });
     const nextState = nextPlanState(plan.tasks, taskNumber, 'x');
     // The last done moves the lifecycle itself: the status becomes `done` and the brief reads
@@ -885,7 +949,7 @@ function runLight(name, { spec, task, specDir, brief, projectRoot, options, json
     });
     writeAtomic(plan.file, patchLine(plan.text, found.line, { marker: 'x', owner: null }));
     writeAtomic(brief.file, briefOut.text);
-    complete(specDir, taskNumber, { doneAt, files });
+    complete(specDir, taskNumber, { doneAt, files, commitPaths });
     const commit = commitLight({
       projectRoot,
       plan,
@@ -955,6 +1019,19 @@ export async function run(name, argv, globals = {}) {
       throw usage(`'--next' takes no <task>; the plan names it, and '${named}' was given as well`);
     }
   }
+  // One cross-process lock covers the read, rewrite and commit of all three commands, so two
+  // concurrent runs never lose an update or collide on git's index.
+  return withBookkeepingLock(projectRoot, () => runLocked(name, {
+    spec,
+    named,
+    options,
+    specDir,
+    projectRoot,
+    json: globals.json === true,
+  }));
+}
+
+function runLocked(name, { spec, named, options, specDir, projectRoot, json }) {
   const task = options.next ? nextSubject(readPlan(specDir, projectRoot)) : named;
 
   const brief = lightBrief(specDir);
@@ -966,7 +1043,7 @@ export async function run(name, argv, globals = {}) {
       brief,
       projectRoot,
       options,
-      json: globals.json === true,
+      json,
     });
   }
 
@@ -997,13 +1074,13 @@ export async function run(name, argv, globals = {}) {
       owner = claimedOwner(specDir, taskNumber);
     }
     if (owner === '') {
-      owner = ownerFromHistory(projectRoot, globals.json === true);
+      owner = ownerFromHistory(projectRoot, json);
     }
     if (owner === '') {
       throw noOwner();
     }
   }
-  const base = { command: name, spec, task: taskNumber, owner, json: globals.json === true };
+  const base = { command: name, spec, task: taskNumber, owner, json };
 
   if (name === 'claim') {
     // The started rule of both lanes: a specification earlier than `in-progress` has no branch and
@@ -1023,7 +1100,7 @@ export async function run(name, argv, globals = {}) {
     if (found.marker === '~') {
       if (found.owner === owner) {
         const code = unchanged({ ...base, marker: '~' });
-        printBundle({ projectRoot, specDir, spec, taskNumber, json: globals.json === true });
+        printBundle({ projectRoot, specDir, spec, taskNumber, json });
         return code;
       }
       throw new CliError('E_TASK_CLAIMED', `task ${taskNumber} is claimed by another owner`, EXIT_FINDINGS);
@@ -1055,8 +1132,8 @@ export async function run(name, argv, globals = {}) {
       noCommit: options.noCommit,
     });
     emit({ ...base, from: ' ', to: '~', commit });
-    printAttempts(previous, globals.json === true);
-    printBundle({ projectRoot, specDir, spec, taskNumber, json: globals.json === true });
+    printAttempts(previous, json);
+    printBundle({ projectRoot, specDir, spec, taskNumber, json });
     return EXIT_OK;
   }
 
@@ -1085,7 +1162,12 @@ export async function run(name, argv, globals = {}) {
     // Everything between the claim commit and the working tree, plus untracked files, with the
     // specification's own directory left out: the work the task delivered, whether committed or not,
     // and none of the bookkeeping the claim wrote.
-    const files = relativeOnly(deliveredFiles(record.claimCommit, projectRoot, specDir));
+    const changed = relativeOnly(deliveredFiles(record.claimCommit, projectRoot, specDir));
+    const { files, commitPaths } = scopedDelivery({
+      tasks,
+      taskNumber,
+      changed,
+    });
     const doneAt = isoNow();
     assertValid('evidence', {
       task: record.task,
@@ -1094,9 +1176,10 @@ export async function run(name, argv, globals = {}) {
       claimCommit: record.claimCommit,
       doneAt,
       files,
+      commitPaths,
     });
     writeAtomic(taskFile, patchLine(text, found.line, { marker: 'x', owner: null }));
-    complete(specDir, taskNumber, { doneAt, files });
+    complete(specDir, taskNumber, { doneAt, files, commitPaths });
     const commit = commitChange({
       projectRoot,
       taskFile,

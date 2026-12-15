@@ -3,8 +3,8 @@
   "spec": "specs/speclevel-mvp",
   "waves": [{ "wave": 2, "tasks": [15, 16] }],
   "tasks": [
-    { "number": 15, "title": "Payload schemas", "wave": 2, "state": "ready", "blockedBy": [], "blockedByOpen": [] },
-    { "number": 16, "title": "review.md checker", "wave": 2, "state": "already-implemented", "blockedBy": [15], "blockedByOpen": [15] }
+    { "number": 15, "title": "Payload schemas", "wave": 2, "state": "ready", "blockedBy": [], "blockedByOpen": [], "writeSet": ["src/schema.js"], "parallelSafe": true, "conflictGroup": "15" },
+    { "number": 16, "title": "review.md checker", "wave": 2, "state": "already-implemented", "blockedBy": [15], "blockedByOpen": [15], "writeSet": ["src/checker/review.js"], "parallelSafe": true, "conflictGroup": "16" }
   ],
   "frontier": ["15"],
   "next": "15",

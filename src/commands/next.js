@@ -19,6 +19,7 @@ import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_OK } from '../exit.js';
 import { readText } from '../fs-utils.js';
 import { parseTasks } from '../markers.js';
+import { writeSetFacts } from '../write-set.js';
 import { NAME_PATTERN, holdsArtifact } from './new.js';
 import {
   briefBlockedBy, frontierOf, makeBlockedBy, openBlockers, readAfter, readWaves, stateOf,
@@ -141,10 +142,12 @@ export function readPlan(specDir, projectRoot) {
   const light = brief !== null && brief.model.kind === 'light';
   const declared = light ? briefBlockedBy(briefText, path.basename(specDir), tasks, waves) : null;
   const { waveOf, setOf } = makeBlockedBy(waves, readAfter(graph), tasks.items, declared);
+  const facts = writeSetFacts(tasks);
 
   const rows = tasks.order.map((number) => {
     const task = tasks.items.get(number);
     const blockedBy = [...setOf(number)].sort(ascending);
+    const fact = facts.get(number);
     return {
       number,
       title: task.title,
@@ -154,6 +157,9 @@ export function readPlan(specDir, projectRoot) {
       // The light lane reads its state from the marker (`open`, `claimed`, `done`), the heavy lane
       // from the dependency rule — the two vocabularies `plan` prints.
       state: light ? (MARKER_STATE[task.marker] ?? 'open') : stateOf(blockedBy, tasks.items, task.marker),
+      writeSet: fact.writeSet,
+      parallelSafe: fact.parallelSafe,
+      conflictGroup: fact.conflictGroup,
     };
   });
 
@@ -203,6 +209,12 @@ export async function run(name, argv, globals = {}) {
       title: row === null ? null : row.title,
       wave,
       blockedByOpen: blockers,
+      // The plan task's write facts, so an orchestrator can batch the next task without a second
+      // plan call. With no task ready the write set is empty, parallelSafe is vacuously true and
+      // conflictGroup is null.
+      writeSet: row === null ? [] : row.writeSet,
+      parallelSafe: row === null ? true : row.parallelSafe,
+      conflictGroup: row === null ? null : row.conflictGroup,
       skill: null,
     })}\n`);
   } else {

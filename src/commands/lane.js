@@ -104,7 +104,9 @@ function evidenceInput(tree, specDirRelative, specDirAbsolute) {
       continue;
     }
     found = true;
-    paths.push(...record.files);
+    // The full changed-path list when the record carries one; legacy records only have `files`.
+    const touched = Array.isArray(record.commitPaths) ? record.commitPaths : record.files;
+    paths.push(...touched);
   }
   return found ? { paths } : null;
 }

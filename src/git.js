@@ -5,6 +5,7 @@
 // 2 on any failure. stdout is captured; stderr is kept out of the caller's stdout.
 
 import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 
 // Minimal local error class: src/exit.js does not exist in this worktree's base,
 // so the shape is declared here and exported as `GitError` for a later wave.
@@ -58,6 +59,26 @@ export function resolveRef(ref, cwd) {
   } catch {
     return null;
   }
+}
+
+// The repository's git directory, absolute. A linked worktree's `.git` is a file pointing at the
+// real gitdir, so `git rev-parse --git-dir` is the only reliable answer; a plain checkout falls back
+// to `<cwd>/.git` when git is unavailable.
+export function gitDir(cwd) {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--git-dir'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    }).trim();
+    if (out !== '') {
+      return path.resolve(cwd, out);
+    }
+  } catch {
+    // fall back to the plain checkout layout
+  }
+  return path.join(cwd, '.git');
 }
 
 // One git config value, or '' when it is unset or git is unavailable. A read the caller treats as

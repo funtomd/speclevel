@@ -476,8 +476,10 @@ function evidenceFacts(port, specDir, readEvidence) {
       continue;
     }
     measured = true;
-    if (Array.isArray(record.files)) {
-      paths.push(...record.files.filter((file) => typeof file === 'string'));
+    // The full changed-path list when the record carries one; legacy records only have `files`.
+    const touched = Array.isArray(record.commitPaths) ? record.commitPaths : record.files;
+    if (Array.isArray(touched)) {
+      paths.push(...touched.filter((file) => typeof file === 'string'));
     }
   }
   return measured ? { paths } : null;

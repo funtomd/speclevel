@@ -103,10 +103,17 @@ function closedTaskFiles(tasks, readEvidence) {
     } catch {
       record = null;
     }
-    if (record === null || record === undefined || !Array.isArray(record.files)) {
+    if (record === null || record === undefined) {
       continue;
     }
-    for (const file of record.files) {
+    // The full changed-path list when the record carries one; legacy records only have `files`.
+    const touched = Array.isArray(record.commitPaths)
+      ? record.commitPaths
+      : (Array.isArray(record.files) ? record.files : null);
+    if (touched === null) {
+      continue;
+    }
+    for (const file of touched) {
       if (typeof file === 'string' && file.trim() !== '') {
         files.push(file);
       }

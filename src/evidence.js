@@ -24,7 +24,10 @@ export const MAX_ATTEMPTS = 5;
 export const ATTEMPT_OUTCOMES = Object.freeze(['claimed', 'released', 'done']);
 
 const FIELDS = ['task', 'owner', 'claimedAt', 'claimCommit', 'doneAt', 'files'];
-const OPTIONAL_FIELDS = ['attempts'];
+// `commitPaths` is the full changed-path list found at done, while `files` holds the delivered
+// declared paths (or every changed path for a legacy record with no declared write set). A record
+// written before the field existed still reads; `complete` always writes it.
+const OPTIONAL_FIELDS = ['commitPaths', 'attempts'];
 const ATTEMPT_FIELDS = ['owner', 'at', 'outcome'];
 
 function fault(filePath, reason) {
@@ -83,6 +86,12 @@ function shapeProblem(record) {
   if (!Array.isArray(record.files)) return 'field "files" must be an array';
   if (!record.files.every((entry) => typeof entry === 'string')) {
     return 'field "files" must hold strings';
+  }
+  if (Object.hasOwn(record, 'commitPaths')) {
+    if (!Array.isArray(record.commitPaths)) return 'field "commitPaths" must be an array';
+    if (!record.commitPaths.every((entry) => typeof entry === 'string')) {
+      return 'field "commitPaths" must hold strings';
+    }
   }
   if (Object.hasOwn(record, 'attempts')) {
     if (!Array.isArray(record.attempts)) return 'field "attempts" must be an array';
@@ -153,6 +162,7 @@ export function open(specDir, task, { owner, claimCommit, claimedAt } = {}) {
     claimCommit,
     doneAt: null,
     files: [],
+    commitPaths: [],
     attempts: grown(attemptsOf(current), {
       owner,
       at: claimedAt,
@@ -201,7 +211,7 @@ export function release(specDir, task, { at, reason } = {}) {
   return record;
 }
 
-export function complete(specDir, task, { doneAt, files } = {}) {
+export function complete(specDir, task, { doneAt, files, commitPaths } = {}) {
   const filePath = evidencePath(specDir, task);
   const current = read(specDir, task);
   if (current === null) {
@@ -217,6 +227,9 @@ export function complete(specDir, task, { doneAt, files } = {}) {
     claimCommit: current.claimCommit,
     doneAt,
     files: Array.isArray(files) ? [...files] : files,
+    commitPaths: Array.isArray(commitPaths)
+      ? [...commitPaths]
+      : (Array.isArray(files) ? [...files] : files),
     attempts: grown(attemptsOf(current), {
       owner: current.owner,
       at: doneAt,
