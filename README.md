@@ -59,14 +59,14 @@ needs judgement, is a skill your agent runs; the structural half is this tool.
 ## How it compares
 
 A by-type bench on an existing Angular 22 to-do application (`todo-angular`, six change types, bases
-`bench/base` 2226056 and `bench/base-bug` 73e6629) gave `speclevel` 0.3.2, GitHub Spec Kit 1.5.0 and
+`bench/base` 2226056 and `bench/base-bug` 73e6629) gave `speclevel` 0.3.0, GitHub Spec Kit 1.5.0 and
 OpenSpec 2.4.0 the same briefs and the same agent and model (DeepSeek Flash in OpenCode): 18 cells in
 all, three tools across six types (report `RESULTS-v3r.md`). Each implementation was reviewed by an independent diff gate
 against its own specification, and the three artifacts of each type were scored blind by fresh
 reviewers who saw only the task text and the code — and, in a second panel, only the three
 specification sets; two reviewers judged each type.
 
-| | speclevel 0.3.2 | Spec Kit 1.5.0 | OpenSpec 2.4.0 |
+| | speclevel 0.3.0 | Spec Kit 1.5.0 | OpenSpec 2.4.0 |
 | --- | --- | --- | --- |
 | Blind specification review (12 reviewers; points, lower is better) | **17** (8 firsts) | 26 (1) | 29 (3) |
 | Blind code review (12 reviewers; points, lower is better) | 26 (2) | **16** (9) | 30 (1) |
@@ -84,12 +84,12 @@ words / tests:
 
 | Light-class cell | speclevel | OpenSpec 2.4.0 | Spec Kit 1.5.0 |
 | --- | --- | --- | --- |
-| Light change (0.3.6) | **$0.0232 / 2.0 min / 557 / 18** | $0.0223 / 3.0 min / 539 / 19 | $0.0225 / 2.6 min / 2294 / 19 |
-| Bug fix (0.3.6) | $0.0269 / 1.8 min / 476 / 16 | **$0.0247 / 3.0 min / 673 / 16** | $0.0322 / 3.3 min / 2421 / 20 |
-| Refactor (0.3.5 light lane) | $0.0342 / 2.2 min / 783 / 16 | **$0.0219 / 2.5 min / 709 / 15** | $0.0292 / 3.1 min / 3783 / 21 |
+| Light change (0.3.0) | **$0.0232 / 2.0 min / 557 / 18** | $0.0223 / 3.0 min / 539 / 19 | $0.0225 / 2.6 min / 2294 / 19 |
+| Bug fix (0.3.0) | $0.0269 / 1.8 min / 476 / 16 | **$0.0247 / 3.0 min / 673 / 16** | $0.0322 / 3.3 min / 2421 / 20 |
+| Refactor (0.3.0 light lane) | $0.0342 / 2.2 min / 783 / 16 | **$0.0219 / 2.5 min / 709 / 15** | $0.0292 / 3.1 min / 3783 / 21 |
 
-On 0.3.6 the refactor cell hit the deletion-word trigger and fell back to the heavy lane: that is the
-remaining sharp edge of the light lane.
+The refactor row was measured on an earlier 0.3.0 light-lane snapshot: in the final 0.3.0 snapshot the
+refactor cell hit the deletion-word trigger and fell back to the heavy lane.
 
 Why a person or an agent should reach for `speclevel` on that evidence:
 

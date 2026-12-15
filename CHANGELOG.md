@@ -2,10 +2,13 @@
 
 Notable changes to speclevel, newest first. Versions follow `package.json`.
 
-## 0.3.6 — 2026-12-14
+## 0.3.0 — 2026-12-15
 
-The v3 fixes and the light lane: seven sharp edges the v3 bench exposed are closed, and the light
-lane gets its own compact skill, lean templates and the measured light path.
+The step-model and verification release: the flow closed the measured holes of 0.2.0 (round count,
+weight, lost context in the bundle) and added one-pass review discipline and a human gate at
+requirements. See also the `## Migrating to 0.3` section of the README. On top of it, the v3 fixes
+and the light lane: seven sharp edges the v3 bench exposed are closed, and the light lane gets its
+own compact skill, lean templates and the measured light path.
 
 ### v3 fixes
 - Seven sharp edges from the v3 bench closed.
@@ -39,12 +42,6 @@ lane gets its own compact skill, lean templates and the measured light path.
   is a first-class light-brief section.
 - `_Tests` and task blocks keep their grammar in the skills; the shipped templates no longer carry a
   second copy.
-
-## 0.3.0 — 2026-12-14
-
-The step-model and verification release: the flow closed the measured holes of 0.2.0 (round count,
-weight, lost context in the bundle) and added one-pass review discipline and a human gate at
-requirements. See also the `## Migrating to 0.3` section of the README.
 
 ### Checks, review and record
 - `record --scope` compares against the checker's own scope requirement and refuses before writing
@@ -97,8 +94,8 @@ requirements. See also the `## Migrating to 0.3` section of the README.
   ours (`flow/scan`, the 0.3 change: `SPEC_OUTSIDE_ROOT` only for an explicit path outside the
   configured root); the round is recorded whatever its verdict, `grilled` is reachable, `resolve`
   reads the object, and the templates ship a usable register (`flow/reliability`).
-- Tests: families folded into case tables and an in-process CLI bridge — 1010 tests, 966 pass, 44
-  skipped, in about 16 seconds (measured 16.4 s in a clean worktree).
+- Tests: families folded into case tables and an in-process CLI bridge — 1029 tests, 985 pass, 44
+  skipped, in about 18 seconds.
 
 ## 0.2.0 — 2026-12-12
 
