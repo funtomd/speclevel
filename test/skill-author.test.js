@@ -360,7 +360,7 @@ cases("the author skill names the first-draft fixes: Constitution, none row, cla
     assert.match(text, /In `architecture\.md` the `## Contracts` section names each file as `contracts\/<domain>\.md` relative to the specification directory, not `specs\/<slug>\/contracts\/<domain>\.md`/);
     assert.match(text, /a `\(bound: <path>\)` elsewhere is a repository-root path \(`specs\/<slug>\/contracts\/<domain>\.md`\)/);
     assert.match(text, /Every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and exit, including an existing code named by a preservation criterion/);
-    assert.match(text, /A criterion that names any `E_` code needs the boundaries table on its requirement .* one row per input .* or `BOUNDARY_UNSTATED` is reported/);
+    assert.match(text, /A criterion that names any `E_` code - including an existing code named by a preservation requirement - requires a boundaries table on that requirement \(`\| input \| normalize \| refusals \(in order\) \| after \|`\), or `BOUNDARY_UNSTATED` is reported/);
     assert.match(text, /Every requirement whose criteria change state or a control carries its edge matrix: a UI requirement that shows, opens or closes a confirmation or changes a control is not exempt, and neither is preserved behaviour/);
     assert.match(text, /Under `#### Acceptance Criteria`, each criterion is a markdown numbered list item \(`1\. WHEN \.\.\.`, `2\. \.\.\.`\): the checker derives its id \(`1\.1`, `1\.2`\) from the requirement number and list position, so a criterion line never carries its id \(`1\.1`\) as a prefix, and `## Source Clauses` answers use those derived ids/);
   },

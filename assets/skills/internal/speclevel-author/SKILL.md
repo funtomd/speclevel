@@ -156,9 +156,9 @@ elsewhere is a repository-root path (`specs/<slug>/contracts/<domain>.md`).
 
 Every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and
 exit, including an existing code named by a preservation criterion (add that existing row to the
-contract). A criterion that names any `E_` code needs the boundaries table on its requirement -
-`| input | normalize | refusals (in order) | after |`, one row per input - or `BOUNDARY_UNSTATED` is
-reported.
+contract). A criterion that names any `E_` code - including an existing code named by a preservation
+requirement - requires a boundaries table on that requirement (`| input | normalize | refusals (in order) | after |`),
+or `BOUNDARY_UNSTATED` is reported.
 
 A plan answers every rule of `principles.md` in `## Constitution Check` with `pass` or
 `waived: <reason>` per rule; the shipped six start as `pass` in the template, and a custom register
