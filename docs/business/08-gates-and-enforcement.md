@@ -63,7 +63,7 @@ changed lines, and its approval and start are judged exactly as the heavy lane's
 | task `[ ]` → `[~]` | `claim spec TASK --owner ID` | a manual task (`E_TASK_MANUAL`); an already-done task (`E_TASK_STATE`); a foreign claim (`E_TASK_CLAIMED`); a dirty task line (`E_DIRTY`); a status earlier than `in-progress` (`E_NOT_STARTED`); in the light lane, a bug brief with no failing command in its `## Diagnosis` block (`E_DIAGNOSIS_MISSING`) |
 | task `[~]` → `[x]` | `done spec TASK --owner ID` | not claimed (`E_TASK_STATE`); a foreign claim (`E_TASK_FOREIGN`); an open amendment or deviation naming the task (`E_AMEND_OPEN`, `E_DEVIATION_OPEN`) |
 | task `[~]` → `[ ]` | `release spec TASK --owner ID` | a done task (`E_TASK_STATE`); a foreign claim (`E_TASK_FOREIGN`) |
-| merge | `check --gate --base REF` | a touched specification not `approved`/`shipped` (`GATE_NOT_APPROVED`); non-zero `blockers` (`GATE_OPEN_BLOCKERS`); a light declaration the diff raises (`KIND_UNDERSTATED`); a recorded scope narrower than the artifacts require (`RECORD_SCOPE_NARROW`); unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown criterion id, a cycle, a missing file or a missing fragment, including a bare criterion id in a criterion or cell whose chain fails — and the direct criterion file, fragment and unnamed codes are critical at the gate regardless of `evidence: optional`; a resolvable bare criterion id follows that criterion's own proof) |
+| merge | `check --gate --base REF` | a touched specification not `approved`/`shipped` (`GATE_NOT_APPROVED`); non-zero `blockers` (`GATE_OPEN_BLOCKERS`); a light declaration the diff raises (`KIND_UNDERSTATED`); a recorded scope narrower than the artifacts require (`RECORD_SCOPE_NARROW`); unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown criterion id, a cycle, a missing file or a missing fragment, including a bare or comma-separated criterion id in a criterion or cell where any id's chain fails — and the direct criterion file, fragment and unnamed codes are critical at the gate regardless of `evidence: optional`; a resolvable bare or comma-separated criterion id follows each criterion's own proof) |
 
 There is no command that moves a specification backwards. A correction after approval is an edit plus
 a new round, an amendment, or a scope change; the ladder itself is one-way (`E_TRANSITION`).
@@ -79,10 +79,12 @@ checks the module's exports once it exists. A contract with no error condition k
 with one `none` row (`| none | no error condition; always succeeds | 0 |`). In `architecture.md` the
 `## Contracts` section names `contracts/<domain>.md` relative to the specification directory (the
 prefixed `specs/<slug>/contracts/<domain>.md` is accepted and normalized), while `(bound: <path>)`
-is a repository-root path; a criterion that names an `E_` code in its body needs its boundaries table
+is a repository-root path; a criterion that names any `E_` code in its body — including an existing
+code named by a preservation criterion — needs its requirement's boundaries table
 (`BOUNDARY_UNSTATED`), a code only inside a `(check: ...)` or `(observable: ...)` proof does not, and
 every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and
-exit. Task path lines (`Files:`, `Outputs:`, `Inputs:`, `Modifies:`) accept backticked paths
+exit. The boundaries table's `after` column accepts `resets`, `keeps`, `navigates` and `unchanged`
+(optionally with their target) or the equivalent `defaults to <value>` / `defaults <value>`. Task path lines (`Files:`, `Outputs:`, `Inputs:`, `Modifies:`) accept backticked paths
 (preferred) or a bare comma-separated list (`none` is empty); preflight requires each read input —
 paths on `Inputs:` and existing `Files:` the task modifies — to exist before claim, while paths a
 task will create on `Outputs:` are expected not to exist yet.

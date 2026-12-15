@@ -10,6 +10,14 @@ Notable changes to speclevel, newest first. Versions follow `package.json`.
   `(check: cmd: ...)` or `(observable: ...)` with cycle protection; a concrete check must name an
   existing file containing the fragment (open-task `Outputs:` deferral still applies); `cmd:` and
   `observable:` are terminal.
+- A proof token also accepts comma-separated criterion ids in one token: `(check: 2.2, 2.4)`; every
+  id resolves recursively with cycle protection, and any unresolved id is `PROOF_REF_UNRESOLVED`;
+  works in criteria and edge-matrix or boundary-table cells.
+- Boundary-table `after` column keeps the canonical words `resets`, `keeps`, `navigates`,
+  `unchanged` and also accepts the equivalent `defaults to <value>` / `defaults <value>`.
+- `CLAIM_UNBOUND`: an unbound paragraph that names only closed-set values already anchored by a
+  `(bound: ...)` or `(check: ...)` paragraph in the same artifact does not warn; values unanchored
+  anywhere still warn.
 - New `PROOF_REF_UNRESOLVED` for an unknown criterion id, a cycle, a missing file or a missing
   fragment (warn in authoring `check`, critical in `close` and `check --gate` regardless of `evidence:
   optional`); the direct criterion codes (`INTENT_CHECK_UNNAMED`, `INTENT_CHECK_FILE_MISSING`,
@@ -31,9 +39,11 @@ Notable changes to speclevel, newest first. Versions follow `package.json`.
   is accepted and normalized for reference matching; `(bound: <path>)` paths are repository-root
   paths.
 - `BOUNDARY_UNSTATED`: an `E_` code appearing only inside a `(check: ...)` / `(observable: ...)` proof
-  does not trigger the boundaries-table requirement; one in the criterion body does. Every `E_` code
-  a criterion names, including an existing code in a preservation criterion, must appear in a
-  contract's `## Errors` table with its order and exit.
+  does not trigger the boundaries-table requirement; one in the criterion body does. A criterion
+  naming any `E_` code, including an existing code named by a preservation requirement, requires a
+  boundaries table on that requirement (`BOUNDARY_UNSTATED`). Every `E_` code a criterion names,
+  including an existing code in a preservation criterion, must appear in a contract's `## Errors`
+  table with its order and exit.
 - Test-title fragment matching accepts an escaped quote (`item\'s` matches `item's`).
 - Task path lines (`Files:`, `Outputs:`, `Inputs:`, `Modifies:`) accept backticked paths (preferred)
   or the same bare comma-separated list; `none` (or empty) declares an empty list.
