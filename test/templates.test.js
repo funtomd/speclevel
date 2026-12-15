@@ -280,6 +280,13 @@ cases("the architecture template carries a Verification table and an optional co
   assert.match(text, /^kind: heavy$/m, 'the intent template declares the heavy lane');
   assert.match(text, /a light specification has no intent/, 'the template says which lane keeps no intent');
 },
+  "the intent template pins the preservation criterion, the UI control table and the default parameter edge": () => {
+  const text = read(path.join(TEMPLATES, 'intent.md'));
+  assert.match(text, /existing callers keep working unchanged/, 'existing callers keep their contract');
+  assert.match(text, /\| control \| label \| states \| placement \| default \|/, 'the UI control table header is spelled');
+  assert.match(text, /Only a requirement that adds or changes a control carries that table/, 'the table is opt-in per requirement');
+  assert.match(text, /`omitted` and an explicit `undefined` as two inputs/, 'omitted and undefined are separate inputs');
+},
   "the retro template carries one mechanical and one judgement finding and passes the retro check": () => {
   const text = read(path.join(TEMPLATES, 'retro.md'));
 

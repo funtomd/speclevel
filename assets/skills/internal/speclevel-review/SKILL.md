@@ -401,3 +401,11 @@ The same one pass also checks the structured tables on the heavy lane:
   special case.
 - **Error codes and public symbols.** Every error code in a contract is named by a criterion, and no
   public symbol exists beyond the task.
+
+### The per-requirement trace
+
+In the same round, each requirement carries one trace line per proof: every acceptance criterion's
+`(check: <path> > <test name>)` and every edge-matrix or boundary-table cell marked with a check, each
+followed by one sentence naming the assertion in that test that fails if the criterion or cell is
+false. The reviewer cites the assertion, never a tick; a named test with no such assertion is a
+blocker cited on the criterion's or cell's line.

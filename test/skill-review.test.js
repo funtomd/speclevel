@@ -346,6 +346,15 @@ cases("the rubric asks the two seam questions in the pass and records both answe
   assert.ok(skill.includes('TASK_UNCLEAR'));
   assert.match(skill, /make it work/);
 },
+  "each requirement carries a proof trace that cites the failing assertion": () => {
+  const trace = flatten(section(skill, '### The per-requirement trace').join('\n'));
+  assert.match(trace, /every acceptance criterion's\s+`\(check: <path> > <test name>\)`/, 'the trace lists each criterion proof');
+  assert.match(trace, /every edge-matrix or boundary-table cell marked with a check/, 'the trace lists each checked cell');
+  assert.match(trace, /assertion in that test that fails if the criterion or cell is\s+false/, 'the trace names the failing assertion');
+  assert.match(trace, /cites the assertion, never a tick/, 'a tick is not a trace');
+  assert.match(trace, /with no such assertion is a\s+blocker/, 'a missing assertion is a blocker');
+  assert.match(trace, /In the same round/, 'the trace adds no new pass or round');
+},
 });
 // The retro-register rule: the pass reads the refused decisions before it judges, a repeat of one is
 // a blocker that names the record, and the round says which register it read.
