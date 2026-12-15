@@ -285,8 +285,9 @@ cases("the architecture template carries a Verification table and an optional co
   assert.match(text, /New behaviour is additive/i, 'new behaviour is additive');
   assert.match(text, /keeps its\s+semantics, order and return shape unless the source sentence explicitly asks to change it/, 'existing exports keep their semantics, order and shape');
   assert.match(text, /`orderedItems`/, 'a new computed field is preferred over redefining a collection');
-  assert.match(text, /existing callers keep working unchanged/, 'existing callers keep their contract');
-  assert.match(text, /names\s+its values in backticks/, 'universal words name their values in backticks');
+  assert.match(text, /carry one preservation criterion: existing callers keep working unchanged — cite the existing test\s+that already guards it; add one regression assertion only where none exists; never a duplicate copy\s+test/, 'existing callers keep their contract via the existing test');
+  assert.doesNotMatch(text, /universal word/i, 'the universal-word rule is gone');
+  assert.doesNotMatch(text, /names\s+its values in backticks/, 'the backtick rule is gone');
   assert.match(text, /\| control \| label \| states \| placement \| default \|/, 'the UI control table header is spelled');
   assert.match(text, /Only a requirement whose source names a user-visible control carries that table/, 'the table is required only when the source names a control');
   assert.match(text, /no table is required for a UI line or cosmetic detail that\s+names no control/, 'cosmetic details need no control table');

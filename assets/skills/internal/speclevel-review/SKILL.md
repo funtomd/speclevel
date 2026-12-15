@@ -413,12 +413,3 @@ Three questions the pass answers in the round, each a blocker when its answer fa
   repeated literal is a blocker.
 - **Repeated row controls.** A repeated row control needs a unique accessible name (`Priority for
   <text>`), not the same `aria-label` on every row; a duplicated `aria-label` is a blocker.
-
-### The assertion-quote trace
-
-In the same round, each claim that uses a universal word - `all`, `every`, `each`, `any`,
-`unchanged`, `still` - and each cell that references a criterion whose test was added by this change
-carries the exact assertion from the named test: `file:line` plus the `expect(...)` or assert
-expression. A paraphrase or a tick is not accepted. When the test exercises only one value, the claim
-must name that value or the test must loop over the declared set; otherwise it is a blocker cited on
-the criterion's or cell's line.

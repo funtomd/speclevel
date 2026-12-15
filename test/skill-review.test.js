@@ -346,16 +346,10 @@ cases("the rubric asks the two seam questions in the pass and records both answe
   assert.ok(skill.includes('TASK_UNCLEAR'));
   assert.match(skill, /make it work/);
 },
-  "the assertion-quote trace covers universal claims and cells referencing new tests": () => {
-  const trace = flatten(section(skill, '### The assertion-quote trace').join('\n'));
-  for (const word of ['`all`', '`every`', '`each`', '`any`', '`unchanged`', '`still`']) {
-    assert.ok(trace.includes(word), `the trace names the universal word ${word}`);
-  }
-  assert.match(trace, /each cell that references a criterion whose test was added by this change/, 'newly added tests are traced');
-  assert.match(trace, /exact assertion from the named test: `file:line` plus the `expect\(\.\.\.\)` or assert\s+expression/, 'the exact assertion is quoted with file and line');
-  assert.match(trace, /A paraphrase or a tick is not accepted/, 'a paraphrase or a tick is rejected');
-  assert.match(trace, /When the test exercises only one value, the claim\s+must name that value or the test must loop over the declared set; otherwise it is a blocker/, 'a single-value test must name the value or loop');
-  assert.match(trace, /In the same round/, 'the trace adds no new pass or round');
+  "the assertion-quote trace and its universal-word rule are gone": () => {
+  assert.equal(skill.includes('The assertion-quote trace'), false, 'the assertion-quote trace section is removed');
+  assert.doesNotMatch(flatten(skill), /universal word/i, 'the universal-word rule is removed');
+  assert.doesNotMatch(flatten(skill), /exact assertion from the named test/, 'the assertion-quote requirement is removed');
 },
   "the review asks the additive-API question and the two UI questions": () => {
   const questions = flatten(section(skill, '### API and UI questions').join('\n'));

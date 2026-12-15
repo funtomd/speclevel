@@ -322,13 +322,15 @@ cases("the never list refuses to leave a block at a width that is a wave (+1)", 
 // The plan is sliced by file: two blocks writing one file cannot each be verified alone, so the shape
 // of the plan moves, never the demand that each behaviour has a block.
 
-cases("the skill states the additive API rule, control table scope and universal-word rule (+1)", {
-  "the skill states the additive API rule, control table scope and universal-word rule": () => {
+cases("the skill states the additive API rule, control table scope and refusal precedence (+1)", {
+  "the skill states the additive API rule, control table scope and refusal precedence": () => {
   const text = flatten(skill);
   assert.match(text, /New behaviour is additive: an existing exported signal, method, function or field keeps its semantics, order and return shape unless the source sentence explicitly asks to change it/, 'existing exports stay additive');
   assert.match(text, /prefer a new field,\s*method or computed \(for example `orderedItems`\) over redefining the existing collection/, 'a new field is preferred over redefining a collection');
-  assert.match(text, /For each\s+existing exported symbol the change touches, state it in the contract or architecture and carry one\s+preservation criterion with its own check/, 'each touched export gets a preservation criterion');
+  assert.match(text, /carry one\s+preservation criterion: existing callers keep working unchanged — cite the existing test that\s+already guards it; add one regression assertion only where none exists; never a duplicate copy test/, 'each touched export gets a preservation criterion citing the existing test');
   assert.match(text, /The `control \| label \| states \| placement \| default` table is required only when the source names a\s+user-visible control, not for every UI line or cosmetic detail/, 'the control table is required only for a source-named control');
-  assert.match(text, /A universal word in a criterion or\s+cell - `all`, `every`, `each`, `any`, `unchanged`, `still` - names its values in backticks so the\s+existing set rules can check it; prefer naming the exact value over `all`/, 'universal words name their values in backticks');
+  assert.match(text, /Refusal precedence is stated in the\s+acceptance criterion text \(and\/or the contract's Order column\), not only in a boundary matrix or\s+grill log/, 'refusal precedence belongs in the criterion text');
+  assert.doesNotMatch(text, /universal word/i, 'the universal-word rule is gone');
+  assert.doesNotMatch(text, /names its values in backticks/, 'the backtick rule is gone');
 },
 });
