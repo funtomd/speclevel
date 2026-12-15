@@ -223,6 +223,19 @@ architecture by the task sentence that needs it, or listed under `Out of scope`;
 "for later". Every grill answer that changes behaviour is copied into the contract's error table or
 the acceptance criterion as well: `grill.md` records the decision and is never its only carrier.
 
+## Additive changes and user-visible controls
+
+New behaviour is additive: an existing exported signal, method, function or field keeps its semantics,
+order and return shape unless the source sentence explicitly asks to change it; prefer a new field,
+method or computed (for example `orderedItems`) over redefining the existing collection. For each
+existing exported symbol the change touches, state it in the contract or architecture and carry one
+preservation criterion with its own check.
+
+The `control | label | states | placement | default` table is required only when the source names a
+user-visible control, not for every UI line or cosmetic detail. A universal word in a criterion or
+cell - `all`, `every`, `each`, `any`, `unchanged`, `still` - names its values in backticks so the
+existing set rules can check it; prefer naming the exact value over `all`.
+
 A task states one observable behaviour, is proved by one verification run with one expected result, and
 names at most five paths across its `Files:` and `Outputs:` lines; six to eight is `TASK_TOO_WIDE` and nine
 or more is `TASK_IS_A_WAVE`, and a block that wide is a wave of tasks rather than a task. A block stands

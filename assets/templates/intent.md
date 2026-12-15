@@ -47,16 +47,23 @@ operation, each edge cell either `n/a` or a short behaviour with its proof:
 | --- | --- | --- | --- | --- | --- | --- |
 | undo() | n/a | n/a | restores the middle row (check: `test/undo.test.js` > restores the middle row) | n/a | n/a | n/a |
 
-When the work changes an existing exported function, API or contract, add one acceptance criterion
-that existing callers keep working unchanged, naming its check (for the `items()` ordering class).
-When a requirement adds or changes a user-visible control, add one compact table under it, one row
-per control, each row naming its proof:
+New behaviour is additive: an existing exported signal, method, function or field keeps its
+semantics, order and return shape unless the source sentence explicitly asks to change it; prefer a
+new field, method or computed (for example `orderedItems`) over redefining the existing collection.
+For each existing exported symbol the change touches, state it in the contract or architecture and
+carry one preservation criterion with its own check (existing callers keep working unchanged).
+A universal word in a criterion or cell - `all`, `every`, `each`, `any`, `unchanged`, `still` - names
+its values in backticks so the existing set rules can check it; prefer naming the exact value over
+`all`.
+When the source names a user-visible control, add one compact table under the requirement, one row
+per control, each row naming its proof; no table is required for a UI line or cosmetic detail that
+names no control:
 
 | control | label | states | placement | default |
 | --- | --- | --- | --- | --- |
 | priority picker | Priority | disabled / enabled / error | add form, below text | normal (check: `test/add.test.js` > default priority is normal) |
 
-Only a requirement that adds or changes a control carries that table.
+Only a requirement whose source names a user-visible control carries that table.
 -->
 
 # Intent: {{name}}
