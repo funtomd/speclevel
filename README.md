@@ -250,14 +250,15 @@ requirements, each acceptance criterion naming its proof in one of three forms: 
 text the file must contain, as `(check: <file> > <text>)` — a plain substring, not a parsed test
 declaration; a command that proves it, as `(check: cmd: <command>)`; or a behaviour a reviewer
 confirms by reading or running the app, as `(observable: <text>)`. A criterion may also name another
-criterion's proof as a bare id, `(check: 2.1)`, followed recursively with cycle protection. A
-concrete check must name an existing file whose text contains the fragment, except a path an open
-task declares in `Outputs:`, which waits for that task; `cmd:` and `observable:` are terminal forms.
-Every proof token in an edge-matrix or boundary cell must resolve, and a bare criterion id there is
-not a proof: the cell needs its own concrete check or observable. An unresolved proof reference is
-`PROOF_REF_UNRESOLVED`, a warn while authoring and a critical in `close` and `check --gate`
-regardless of `evidence: optional`; the direct criterion codes (`INTENT_CHECK_UNNAMED`,
-`INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`) escalate the same way. The primary artifact
+criterion's proof as a bare id, `(check: 2.1)`, followed recursively with cycle protection.
+Edge-matrix and boundary-table cells accept the same forms, a bare criterion id included, and every
+chain must end in a concrete check, a command or an observable. A concrete check must name an
+existing file whose text contains the fragment, except a path an open task declares in `Outputs:`,
+which waits for that task; `cmd:` and `observable:` are terminal forms. An unknown criterion id, a
+cycle, a missing file or a missing fragment is `PROOF_REF_UNRESOLVED`, a warn while authoring and a
+critical in `close` and `check --gate` regardless of `evidence: optional`; the direct criterion codes
+(`INTENT_CHECK_UNNAMED`, `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`) escalate the same
+way. The primary artifact
 declares how strictly a test is judged, as `evidence: required` or `evidence: optional` in its
 frontmatter, and an absent field reads as `optional`, so a specification written before the mode
 existed keeps passing. Under `optional` a test file or fragment a criterion names but does not yet
@@ -282,14 +283,23 @@ criteria mutate state carries an edge matrix
 by a criterion, or `CONTRACT_ERROR_NO_CRITERION` warns. A derived value has one owning pure function
 or selector named in the contract, never a per-value special case. The `intent.md` template and the
 requirement block ship both tables as live skeletons so the author fills the rows instead of
-inventing them. The template also carries a preservation criterion for existing callers when an
-exported contract changes, and a compact `control | label | states | placement | default` table for
-a requirement that adds or changes a UI control; boundary rows treat `omitted` and an explicit
-`undefined` as two inputs. The grill skill forbids a recommendation or `out of scope:` entry that
-narrows or redefines a source clause: a question touching the source takes the inclusive
-recommendation, its `**Change.**` quotes the source clause, and an autonomous run never drops a
-source obligation as a default. The review skill adds one trace line per proof naming the assertion
-that fails if the criterion or cell is false; a named test with no such assertion is a blocker.
+inventing them. New behaviour is additive: an existing exported signal, method, function or field
+keeps its semantics, order and return shape unless the source sentence explicitly asks to change it;
+prefer a new field, method or computed (for example `orderedItems`) over redefining the existing
+collection, and each touched existing export gets a preservation criterion with its own check. The
+template carries a compact `control | label | states | placement | default` table only where the
+source names a user-visible control, not for every UI line or cosmetic detail; boundary rows treat
+`omitted` and an explicit `undefined` as two inputs. The grill skill forbids a recommendation or
+`out of scope:` entry that narrows or redefines a source clause: a question touching the source takes
+the inclusive recommendation, its `**Change.**` quotes the source clause, and an autonomous run never
+drops a source obligation as a default. The review skill's assertion-quote trace covers each claim
+with a universal word (`all`, `every`, `each`, `any`, `unchanged`, `still`) and each cell referencing
+a criterion whose test was added by this change: the reviewer quotes `file:line` plus the exact
+`expect(...)` or assert expression, and a paraphrase or tick is a blocker; a single-value test must be
+named by the claim or loop over the declared set. The review also asks for the source quote when an
+existing export changes semantics, order or return shape, requires a closed label set to be one
+exported constant or array imported by the component, and requires a unique accessible name on
+repeated row controls (`Priority for <text>`, not the same `aria-label` on every row).
 
 The register behind the Constitution Check lives in `principles.md`. The shipped template carries six
 filled rules — dependencies, permissions and roles, error conditions, state transitions, budgets, and
