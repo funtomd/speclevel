@@ -14,9 +14,7 @@ Target: the light loop fits in at most ten model turns from `task` or `fix` to `
 
 `speclevel task <slug>` or `speclevel fix <slug>` is a door: it opens this skill only and creates no
 directory. Create the pair first with `speclevel new <slug> --kind light --source-file <req>` (or
-`--source "<text>"`). For a bug, `fix` opens the same skill; `new --kind light` writes `type: change`
-and `author` preserves the frontmatter the tool owns, so edit the brief frontmatter line `type: change`
-to `type: bug` before `check`, then add the `## Diagnosis` block to the block file.
+`--source "<text>"`).
 
 ## The loop, in order
 
@@ -33,18 +31,22 @@ speclevel done <slug> <task>
 speclevel close <slug>                # no trailing check: close runs it
 ```
 
-`fix` opens the same brief: edit `type: change` to `type: bug` and add `## Diagnosis`.
+`fix` opens the same brief: after `new --kind light`, edit the brief frontmatter line `type: change` to
+`type: bug` before `check`, then add the `## Diagnosis` block naming the command that already fails,
+its exit code and the observed line. `check` is one pass: fix every critical in the block that owns
+it and run it once more only while a critical remains. `review` is one round. The
+human signs `requirements` in a single `stage ... --human` call, and `start` opens the work. Run
+`claim --next` per task, do the work, then `done`. `close` runs the check itself.
 
 ## Facts, no invention and closure
 
-Look facts up through a codebase indexing tool when available, otherwise by direct file:line reads,
-tests or CLI help; every claim is a checked fact with a citation and nothing is invented, and new
-behaviour comes from the grill decisions, never guessed. Ask the owner or write an inline `unknown` note in the
-brief (no `## Fact Register` section, no heavy artifact or new required section). Before `review`,
-run a closure audit: closed-set cross references between contracts and code, a no-op promise against
-a side effect, task ownership of new parsers, fields or entities, code-fact citations and stale
-references after edits; fix each in its owning block and rerun `check --all`. `review` stays an
-independent read-only protective gate.
+Facts: codebase indexing tool when available, else file:line reads, tests or CLI help; every claim is
+a checked fact with a citation; nothing is invented; new behaviour follows grill decisions, never
+guessed. Ask the owner or write an inline `unknown` note in the brief (no `## Fact Register` section,
+no heavy artifact or new required section). Before `review`, closure audit: closed-set cross
+references between contracts and code, no-op promise against a side effect, ownership of new parsers,
+fields or entities, citations, stale references after edits; fix owning block, rerun `check --all`.
+`review` stays an independent read-only protective gate.
 
 Nothing in this loop is heavy: there is no suite, no separate architecture or contract stage, and
 no stage walk beyond the single human `requirements` signature.
