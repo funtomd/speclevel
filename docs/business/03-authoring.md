@@ -292,3 +292,12 @@ Register and report six findings: `FACT_CITATION_UNRESOLVED` (critical),
 `NOOP_SIDE_EFFECT_CONFLICT` (critical). The pre-registered measurement of the next fresh
 specification, with its measurement fields and recorded baselines, is in
 [authoring-closure-bench.md](../authoring-closure-bench.md).
+
+The second-round closure audit adds six questions to the author skill's pre-review pass: verify
+each Fact Register cited line really says what the fact claims; check every JSON key set names all
+keys and binds to its owning object or array; check every input placeholder states its resolution
+rule; check every CLI behaviour claim cites the deciding code or test line; check every new
+verb-table row names its neighbour position and every row field; and check task references and
+acceptance criteria cover each other both ways. Where an input resolution rule or a JSON key set is
+still open, the grill round asks it and records it as a decision, the author copies that decision
+into the criterion or contract, and no rule is invented.

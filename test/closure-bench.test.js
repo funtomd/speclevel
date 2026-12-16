@@ -82,3 +82,53 @@ test('documentation claims: source shapes, closure codes, authoring defect sente
   assert.match(flatBench, /next fresh specification/);
   assert.match(flatBench, /placeholder: filled by the conductor after the measurement runs/);
 });
+
+const SECOND_ROUND_CODES = [
+  'FACT_CITATION_UNSUPPORTED',
+  'JSON_KEY_SET_MISMATCH',
+  'INPUT_RESOLUTION_UNSTATED',
+  'VERB_ROW_UNDERSTATED',
+  'TASK_UNKNOWN_CRITERION',
+  'COVERAGE_UNCOVERED_CRITERION',
+];
+
+test('second measurement: second-round closure docs, baseline numbers and pre-registered record', () => {
+  for (const code of SECOND_ROUND_CODES) {
+    assert.ok(gates.includes(code), `gates page names the second-round finding code ${code}`);
+  }
+
+  const auditQuestions = [
+    /verify each Fact Register cited line really says what the fact claims/,
+    /check every JSON key set names all keys and binds to its owning object or array/,
+    /check every input placeholder states its resolution rule/,
+    /check every CLI behaviour claim cites the deciding code or test line/,
+    /check every new verb-table row names its neighbour position and every row field/,
+    /check task references and acceptance criteria cover each other both ways/,
+  ];
+  for (const question of auditQuestions) {
+    assert.match(flatAuthoring, question, `authoring page names the second-round audit question ${question}`);
+  }
+  assert.match(flatAuthoring, /grill round asks it and records it as a decision/);
+  assert.match(flatAuthoring, /no rule is invented/);
+
+  assert.match(
+    flatGates,
+    /`close` judges the named specification's checked-entry critical findings plus global findings whose `file` equals or sits under the specification directory/,
+  );
+  assert.match(flatGates, /unrelated project-level global findings are ignored/);
+
+  assert.match(flatBench, /Round 1 `CHANGES REQUESTED`, Round 2 `APPROVED`/);
+  assert.match(flatBench, /review rounds \| 2:/);
+  assert.match(flatBench, /Round 1: 6 blockers/);
+  assert.match(flatBench, /Round 2: 0 blockers/);
+  assert.match(flatBench, /hard threshold is NOT met/);
+
+  const heading = /^## Second fresh specification record$/m;
+  assert.match(bench, heading, 'the bench document carries the second fresh specification record section');
+  const section = bench.split(heading)[1].split(/\n## /)[0];
+  for (const field of ['review rounds', 'blockers', 'wall-clock minutes', 'token cost', 'finding class']) {
+    assert.ok(section.includes(field), `the second record names the ${field} field`);
+  }
+  assert.match(flat(section), /the first review round is `APPROVED` with zero blockers/);
+  assert.match(section, /outcome\s*[:|]\s*(met|not met|pending)/);
+});

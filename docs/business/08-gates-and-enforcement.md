@@ -181,4 +181,10 @@ closure finding, an older specification without the section stays silent, and th
 its verdict grammar are unchanged. When the heading is present the mechanical closure check reports
 six findings: `FACT_CITATION_UNRESOLVED` at critical, `CLOSED_SET_BINDING_MISMATCH` at critical,
 `CLOSED_SET_UNCHECKED` at warn, `STALE_CRITERION_REFERENCE` at critical, `CONTRACT_SYMBOL_UNOWNED`
-at critical and `NOOP_SIDE_EFFECT_CONFLICT` at critical. A review blocker is authoring defect of the closure audit, recorded with its finding class in the next measurement; see [authoring-closure-bench.md](../authoring-closure-bench.md).
+at critical and `NOOP_SIDE_EFFECT_CONFLICT` at critical. The second-round closure check adds six
+more findings, each at critical and opt-in through the same `## Fact Register` heading:
+`FACT_CITATION_UNSUPPORTED`, `JSON_KEY_SET_MISMATCH`, `INPUT_RESOLUTION_UNSTATED`,
+`VERB_ROW_UNDERSTATED`, `TASK_UNKNOWN_CRITERION` and `COVERAGE_UNCOVERED_CRITERION`. The close
+scope rule is: `close` judges the named specification's checked-entry critical findings plus global
+findings whose `file` equals or sits under the specification directory; unrelated project-level
+global findings are ignored. A review blocker is authoring defect of the closure audit, recorded with its finding class in the next measurement; see [authoring-closure-bench.md](../authoring-closure-bench.md).
