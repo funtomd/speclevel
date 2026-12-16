@@ -53,8 +53,9 @@ and `auto` requires a non-empty `reason`; `humanGate` equal to `auto` without on
 
 ## Sessions, prompts and resume
 
-A role turn spawns one configured argv array directly, with no shell, in the project root, under a
-timeout that kills the process tree. The child writes its result JSON to the path in
+A role turn spawns one configured argv array directly, with no shell (except the opt-in Windows
+`.cmd`/`.bat` shim described below), in the project root, under a timeout that kills the process
+tree. The child writes its result JSON to the path in
 `SPECLEVEL_RESULT`; an invalid or missing result file, or a non-zero child exit, fails the
 `turn-exit` check of that turn.
 
@@ -72,7 +73,14 @@ invocations. When a retry is required and the previous result carried no `sessio
 Each stage of the lane is walked in order until its state reaches the required level. For each
 stage the author turn writes the artifacts, the CLI `check --stage <stage> <slug>` is evaluated under
 the `stage-check` guard, and a failed guard returns the findings to the same author session up to
-`flow.maxAttempts` attempts. When the human level is required:
+`flow.maxAttempts` attempts.
+
+For the **light lane**, the two author artifacts `brief.md` and `tasks.md` are written in the same
+`requirements` stage turn: the rendered stage prompt names both light artifact paths and the author
+scope covers both. The manual `new --kind light` skeleton is unchanged (it still creates the light
+template the person edits by hand on the manual path).
+
+When the human level is required:
 
 - With `humanGate.required` set to `required` (the default) the script prints the pause command
   `speclevel stage <slug> <stage> --human --note "<why>"`, logs `human_gate` with mode `required`
@@ -88,6 +96,32 @@ text gate when the status is `draft`, and the text review loop runs up to `flow.
 read-only reviewer rounds. On an `APPROVED` round with zero blockers the script runs
 `review <slug> --scope --agreed-by <reviewer>` and logs `approval_recorded`.
 
+### Reviewer crash retry
+
+A reviewer `turn-exit` failure (invalid or missing result, or non-zero child exit) that did not
+append a review round is a crash, not a rejection: the script retries the same round number with a
+fresh reviewer session up to `flow.maxAttempts` tries and logs a `guard` and a `turn_result` event
+for every attempt. Reviewer crash retries do not consume a review round. When the tries are
+exhausted the run blocks with reason `text-review:turn-exit`. An appended `CHANGES REQUESTED` round
+is not a crash retry: it is a real review result and feeds the author fix below. The task-review
+loop follows the same rule on the same round number and blocks with `task-review:turn-exit` after
+exhaustion.
+
+### Bounded author fix
+
+When a review round comes back not approved, the script first runs the full check `check --all`
+before the fix prompt and then builds the author fix prompt from the full round text, the blockers,
+the complete `check --all` findings and the specification artifact paths. The fix runs in the same
+author session; the full check `check --all` runs again after the fix and the fix repeats on
+remaining critical findings within `flow.maxAttempts` before the next review round starts.
+
+When the review round cap is reached the run blocks with the exact reason
+`text-review:not-approved:blockers=<b>:check=<c>`, where `<b>` is the last round's blocker count or
+`none` when there were no blockers, and `<c>` is `clean` when the last check-all report has no
+critical findings, `critical=<n>` for a non-negative integer `<n>` from a valid report, or
+`unknown` when the report is missing or invalid. A new invocation resumes from the on-disk markers
+and rounds with its counters at zero.
+
 ## Execution loop and the boundary at `close`
 
 When the status is `approved` the script runs `start <slug> --branch <branch>` and loops on the
@@ -99,6 +133,18 @@ residue), the same `_Verify:` command at the result commit under `after-verify`,
 under `task-check`, a fresh read-only reviewer turn under `task-review`, and `done <slug> <task>
 --owner flow-<runId> --json` under `task-done`. The script never stashes, resets, commits or cleans
 a worker's tree.
+
+**Single claim commit task base.** The task base is the single claim commit returned by `claim`
+(`claimPayload.commit`, the HEAD after the claim marker and evidence record are written). That one
+base is printed in the task review prompt as `- Base: <claim-base-sha>` (the resolved claim commit
+rendered in place of the placeholder), and the worker prompt, the commit-advance check, the task
+diff and the `review-round-appended` requirement all use it. A claim result with no valid commit or
+a missing or foreign evidence record makes `claim-recorded` false and blocks before any worker
+turn. The evidence record's pre-claim `claimCommit` (the HEAD before the claim) is not a review base.
+Task review uses the reviewer crash retry above: a `turn-exit` failure without an appended round
+retries the same round number with a fresh reviewer session up to `flow.maxAttempts`, logging
+`guard` and `turn_result` per attempt and blocking with `task-review:turn-exit` on exhaustion; an
+appended `CHANGES REQUESTED` round still returns to the same worker session.
 
 When every task is closed, the closing verify command runs under `closing-verify`, then the full
 check and `close <slug>` under the `close` guard, and the run finishes with outcome `done` and exit
@@ -149,7 +195,27 @@ result object on one line. The exit codes are `0` for `done` and `paused`, `1` f
 `2` for a usage or configuration refusal (`E_USAGE`, `E_CONFIG`, `E_FLOW_NO_SOURCE`; a dirty tree is
 `E_DIRTY` at exit 1).
 
+## Portable verify commands
+
+Specification artifacts never carry machine-dependent absolute paths. A `_Verify:` command is
+written repository-relative, for example `npm --prefix app test -- --watch=false` or a relative
+node script; the author stage prompt states this rule and forbids absolute paths in the artifacts.
+
+## Windows `.cmd`/`.bat` shim (opt-in)
+
+The flow role spawns and flow verify calls pass the runner's opt-in `windowsShim: true` option. On
+Windows, when the executable resolves to a `.cmd` or `.bat` shim (for example `npm` or `npx` via
+`PATH`/`PATHEXT`), it runs through `cmd.exe /d /s /c` with one exact Windows-quoted command line
+that preserves every argument verbatim, including spaces, quotes, `%VAR%`, `!`, `^` and `&|<>`. An
+argument containing NUL, CR or LF fails the spawn before spawning with `spawnError`. The default
+`run` path without the option, `.exe` executables and non-Windows hosts keep the shell-less spawn
+unchanged.
+
 ## Sources
 
-`specs/flow-harness/contracts/flow.md`, `specs/flow-harness/tasks.md`, `src/commands/flow.js`,
-`src/orchestration/flow-events.js`, `src/orchestration/config.js`, `docs/business/10-orchestration.md`.
+`specs/flow-harness/contracts/flow.md`, `specs/flow-harness/tasks.md`,
+`specs/flow-harness-2/contracts/flow-fixes.md`, `src/commands/flow.js`,
+`src/orchestration/flow-events.js`, `src/orchestration/config.js`,
+`src/orchestration/flow-prompts.js`, `src/orchestration/flow-authoring.js`,
+`src/orchestration/flow-execution.js`, `src/orchestration/runner.js`,
+`docs/business/10-orchestration.md`.
