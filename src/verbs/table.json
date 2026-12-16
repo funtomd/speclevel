@@ -531,6 +531,21 @@
       "flags": ["--source", "--source-file", "--kind", "--branch", "--orchestration", "--specs-dir"],
       "module": "./commands/flow.js",
       "door": null
+    },
+    {
+      "verb": "exec",
+      "command": "exec",
+      "aliases": [],
+      "argument": "subcommand, slug, optional scope, run id and reopen list",
+      "preconditions": "the specification exists and the orchestration configuration validates; no active exec run unless resuming its run id",
+      "artifact": "the versioned status JSON, an append-only exec event log, the changed-files graph, and the final implementation review artifact",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "exec <start|status|resume|cancel|fix-tasks> <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>] [--reopen <tasks>] [--orchestration <path>] [--specs-dir <path>]",
+      "summary": "Run a specification or part of it autonomously with deterministic guards and one final review",
+      "flags": ["--scope", "--run-id", "--reopen", "--orchestration", "--specs-dir"],
+      "module": "./commands/exec.js",
+      "door": null
     }
   ]
 }

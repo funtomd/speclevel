@@ -36,6 +36,7 @@
     "update",
     "retro",
     "run",
-    "flow"
+    "flow",
+    "exec"
   ]
 }

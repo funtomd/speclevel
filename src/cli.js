@@ -47,7 +47,7 @@ const VALUE_FLAGS = new Set([
   '--base', '--branch', '--commit', '--out', '--owner', '--kind', '--title',
   '--task', '--evidence', '--affects', '--as', '--wave', '--domain', '--code',
   '--amendment', '--slug', '--agreed-by', '--scope', '--reason', '--source',
-  '--note', '--stage', '--orchestration',
+  '--note', '--stage', '--orchestration', '--run-id', '--reopen',
 ]);
 
 const REQUIRED_NODE_MAJOR = 20;
