@@ -1689,3 +1689,87 @@ test('wrong-but-green canary: test-integrity catches a faked green test, and the
     assert.equal(guard.ok, true, 'the deterministic test guard alone passed the green suite');
   });
 });
+
+test('resume idempotency: a done specification with all tasks done completes without task work or role calls', async () => {
+  const allDone = [
+    '## Tasks',
+    '',
+    '- [x] 1. Done first',
+    '  - Files: `src/a.js`',
+    '  - _Verify: `node --test test/a.test.js`',
+    '',
+    '- [x] 2. Done second',
+    '  - Files: `src/b.js`',
+    '  - _Verify: `node --test test/b.test.js`',
+    '',
+  ].join('\n');
+  await withSpec({ tasks: allDone }, async (spec) => {
+    const intentFile = path.join(spec.specDir, 'intent.md');
+    writeFileSync(intentFile, readFileSync(intentFile, 'utf8').replace(/^status: .*$/m, 'status: done'), 'utf8');
+    writeStatus({
+      projectRoot: spec.root,
+      spec: SLUG,
+      status: {
+        ...newStatus({
+          spec: SLUG, runId: RUN_ID, scope: { kind: 'spec' }, state: 'blocked', phase: 'final-review',
+          now: '2026-12-16T10:00:00.000Z',
+        }),
+        owner: OWNER,
+        taskResults: [],
+        startCommit: HEAD0,
+        reason: 'close:close-recorded',
+      },
+    });
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([]);
+    const { result } = await runEngine(spec, { mode: 'resume', cli, runRole, runCommand: makeRunCommand([]) });
+    assert.equal(result.outcome, 'done');
+    assert.equal(result.idempotent, true);
+    assert.equal(result.state, 'done');
+    assert.equal(runRole.calls.length, 0, 'no model turn is rerun');
+    assert.equal(cli.calls.length, 0, 'no task or close verb is rerun');
+    const guard = guardEvents(readEvents(spec.root), 'close')[0];
+    assert.equal(guard.ok, true);
+    assert.equal(checkOf(guard, 'close-recorded').ok, true);
+    assert.equal(readStatus({ projectRoot: spec.root, spec: SLUG }).state, 'done');
+  });
+});
+
+test('resume idempotency: retry after a blocked close reruns only close, never task work', async () => {
+  const allDone = [
+    '## Tasks',
+    '',
+    '- [x] 1. Done first',
+    '  - Files: `src/a.js`',
+    '  - _Verify: `node --test test/a.test.js`',
+    '',
+  ].join('\n');
+  await withSpec({ tasks: allDone }, async (spec) => {
+    writeStatus({
+      projectRoot: spec.root,
+      spec: SLUG,
+      status: {
+        ...newStatus({
+          spec: SLUG, runId: RUN_ID, scope: { kind: 'spec' }, state: 'blocked', phase: 'final-review',
+          now: '2026-12-16T10:00:00.000Z',
+        }),
+        owner: OWNER,
+        taskResults: [],
+        startCommit: HEAD0,
+        reason: 'close:close-recorded',
+      },
+    });
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([]);
+    const { result } = await runEngine(spec, { mode: 'resume', cli, runRole, runCommand: makeRunCommand([]) });
+    assert.equal(result.outcome, 'done');
+    assert.equal(result.idempotent, true);
+    assert.equal(runRole.calls.length, 0, 'the final review is not rerun');
+    assert.deepEqual(cli.calls.map((args) => args[0]), ['close'], 'only close is retried');
+    assert.equal(cli.calls.some((args) => args[0] === 'claim' || args[0] === 'done'), false);
+    const guard = guardEvents(readEvents(spec.root), 'close')[0];
+    assert.equal(guard.ok, true);
+    assert.equal(checkOf(guard, 'close-recorded').ok, true);
+    assert.equal(readStatus({ projectRoot: spec.root, spec: SLUG }).state, 'done');
+  });
+});
