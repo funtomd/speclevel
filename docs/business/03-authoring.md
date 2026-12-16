@@ -41,9 +41,10 @@ artifact is read as UTF-8 with a leading BOM stripped, so a BOM-led file parses 
 A light brief carries `## Boundaries` as a first-class section: one four-column table,
 `| input | normalize | refusals (in order) | after |`, for every input that may be refused (an older
 brief that keeps the table under `## Acceptance` still passes). Rows are real behavioral rows
-(normalize, refusal, after-state), never filler none/none. The `after` column keeps the
-canonical words `resets`, `keeps`, `navigates` and `unchanged` (optionally with their target) and
-also accepts the equivalent `defaults to <value>` / `defaults <value>`. One compact
+(normalize, refusal, after-state), never filler none/none; input and refusals carry concrete values,
+and the `normalize` column is exactly `none`, `trim`, `trim+lower`, `number` or `exact: <values>`.
+The `after` column starts with `resets <target>`, `keeps <target>`, `navigates <target>`,
+`unchanged` or `defaults to <value>` (also `defaults <value>`). One compact
 `## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) records validation
 precedence (which rule wins on conflict), invalid inputs (empty, blank, whitespace, case, padding,
 wrong type), failed-operation state unchanged, ordering stability across add, toggle, remove,

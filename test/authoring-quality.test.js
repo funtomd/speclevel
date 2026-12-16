@@ -68,6 +68,16 @@ test('author and light skills carry the compact edge/acceptance matrix categorie
       'never filler none/none',
       'one-line evidence or N/A with reason',
       'not bare numbers/pass',
+      'normalize exactly none',
+      'trim+lower',
+      'number',
+      'exact: <values>',
+      'resets <target>',
+      'keeps <target>',
+      'navigates <target>',
+      'unchanged',
+      'defaults to <value>',
+      'input/refusals concrete',
       'ONCE',
       'never duplicated',
       'referenced from the task',
@@ -82,7 +92,7 @@ test('author and light skills carry the compact edge/acceptance matrix categorie
 test('bug flow and scaffold carry the general regression categories', () => {
   const text = flat(lightSkill);
   for (const phrase of [
-    'reported reproduction',
+    'reported repro',
     'boundary variants (trim, blank, duplicates)',
     'invalid-input state unchanged',
     'repeated/ordered transitions',
@@ -141,7 +151,21 @@ test('scaffolds put the matrix once, keep tasks referencing it, and use valid bo
       assert.equal((blocks.match(/^\| category \| concrete assertion\/test \| proof \|$/gm) ?? []).length, 1, `${kind} scaffold has one matrix header`);
       assert.match(blocks, /covers acceptance matrix/, `${kind} tasks reference the matrix`);
       assert.match(blocks, /^\| (?:TODO input|TODO blank or padded input|TODO mixed-case input) \| trim(?:\+lower)? \|/m, `${kind} scaffold boundaries carry normalize values`);
-      assert.equal(blocks.includes('| TODO input | trim | none | unchanged |'), false, `${kind} scaffold boundaries are not filler`);
+      assert.equal(/^\| none \| none \|/m.test(blocks), false, `${kind} scaffold boundaries are not filler`);
+      for (const term of [
+        'input/refusals concrete',
+        'normalize exactly none',
+        'trim+lower',
+        'number',
+        'exact: <values>',
+        'resets <target>',
+        'keeps <target>',
+        'navigates <target>',
+        'unchanged',
+        'defaults to <value>',
+      ]) {
+        assert.ok(blocks.includes(term), `${kind} scaffold carries the boundary grammar hint "${term}"`);
+      }
       assert.equal(/^- \d+\. pass$/m.test(blocks), false, `${kind} scaffold has no bare Constitution pass`);
       assert.match(blocks, /^- 1\. pass: TODO evidence or N\/A with reason$/m);
       assert.equal(/^\| UI flow \|/m.test(blocks), false, `${kind} non-UI scaffold carries no UI row`);

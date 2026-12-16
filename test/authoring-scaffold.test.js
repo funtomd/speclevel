@@ -400,6 +400,50 @@ for (const kind of ['heavy', 'light', 'bug']) {
   });
 }
 
+for (const kind of ['light', 'bug']) {
+  test(`the filled ${kind} scaffold following the V8 boundary grammar passes its first check --all with 0 critical and 0 warnings`, () => {
+    const dir = project();
+    try {
+      const created = cli(dir, ['new', 'demo', '--kind', kind, '--source', 'Keep the query string across a redirect.']);
+      assert.equal(created.status, 0, created.stderr);
+      const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
+      const original = readFileSync(blocksPath, 'utf8');
+      assert.match(original, /normalize exactly none\|trim\|trim\+lower\|number\|exact: <values>/);
+      assert.match(original, /after starts resets <target>\|keeps <target>\|navigates <target>\|unchanged\|defaults to <value>/);
+      const boundaryRows = [
+        '| blank or padded query | trim | none | unchanged |',
+        '| mixed-case query | trim+lower | none | keeps request |',
+        '| priority | number | none | resets to normal |',
+        '| route | exact: home / about | none | navigates to home |',
+        '| fallback | trim | none | defaults to normal |',
+      ].join('\n');
+      const filled = fillBlocks(original).replace(
+        /\| query \| trim \| none \| unchanged \|\n\| query \| trim\+lower \| none \| keeps previous state \|/,
+        boundaryRows,
+      );
+      assert.notEqual(filled, fillBlocks(original), 'the fixture replaces the scaffold boundary rows with legal V8 grammar variants');
+      writeFileSync(blocksPath, filled);
+      assert.equal(cli(dir, ['author', 'demo', '--file', 'specs/demo/blocks.txt']).status, 0);
+      // Exactly one check --all is the first check, with no edit/check round.
+      const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+      assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+      const report = reportOf(checked);
+      assert.equal(report.summary.critical, 0, 'first check has 0 critical');
+      assert.equal(report.summary.warn, 0, JSON.stringify(report.checked.flatMap((entry) => entry.findings)));
+      const codes = report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code));
+      assert.equal(codes.includes('BOUNDARY_UNSTATED'), false, 'first check has no BOUNDARY_UNSTATED');
+      const brief = read(dir, 'specs/demo/brief.md');
+      assert.doesNotMatch(brief, /<!-- (?:Boundary:|Keep:)/, 'scaffold grammar comments do not survive into the authored brief');
+      if (kind === 'bug') {
+        assert.match(brief, /^type: bug$/m);
+        assert.match(brief, /^## Diagnosis$/m);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 test('the bug scaffold writes type: bug and the Diagnosis skeleton', () => {
   const dir = project();
   try {
