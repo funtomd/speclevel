@@ -61,8 +61,9 @@ const FILL = Object.freeze([
   ['TODO trim, blank or duplicate input result', 'duplicate input keeps request value'],
   ['TODO state unchanged after refusal', 'refused input leaves query unchanged'],
   ['TODO repeated or ordered result', 'repeated transition stays ordered'],
-  ['TODO failure at file:line', 'not ok 1 - keeps query at test/link.test.js:1'],
+  ['TODO file:line', 'not ok 1 - keeps query at test/link.test.js:1'],
   ['TODO evidence or N/A with reason', 'no dependency added; npm test runs the change'],
+  ['TODO evidence', 'no dependency added'],
   ['TODO observable outcome', 'A moved page keeps its query string'],
   ['TODO capability', 'a redirect to keep it'],
   ['TODO benefit', 'lists stay filtered'],
@@ -91,8 +92,8 @@ const FILL = Object.freeze([
   ['TODO question?', 'Should the value be kept?'],
   ['TODO recommended answer.', 'Keep it once.'],
   ['TODO owner answer.', 'Keep it once, the request value wins.'],
-  ['TODO scope line', 'The redirect keeps the query string.'],
-  ['TODO non-goal boundary', 'Redirects between hosts.'],
+  ['TODO scope', 'The redirect keeps the query string.'],
+  ['TODO non-goal', 'Redirects between hosts.'],
   ['TODO reason.', 'the change is one line.'],
   ['TODO one observable behaviour.', 'A moved page keeps the query string.'],
   ['TODO boundary', 'Redirects between hosts.'],
@@ -169,6 +170,10 @@ test('heavy scaffold writes the exact artifacts, TODO markers, block scaffold an
     assert.match(blocks, /source: Keep the query string across a redirect\./);
     assert.match(blocks, /verify: /);
     assert.match(blocks, /Fill every TODO placeholder below/);
+    assert.match(blocks, /no source path or file:line in ## Behaviour\/## Acceptance(?: or requirement)? prose \(PROSE_PATH critical\)/);
+    assert.match(blocks, /cite file:line only in Verification\/Diagnosis\/\(check: \.\.\.\)\/Files-Outputs-Inputs-Modifies/);
+    assert.match(blocks, /NO colon after the keyword/);
+    assert.match(blocks, /unchanged p\.empty/);
     const order = ['@@intent', '@@architecture', '@@contracts/core', '@@tasks', '@@grill']
       .map((marker) => blocks.indexOf(`\n${marker}\n`));
     assert.ok(order.every((index) => index !== -1), 'every heavy marker is present');
@@ -231,6 +236,10 @@ test('light scaffold writes the brief, the plan, the block scaffold and next com
       assert.ok(blocks.includes(skeleton), `the light scaffold carries ${skeleton}`);
     }
     assert.equal(/^\| UI flow \|/m.test(blocks), false, 'a non-UI scaffold carries no UI matrix row');
+    assert.match(blocks, /no source path or file:line in ## Behaviour\/## Acceptance(?: or requirement)? prose \(PROSE_PATH critical\)/);
+    assert.match(blocks, /cite file:line only in Verification\/Diagnosis\/\(check: \.\.\.\)\/Files-Outputs-Inputs-Modifies/);
+    assert.match(blocks, /NO colon after the keyword/);
+    assert.match(blocks, /unchanged p\.empty/);
     assert.equal(blocks.includes('## Diagnosis'), false, 'a change brief carries no Diagnosis block');
     const tasks = read(dir, 'specs/demo/tasks.md');
     assert.ok(tasks.includes('## Task Dependency Graph') && tasks.includes('_Verify: '));
@@ -409,8 +418,11 @@ for (const kind of ['light', 'bug']) {
       const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
       const original = readFileSync(blocksPath, 'utf8');
       assert.match(original, /normalize exactly none\|trim\|trim\+lower\|number\|exact: <values>/);
-      assert.match(original, /after starts resets <target>\|keeps <target>\|navigates <target>\|unchanged\|defaults to <value>/);
+      assert.match(original, /after is unchanged, unchanged <target>, resets <target>, keeps <target>, navigates <target> or defaults to <value>, NO colon after the keyword/);
+      assert.match(original, /\| blank submit \| none \| none \| unchanged p\.empty \|/);
+      assert.match(original, /no source path or file:line in ## Behaviour\/## Acceptance prose \(PROSE_PATH critical\)/);
       const boundaryRows = [
+        '| blank submit | none | none | unchanged p.empty |',
         '| blank or padded query | trim | none | unchanged |',
         '| mixed-case query | trim+lower | none | keeps request |',
         '| priority | number | none | resets to normal |',
@@ -432,6 +444,7 @@ for (const kind of ['light', 'bug']) {
       assert.equal(report.summary.warn, 0, JSON.stringify(report.checked.flatMap((entry) => entry.findings)));
       const codes = report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code));
       assert.equal(codes.includes('BOUNDARY_UNSTATED'), false, 'first check has no BOUNDARY_UNSTATED');
+      assert.equal(codes.includes('PROSE_PATH'), false, 'first check has no PROSE_PATH');
       const brief = read(dir, 'specs/demo/brief.md');
       assert.doesNotMatch(brief, /<!-- (?:Boundary:|Keep:)/, 'scaffold grammar comments do not survive into the authored brief');
       if (kind === 'bug') {
@@ -443,6 +456,45 @@ for (const kind of ['light', 'bug']) {
     }
   });
 }
+
+test('light and heavy skills carry the no-prose-path rule and the no-colon boundary grammar', () => {
+  for (const relative of [
+    'assets/skills/internal/speclevel-light/SKILL.md',
+    'assets/skills/internal/speclevel-author/SKILL.md',
+  ]) {
+    const text = readSkill(relative).replace(/\s+/g, ' ');
+    assert.match(text, /source path or `file:line` in `## Behaviour`\/`## Acceptance`/, `${relative} forbids paths in behaviour prose`);
+    assert.match(text, /`PROSE_PATH` critical/, `${relative} marks the prose path critical`);
+    assert.match(text, /`## Verification`\/`## Diagnosis`\/`?\(check: \.\.\.\)`?/, `${relative} names the source-fact carriers`);
+    assert.match(text, /Files:`\/`Outputs:`\/`Inputs:`\/`Modifies:`/, `${relative} names the task file lines`);
+    assert.match(text, /NO colon after the keyword/, `${relative} forbids a colon after the after keyword`);
+    assert.match(text, /unchanged <target>, resets <target>, keeps <target>, navigates <target> or defaults to <value>/, `${relative} lists the after forms`);
+    assert.match(text, /unchanged p\.empty/, `${relative} shows a valid unchanged-target row`);
+  }
+});
+
+test('the strict checker still rejects a path in behaviour prose and a colon after the after keyword', () => {
+  const dir = project();
+  try {
+    assert.equal(cli(dir, ['new', 'demo', '--kind', 'light', '--source', 'Keep the query string across a redirect.']).status, 0);
+    const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
+    const filled = fillBlocks(readFileSync(blocksPath, 'utf8'))
+      .replace('A moved page keeps the query string.', 'Keeps the query at `app/src/app.html:15`.')
+      .replace('| query | trim | none | unchanged |', '| query | trim | none | unchanged: query kept |');
+    assert.match(filled, /app\/src\/app\.html:15/);
+    assert.match(filled, /unchanged: query kept/);
+    writeFileSync(blocksPath, filled);
+    assert.equal(cli(dir, ['author', 'demo', '--file', 'specs/demo/blocks.txt']).status, 0);
+    const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+    assert.equal(checked.status, 1, 'the strict checker exits 1');
+    const report = reportOf(checked);
+    const codes = report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code));
+    assert.ok(codes.includes('PROSE_PATH'), 'a source path in behaviour prose is PROSE_PATH');
+    assert.ok(codes.includes('BOUNDARY_UNSTATED'), 'a colon after the after keyword is BOUNDARY_UNSTATED');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('the bug scaffold writes type: bug and the Diagnosis skeleton', () => {
   const dir = project();

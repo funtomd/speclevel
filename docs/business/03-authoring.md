@@ -43,8 +43,9 @@ A light brief carries `## Boundaries` as a first-class section: one four-column 
 brief that keeps the table under `## Acceptance` still passes). Rows are real behavioral rows
 (normalize, refusal, after-state), never filler none/none; input and refusals carry concrete values,
 and the `normalize` column is exactly `none`, `trim`, `trim+lower`, `number` or `exact: <values>`.
-The `after` column starts with `resets <target>`, `keeps <target>`, `navigates <target>`,
-`unchanged` or `defaults to <value>` (also `defaults <value>`). One compact
+The `after` column is exactly `unchanged`, `unchanged <target>`, `resets <target>`,
+`keeps <target>`, `navigates <target>` or `defaults to <value>` (also `defaults <value>`), with no
+colon after the keyword (`unchanged: ...` fires `BOUNDARY_UNSTATED`). One compact
 `## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) records validation
 precedence (which rule wins on conflict), invalid inputs (empty, blank, whitespace, case, padding,
 wrong type), failed-operation state unchanged, ordering stability across add, toggle, remove,
@@ -127,7 +128,10 @@ carriers and nowhere else; a path copied into behaviour prose
 is `PROSE_PATH` at critical. A slash token is path-shaped only when its last segment carries a known
 extension, it contains a backslash, it starts with `./`, `../` or `~/`, it has three or more segments,
 or the tree holds that path; a two-word pair such as `disabled/enabled` is prose (write
-`enabled or disabled`). Numbered acceptance items under `## Acceptance` (light brief) or
+`enabled or disabled`). Brief and intent body prose names files and elements and never cites a
+source path or `file:line`; source facts are cited only in `## Verification`, `## Diagnosis`,
+`(check: ...)` declarations or task `Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines. Numbered
+acceptance items under `## Acceptance` (light brief) or
 `#### Acceptance Criteria` (heavy intent) are never algorithm prose; only numbered procedure steps
 outside acceptance headings fire `ALGORITHM_IN_PROSE`.
 

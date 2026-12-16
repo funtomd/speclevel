@@ -1,19 +1,19 @@
 ---
 name: speclevel-light
-description: Light-lane cheat-sheet: one fill, one author, one check, one finalize.
+description: Light-lane cheat-sheet: one pass.
 invocation: internal
 ---
 
 # The light brief
 
-Light-lane skill opened by `speclevel task <slug>` or `speclevel fix <slug>`; an internal reference,
+Opened by `speclevel task <slug>` or `speclevel fix <slug>`; an internal reference,
 reached only through a verb, never an entry. It opens this skill only and creates no directory.
 Target: ten model turns.
 
 **Never read speclevel source or templates.** Edit only TODO markers in scaffolded
 `specs/<slug>/blocks.txt`; keep `@@brief`, `@@tasks`, optional `@@grill`.
 
-## The loop, in order
+## The loop
 
 ```text
 speclevel new <slug> --kind light --source-file <req>
@@ -26,20 +26,18 @@ speclevel done <slug> <task>
 speclevel close <slug>                # no trailing check: close runs it
 ```
 
-Then fill the scaffolded block file once in one response, no redesign, no repository tour.
-`author` writes all blocks once; `check` runs once, and you fix only
-the critical findings it reports in the block that owns each one, re-running only while a critical
-remains. `finalize` appends one real APPROVED text round and records the stage and approval fields
-in one call; it refuses a red tree. After status approved, STOP; never run author/check/finalize/stage again.
-The stage walk is CLI bookkeeping, not a model turn per stage.
-Load `speclevel-format` (load that reference only when a `check` finding names a rule). Keep
-reasoning concise, no repeated loops.
+Then fill the scaffolded block file once in one response, no redesign, no repository tour. `author`
+writes all blocks once; `check` runs once, and fix only the critical findings it reports in the block
+that owns each one, re-running only while a critical remains. `finalize` appends one real APPROVED
+text round and records the stage and approval fields in one call; it refuses a red tree. After status approved, STOP; never run author/check/finalize/stage again. The stage walk is CLI bookkeeping,
+not a model turn per stage. Load `speclevel-format` (load that reference only when a `check` finding names
+a rule). Keep reasoning concise, no repeated loops.
 
-## Bug flow (one pass)
+## Bug flow
 
 `speclevel new <slug> --kind bug --source-file <req>` scaffolds `brief.md` typed `type: bug` with
-`## Diagnosis` (`- Command:`, `- Exit: 1`, `- Observed:`). Cite existing source as `file:line`;
-never guess a path or a line.
+`## Diagnosis` (`- Command:`, `- Exit: 1`, `- Observed:`). Cite source as `file:line` only
+in `## Diagnosis`/`## Verification`/(check: ...)/task file lines; never guess a path or a line.
 
 ```text
 ## Diagnosis
@@ -50,24 +48,24 @@ never guess a path or a line.
 
 Bug tests cover reported repro, boundary variants (trim, blank, duplicates), invalid-input
 state unchanged, repeated/ordered transitions, UI flow when affected — acceptance-matrix categories.
-One pass.
 
-## Compact edge/acceptance matrix
+## Edge/acceptance matrix
 
 One `## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) ONCE in brief
 behaviour, referenced from the task, never duplicated; each row names one concrete observable
-assertion/test. Categories: validation precedence (which rule wins
-on conflict); invalid input (empty, blank, whitespace, case, padding, wrong type); failed operation
-(state unchanged, preservation/atomicity); ordering (stable add, toggle, remove, all-done, remaining); UI flow
-only when UI is touched (re-render/flow), never a UI row in a non-UI spec. Boundaries rows are real
-behavioral rows (normalize, refusal, after-state), never filler none/none: input/refusals concrete;
-normalize exactly none, trim, trim+lower, number or exact: <values>; after starts resets <target>,
-keeps <target>, navigates <target>, unchanged or defaults to <value>. `## Constitution Check`:
-one-line evidence or N/A with reason, not bare numbers/pass.
+assertion/test. Categories: validation precedence (which rule wins on conflict); invalid input
+(empty, blank, whitespace, case, padding, wrong type); failed operation (state unchanged); ordering
+(stable add, toggle, remove, all-done, remaining); UI flow only when UI is touched, never a UI row in
+a non-UI spec. Boundaries rows are real behavioral rows (normalize, refusal, after-state), never
+filler none/none: input/refusals concrete; normalize exactly none, trim, trim+lower, number or
+exact: <values>; after is exactly unchanged, unchanged <target>, resets <target>, keeps <target>,
+navigates <target> or defaults to <value>, NO colon after the keyword, e.g.
+| blank submit | none | none | unchanged p.empty |. `## Constitution Check`: one-line evidence or N/A
+with reason, not bare numbers/pass.
 
-## Lean artifact budget
+## Budget
 
-Keep the light brief <=600 words: no repeated criteria in tasks or verification; the matrix replaces
+Keep the brief <=600 words: no repeated criteria; the matrix replaces
 prose/filler; stop once `check --all` passes.
 
 ## Brief and task grammar
@@ -77,7 +75,9 @@ Body: `State: open`, then `Questions: none — <reason>.` or `grill.md`;
 fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)` (`BRIEF_AC_UNTESTABLE`);
 `## Acceptance Matrix`; `## Boundaries` with `| input | normalize | refusals (in order) | after |`
 and `E_` codes (`BOUNDARY_UNSTATED`); `## Out of Scope`; `## Verification` fenced commands;
-`## Diagnosis` for a bug. Every clause of `source:` is answered, out of scope or grilled. Write
+`## Diagnosis` for a bug. Every clause of `source:` is answered, out of scope or grilled. Never
+write a source path or `file:line` in `## Behaviour`/`## Acceptance` prose (`PROSE_PATH` critical);
+cite facts only in `## Verification`/`## Diagnosis`/(check: ...)/task `Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines; name files in prose. Write
 `enabled or disabled`, never `enabled/disabled`: a slash token reads as a path and fires
 `PROSE_PATH`.
 
@@ -97,81 +97,56 @@ bare `- 1. pass`, `- 3. pass`, `- 4. pass` (or `waived: <reason>`).
 ````text
 @@brief
 # Brief: keep the query string
-
 State: open
 Questions: none — one line.
-
 ## Behaviour
-
 Keeps query.
-
 ## Acceptance
-
 1. WHEN a query exists IT SHALL be kept (check: `test/link.test.js` > keeps query).
 2. WHEN query blank or padded IT SHALL trim (check: `test/link.test.js` > keeps query).
-
 ## Acceptance Matrix
-
 | category | concrete assertion/test | proof |
 | --- | --- | --- |
 | validation precedence | request wins | (check: 1) |
 | invalid input | blank trims to none | (check: 2) |
-
 ## Boundaries
-
 | input | normalize | refusals (in order) | after |
 | --- | --- | --- | --- |
 | padded query | trim | none | keeps target |
 | mixed-case query | trim+lower | none | keeps request |
-
 ## Out of Scope
-
 - Hosts.
-
 ## Verification
-
 ```bash
 npm test
 ```
-
 @@tasks
 # Tasks: keep the query string
-
 - [ ] 1. Keep the query string
   - Files: `src/link.js`, `test/link.test.js`
   - Outputs: `src/link.js`, `test/link.test.js`
   - Inputs: none
-  - Keeps query; acceptance matrix; test (_Tests: yes).
+  - Keeps query; acceptance matrix; test.
   - _Type: backend_
   - _Requirements: 1, 2_
   - _Tests: yes_
   - _Verify: `node --test test/link.test.js`_
-
 ## Task Dependency Graph
-
 ```json
 { "waves": [ { "id": 0, "tasks": ["1"], "dependsOn": [] } ], "after": {} }
 ```
-
 ## Constitution Check
-
 - 1. pass: no dependency added
 - 3. pass: N/A — no refusal path
 - 4. pass: one state transition
 ````
 
-## Facts, no invention and closure
+## Facts
 
 Look facts up with a codebase indexing tool when one is available, else `file:line` reads, tests
 or CLI help, citing the source. Every claim is a checked fact with a citation and nothing is
 invented — ask the owner or write an inline `unknown` note in the brief, never guess. The
-`## Fact Register` section is opt-in and off by default for light briefs: add one only for a
-high-risk or contract-heavy change, anchoring each fact by file and symbol or token (for example
-`src/cli.js#parseArgs`), never by line number. A
-light brief carries no heavy artifact or new required section. `review` stays an independent
-read-only protective gate.
-
-## What it never does
-
-- Never adds a heavy artifact or stage walk, redesigns, repeats loops, runs a subset loop or a
-  second `check` after `close`, or self-approves.
+`## Fact Register` section is opt-in and off by default for light briefs: one only for a high-risk
+or contract-heavy change, anchoring each fact by file and symbol or token (for example
+`src/cli.js#parseArgs`), never by line number. A light brief carries no heavy artifact or new
+required section. `review` stays an independent read-only protective gate.

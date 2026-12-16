@@ -36,7 +36,7 @@ TODO
 
 ## Boundaries
 
-<!-- Boundary: input/refusals concrete; normalize exactly none | trim | trim+lower | number | exact: <values>; after starts resets <target> | keeps <target> | navigates <target> | unchanged | defaults to <value> -->
+<!-- Boundary: input/refusals concrete; normalize exactly none | trim | trim+lower | number | exact: <values>; after is unchanged, unchanged <target>, resets <target>, keeps <target>, navigates <target> or defaults to <value>, NO colon after the keyword; e.g. | blank submit | none | none | unchanged p.empty | -->
 
 | input | normalize | refusals (in order) | after |
 | --- | --- | --- | --- |

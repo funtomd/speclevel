@@ -76,9 +76,13 @@ One line: what this builds, for whom, and what exists once it ships.
 | priority | exact: low / normal / high | E_INVALID_PRIORITY | resets to normal |
 | add(text, undefined) | trim | none | resets to normal |
 
-`normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` starts
-`resets <target>`, `keeps <target>`, `navigates <target>`, `unchanged` or `defaults to <value>`; every refusal names a
+`normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is exactly
+`unchanged`, `unchanged <target>`, `resets <target>`, `keeps <target>`, `navigates <target>` or
+`defaults to <value>` with NO colon after the keyword; every refusal names a
 code in the owning contract's `## Errors` table, in the order that table's `Order` column states.
+Never write a source path or `file:line` in requirement or criterion prose (`PROSE_PATH` critical);
+cite source facts only in `## Verification`, `## Diagnosis`, `(check: ...)` declarations or task
+`Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines, and name files or elements in prose.
 Rows are real behavioral rows (normalize, refusal, after-state), never filler none/none. One
 `## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) in the contract or tasks
 records validation precedence, invalid inputs, failed-operation state, ordering and UI flow (UI
