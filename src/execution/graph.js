@@ -1,16 +1,13 @@
 // Advisory planned edit graph (from a specification's tasks.md plus repo scan/index)
 // and the changed-files graph built from validated worker results.
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { readPlan } from '../commands/next.js';
 import { parseTasks } from '../markers.js';
+import { listProjectFiles } from './file-scan.js';
 import { isTestFile } from './test-integrity.js';
-
-const SCAN_IGNORED = new Set([
-  'node_modules', '.git', '.speclevel', 'dist', 'build', 'coverage', '.cache', '.next', '.nuxt', 'out', '.orca',
-]);
 
 const CONFIG_BASENAMES = new Set([
   'package.json', 'tsconfig.json', 'jsconfig.json', '.eslintrc', '.prettierrc',
@@ -52,54 +49,13 @@ export function classifyPath(relPath) {
   return 'target';
 }
 
-function ignoreMatcher(ignoreDirs) {
-  const set = new Set(SCAN_IGNORED);
-  if (Array.isArray(ignoreDirs)) {
-    for (const raw of ignoreDirs) {
-      const normalized = String(raw ?? '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
-      if (normalized !== '') {
-        set.add(normalized);
-      }
-    }
-  }
-  return set;
-}
-
 export function scanRepoFiles({ projectRoot, ignoreDirs = [], maxFiles = 5000 } = {}) {
-  const ignored = ignoreMatcher(ignoreDirs);
-  const extra = [...ignored].filter((entry) => entry.includes('/'));
-  const files = [];
-  const walk = (dir, prefix) => {
-    if (files.length >= maxFiles) {
-      return;
-    }
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const entry of entries) {
-      if (files.length >= maxFiles) {
-        return;
-      }
-      const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
-      if (entry.isDirectory()) {
-        if (ignored.has(entry.name) || extra.some((entryRel) => rel === entryRel || rel.startsWith(`${entryRel}/`))) {
-          continue;
-        }
-        walk(path.join(dir, entry.name), rel);
-      } else if (entry.isFile()) {
-        if (isSensitivePath(rel)) {
-          continue;
-        }
-        files.push(rel);
-      }
-    }
-  };
-  walk(projectRoot, '');
-  return files.sort().slice(0, maxFiles);
+  return listProjectFiles({
+    projectRoot,
+    ignoreDirs,
+    maxFiles,
+    filter: (rel) => !isSensitivePath(rel),
+  });
 }
 
 function readTextSafe(file) {
