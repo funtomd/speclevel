@@ -26,6 +26,15 @@ const CLOSURE_CODES = [
   'NOOP_SIDE_EFFECT_CONFLICT',
 ];
 
+const SECOND_CLOSURE_CODES = [
+  'FACT_CITATION_UNSUPPORTED',
+  'JSON_KEY_SET_MISMATCH',
+  'INPUT_RESOLUTION_UNSTATED',
+  'VERB_ROW_UNDERSTATED',
+  'TASK_UNKNOWN_CRITERION',
+  'COVERAGE_UNCOVERED_CRITERION',
+];
+
 function loadPayload(name) {
   return JSON.parse(readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8'));
 }
@@ -88,6 +97,56 @@ test('known blocker fixtures: each closure class is reported at its contract sev
   assert.deepEqual(closureFindings, [], 'the clean payload reports no closure finding');
 });
 
+test('second wiring and opt-in: fact citation support, key set binding, input and verb row, criterion coverage and finding codes report theirs', () => {
+  const expectations = [
+    ['fact-citation-unsupported', 'FACT_CITATION_UNSUPPORTED', 'critical'],
+    ['json-key-set-mismatch', 'JSON_KEY_SET_MISMATCH', 'critical'],
+    ['input-resolution-unstated', 'INPUT_RESOLUTION_UNSTATED', 'critical'],
+    ['verb-row-understated', 'VERB_ROW_UNDERSTATED', 'critical'],
+    ['task-unknown-criterion', 'TASK_UNKNOWN_CRITERION', 'critical'],
+    ['coverage-uncovered-criterion', 'COVERAGE_UNCOVERED_CRITERION', 'critical'],
+  ];
+  for (const [payload, code, severity] of expectations) {
+    const matching = checkPayload(payload).filter((finding) => finding.code === code);
+    assert.ok(matching.length > 0, `${payload} reports ${code}`);
+    assert.ok(
+      matching.every((finding) => finding.severity === severity),
+      `${payload} reports ${code} at ${severity}`,
+    );
+  }
+
+  for (const payload of ['clean', 'second-clean']) {
+    const payloadData = loadPayload(payload);
+    assert.match(
+      payloadData.files['specs/demo/intent.md'],
+      /^##[ \t]+Fact Register/m,
+      `${payload} carries a Fact Register section`,
+    );
+    const findings = checkPayload(payload);
+    const newFindings = findings.filter((finding) => SECOND_CLOSURE_CODES.includes(finding.code));
+    assert.deepEqual(newFindings, [], `${payload} with a valid Fact Register reports no new closure finding`);
+  }
+
+  const noRegister = loadPayload('no-register');
+  assert.equal(/^##[ \t]+Fact Register/m.test(noRegister.files['specs/demo/intent.md']), false);
+  const noRegisterFindings = checkPayload('no-register');
+  assert.deepEqual(
+    noRegisterFindings.filter((finding) => SECOND_CLOSURE_CODES.includes(finding.code)),
+    [],
+    'no-register reports none of the six new closure codes',
+  );
+
+  const findingsTest = readFileSync(path.join(ROOT, 'test', 'findings.test.js'), 'utf8');
+  assert.match(
+    findingsTest,
+    /the authoring-closure-2 rows sit last, at the severities their contract states, once each/,
+    'the findings completeness test already proves severity and order',
+  );
+  for (const code of SECOND_CLOSURE_CODES) {
+    assert.ok(findingsTest.includes(code), `the findings completeness test names ${code}`);
+  }
+});
+
 test('wiring and opt-in: the checkers sit after grill and a specification without a Fact Register reports none', () => {
   const order = [...CHECK_ORDER];
   assert.deepEqual(order.slice(order.indexOf('grill'), order.indexOf('grill') + 3), ['grill', 'facts', 'closure']);
@@ -134,4 +193,11 @@ test('preservation: existing verbs, review read-only clauses and zero-dependency
   for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
     assert.equal(manifest[field], undefined, `package.json declares no ${field}`);
   }
+
+  const noRegisterFindings = checkPayload('no-register');
+  assert.deepEqual(
+    noRegisterFindings.filter((finding) => SECOND_CLOSURE_CODES.includes(finding.code)),
+    [],
+    'preservation: a specification without a Fact Register reports no new closure finding',
+  );
 });
