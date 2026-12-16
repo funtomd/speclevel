@@ -406,7 +406,7 @@ export async function runAuthoringEngine(options = {}) {
       return [`${specRel}/brief.md`, `${specRel}/tasks.md`];
     }
     const existing = listFiles()
-      .filter((file) => file.rel !== 'review.md' && !file.rel.startsWith('.') && file.rel.endsWith('.md'))
+      .filter((file) => file.rel !== 'review.md' && !file.rel.startsWith('.') && !file.rel.startsWith('contracts/') && file.rel.endsWith('.md'))
       .map((file) => `${specRel}/${file.rel}`);
     return existing.length > 0 ? existing : [`${specRel}/${readPrimary().file}`];
   }
@@ -759,6 +759,7 @@ export async function runAuthoringEngine(options = {}) {
   // Text review loop
   let lastRoundBlockers = 'none';
   for (let roundAttempt = 1; roundAttempt <= maxAttempts; roundAttempt += 1) {
+    lastRoundBlockers = 'none';
     const reviewBefore = readReviewText();
     guards.parseFlowRounds(reviewBefore);
     const beforeNumber = highestRoundNumber(reviewBefore);
@@ -829,7 +830,7 @@ export async function runAuthoringEngine(options = {}) {
         event: 'turn_result',
         step: 'text-review',
         role: 'reviewer',
-        attempt: roundAttempt,
+        attempt: tryIndex,
         exit: turn?.exit ?? null,
         durationMs,
         session: turn?.session ?? undefined,
