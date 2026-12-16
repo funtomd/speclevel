@@ -52,7 +52,7 @@ test('one authoring pass: one block file, one check --all, fixes only in the own
   for (const marker of ['@@intent', '@@architecture', '@@contracts/<name>', '@@tasks', '@@grill']) {
     assert.ok(skill.includes(marker), `the skill names the ${marker} marker`);
   }
-  assert.match(text, /In one response write one block file/);
+  assert.match(text, /Fill it once in one response/);
   assert.match(text, /run one whole-specification check/);
   assert.match(text, /Fix only the critical findings it reports, each in the block that owns it/);
   assert.match(text, /re-run only while a critical remains/);
@@ -63,16 +63,22 @@ test('one authoring pass: one block file, one check --all, fixes only in the own
   assert.match(text, /loaded only when a `check` finding names a rule/, 'the format reference is loadable on demand');
   assert.ok(skill.includes('Never read speclevel source or templates'));
   assert.match(text, /Edit only TODO markers/);
-  assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by <id>'));
+  assert.ok(skill.includes('speclevel finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"'));
   assert.match(skill, /````text\n@@intent/);
   assert.ok(skill.includes('@@contracts/core'));
-  assert.ok(skill.includes('## Round 1 — <date> — `speclevel-review` on deepseek-v4.1-flash'));
-  assert.ok(skill.includes('**Verdict: APPROVED** · mode heavy · 0 blockers'));
-  assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by speclevel-review'));
-  assert.ok(skill.includes('speclevel stage <slug> requirements --human --note "autonomous clean round"'));
+  assert.match(text, /appends one real APPROVED text round to `review\.md`/);
+  assert.match(text, /heading, date, reviewer, verdict, check line/);
+  assert.match(text, /it refuses a red tree and any status already approved/);
   assert.match(text, /at or below 2200 words \(target 1500-2200\)/);
   assert.match(text, /stop when `check --all` passes/);
-  assert.ok(skill.includes('After status approved, STOP; never run author/check/review/stage again'));
+  assert.match(text, /After status approved, STOP; never run author\/check\/finalize\/stage again/);
+});
+
+test('a small coherent feature is one task with tests in the same task', () => {
+  assert.match(text, /A small coherent feature \(at most five files across two modules\) is ONE task/);
+  assert.match(text, /`Files:` and `Outputs:` list both the app files and the test files/);
+  assert.match(text, /`_Tests: yes` in that same task/);
+  assert.match(text, /separate test-only task only when the tests cover an independently delivered behaviour/);
 });
 
 test('the compact checklist keeps the first-draft rules without multi-step narration', () => {
@@ -90,6 +96,9 @@ test('the compact checklist keeps the first-draft rules without multi-step narra
   assert.match(text, /No placeholder/);
   assert.match(text, /never self-approves/);
   assert.match(text, /Never runs a subset as a loop step/);
+  assert.match(text, /Keep reasoning and output concise/);
+  assert.match(text, /no repeated loops/);
+  assert.match(text, /cite existing code as `file:line`/i);
   assert.doesNotMatch(skill, /^## The loop, as commands$/m, 'the multi-step loop narration is gone');
 });
 

@@ -39,6 +39,57 @@ function workedExample(relative) {
   return `${text.slice(bodyStart, end).trim()}\n`;
 }
 
+// The minimal edit a fill-ready scaffold asks for: every TODO placeholder phrase replaced once by
+// the author's answer; nothing else in the skeleton changes.
+const FILL = Object.freeze([
+  ['TODO observable outcome', 'A moved page keeps its query string'],
+  ['TODO capability', 'a redirect to keep it'],
+  ['TODO benefit', 'lists stay filtered'],
+  ['TODO role', 'visitor'],
+  ['TODO trigger', 'a request carries a query string'],
+  ['TODO edge', 'the target already carries the value'],
+  ['TODO observable result', 'keep the query string'],
+  ['TODO observable', 'the redirect keeps the query string'],
+  ['TODO test file', 'test/link.test.js'],
+  ['TODO test name', 'keeps query'],
+  ['TODO src file', 'src/link.js'],
+  ['TODO path', 'src/link.js'],
+  ['TODO component', 'redirect'],
+  ['TODO responsibility', 'carries the query string'],
+  ['TODO data model', 'None.'],
+  ['TODO what the run proves', 'keeps the query string'],
+  ['TODO seam reason', 'no seam is touched.'],
+  ['TODO data impact', 'None.'],
+  ['TODO behaviour proved', 'keeps the query string'],
+  ['TODO domain', 'redirect'],
+  ['TODO signature and behaviour', '`redirectUrl(target, requestUrl)` keeps the query string.'],
+  ['TODO input', 'requestUrl'],
+  ['TODO meaning', 'incoming request URL'],
+  ['TODO output', 'url'],
+  ['TODO imperative title', 'Carry the query string through the redirect'],
+  ['TODO question?', 'Should the value be kept?'],
+  ['TODO recommended answer.', 'Keep it once.'],
+  ['TODO owner answer.', 'Keep it once, the request value wins.'],
+  ['TODO scope line', 'The redirect keeps the query string.'],
+  ['TODO non-goal boundary', 'Redirects between hosts.'],
+  ['TODO why the files settle every boundary.', 'the change is one line.'],
+  ['TODO one observable behaviour.', 'A moved page keeps the query string.'],
+  ['TODO input | trim', 'query | trim'],
+  ['TODO boundary', 'Redirects between hosts.'],
+  ['TODO failing test or entry point', 'test/link.test.js'],
+  ['TODO expected failure text, cite the existing source as file:line', 'not ok 1 - keeps query (test/link.test.js:1)'],
+  ['TODO source clause', 'Keep the query string across a redirect.'],
+  ['TODO title', 'keep the query string'],
+]);
+
+function fillBlocks(text) {
+  let out = text;
+  for (const [from, to] of FILL) {
+    out = out.split(from).join(to);
+  }
+  return out;
+}
+
 function project() {
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-scaffold-'));
   writeFileSync(
@@ -66,10 +117,8 @@ test('heavy scaffold writes the exact artifacts, TODO markers, block scaffold an
     for (const line of [
       'speclevel author demo --file specs/demo/blocks.txt',
       'speclevel check specs/demo --all',
-      'speclevel review demo',
-      'speclevel review demo --scope --agreed-by speclevel-review',
-      'speclevel stage demo requirements --human --note "autonomous clean round"',
-      'after status approved: STOP',
+      'speclevel finalize demo --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"',
+      'after status approved: STOP; never run author/check/finalize/stage again',
     ]) {
       assert.ok(created.stdout.includes(line), `${line} is a next command`);
     }
@@ -96,12 +145,25 @@ test('heavy scaffold writes the exact artifacts, TODO markers, block scaffold an
     }
 
     const blocks = read(dir, 'specs/demo/blocks.txt');
-    assert.ok(Buffer.byteLength(blocks) <= 3 * 1024, `heavy blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
+    assert.ok(Buffer.byteLength(blocks) <= 4 * 1024, `heavy blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
     assert.match(blocks, /2200 words/);
-    const order = ['@@intent', '@@architecture', '@@contracts/example', '@@tasks', '@@grill']
+    assert.match(blocks, /source: Keep the query string across a redirect\./);
+    assert.match(blocks, /verify: /);
+    assert.match(blocks, /Fill every TODO placeholder below/);
+    const order = ['@@intent', '@@architecture', '@@contracts/core', '@@tasks', '@@grill']
       .map((marker) => blocks.indexOf(`\n${marker}\n`));
     assert.ok(order.every((index) => index !== -1), 'every heavy marker is present');
     assert.deepEqual(order, [...order].sort((a, b) => a - b), 'the markers follow lane order');
+    for (const skeleton of [
+      '## Source Clauses', '## Scope', '## Non-Goals', '#### Acceptance Criteria',
+      '| operation | empty | exhausted | position | repeat | interleave | failure |',
+      '## Components', '## Data Model', '## Error Model', '## Verification', '## Seams',
+      '## Data Impact', '## Testing', '## Contracts', '## Interface', '## Inputs', '## Outputs', '## Errors',
+      '- _Type: backend_', '- _Tests: yes_', '_Verify: ', '## Task Dependency Graph', '"waves"', '"after"',
+      '## Constitution Check', '- 1. pass', '- 6. pass', '### Q1.', '**Recommended.**', '**Answer.**', '**Change.**',
+    ]) {
+      assert.ok(blocks.includes(skeleton), `the heavy scaffold carries ${skeleton}`);
+    }
     assert.match(read(dir, 'specs/demo/intent.md'), /^source: Keep the query string across a redirect\.$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -123,10 +185,21 @@ test('light scaffold writes the brief, the plan, the block scaffold and next com
     assert.ok(brief.includes('State: open'));
     assert.ok(brief.includes('TODO'), 'brief keeps TODO markers');
     const blocks = read(dir, 'specs/demo/blocks.txt');
-    assert.ok(Buffer.byteLength(blocks) <= 1.5 * 1024, `light blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
+    assert.ok(Buffer.byteLength(blocks) <= 2.5 * 1024, `light blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
+    assert.ok(Buffer.byteLength(blocks) >= 1.2 * 1024, 'the light scaffold is fill-ready, not a stub');
     assert.match(blocks, /550 words/);
+    assert.match(blocks, /source: Keep the query string/);
+    assert.match(blocks, /verify: /);
     assert.ok(blocks.includes('@@brief') && blocks.includes('@@tasks'));
     assert.equal(blocks.includes('@@intent'), false);
+    for (const skeleton of [
+      '## Behaviour', '## Acceptance', '## Boundaries', '| input | normalize | refusals (in order) | after |',
+      '## Out of Scope', '## Verification', 'State: open', 'Questions: none', '- _Tests: yes_',
+      '## Task Dependency Graph', '"waves"', '- 1. pass', '- 3. pass', '- 4. pass',
+    ]) {
+      assert.ok(blocks.includes(skeleton), `the light scaffold carries ${skeleton}`);
+    }
+    assert.equal(blocks.includes('## Diagnosis'), false, 'a change brief carries no Diagnosis block');
     const tasks = read(dir, 'specs/demo/tasks.md');
     assert.ok(tasks.includes('## Task Dependency Graph') && tasks.includes('_Verify: '));
     assert.ok(tasks.includes('- 1. pass') && tasks.includes('- 3. pass') && tasks.includes('- 4. pass'));
@@ -243,6 +316,181 @@ test('the bug scaffold passes author, check, review/approve once and needs no po
     assert.match(brief, /^type: bug$/m);
     assert.match(brief, /^status: approved$/m);
     assert.match(brief, /^verdict: APPROVED$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+for (const kind of ['heavy', 'light', 'bug']) {
+  test(`the ${kind} scaffold passes author and check --all after a minimal TODO fill`, () => {
+    const dir = project();
+    try {
+      const created = kind === 'heavy'
+        ? cli(dir, ['new', 'demo', '--source', 'Keep the query string across a redirect.'])
+        : cli(dir, ['new', 'demo', '--kind', kind, '--source', 'Keep the query string across a redirect.']);
+      assert.equal(created.status, 0, created.stderr);
+      const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
+      const blocks = readFileSync(blocksPath, 'utf8');
+      const filled = fillBlocks(blocks);
+      assert.notEqual(filled, blocks, 'the fill edits the scaffold');
+      if (kind === 'bug') {
+        assert.match(blocks, /^- Command: `[^`]+` TODO failing test or entry point$/m);
+        assert.match(blocks, /^- Exit: 1$/m);
+        assert.match(blocks, /^- Observed: .*file:line/m);
+      }
+      writeFileSync(blocksPath, filled);
+      const authored = cli(dir, ['author', 'demo', '--file', 'specs/demo/blocks.txt']);
+      assert.equal(authored.status, 0, authored.stderr);
+      for (const file of ['intent.md', 'architecture.md', 'tasks.md', 'grill.md', 'brief.md']) {
+        const absolute = path.join(dir, 'specs', 'demo', file);
+        if (existsSync(absolute)) {
+          const text = readFileSync(absolute, 'utf8');
+          assert.equal(/TODO|TBD|FIXME|NEEDS CLARIFICATION/.test(text), false, `${file} keeps no placeholder after the fill`);
+        }
+      }
+      const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+      assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+      const report = reportOf(checked);
+      assert.equal(report.summary.critical, 0);
+      assert.equal(report.summary.warn, 0, JSON.stringify(report.checked.flatMap((entry) => entry.findings)));
+      if (kind === 'bug' || kind === 'light') {
+        const tasks = read(dir, 'specs/demo/tasks.md');
+        assert.match(tasks, /- _Tests: yes_/);
+        assert.match(tasks, /Files: `src\/link\.js`, `test\/link\.test\.js`/);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('the bug scaffold writes type: bug and the Diagnosis skeleton', () => {
+  const dir = project();
+  try {
+    const created = cli(dir, ['new', 'demo', '--kind', 'bug', '--source', 'Keep the query string across a redirect.']);
+    assert.equal(created.status, 0, created.stderr);
+    const brief = read(dir, 'specs/demo/brief.md');
+    assert.match(brief, /^type: bug$/m);
+    const blocks = read(dir, 'specs/demo/blocks.txt');
+    assert.ok(Buffer.byteLength(blocks) <= 2.5 * 1024, `bug blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
+    assert.match(blocks, /## Diagnosis/);
+    assert.match(blocks, /- Command: /);
+    assert.match(blocks, /- Exit: 1/);
+    assert.match(blocks, /- Observed: /);
+    assert.match(blocks, /file:line/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function fillAndAuthor(dir, kind) {
+  const created = kind === 'heavy'
+    ? cli(dir, ['new', 'demo', '--source', 'Keep the query string across a redirect.'])
+    : cli(dir, ['new', 'demo', '--kind', kind, '--source', 'Keep the query string across a redirect.']);
+  assert.equal(created.status, 0, created.stderr);
+  const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
+  writeFileSync(blocksPath, fillBlocks(readFileSync(blocksPath, 'utf8')));
+  assert.equal(cli(dir, ['author', 'demo', '--file', 'specs/demo/blocks.txt']).status, 0);
+  const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+}
+
+for (const lane of [
+  { kind: 'heavy', primary: 'intent.md', stages: { intent: 'agent', requirements: 'human', clarify: 'agent', design: 'agent', contracts: 'agent', tasks: 'agent' } },
+  { kind: 'light', primary: 'brief.md', stages: { requirements: 'human' } },
+  { kind: 'bug', primary: 'brief.md', stages: { requirements: 'human' } },
+]) {
+  test(`finalize records the honest round, stage fields and approval once for the ${lane.kind} lane`, () => {
+    const dir = project();
+    try {
+      fillAndAuthor(dir, lane.kind);
+      const date = new Date().toISOString().slice(0, 10);
+      const finalized = cli(dir, [
+        'finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'speclevel-review',
+        '--notes', 'autonomous clean round',
+      ]);
+      assert.equal(finalized.status, 0, finalized.stderr);
+      assert.match(finalized.stdout, /finalize demo · round 1 · verdict APPROVED · reviewer speclevel-review/);
+      const primary = read(dir, `specs/demo/${lane.primary}`);
+      assert.match(primary, /^status: approved$/m);
+      assert.match(primary, /^verdict: APPROVED$/m);
+      assert.match(primary, /^blockers: 0$/m);
+      assert.match(primary, /^reviewer: speclevel-review$/m);
+      assert.match(primary, /^reviewed: \d{4}-\d{2}-\d{2}$/m);
+      assert.match(primary, /^agreed_by: e2e$/m);
+      assert.match(primary, /^scope: .+/m);
+      for (const [stage, state] of Object.entries(lane.stages)) {
+        assert.match(primary, new RegExp(`^stage-${stage}: ${state}$`, 'm'));
+      }
+      const review = read(dir, 'specs/demo/review.md');
+      assert.match(review, new RegExp(`^## Round 1 — ${date} — speclevel-review$`, 'm'));
+      assert.match(review, /^- kind: text$/m);
+      assert.match(review, /^- reviewer: speclevel-review$/m);
+      assert.match(review, /^- check: speclevel check specs\/demo --all · 0 critical$/m);
+      assert.match(review, new RegExp(`^\\*\\*Verdict: APPROVED\\*\\* · mode ${lane.kind === 'heavy' ? 'heavy' : 'light'} · 0 blockers$`, 'm'));
+      assert.match(review, /^## Round 2 — \d{4}-\d{2}-\d{2} — human$/m);
+      assert.match(review, /^- kind: human:requirements$/m);
+      assert.match(review, /^- note: autonomous clean round$/m);
+      const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+      assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+      assert.equal(reportOf(checked).summary.critical, 0);
+      const started = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
+      assert.equal(started.status, 0, started.stderr);
+      assert.match(started.stdout, /^demo: approved -> in-progress$/m);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('finalize refuses a third call after approval and leaves the files untouched', () => {
+  const dir = project();
+  try {
+    fillAndAuthor(dir, 'light');
+    assert.equal(cli(dir, ['finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'speclevel-review', '--notes', 'ok']).status, 0);
+    const before = read(dir, 'specs/demo/brief.md');
+    const reviewBefore = read(dir, 'specs/demo/review.md');
+    const again = cli(dir, ['finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'speclevel-review', '--notes', 'again']);
+    assert.equal(again.status, 1, again.stderr);
+    assert.match(again.stderr, /E_FINALIZE_STATE/);
+    assert.match(again.stderr, /STOP: after status approved/);
+    assert.equal(read(dir, 'specs/demo/brief.md'), before);
+    assert.equal(read(dir, 'specs/demo/review.md'), reviewBefore);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('finalize refuses a red tree before writing a round or a stage field', () => {
+  const dir = project();
+  try {
+    assert.equal(cli(dir, ['new', 'demo', '--kind', 'light', '--source', 'Keep the query string across a redirect.']).status, 0);
+    const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
+    // Fill everything except one critical: the first acceptance item names no proof.
+    writeFileSync(blocksPath, fillBlocks(readFileSync(blocksPath, 'utf8')).replace(' (check: `test/link.test.js` > keeps query)', ''));
+    assert.equal(cli(dir, ['author', 'demo', '--file', 'specs/demo/blocks.txt']).status, 0);
+    const red = cli(dir, ['check', 'specs/demo', '--all']);
+    assert.equal(red.status, 1, 'the tree is red before finalize');
+    const before = read(dir, 'specs/demo/brief.md');
+    const refused = cli(dir, ['finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'speclevel-review', '--notes', 'not green']);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.match(refused.stderr, /E_FINALIZE_CHECK/);
+    assert.equal(read(dir, 'specs/demo/brief.md'), before);
+    assert.equal(existsSync(path.join(dir, 'specs', 'demo', 'review.md')), false, 'a refused finalize writes no ledger');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('finalize refuses missing flags as a usage error', () => {
+  const dir = project();
+  try {
+    fillAndAuthor(dir, 'light');
+    const missing = cli(dir, ['finalize', 'demo', '--agreed-by', 'e2e']);
+    assert.equal(missing.status, 2, missing.stderr);
+    assert.match(missing.stderr, /E_USAGE/);
+    const newline = cli(dir, ['finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'reviewer', '--notes', 'two\nlines']);
+    assert.equal(newline.status, 2, newline.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

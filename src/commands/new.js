@@ -257,50 +257,266 @@ function withBugType(text) {
   return text.replace(/^---(\r?\n)/, (opening, eol) => `${opening}type: bug${eol}`);
 }
 
-// A minimal block skeleton: marker lines plus concise TODO hints only. The artifact files carry the
-// exact headings and tables; the lane skills carry the block grammar and worked examples, so this
-// file does not duplicate them into the author's context.
-function blockScaffold({ slug, kind, blocksPath, specPath }) {
+// The command a task verifies with: the project's own test script when package.json declares one,
+// otherwise the built-in runner when a test directory exists. Deterministic, never invented.
+function verifyCommand(projectRoot) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readText(path.join(projectRoot, 'package.json')));
+  } catch {
+    manifest = null;
+  }
+  const script = manifest !== null && typeof manifest === 'object'
+    && manifest.scripts !== null && typeof manifest.scripts === 'object'
+    ? manifest.scripts.test
+    : undefined;
+  if (typeof script === 'string' && script.trim() !== '') {
+    return 'npm test';
+  }
+  return existsSync(path.join(projectRoot, 'test')) ? 'node --test' : 'npm test';
+}
+
+// A fill-ready block skeleton: the exact headings, tables, graph JSON and TODO placeholders of every
+// artifact, prefixed with the facts new knows (source text, lane, verify command). The model fills
+// TODOs instead of designing structure; the lane skills hold the grammar, worked examples and
+// refactoring rules. No example fact enters the skeleton (no invented design), only the
+// placeholders and the deterministic command.
+function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
   const lane = kind === 'heavy' ? 'heavy' : 'light';
-  const lines = [
-    `# Minimal block scaffold for ${slug} (${kind === 'bug' ? 'bug, light lane' : `${kind} lane`}).`,
-    `# Edit TODO markers below, then: speclevel author ${slug} --file ${blocksPath}`,
-    `# Then: speclevel check ${specPath} --all; grammar and worked example: speclevel-${lane === 'heavy' ? 'author' : 'light'}`,
+  const title = source ?? 'TODO title';
+  const clause = source ?? 'TODO source clause';
+  const header = [
+    `# Fill every TODO placeholder below, then run in order:`,
+    `#   speclevel author ${slug} --file ${blocksPath}`,
+    `#   speclevel check ${specPath} --all`,
+    `#   speclevel finalize ${slug} --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"`,
+    `# lane: ${lane === 'heavy' ? 'heavy' : kind === 'bug' ? 'light (type: bug)' : 'light'} · verify: ${verify} · source: ${source ?? 'TODO source'}`,
     lane === 'heavy'
-      ? '# Budget: heavy artifacts <=2200 words (target 1500-2200); no duplicated requirement, criterion, contract or architecture text.'
-      : '# Budget: light brief <=550 words; no repeated criteria in tasks or verification.',
+      ? '# budget: <=2200 words; no invented facts (cite existing file:line); tests live in the implementation task.'
+      : '# budget: <=550 words; no invented facts (cite existing file:line); tests live in the implementation task.',
     '',
   ];
+  const lines = [...header];
   if (lane === 'heavy') {
     lines.push(
       '@@intent',
-      'TODO: write intent from the speclevel-author worked example.',
+      `# Intent: ${title}`,
+      '',
+      '## Source Clauses',
+      '',
+      '| clause | answer |',
+      '| --- | --- |',
+      `| ${clause} | 1.1 |`,
+      '',
+      '## Scope',
+      '',
+      '- TODO scope line',
+      '',
+      '## Non-Goals',
+      '',
+      '- TODO non-goal boundary',
+      '',
+      '### Requirement 1: TODO observable outcome',
+      '',
+      'As a TODO role, I want TODO capability, so that TODO benefit.',
+      '',
+      '#### Acceptance Criteria',
+      '',
+      '1. WHEN TODO trigger THEN THE SYSTEM SHALL TODO observable result (check: `TODO test file` > TODO test name).',
+      '2. WHEN TODO edge THEN THE SYSTEM SHALL TODO observable result (observable: TODO observable).',
+      '',
+      '| operation | empty | exhausted | position | repeat | interleave | failure |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+      '| n/a | n/a | n/a | n/a | n/a | n/a | n/a |',
       '',
       '@@architecture',
-      'TODO: write architecture from the speclevel-author worked example.',
+      `# Architecture: ${title}`,
       '',
-      '@@contracts/example',
-      'TODO: write one contract per interface domain from the speclevel-author example (rename the marker to contracts/<domain>).',
+      '## Components',
+      '',
+      '| Component | Path | Responsibility |',
+      '| --- | --- | --- |',
+      '| TODO component | `TODO path` | TODO responsibility |',
+      '',
+      '## Data Model',
+      '',
+      'TODO data model',
+      '',
+      '## Error Model',
+      '',
+      '| Code | Condition | Exit |',
+      '| --- | --- | --- |',
+      '| none | no error condition | 0 |',
+      '',
+      '## Verification',
+      '',
+      '| Command | Proves | When |',
+      '| --- | --- | --- |',
+      `| \`${verify}\` | TODO what the run proves | before merge |`,
+      '',
+      '## Seams',
+      '',
+      'none — TODO seam reason',
+      '',
+      '## Data Impact',
+      '',
+      'TODO data impact',
+      '',
+      '## Testing',
+      '',
+      '| Layer | Where | What proves it |',
+      '| --- | --- | --- |',
+      '| unit | `TODO test file` | TODO behaviour proved |',
+      '',
+      '## Contracts',
+      '',
+      '`contracts/core.md` defines TODO domain.',
+      '',
+      '@@contracts/core',
+      '# Contract: TODO domain',
+      '',
+      '## Interface',
+      '',
+      'TODO signature and behaviour',
+      '',
+      '## Inputs',
+      '',
+      '| Input | Type | Required | Meaning |',
+      '| --- | --- | --- | --- |',
+      '| TODO input | string | yes | TODO meaning |',
+      '',
+      '## Outputs',
+      '',
+      '| Output | Type | Meaning |',
+      '| --- | --- | --- |',
+      '| TODO output | string | TODO meaning |',
+      '',
+      '## Errors',
+      '',
+      '| Code | Condition | Order | Exit |',
+      '| --- | --- | --- | --- |',
+      '| none | always succeeds | 0 | 0 |',
       '',
       '@@tasks',
-      'TODO: write tasks from the speclevel-author worked example.',
+      `# Tasks: ${title}`,
+      '',
+      '- [ ] 1. TODO imperative title',
+      '  - Files: `TODO src file`, `TODO test file`',
+      '  - Outputs: `TODO src file`, `TODO test file`',
+      '  - Inputs: none',
+      '  - TODO observable result; the owning test lands in this task (_Tests: yes).',
+      '  - _Type: backend_',
+      '  - _Requirements: 1.1, 1.2_',
+      '  - _Tests: yes_',
+      `  - _Verify: \`${verify}\`_`,
+      '',
+      '## Task Dependency Graph',
+      '',
+      '```json',
+      '{ "waves": [ { "id": 0, "tasks": ["1"], "dependsOn": [] } ], "after": {} }',
+      '```',
+      '',
+      '## Constitution Check',
+      '',
+      '- 1. pass',
+      '- 2. pass',
+      '- 3. pass',
+      '- 4. pass',
+      '- 5. pass',
+      '- 6. pass',
       '',
       '@@grill',
-      'TODO: write at least three answered questions.',
+      `# Grill: ${title}`,
+      '',
+      '### Q1. TODO question?',
+      '',
+      '**Recommended.** TODO recommended answer.',
+      '**Answer.** TODO owner answer.',
+      '**Change.** Requirement 1 criterion 1.1.',
+      '',
+      '### Q2. TODO question?',
+      '',
+      '**Recommended.** TODO recommended answer.',
+      '**Answer.** TODO owner answer.',
+      '**Change.** Requirement 1 criterion 1.2.',
+      '',
+      '### Q3. TODO question?',
+      '',
+      '**Recommended.** TODO recommended answer.',
+      '**Answer.** TODO owner answer.',
+      '**Change.** Contract `contracts/core.md` interface.',
       '',
     );
   } else {
-    const briefHint = kind === 'bug'
-      ? 'TODO: write the bug brief (type: bug is already set) with ## Diagnosis (- Command:, - Exit:, - Observed:).'
-      : 'TODO: write the brief from the speclevel-light worked example.';
+    const diagnosis = kind === 'bug'
+      ? [
+        '## Diagnosis',
+        '',
+        `- Command: \`${verify}\` TODO failing test or entry point`,
+        '- Exit: 1',
+        '- Observed: TODO expected failure text, cite the existing source as file:line',
+        '',
+      ]
+      : [];
     lines.push(
       '@@brief',
-      briefHint,
+      `# Brief: ${title}`,
       '',
+      'State: open',
+      'Questions: none — TODO why the files settle every boundary.',
+      '',
+      '## Behaviour',
+      '',
+      'TODO one observable behaviour.',
+      '',
+      '## Acceptance',
+      '',
+      '1. WHEN TODO trigger THEN THE SYSTEM SHALL TODO observable result (check: `TODO test file` > TODO test name).',
+      '2. WHEN TODO edge THEN THE SYSTEM SHALL TODO observable result (observable: TODO observable).',
+      '',
+      '## Boundaries',
+      '',
+      '| input | normalize | refusals (in order) | after |',
+      '| --- | --- | --- | --- |',
+      '| TODO input | trim | none | unchanged |',
+      '',
+      '## Out of Scope',
+      '',
+      '- TODO boundary',
+      '',
+      '## Verification',
+      '',
+      '```bash',
+      verify,
+      '```',
+      '',
+      ...diagnosis,
       '@@tasks',
-      'TODO: write tasks from the speclevel-light worked example.',
+      `# Tasks: ${title}`,
       '',
-      '# optional block: @@grill',
+      '- [ ] 1. TODO imperative title',
+      '  - Files: `TODO src file`, `TODO test file`',
+      '  - Outputs: `TODO src file`, `TODO test file`',
+      '  - Inputs: none',
+      '  - TODO observable result; the owning test lands in this task (_Tests: yes).',
+      '  - _Type: backend_',
+      '  - _Requirements: 1, 2_',
+      '  - _Tests: yes_',
+      `  - _Verify: \`${verify}\`_`,
+      '',
+      '## Task Dependency Graph',
+      '',
+      '```json',
+      '{ "waves": [ { "id": 0, "tasks": ["1"], "dependsOn": [] } ], "after": {} }',
+      '```',
+      '',
+      '## Constitution Check',
+      '',
+      '- 1. pass',
+      '- 3. pass',
+      '- 4. pass',
+      '',
+      '# optional block: @@grill (add only when a question was asked; then change the Questions line to the grill.md link)',
       '',
     );
   }
@@ -342,41 +558,26 @@ function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
       lane,
       blocksPath: display(blocksFile, projectRoot),
       specPath: display(target, projectRoot),
+      source,
+      verify: verifyCommand(projectRoot),
     }),
   );
   actions.push({ path: display(blocksFile, projectRoot), status: blocksExisted ? 'replaced' : 'created' });
   return actions;
 }
 
-function nextCommands(slug, target, projectRoot, kind, lane) {
+// The exact one-pass sequence: fill the scaffold TODOs once, author, check once, finalize once,
+// stop. The skill carries the grammar and examples; this output is the whole loop.
+function nextCommands(slug, target, projectRoot, kind) {
   const specPath = display(target, projectRoot);
   const blocksPath = display(path.join(target, 'blocks.txt'), projectRoot);
-  const reviewFile = display(path.join(target, 'review.md'), projectRoot);
-  const lines = [
-    `edit TODO markers in ${blocksPath}`,
+  return [
+    `edit TODO placeholders in ${blocksPath}`,
     `speclevel author ${slug} --file ${blocksPath}`,
     `speclevel check ${specPath} --all`,
-    `speclevel review ${slug}`,
-    `# write ${reviewFile} (5-line clean round in speclevel-${lane === 'heavy' ? 'author' : 'light'})`,
+    `speclevel finalize ${slug} --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"`,
+    '# after status approved: STOP; never run author/check/finalize/stage again',
   ];
-  if (kind === 'heavy') {
-    lines.push(
-      `speclevel stage ${slug} intent --agent`,
-      `speclevel stage ${slug} requirements --agent`,
-      `speclevel stage ${slug} requirements --human --note "autonomous clean round"`,
-      `speclevel stage ${slug} clarify --agent`,
-      `speclevel stage ${slug} design --agent`,
-      `speclevel stage ${slug} contracts --agent`,
-      `speclevel stage ${slug} tasks --agent`,
-    );
-  } else {
-    lines.push(`speclevel stage ${slug} requirements --human --note "autonomous clean round"`);
-  }
-  lines.push(
-    `speclevel review ${slug} --scope --agreed-by speclevel-review`,
-    '# after status approved: STOP; never run author/check/review/stage again',
-  );
-  return lines;
 }
 
 function emit(command, actions, json, next) {
@@ -439,7 +640,7 @@ export async function run(name, argv, globals) {
     name,
     scaffold(target, projectRoot, slug, requestedKind, source, resolvedSpecsDir, walk),
     globals.json,
-    nextCommands(slug, target, projectRoot, requestedKind, lane),
+    nextCommands(slug, target, projectRoot, requestedKind),
   );
   return EXIT_OK;
 }
