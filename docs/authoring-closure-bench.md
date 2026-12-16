@@ -59,19 +59,28 @@ Comparison with the recorded baselines: `flow-harness` needed 3 rounds with 6, 5
 
 ## Second fresh specification record
 
-The second fresh specification is pre-registered against the same fields and the same hard
-acceptance threshold as the `bench-history` baseline above. Before measurement this record carries
-`outcome: pending`; the conductor replaces `pending` with `met` or `not met` and fills the measured
-values after the post-merge measurement.
+This section is the second fresh specification record, pre-registered against the same fields and
+the same hard acceptance threshold as the `bench-history` baseline above. The pre-registered record
+carried `outcome: pending` before measurement; it is filled here with the measured values after the
+post-merge measurement.
 
-| field | value |
+- specification: `files-verb`, a fresh small heavy specification (read-only `speclevel files <spec>`
+  CLI verb) authored in worktree `ac2-bench` cut from `feature/authoring-closure-2` at `8c6a6d3`,
+  under the updated second-round closure rules (`assets/skills/internal/speclevel-author/SKILL.md`,
+  `speclevel-grill/SKILL.md`, `speclevel-format/SKILL.md` and
+  `specs/authoring-closure-2/contracts/closure.md`), with one fresh author session per revision and
+  one fresh independent `spec-gate` review session per round. The authored text is kept at
+  `specs/files-verb/` with its review ledger at `specs/files-verb/review.md` (git-ignored planning
+  text, carried in the conductor worktree).
+- model: `opencode-go/deepseek-v4.1-flash` for both author and reviewer sessions.
+
+| field | measured value |
 | --- | --- |
-| review rounds | pending |
-| blockers | pending |
-| wall-clock minutes | pending |
-| token cost | pending |
-| finding class | pending |
-| acceptance threshold | the first review round is `APPROVED` with zero blockers |
-| outcome | pending |
+| review rounds | 3: Round 1 `CHANGES REQUESTED`, Round 2 `CHANGES REQUESTED`, Round 3 `APPROVED` |
+| blockers | Round 1: 1 blocker, 6 non-blockers; Round 2: 1 blocker, 5 non-blockers; Round 3: 0 blockers, 3 non-blockers |
+| wall-clock minutes | 39.8 minutes from the first authoring turn (`2026-12-16T01:13:17Z`) to the Round 3 `APPROVED` verdict (`2026-12-16T01:53:06Z`); authoring sessions 18.6 minutes (9.4 + 2.1 + 4.1 + 3.1), review sessions 17.7 minutes (8.1 + 4.3 + 5.3) |
+| token cost | 7 sessions, 1,033,220 input tokens, 40,119 output tokens, 12,997,248 cache-read tokens; reported cost 0.00 RUB (`cost_rub` 0, `cost_reported` 0, `costUnknown` 7 - the `opencode-go` subscription has no per-token price in the proxy ledger) |
+| finding class | Round 1: 1 blocker, `unclassified` by the closure finding codes - the plan never registered the new verb in the bundled verb profiles, so the verb was unreachable through the CLI (`E_VERB_HIDDEN` / `PROFILE_UNREACHABLE_VERB`); Round 2: 1 blocker, `unclassified` by the mechanical closure codes - an incorrect Fact Register claim about the bundled default profile that the cited line does not support (the row names no backticked or quoted token, so `FACT_CITATION_UNSUPPORTED` stayed silent and the author's third audit question had to catch it); Round 3: 0 |
+| acceptance threshold | the first review round is `APPROVED` with zero blockers; the hard threshold is NOT met because Round 1 returned 1 blocker (`CHANGES REQUESTED`); Round 3 approved with 0 blockers after two author revisions, and the threshold stays NOT met |
 
-outcome: pending
+outcome: not met
