@@ -21,13 +21,25 @@ import { version } from '../version.js';
 import {
   assetHash,
   commandOnPath,
+  DATA_FILE,
   installTargets,
   INSTALL_FILE,
   INSTRUCTIONS,
   OWNED_KINDS,
   readIfPresent,
   readInstallRecord,
+  withLf,
 } from './init.js';
+
+// The content of the four data files the released v0.4.0 shipped. A project installed by that
+// release carries no data baselines in its record, so these hashes are how `update` recognises an
+// unmodified copy and refreshes it without `--force`.
+const LEGACY_DATA_HASHES = Object.freeze({
+  '.speclevel/schema/light.yaml': 'ecd079e284c1a29252028c8eb8ae6228db3f7cc1ed742fa49177be9b34cecb7c',
+  '.speclevel/schema/heavy.yaml': 'fb94ab6998faa1b66fcb199fafce166cfbe4334af8c16301b9e037b27a7c4cfd',
+  '.speclevel/profiles/default.json': 'ffe438e94df69b53425485cabc1dd8fb4e21d734ff774e7a607349097f9764a1',
+  '.speclevel/profiles/expanded.json': '08c8466f983230a9277e28a94a553d0ffaa5434ccf1ddd98124ec0d9bc0f8852',
+});
 
 function usage(message) {
   return new CliError('E_USAGE', message);
@@ -58,6 +70,16 @@ function statusOf(target, record, force) {
   }
   if (current === target.content) {
     return 'unchanged';
+  }
+  if (target.kind === DATA_FILE) {
+    const currentHash = assetHash(withLf(current));
+    if (currentHash === assetHash(target.content)) {
+      return 'unchanged';
+    }
+    if (record.data?.[target.path] === currentHash || LEGACY_DATA_HASHES[target.path] === currentHash) {
+      return 'replaced';
+    }
+    return force ? 'replaced' : 'modified';
   }
   // The block region of an instruction file is always this tool's to rewrite; every byte outside it
   // is copied through, so the file's own text cannot be lost.
@@ -129,9 +151,13 @@ export async function run(name, argv, globals) {
     specsDir: config.specsDir,
     conventions,
     commandMissing: !commandOnPath('speclevel', root),
+    dataBaselines: 'bundled',
   });
   const targets = installation.filter(
-    (target) => OWNED_KINDS.includes(target.kind) || target.kind === INSTRUCTIONS,
+    (target) =>
+      OWNED_KINDS.includes(target.kind)
+      || target.kind === INSTRUCTIONS
+      || target.kind === DATA_FILE,
   );
   const recordTarget = installation.find((target) => target.path === INSTALL_FILE);
 

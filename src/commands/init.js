@@ -71,7 +71,7 @@ const EXPLORATION_SKILL = 'explore-spec';
 // The project's copy of the two lanes and the two profiles: written once from the bundle, then the
 // project's. `check` reads the project copy first, so an edited lane must survive every later run
 // (`contracts/data-files.md`).
-const DATA_FILES = Object.freeze([
+export const DATA_FILES = Object.freeze([
   ['schema/light.yaml', '.speclevel/schema/light.yaml'],
   ['schema/heavy.yaml', '.speclevel/schema/heavy.yaml'],
   ['profiles/default.json', '.speclevel/profiles/default.json'],
@@ -108,8 +108,9 @@ const DERIVED = 'derived';
 const ONCE = 'once';
 const TEMPLATE = 'template';
 const INSTRUCTIONS = 'instructions';
+const DATA_FILE = 'data';
 
-export { INSTRUCTIONS, OWNED_KINDS };
+export { DATA_FILE, INSTRUCTIONS, OWNED_KINDS };
 
 function usage(message) {
   return new CliError('E_USAGE', message);
@@ -329,6 +330,7 @@ function previousRecord(root) {
     }
     return {
       files: body.files !== null && typeof body.files === 'object' ? body.files : {},
+      data: body.data !== null && typeof body.data === 'object' ? body.data : {},
       detected: Array.isArray(body.detected) ? body.detected : null,
     };
   } catch {
@@ -409,12 +411,16 @@ function recordDetection(root, detected, owned) {
 // unchanged. `paths` is what a later `done` reads to tell the scaffolding from the work a task
 // delivered: `files` holds only the files written whole, while the plan also holds the instruction
 // files, the rule set and the project's data files.
-function installRecordText(owned, detected, paths) {
+function installRecordText(owned, detected, paths, data) {
   const files = {};
   for (const [relative, content] of [...owned].sort((left, right) => (left[0] < right[0] ? -1 : 1))) {
     files[relative] = assetHash(content);
   }
-  return `${JSON.stringify({ version: version(), files, paths: [...paths].sort(), detected }, null, 2)}\n`;
+  const baselines = {};
+  for (const relative of Object.keys(data).sort()) {
+    baselines[relative] = data[relative];
+  }
+  return `${JSON.stringify({ version: version(), files, paths: [...paths].sort(), data: baselines, detected }, null, 2)}\n`;
 }
 
 /**
@@ -442,10 +448,11 @@ export function readInstallRecord(root) {
     throw new CliError('E_IO', `${INSTALL_FILE} names no version`);
   }
   const files = body.files !== null && typeof body.files === 'object' ? body.files : {};
+  const data = body.data !== null && typeof body.data === 'object' ? body.data : {};
   const paths = Array.isArray(body.paths)
     ? body.paths.filter((entry) => typeof entry === 'string')
     : null;
-  return { version: body.version, files, paths };
+  return { version: body.version, files, data, paths };
 }
 
 // The managed block as it stands in a `.gitignore`, rendered with the file's own line ending.
@@ -622,10 +629,22 @@ export function installTargets(root, options = {}) {
   );
 
   // The lane and profile files are the project's from the first copy onward: an existing one is
-  // planned as its own content and reports `unchanged`, so a hand-edited lane is never overwritten.
+  // never overwritten by init, even with --force. The record keeps the hash of the bundled copy
+  // only when this tool wrote it, so `update` can tell an unmodified copy from a user edit.
+  const previous = previousRecord(root);
+  const data = {};
   for (const [asset, relative] of DATA_FILES) {
+    const assetContent = readAsset(...asset.split('/'));
     const current = readIfPresent(path.join(root, ...relative.split('/')));
-    add(relative, current === null ? readAsset(...asset.split('/')) : current, ONCE);
+    add(relative, assetContent, DATA_FILE);
+    const recorded = previous?.data?.[relative];
+    if (options.dataBaselines === 'bundled') {
+      data[relative] = assetHash(assetContent);
+    } else if (typeof recorded === 'string') {
+      data[relative] = recorded;
+    } else if (current === null) {
+      data[relative] = assetHash(assetContent);
+    }
   }
 
   // The project copy of the template set: opt-in, and the project's once it exists.
@@ -662,6 +681,7 @@ export function installTargets(root, options = {}) {
     owned,
     recordDetection(root, detected, owned),
     entries.map((entry) => entry.path),
+    data,
   );
 
   return entries;
@@ -678,6 +698,11 @@ function statusFor(entry, current, force) {
     return 'created';
   }
   if (current === entry.content) {
+    return 'unchanged';
+  }
+  if (entry.kind === DATA_FILE) {
+    // A project data file is the project's from the first copy onward: init never overwrites it,
+    // even with --force.
     return 'unchanged';
   }
   if (sameTextIgnoringLineEndings(current, entry.content)) {

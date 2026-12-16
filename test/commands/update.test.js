@@ -376,6 +376,138 @@ cases("a record written before the field existed gains the detection on its next
 
 
 
+const PROFILE = '.speclevel/profiles/expanded.json';
+const DEFAULT_LANE = '.speclevel/profiles/default.json';
+
+// The expanded profile of the release before `exec` existed: the same asset without the new verb.
+function previousExpanded() {
+  return readFileSync(new URL('../../assets/profiles/expanded.json', import.meta.url), 'utf8')
+    .replace(/,\n    "exec"/, '');
+}
+
+// The expanded profile exactly as released in v0.4.0: no `flow` and no `exec`. A project from that
+// release carries no data baselines in its install record.
+function legacyExpanded() {
+  return readFileSync(new URL('../../assets/profiles/expanded.json', import.meta.url), 'utf8')
+    .replace(/,\n    "flow",\n    "exec"/, '');
+}
+
+cases("update refreshes unmodified data files and makes exec visible (+5)", {
+  "an unmodified old profile is replaced and exec is no longer hidden": () => {
+    const dir = installed();
+    try {
+      const old = previousExpanded();
+      writeFileSync(file(dir, PROFILE), old);
+      const before = record(dir);
+      before.data[PROFILE] = hash(old);
+      writeFileSync(file(dir, RECORD), `${JSON.stringify(before, null, 2)}\n`);
+
+      const hidden = cli(dir, ['exec', 'status', 'demo']);
+      assert.equal(hidden.status, 2, 'the old profile hides exec');
+      assert.match(hidden.stderr, /^E_VERB_HIDDEN: /);
+
+      const result = cli(dir, ['update']);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(lines(result).includes(`replaced ${PROFILE}`));
+      assert.ok(readFileSync(file(dir, PROFILE), 'utf8').includes('"exec"'));
+      assert.equal(record(dir).data[PROFILE], hash(ASSET('profiles/expanded.json').toString('utf8')));
+
+      const zero = { runner: 'command', command: ['node', '-e', '0'] };
+      writeFileSync(
+        file(dir, '.speclevel/orchestration.json'),
+        `${JSON.stringify({
+          version: 1,
+          isolation: 'workspace',
+          concurrency: 1,
+          shared: { parallelWrite: false },
+          roles: {
+            author: { ...zero, readOnly: false },
+            reviewer: { ...zero, readOnly: true },
+            worker: { ...zero, readOnly: false },
+          },
+          humanGate: { required: 'required' },
+          flow: { maxAttempts: 2, warnings: 'record' },
+        }, null, 2)}\n`,
+      );
+      mkdirSync(file(dir, 'specs/demo'), { recursive: true });
+      const visible = cli(dir, ['exec', 'status', 'demo']);
+      assert.equal(visible.status, 0, visible.stderr);
+      assert.equal(visible.stderr.includes('E_VERB_HIDDEN'), false);
+      assert.equal(visible.stdout, 'no exec run for demo\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "a legacy v0.4.0 profile with no recorded baseline is refreshed": () => {
+    const dir = installed();
+    try {
+      writeFileSync(file(dir, PROFILE), legacyExpanded());
+      const before = record(dir);
+      delete before.data;
+      writeFileSync(file(dir, RECORD), `${JSON.stringify(before, null, 2)}\n`);
+
+      const result = cli(dir, ['update']);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(lines(result).includes(`replaced ${PROFILE}`));
+      assert.deepEqual(readFileSync(file(dir, PROFILE)), ASSET('profiles/expanded.json'));
+      assert.ok(record(dir).data[PROFILE]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "a modified profile is refused without --force and preserved byte for byte": () => {
+    const dir = installed();
+    try {
+      appendFileSync(file(dir, PROFILE), '\n');
+      const edited = readFileSync(file(dir, PROFILE));
+      const before = readFileSync(file(dir, RECORD));
+
+      const refused = cli(dir, ['update']);
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /^E_FILE_MODIFIED: \.speclevel\/profiles\/expanded\.json holds content/);
+      assert.deepEqual(readFileSync(file(dir, PROFILE)), edited);
+      assert.deepEqual(readFileSync(file(dir, RECORD)), before);
+
+      const forced = cli(dir, ['update', '--force']);
+      assert.equal(forced.status, 0, forced.stderr);
+      assert.ok(lines(forced).includes(`replaced ${PROFILE}`));
+      assert.deepEqual(readFileSync(file(dir, PROFILE)), ASSET('profiles/expanded.json'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "a missing data file is created": () => {
+    const dir = installed();
+    try {
+      rmSync(file(dir, DEFAULT_LANE));
+
+      const result = cli(dir, ['update']);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(lines(result).includes(`created ${DEFAULT_LANE}`));
+      assert.deepEqual(readFileSync(file(dir, DEFAULT_LANE)), ASSET('profiles/default.json'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "a second update leaves refreshed data files unchanged": () => {
+    const dir = installed();
+    try {
+      writeFileSync(file(dir, PROFILE), previousExpanded());
+      const before = record(dir);
+      before.data[PROFILE] = hash(previousExpanded());
+      writeFileSync(file(dir, RECORD), `${JSON.stringify(before, null, 2)}\n`);
+      assert.equal(cli(dir, ['update']).status, 0);
+      const second = cli(dir, ['update']);
+      assert.equal(second.status, 0, second.stderr);
+      for (const line of lines(second).slice(1)) {
+        assert.match(line, /^unchanged \S+$/, `the line is ${line}`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});
+
 test('a malformed record is E_IO rather than a silent reinstall', () => {
   const dir = installed();
   try {
