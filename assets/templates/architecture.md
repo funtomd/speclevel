@@ -11,7 +11,7 @@ How the behaviour in `intent.md` is built. Refer to requirements by number; neve
 ```text
 src/
 ├── example.js        # one line per module, the role in a few words
-└── NEEDS CLARIFICATION
+└── TODO
 ```
 
 ## Data Model
@@ -30,14 +30,14 @@ What is stored, where, and which fields each record carries.
 
 | Command | Proves | When |
 | --- | --- | --- |
-| `npm test` | NEEDS CLARIFICATION: the behaviour the run proves | before every merge |
+| `npm test` | TODO: the behaviour the run proves | before every merge |
 
 <!-- Optional: keep this section only when this project has a command line of its own.
 ## CLI Surface
 
 | Command | Meaning | Exit |
 | --- | --- | --- |
-| `{{name}} run` | NEEDS CLARIFICATION: one row per command and flag | 0 |
+| `{{name}} run` | TODO: one row per command and flag | 0 |
 -->
 
 ## Seams

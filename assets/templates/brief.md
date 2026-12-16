@@ -13,21 +13,19 @@ reviewed:
 blockers:
 ---
 
-# Brief: NEEDS CLARIFICATION
-
-<!-- Grammar for these fields lives in speclevel-format; replace every placeholder. -->
+# Brief: TODO
 
 State: open
-Questions: NEEDS CLARIFICATION
+Questions: TODO
 
 ## Behaviour
 
-NEEDS CLARIFICATION
+TODO
 
 ## Acceptance
 
-1. NEEDS CLARIFICATION
-2. NEEDS CLARIFICATION
+1. TODO
+2. TODO
 
 ## Boundaries
 
@@ -36,18 +34,46 @@ NEEDS CLARIFICATION
 
 ## Out of Scope
 
-- NEEDS CLARIFICATION
+- TODO
 
 ## Verification
 
 ```bash
-NEEDS CLARIFICATION
+TODO
 ```
 
 ## Diagnosis
 
 <!-- Only for a bug: name the command that already fails. -->
 
-- Command: NEEDS CLARIFICATION
-- Exit: NEEDS CLARIFICATION
-- Observed: NEEDS CLARIFICATION
+- Command: TODO
+- Exit: TODO
+- Observed: TODO
+
+<!-- Exact skeleton: replace every placeholder marker above; do not read tool source or templates.
+Minimal worked example (copy the shapes, not the words):
+````
+# Brief: keep the query string across a redirect
+State: open
+Questions: none — the change is one line and the files settle every boundary.
+
+## Behaviour
+A request to a moved page keeps its query string.
+
+## Acceptance
+1. WHEN a request carries a query string THEN THE REDIRECT SHALL keep it (check: `test/link.test.js` > keeps query).
+
+## Boundaries
+| input | normalize | refusals (in order) | after |
+| --- | --- | --- | --- |
+| query | trim | none | unchanged |
+
+## Out of Scope
+- Redirects between hosts.
+
+## Verification
+```bash
+npm test
+```
+````
+-->

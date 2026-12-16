@@ -13,7 +13,7 @@ blockers:
 updated: {{date}}
 ---
 
-<!-- a light specification has no intent. Field and table grammar lives in speclevel-format. -->
+<!-- a light specification has no intent. Exact skeleton: replace every placeholder marker below. -->
 
 <!-- Opt-in: keep a `## Fact Register` only for a high-risk or contract-heavy specification (public
 API/DTO/events, database schema or migrations, money, auth, permissions, concurrency, data deletion);
@@ -118,16 +118,16 @@ As a project author, I want the first command to lay down the initial files, so 
 
 | operation | empty | exhausted | position | repeat | interleave | failure |
 | --- | --- | --- | --- | --- | --- | --- |
-| NEEDS CLARIFICATION | n/a | n/a | n/a | n/a | n/a | n/a |
+| TODO | n/a | n/a | n/a | n/a | n/a | n/a |
 
-### Requirement 2: NEEDS CLARIFICATION
+### Requirement 2: TODO
 
-As a NEEDS CLARIFICATION role, I want NEEDS CLARIFICATION, so that NEEDS CLARIFICATION.
+As a TODO role, I want TODO, so that TODO.
 
 #### Acceptance Criteria
 
-1. WHEN the trigger is named THEN THE SYSTEM SHALL state the observable result (check: TBD).
+1. WHEN the trigger is named THEN THE SYSTEM SHALL state the observable result (check: TODO).
 
 | operation | empty | exhausted | position | repeat | interleave | failure |
 | --- | --- | --- | --- | --- | --- | --- |
-| NEEDS CLARIFICATION | n/a | n/a | n/a | n/a | n/a | n/a |
+| TODO | n/a | n/a | n/a | n/a | n/a | n/a |

@@ -76,8 +76,26 @@ cases("new creates the four artifacts, an empty contracts directory and the slug
     assert.match(read(dir, 'specs/store-admin/grill.md'), /^# Grill: store-admin$/m);
 
     const lines = result.stdout.trimEnd().split('\n');
-    assert.equal(lines.length, ARTIFACTS.length, result.stdout);
-    assert.ok(lines.every((line) => /^created specs\/store-admin\//.test(line)), result.stdout);
+    const actions = lines.slice(0, ARTIFACTS.length + 1);
+    assert.deepEqual(
+      actions,
+      [...ARTIFACTS, 'blocks.txt'].map((relative) => `created specs/store-admin/${relative}`),
+      result.stdout,
+    );
+    assert.equal(lines[actions.length], 'next:', result.stdout);
+    assert.ok(
+      lines.some((line) => line.trim() === 'speclevel author store-admin --file specs/store-admin/blocks.txt'),
+      result.stdout,
+    );
+    assert.ok(lines.some((line) => line.trim() === 'speclevel check specs/store-admin --all'), result.stdout);
+    assert.ok(lines.some((line) => line.trim() === 'speclevel review store-admin'), result.stdout);
+    assert.ok(
+      lines.some((line) => line.trim() === 'speclevel review store-admin --scope --agreed-by <id>'),
+      result.stdout,
+    );
+    const blocks = read(dir, 'specs/store-admin/blocks.txt');
+    assert.ok(blocks.includes('@@intent') && blocks.includes('@@architecture'));
+    assert.ok(blocks.includes('@@contracts/example') && blocks.includes('@@tasks') && blocks.includes('@@grill'));
   });
 },
   "a fresh spec is clean apart from the placeholders the author must fill": () => {
@@ -335,15 +353,18 @@ cases("--json returns one result object with an action per created file (+2)", {
     const payload = JSON.parse(result.stdout);
     assert.equal(payload.event, 'result');
     assert.equal(payload.command, 'new');
-    assert.equal(payload.actions.length, ARTIFACTS.length);
+    assert.equal(payload.actions.length, ARTIFACTS.length + 1);
     assert.deepEqual(
       payload.actions.map((action) => action.status),
-      ARTIFACTS.map(() => 'created'),
+      [...ARTIFACTS, 'blocks.txt'].map(() => 'created'),
     );
     assert.equal(payload.actions[0].path, 'specs/store-admin/intent.md');
+    assert.equal(payload.actions.at(-1).path, 'specs/store-admin/blocks.txt');
     for (const action of payload.actions) {
       assert.ok(existsSync(path.join(dir, action.path)), `${action.path} is reported but absent`);
     }
+    assert.ok(payload.next.includes('speclevel author store-admin --file specs/store-admin/blocks.txt'));
+    assert.ok(payload.next.includes('speclevel check specs/store-admin --all'));
   });
 },
   "--kind light writes the brief and its plan, and no other artifact": () => {
@@ -351,13 +372,21 @@ cases("--json returns one result object with an action per created file (+2)", {
     const result = cli(dir, ['store-admin', '--kind', 'light']);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, '');
-    assert.equal(
-      result.stdout,
-      'created specs/store-admin/brief.md\ncreated specs/store-admin/tasks.md\n',
-    );
+    const outLines = result.stdout.trimEnd().split('\n');
+    assert.deepEqual(outLines.slice(0, 3), [
+      'created specs/store-admin/brief.md',
+      'created specs/store-admin/tasks.md',
+      'created specs/store-admin/blocks.txt',
+    ]);
+    assert.equal(outLines[3], 'next:');
+    assert.ok(outLines.some((line) => line.trim() === 'speclevel author store-admin --file specs/store-admin/blocks.txt'));
+    assert.ok(outLines.some((line) => line.trim() === 'speclevel check specs/store-admin --all'));
+    const lightBlocks = read(dir, 'specs/store-admin/blocks.txt');
+    assert.ok(lightBlocks.includes('@@brief') && lightBlocks.includes('@@tasks'));
+    assert.equal(lightBlocks.includes('@@intent'), false, 'the light block scaffold carries no heavy block');
 
     const brief = read(dir, 'specs/store-admin/brief.md');
-    assert.match(brief, /^# Brief: NEEDS CLARIFICATION$/m);
+    assert.match(brief, /^# Brief: TODO$/m);
     assert.match(brief, /^kind: light$/m);
     assert.match(brief, /^State: open$/m, 'the light scaffold writes the tool-owned state line open');
     assert.match(brief, new RegExp(`^updated: ${today()}$`, 'm'));
@@ -388,6 +417,7 @@ cases("--json returns one result object with an action per created file (+2)", {
     assert.deepEqual(machine.actions, [
       { path: 'specs/other-admin/brief.md', status: 'created' },
       { path: 'specs/other-admin/tasks.md', status: 'created' },
+      { path: 'specs/other-admin/blocks.txt', status: 'created' },
     ]);
   });
 },
@@ -438,7 +468,7 @@ cases("an unknown --kind is E_USAGE, exits 2 and builds no path (+2)", {
     assert.equal(second.status, 1);
     assert.equal(second.stdout, '');
     assert.match(second.stderr, /^E_SPEC_EXISTS: /);
-    assert.match(read(dir, 'specs/store-admin/brief.md'), /^# Brief: NEEDS CLARIFICATION$/m);
+    assert.match(read(dir, 'specs/store-admin/brief.md'), /^# Brief: TODO$/m);
   });
 },
   "a project brief template wins over the bundled one": () => {

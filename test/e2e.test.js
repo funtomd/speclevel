@@ -479,7 +479,7 @@ cases("new second writes a skeleton and a repeat is refused (+2)", {
     'specs/demo/architecture.md',
     'specs/demo/tasks.md',
   ]) {
-    write(dir, file, read(dir, file).replaceAll('NEEDS CLARIFICATION', 'the resolved detail'));
+    write(dir, file, read(dir, file).replaceAll('TODO', 'the resolved detail'));
   }
 
   const result = cli(dir, ['status', 'demo', 'grilled']);
@@ -1282,8 +1282,8 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     assert.equal(created.status, 0, created.stderr);
     assert.deepEqual(
       listing(path.join(project, 'specs', 'demo')),
-      ['brief.md', 'tasks.md'],
-      'the light lane writes its brief and its plan and no heavy artifact',
+      ['blocks.txt', 'brief.md', 'tasks.md'],
+      'the light lane writes its brief, its plan and its block scaffold and no heavy artifact',
     );
 
     write(project, 'specs/demo/brief.md', lightBrief());
@@ -1454,8 +1454,8 @@ cases("the authoring loop leaves no mechanical finding at the whole-spec gate (+
     const result = cli(project, ['check', 'specs']);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stdout, new RegExp(`brief\\.md:${itemLine} BRIEF_AC_UNTESTABLE `));
-    assert.match(result.stdout, /^tasks\.md:\d+ CLARIFY_OPEN /m);
-    assert.match(result.stdout, /^1 specs, 2 critical, \d+ warn, \d+ info$/m);
+    assert.match(result.stdout, /^tasks\.md TASK_STATUS /m);
+    assert.match(result.stdout, /^1 specs, 1 critical, \d+ warn, \d+ info$/m);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }

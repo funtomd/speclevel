@@ -13,12 +13,13 @@ A task is one worker's unit of work and proof. `[M]` marks manual work; `Modifie
   - _Type: backend_
   - _Requirements: 1.1_
   - _Tests: mvp_
+  - _Verify: `node --test test/example.test.js`_
 
 - [ ] 2. [M] Record the external account
   - Files: `docs/accounts.md`
   - Outputs: `docs/accounts.md`
   - Inputs: `src/example.js`
-  - A human signs up for the external account, records the identifier in the note, and the next task may read it. NEEDS CLARIFICATION: name the account and where the identifier lives.
+  - A human signs up for the external account, records the identifier in the note, and the next task may read it. TODO: name the account and where the identifier lives.
   - _Type: docs_
   - _Requirements: 2.1_
   - _Tests: no_

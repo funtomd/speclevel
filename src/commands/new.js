@@ -19,9 +19,11 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { readConfig, resolveSpecsDir } from '../config.js';
-import { CliError, EXIT_OK } from '../exit.js';
-import { stripBom } from '../frontmatter.js';
+import { wordsOf } from '../checker/brief.js';
+import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
+import { parseFrontmatter, stripBom } from '../frontmatter.js';
 import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
+import { laneFacts, laneVerdict } from '../lanes.js';
 import { substitute, templateText } from '../templates.js';
 
 export { substitute, templateText };
@@ -241,11 +243,44 @@ function withLightConstitution(text) {
   return lines.join('\n');
 }
 
+// The body of an artifact without its leading frontmatter: the block file carries bodies only,
+// because `author` preserves the tool-owned frontmatter the scaffold wrote.
+function bodyOf(text) {
+  const parsed = parseFrontmatter(text);
+  const body = parsed.ok ? text.slice(parsed.bodyStart) : text;
+  return body.replace(/\r\n/g, '\n').replace(/^\n+/, '').trim();
+}
+
+// One marker file holding every block of the lane in artifact order, derived from the same rendered
+// templates the scaffold writes, so a reader edits TODO markers in one place and one `author` call
+// writes every artifact. The header lines precede the first marker and are ignored by `author`.
+function blockScaffold({ slug, kind, blocksPath, rendered, contractText }) {
+  const lines = [
+    `# Block scaffold for ${slug} (${kind} lane).`,
+    `# Edit only TODO markers in the blocks below, then run: speclevel author ${slug} --file ${blocksPath}`,
+    '# Do not rename or add @@ markers; do not read speclevel source or templates.',
+    '',
+  ];
+  let contractWritten = contractText === null;
+  for (const entry of rendered) {
+    if (!contractWritten && entry.marker === 'tasks') {
+      lines.push('@@contracts/example', bodyOf(contractText), '');
+      contractWritten = true;
+    }
+    lines.push(`@@${entry.marker}`, bodyOf(entry.text), '');
+  }
+  if (!contractWritten) {
+    lines.push('@@contracts/example', bodyOf(contractText), '');
+  }
+  return lines.join('\n');
+}
+
 function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
   const date = new Date().toISOString().slice(0, 10);
   const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
   const primary = PRIMARY_FILE[kind];
   const actions = [];
+  const rendered = [];
   for (const relative of files) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
@@ -253,26 +288,57 @@ function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
     if (kind === 'light' && relative === 'tasks.md') {
       written = withLightConstitution(written);
     }
-    writeAtomic(
-      file,
-      relative === primary ? withWalk(withSource(written, source), walk) : written,
-    );
+    const finalText = relative === primary ? withWalk(withSource(written, source), walk) : written;
+    writeAtomic(file, finalText);
     actions.push({ path: display(file, projectRoot), status: existed ? 'replaced' : 'created' });
+    rendered.push({ marker: path.basename(relative, '.md'), text: finalText });
   }
   if (kind !== 'light') {
     // No example contract is written (it was red on arrival); the empty directory is the heavy
     // lane's, because a specification whose work touches no interface has no contract file.
     mkdirSync(path.join(target, 'contracts'), { recursive: true });
   }
+  // The heavy lane's block file carries one contract block (author requires one), while the
+  // contracts directory itself stays empty until `author` writes the artifact.
+  const contractText = kind === 'light'
+    ? null
+    : substitute(templateText(projectRoot, 'contracts/example.md', specsDir), slug, date);
+  const blocksFile = path.join(target, 'blocks.txt');
+  const blocksExisted = existsSync(blocksFile);
+  writeAtomic(
+    blocksFile,
+    blockScaffold({
+      slug,
+      kind,
+      blocksPath: display(blocksFile, projectRoot),
+      rendered,
+      contractText,
+    }),
+  );
+  actions.push({ path: display(blocksFile, projectRoot), status: blocksExisted ? 'replaced' : 'created' });
   return actions;
 }
 
-function emit(command, actions, json) {
+function nextCommands(slug, target, projectRoot) {
+  const specPath = display(target, projectRoot);
+  const blocksPath = display(path.join(target, 'blocks.txt'), projectRoot);
+  return [
+    `edit TODO markers in ${blocksPath}`,
+    `speclevel author ${slug} --file ${blocksPath}`,
+    `speclevel check ${specPath} --all`,
+    `speclevel review ${slug}`,
+    `speclevel review ${slug} --scope --agreed-by <id>`,
+  ];
+}
+
+function emit(command, actions, json, next) {
   if (json) {
-    process.stdout.write(`${JSON.stringify({ event: 'result', command, actions })}\n`);
+    process.stdout.write(`${JSON.stringify({ event: 'result', command, actions, next })}\n`);
     return;
   }
-  process.stdout.write(actions.map((action) => `${action.status} ${action.path}\n`).join(''));
+  const lines = actions.map((action) => `${action.status} ${action.path}`);
+  lines.push('next:', ...next.map((line) => `  ${line}`));
+  process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 export async function run(name, argv, globals) {
@@ -305,6 +371,26 @@ export async function run(name, argv, globals) {
     throw new CliError('E_SPEC_EXISTS', `${where} already holds a specification artifact; pass --force to overwrite`);
   }
 
-  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND, source, resolvedSpecsDir, walk), globals.json);
+  const lane = kind ?? DEFAULT_KIND;
+  // Preflight the lane against the request's own words: a light scaffold whose source fires a heavy
+  // trigger is refused before any file is written, so the lane is corrected at scaffold time.
+  if (lane === 'light' && source !== undefined) {
+    const verdict = laneVerdict('light', laneFacts({ words: wordsOf(source) }));
+    if (verdict.triggers.length > 0) {
+      const ids = verdict.triggers.map((trigger) => trigger.id).join(', ');
+      throw new CliError(
+        'R_HEAVY_TRIGGER',
+        `--kind light is refused because the source fires a heavy trigger: ${ids} · run: speclevel new ${slug} --kind heavy`,
+        EXIT_FINDINGS,
+      );
+    }
+  }
+
+  emit(
+    name,
+    scaffold(target, projectRoot, slug, lane, source, resolvedSpecsDir, walk),
+    globals.json,
+    nextCommands(slug, target, projectRoot),
+  );
   return EXIT_OK;
 }

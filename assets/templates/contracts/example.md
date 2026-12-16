@@ -9,7 +9,7 @@ the outputs a caller may rely on and the failures a caller must handle.
 // One exported function per contract. The signature is the promise, and a caller may rely on
 // nothing beyond it.
 export function example(input) {
-  // NEEDS CLARIFICATION: one line per behaviour the caller may rely on.
+  // TODO: one line per behaviour the caller may rely on.
   return { ok: true, value: input.value };
 }
 ```

@@ -37,7 +37,10 @@ task actually did - owner, claim commit, done time and touched files - and is wr
 
 ## Artifact grammar
 
-The templates carry headings and placeholders only; this grammar lives here once and is never copied into an artifact.
+`new` scaffolds each artifact with exact headings, tables and TODO markers, and writes a
+`specs/<name>/blocks.txt` holding every `@@` block in lane order; the author edits TODO markers there
+and runs one `author --file`. The authoring skills carry the block grammar and worked examples; this
+grammar lives here once and is loaded only when a `check` finding names a rule.
 
 - **Frontmatter.** `kind` is `heavy` (the suite led by `intent.md`) or `light` (the brief in `brief.md`, which carries no intent). `status` moves forward only: `draft`, `grilled`, `approved`, `in-progress`, `shipped`, `archived`; `verdict`, `reviewed` and `blockers` are written by a review round and `updated` changes on every transition.
 - **Evidence mode.** `evidence: optional` (also the absent default) still requires a proof on every criterion but lets a named test be written by a later task. `evidence: required` makes a missing test, every task's `_Tests:` line and the `## Testing` and `## Seams` sections hard requirements.

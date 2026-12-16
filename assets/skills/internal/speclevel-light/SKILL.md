@@ -1,90 +1,137 @@
 ---
 name: speclevel-light
-description: Compact light-lane checklist behind `task` and `fix` - one brief, its task plan and one `check --all`, with the stage walk kept as CLI bookkeeping and the Fact Register opt-in only for high-risk briefs.
+description: Compact light-lane cheat-sheet behind `task` and `fix` - edit TODO markers, one `author --file`, one `check --all`, Fact Register opt-in.
 invocation: internal
 ---
 
 # The light brief
 
-The light-lane authoring skill, opened by `task <slug>` or `fix <slug>`. It is an internal reference,
-reached only through a verb, never an entry: it resolves no request of its own. The detailed artifact
-grammar lives in `speclevel-format`; load that reference only when a `check` finding names a rule or
-a grammar detail is unknown.
+Light-lane skill opened by `task <slug>` or `fix <slug>`; an internal reference, reached only through a verb, never an entry. It opens this skill only and creates no directory; create the pair first with `new`. Target: at most ten model turns from `task` or `fix` to `close`.
 
-Target: the whole loop fits in at most ten model turns from `task` or `fix` to `close`.
+**Never read speclevel source or templates.** Edit only TODO markers in the scaffolded
+`specs/<slug>/blocks.txt`.
 
 ## The loop, in order
 
 ```text
 speclevel new <slug> --kind light --source-file <req>
-# write one block file: @@brief, @@tasks, optional @@grill
-speclevel author <slug> --file <path>
+# edit TODO markers in specs/<slug>/blocks.txt: @@brief, @@tasks, optional @@grill
+speclevel author <slug> --file <path>   # <path> = specs/<slug>/blocks.txt
 speclevel check specs/<slug> --all    # one pass; only a critical reopens an edit round
 speclevel review <slug>               # one read-only round, APPROVED by the reviewing agent
+speclevel review <slug> --scope --agreed-by <id>   # approve
 speclevel stage <slug> requirements --human --note "<why>"
 speclevel start <slug> --branch <branch>
-speclevel claim <slug> --next         # then work, then:
+speclevel claim <slug> --next
 speclevel done <slug> <task>
 speclevel close <slug>                # no trailing check: close runs it
 ```
 
-`speclevel task <slug>` (a light change) or `speclevel fix <slug>` (a defect) opens this skill only
-and creates no directory: create the pair first with
-`speclevel new <slug> --kind light --source-file <req>` (or `--source "<text>"`). For a bug, change
-the brief frontmatter `type: change` to `type: bug` before `check` and add the `## Diagnosis` block
-naming the failing command, its exit code and the observed line. `author` writes all blocks once;
-`check` runs once, and you fix only the critical findings it reports in the block that owns each
-one, re-running only while a critical remains. `review` is one round. The human signs
-`requirements` in a single `stage ... --human` call; the stage walk is CLI bookkeeping, not a model
-turn per stage. Run `claim --next` per task, do the work, then `done`; `close` runs the check itself.
+`speclevel task <slug>` or `speclevel fix <slug>` opens this skill only and creates no directory:
+create the pair first with `speclevel new <slug> --kind light --source-file <req>`. For a bug,
+change the brief frontmatter `type: change` to `type: bug` before `check` and fill `## Diagnosis`
+with `- Command:`, `- Exit:` and `- Observed:`. Then write one block file in one response: `author` writes
+all blocks once; `check` runs once, and you fix only the critical findings it reports in the block
+that owns each one, re-running only while a critical remains. A finding names its owning artifact
+only. `review` is one round; the stage walk is CLI bookkeeping, not a model turn per stage; `close`
+runs the check. Load `speclevel-format` (load that reference only when a `check` finding names a
+rule).
 
-## Brief format
+## Brief and task grammar
 
-Frontmatter: `kind: light`, `type: change` or `bug`, `source:` with the request verbatim, and the
-tool-owned lifecycle fields. Body, in order: `State: open` (or `claimed` / `done`) then the question
-record (`Questions: none — <reason>.` or the `grill.md` link); `## Behaviour`; `## Acceptance` with
-numbered criteria, each proving itself `(check: <file> > <test fragment>)`,
-`(check: cmd: <command>)` or `(observable: <text>)` (missing proof is `BRIEF_AC_UNTESTABLE`);
-`## Boundaries` with the table `| input | normalize | refusals (in order) | after |` and `E_` codes
-from the owning contract's `## Errors` table (`BOUNDARY_UNSTATED`); `## Out of Scope`;
-`## Verification` with the fenced proof commands; and for a bug `## Diagnosis`.
+Frontmatter is owned by `new`; `author` preserves it. Body order: `State: open`, then
+`Questions: none — <reason>.` or the `grill.md` link; `## Behaviour`; `## Acceptance` with numbered
+criteria each proving itself `(check: <file> > <test fragment>)`, `(check: cmd: <command>)` or
+`(observable: <text>)` (`BRIEF_AC_UNTESTABLE` when missing); `## Boundaries` with
+`| input | normalize | refusals (in order) | after |` and `E_` codes (`BOUNDARY_UNSTATED`);
+`## Out of Scope`; `## Verification` with fenced commands; for a bug `## Diagnosis`. A criterion
+states what a caller observes, never a file. Every clause of `source:` is answered by a criterion,
+named in `## Out of Scope`, or settled by a grill question. Write `enabled or disabled`, never
+`enabled/disabled`: a slash token reads as a path and fires `PROSE_PATH`.
 
-A criterion states what a caller observes, never a file or a code sample. In prose write `enabled or
-disabled`, never `enabled/disabled`: a slash token reads as a path and fires `PROSE_PATH`. Every
-clause of `source:` is answered by a criterion, named in `## Out of Scope`, or settled by a grill
-question.
+`tasks.md` holds `- [ ] N. <imperative title>` blocks with `Files:`, `Outputs:`, `Inputs:`,
+optional `Modifies:`, `_Type:` (`backend`, `ui`, `docs`), `_Requirements:` bare `## Acceptance` item
+numbers from the brief (`1, 2, 3`), never `1.1` (e.g. `- _Requirements: 1, 2_`; list every item or
+`COVERAGE_UNCOVERED_REQUIREMENT`), `_Tests:` (`yes`, `no`, `mvp`) and `_Verify: \`<command>\``.
+Then `## Task Dependency Graph` with one JSON object
+`{"waves":[{"id":0,"tasks":["1"],"dependsOn":[]}],"after":{}}`, then `## Constitution Check`
+answering the light rules 1, 3 and 4: `- 1. pass`, `- 3. pass`, `- 4. pass` (or
+`waived: <reason>`). One block names one observable result and at most five paths.
 
-## Task grammar
+## Worked example (light lane)
 
-`tasks.md` holds numbered blocks (`- [ ] N. <imperative title>`), then `## Task Dependency Graph`
-with one JSON object `{"waves":[...]}` and optional `dependsOn` and `after` edges, then
-`## Constitution Check` answering the light rules 1, 3 and 4 as bare lines (`- 1. pass`, `- 3. pass`,
-`- 4. pass`; a rule that truly does not apply is `waived: <reason>`). Each block carries `Files:`,
-`Outputs:`, `Inputs:` (or `none`), optional `Modifies:`, `_Type:` (`backend`, `ui` or `docs`),
-`_Requirements:` bare `## Acceptance` item numbers from the brief (`1, 2, 3`), never `1.1` (for
-example `- _Requirements: 1, 2_`; list every item the block implements, or
-`COVERAGE_UNCOVERED_REQUIREMENT`), and `_Tests:` (`yes`, `no` or `mvp`). A block states one
-observable result, names at most five paths, and never splits one file across two blocks' `Outputs:`.
-Supported normalize and after values are listed in `speclevel-format`.
+````text
+@@brief
+# Brief: keep the query string
+
+State: open
+Questions: none — the change is one line and the files settle every boundary.
+
+## Behaviour
+
+A moved page keeps the query string.
+
+## Acceptance
+
+1. WHEN a request carries a query string THEN THE REDIRECT SHALL keep it (check: `test/link.test.js` > keeps query).
+
+## Boundaries
+
+| input | normalize | refusals (in order) | after |
+| --- | --- | --- | --- |
+| query | trim | none | unchanged |
+
+## Out of Scope
+
+- Redirects to other hosts.
+
+## Verification
+
+```bash
+npm test
+```
+
+@@tasks
+# Tasks: keep the query string
+
+- [ ] 1. Carry the query string through the redirect
+  - Files: `src/link.js`, `test/link.test.js`
+  - Outputs: `src/link.js`, `test/link.test.js`
+  - Inputs: none
+  - The redirect keeps the query string.
+  - _Type: backend_
+  - _Requirements: 1_
+  - _Tests: no_
+  - _Verify: `node --test test/link.test.js`_
+
+## Task Dependency Graph
+
+```json
+{ "waves": [ { "id": 0, "tasks": ["1"], "dependsOn": [] } ], "after": {} }
+```
+
+## Constitution Check
+
+- 1. pass
+- 3. pass
+- 4. pass
+````
 
 ## Facts, no invention and closure
 
-Look facts up before writing: use a codebase indexing tool when one is available, otherwise direct
-`file:line` reads, tests or CLI help, and cite the source. Every claim is a checked fact with a
+Look facts up before writing: a codebase indexing tool when one is available, otherwise direct
+`file:line` reads, tests or CLI help, citing the source. Every claim is a checked fact with a
 citation and nothing is invented — ask the owner or write an inline `unknown` note in the brief,
 never guess. The `## Fact Register` section is opt-in and off by default for light briefs: add one
 only for a high-risk or contract-heavy change (public API/DTO/events, database schema or migrations,
 money, auth, concurrency, deletion), anchoring each fact by file and symbol or token (for example
 `src/cli.js#parseArgs`), never by line number. A light brief carries no heavy artifact or new
-required section.
-
-Before `review`, re-read the brief against the change once: closed-set references and citations say
-what they claim, no promise contradicts a side effect, and stale references are fixed in the owning
+required section. Re-read the brief once before `review`; stale references are fixed in the owning
 block before the one `check --all`. `review` stays an independent read-only protective gate.
 
 ## What it never does
 
 - It never adds a heavy artifact or a stage walk to a light brief.
 - It never runs a subset check as a step of the loop; a subset only isolates one finding.
-- It never runs a second `check` after `close`.
-- It never edits an artifact outside the light lane.
+- It never runs a second `check` after `close`; it never edits outside the light lane; it never
+  self-approves.

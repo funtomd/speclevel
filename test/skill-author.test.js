@@ -33,8 +33,8 @@ test('the skill is compact, internal and holds the closed-set rule paragraph', (
   assert.equal(/[\u0400-\u04FF]/u.test(skill), false, 'the skill carries no Cyrillic');
   assert.equal(existsSync(RETIRED), false, 'the bare-named copy stays retired');
   const bytes = statSync(SKILL).size;
-  assert.ok(bytes <= 6000, `the compact skill stays at or below 6 KB, got ${bytes} bytes`);
-  assert.ok(skill.split('\n').length <= 100, 'the compact skill stays at or below 100 lines');
+  assert.ok(bytes <= 8192, `the compact skill stays at or below 8 KB, got ${bytes} bytes`);
+  assert.ok(skill.split('\n').length <= 260, 'the compact skill stays at or below 260 lines');
   for (const phrase of ['internal reference', 'reached only through a verb', 'never an entry', 'never loads itself']) {
     assert.ok(text.includes(phrase), `the skill says "${phrase}"`);
   }
@@ -61,6 +61,11 @@ test('one authoring pass: one block file, one check --all, fixes only in the own
   assert.match(text, /no model turn per stage/);
   assert.match(text, /speclevel-format/, 'the detailed format reference is named');
   assert.match(text, /loaded only when a `check` finding names a rule/, 'the format reference is loadable on demand');
+  assert.ok(skill.includes('Never read speclevel source or templates'));
+  assert.match(text, /Edit only TODO markers/);
+  assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by <id>'));
+  assert.match(skill, /````text\n@@intent/);
+  assert.ok(skill.includes('@@contracts/core'));
 });
 
 test('the compact checklist keeps the first-draft rules without multi-step narration', () => {
