@@ -302,6 +302,24 @@ test('stage walk: light lane walks only requirements and pauses at the human gat
   assert.equal(fx.roleCalls.filter((call) => call.roleName === 'author').length, 1);
 });
 
+test('author stage prompt carries the complete current specification guide', async (t) => {
+  const fx = harness(t, { lane: 'light' });
+  mkdirSync(path.join(fx.specDir, 'contracts'), { recursive: true });
+  writeFileSync(path.join(fx.specDir, 'contracts', 'flow.md'), 'AUTHOR-CONTRACT-GUIDE');
+  writeFileSync(path.join(fx.specDir, 'architecture.md'), 'AUTHOR-ARCHITECTURE-GUIDE');
+  writeFileSync(path.join(fx.specDir, 'grill.md'), 'AUTHOR-GRILL-GUIDE');
+  writeFileSync(path.join(fx.specDir, 'review.md'), 'AUTHOR-REVIEW-GUIDE');
+  const result = await fx.run();
+  assert.equal(result.outcome, 'paused');
+  const prompt = fx.roleCalls.find((call) => call.roleName === 'author').promptText;
+  for (const needle of [
+    '## Specification guide', 'AUTHOR-CONTRACT-GUIDE', 'AUTHOR-ARCHITECTURE-GUIDE',
+    'AUTHOR-GRILL-GUIDE', 'AUTHOR-REVIEW-GUIDE', '## Phase rules',
+  ]) {
+    assert.ok(prompt.includes(needle), `author prompt missing: ${needle}`);
+  }
+});
+
 test('stage walk: a failed stage check retries the same author session with the printed findings', async (t) => {
   let failures = 1;
   const fx = harness(t, {

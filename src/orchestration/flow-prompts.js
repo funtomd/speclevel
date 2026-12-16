@@ -89,11 +89,26 @@ function textBlock(title, value) {
   return `## ${title}\n\n\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\``;
 }
 
+// The complete current specification guide: every spec `*.md` file (intent, architecture,
+// contracts, tasks, grill, review) verbatim, never truncated.
+function specGuideBlock(guide) {
+  const entries = specEntries(guide)
+    .filter(([, text]) => text.trim() !== '')
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  if (entries.length === 0) {
+    return '';
+  }
+  const parts = entries.map(([name, text]) => `### ${name}\n\n${text.replace(/\r/g, '').trim()}`);
+  return `## Specification guide\n\n${parts.join('\n\n')}`;
+}
+
 const PORTABLE_VERIFY_RULE = '## Portable verify rule\n\nSpecification artifacts never carry machine-dependent absolute paths. A verify command is repository-relative, for example `npm --prefix app test -- --watch=false` or a relative node script.';
 
 export function authorStagePrompt(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
-  const { slug, lane, stage, description, artifactPath, artifactPaths, source, existingFiles, findings } = input;
+  const {
+    slug, lane, stage, description, artifactPath, artifactPaths, source, existingFiles, findings, specGuide,
+  } = input;
   const listed = Array.isArray(artifactPaths)
     ? artifactPaths.map((entry) => asText(entry).trim()).filter((entry) => entry !== '')
     : [];
@@ -110,6 +125,7 @@ export function authorStagePrompt(options = {}) {
     stamp,
     `- Specification: ${asText(slug)}\n- Lane: ${asText(lane)}\n- Stage: ${asText(stage)}\n- Description: ${asText(description)}\n${artifactLine}`,
     textBlock('Recorded source', source),
+    specGuideBlock(specGuide),
     listBlock('Existing files', existingFiles),
     `## Phase rules\n\n${phaseRules}`,
     PORTABLE_VERIFY_RULE,
@@ -137,7 +153,7 @@ export function textReviewPrompt(options = {}) {
 export function workerPrompt(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
   const {
-    spec, task, attempt, base, bundle, grillText, lastApprovedRound, writeSet, verify, forbiddenPaths,
+    spec, task, attempt, base, bundle, grillText, lastApprovedRound, writeSet, verify, forbiddenPaths, specGuide,
   } = input;
   const verifyText = lines(verify).join('\n');
   const bundleText = typeof bundle === 'string' || bundle === undefined || bundle === null
@@ -146,6 +162,7 @@ export function workerPrompt(options = {}) {
   return joinBlocks([
     '## Worker prompt',
     `- Spec: ${asText(spec)}\n- Task: ${asText(task)}\n- Attempt: ${asText(attempt)}\n- Claim base: ${asText(base)}`,
+    specGuideBlock(specGuide),
     block('Task bundle', bundleText),
     block('Grill decisions', grillText),
     block('Last approved round', lastApprovedRound),
@@ -159,7 +176,7 @@ export function workerPrompt(options = {}) {
 export function taskReviewPrompt(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
   const {
-    slug, task, base, taskBlock, requirements, contracts, diff, verifyReceipt, checkReceipt, roundCount,
+    slug, task, base, taskBlock, requirements, contracts, diff, verifyReceipt, checkReceipt, roundCount, specGuide,
   } = input;
   const count = Number.isInteger(roundCount) ? roundCount : 0;
   const requirementText = Array.isArray(requirements)
@@ -177,6 +194,7 @@ export function taskReviewPrompt(options = {}) {
   return joinBlocks([
     `# Review prompt: task ${asText(task)} of ${asText(slug)}`,
     `- Specification: ${asText(slug)}\n- Task: ${asText(task)}\n- Base: ${asText(base)}\n- Rounds so far in review.md: ${count}`,
+    specGuideBlock(specGuide),
     block('Task block', taskBlock),
     block('Cited requirements', requirementText),
     block('Cited contracts', contractText),

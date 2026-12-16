@@ -800,6 +800,30 @@ test('task review approved then done by script completes the task and closes the
   });
 });
 
+test('worker and task review prompts carry the complete specification guide', async () => {
+  await withSpec({
+    architecture: '# Architecture\n\nARCHITECTURE-GUIDE-TEXT\n',
+    grill: 'GRILL-GUIDE-TEXT',
+    review: 'REVIEW-LEDGER-GUIDE-TEXT',
+  }, async (spec) => {
+    mkdirSync(path.join(spec.specDir, 'contracts'), { recursive: true });
+    writeFileSync(path.join(spec.specDir, 'contracts', 'flow.md'), 'CONTRACT-GUIDE-TEXT', 'utf8');
+    const git = makeGit();
+    const runRole = makeRunRole([workerOk(git), reviewerTurn(spec.specDir)]);
+    const { result } = await runEngine(spec, { cli: makeCli(spec.specDir), runRole, git, runCommand: makeRunCommand([]) });
+    assert.deepEqual(result, { outcome: 'done' });
+    for (const call of [runRole.calls[0], runRole.calls[1]]) {
+      assert.ok(call.promptText.includes('## Specification guide'), `${call.roleName}: no specification guide`);
+      for (const needle of [
+        'Requirement 1.', 'ARCHITECTURE-GUIDE-TEXT', 'CONTRACT-GUIDE-TEXT',
+        'GRILL-GUIDE-TEXT', 'REVIEW-LEDGER-GUIDE-TEXT',
+      ]) {
+        assert.ok(call.promptText.includes(needle), `${call.roleName} prompt missing: ${needle}`);
+      }
+    }
+  });
+});
+
 test('task review rejected then worker resume then approved', async () => {
   await withSpec({}, async (spec) => {
     const git = makeGit();

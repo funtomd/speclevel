@@ -386,6 +386,21 @@ export async function runAuthoringEngine(options = {}) {
     return specs;
   }
 
+  function specGuideTexts() {
+    const guide = {};
+    for (const file of listFiles()) {
+      if (file.rel.startsWith('.') || !file.rel.endsWith('.md')) {
+        continue;
+      }
+      try {
+        guide[file.rel] = readFileSync(file.abs, 'utf8');
+      } catch {
+        // skipped
+      }
+    }
+    return guide;
+  }
+
   function readReviewText() {
     const file = path.join(specDirAbs, 'review.md');
     try {
@@ -429,6 +444,7 @@ export async function runAuthoringEngine(options = {}) {
       artifactPath: artifactPath ?? resolvedPaths[0],
       artifactPaths: resolvedPaths,
       source,
+      specGuide: specGuideTexts(),
       existingFiles,
       ...(typeof findings === 'string' && findings.trim() !== '' ? { findings } : {}),
     });

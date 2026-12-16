@@ -358,6 +358,27 @@ export async function runExecutionEngine(options = {}) {
   const readTasksText = () => readTextIfExists(path.join(specDirAbs, 'tasks.md'));
   const readReviewText = () => readTextIfExists(path.join(specDirAbs, 'review.md'));
   const readGrillText = () => readTextIfExists(path.join(specDirAbs, 'grill.md'));
+  const readSpecGuide = () => {
+    const guide = {};
+    const walk = (dir, prefix) => {
+      let entries = [];
+      try {
+        entries = readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+        if (entry.isDirectory()) {
+          walk(path.join(dir, entry.name), rel);
+        } else if (entry.isFile() && entry.name.endsWith('.md')) {
+          guide[rel] = readTextIfExists(path.join(dir, entry.name));
+        }
+      }
+    };
+    walk(specDirAbs, '');
+    return guide;
+  };
   const readPrimaryFields = () => {
     const briefFile = path.join(specDirAbs, 'brief.md');
     const intentFile = path.join(specDirAbs, 'intent.md');
@@ -569,6 +590,7 @@ export async function runExecutionEngine(options = {}) {
     const requirementsBody = sectionBody(bundlePayload, 'requirements');
     const contractsBody = sectionBody(bundlePayload, 'contracts');
     const grillText = readGrillText();
+    const specGuide = readSpecGuide();
     const forbiddenPaths = [`${specDirRel}/`, '.speclevel/', '.git/'];
 
     let attempt = 0;
@@ -590,6 +612,7 @@ export async function runExecutionEngine(options = {}) {
         writeSet: declared,
         verify: task.verify ?? '',
         forbiddenPaths,
+        specGuide,
       });
       if (typeof feedback === 'string' && feedback !== '') {
         prompt = `${prompt}\n## Previous attempt findings\n\n${feedback}\n`;
@@ -770,6 +793,7 @@ export async function runExecutionEngine(options = {}) {
         verifyReceipt: afterReceipt,
         checkReceipt: taskCheckReceipt,
         roundCount: beforeRoundNumber,
+        specGuide,
       });
       let reviewGuard;
       let reviewTurn;

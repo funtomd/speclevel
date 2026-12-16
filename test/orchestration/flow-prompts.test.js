@@ -100,6 +100,74 @@ test('task review base: task review prompt prints the resolved base and keeps th
   assert.ok(empty.includes('- Base: ') && !empty.includes('deadbeef1234') && empty.includes('- base: <claim-base-sha>'));
 });
 
+const FULL_GUIDE = {
+  'intent.md': 'INTENT-GUIDE-TEXT',
+  'architecture.md': 'ARCHITECTURE-GUIDE-TEXT',
+  'contracts/flow.md': 'CONTRACT-GUIDE-TEXT',
+  'tasks.md': 'TASKS-GUIDE-TEXT',
+  'grill.md': 'GRILL-GUIDE-TEXT',
+  'review.md': 'REVIEW-GUIDE-TEXT',
+};
+
+test('author stage prompt renders the complete current specification guide and keeps the phase restriction', () => {
+  const prompt = authorStagePrompt({
+    slug: 'flow-harness',
+    lane: 'heavy',
+    stage: 'design',
+    description: 'Write the design',
+    artifactPath: 'specs/flow-harness/architecture.md',
+    source: 'Owner request text',
+    existingFiles: ['specs/flow-harness/intent.md'],
+    specGuide: FULL_GUIDE,
+  });
+  assert.ok(prompt.includes('## Specification guide'));
+  for (const [name, text] of Object.entries(FULL_GUIDE)) {
+    assert.ok(prompt.includes(`### ${name}`), `missing guide heading: ${name}`);
+    assert.ok(prompt.includes(text), `missing guide text: ${name}`);
+  }
+  assert.ok(prompt.includes('Write only the named artifact(s) for this stage (specs/flow-harness/architecture.md)'));
+});
+
+test('worker prompt renders the complete current specification guide in addition to the task bundle', () => {
+  const prompt = workerPrompt({
+    spec: 'flow-harness',
+    task: 4,
+    attempt: 1,
+    base: 'abc1234',
+    bundle: 'BUNDLE-BODY',
+    specGuide: FULL_GUIDE,
+    writeSet: ['src/a.js'],
+    verify: 'node --test test/a.test.js',
+    forbiddenPaths: ['specs/flow-harness/'],
+  });
+  assert.ok(prompt.includes('## Specification guide'));
+  assert.ok(prompt.includes('BUNDLE-BODY'));
+  for (const [name, text] of Object.entries(FULL_GUIDE)) {
+    assert.ok(prompt.includes(`### ${name}`), `missing guide heading: ${name}`);
+    assert.ok(prompt.includes(text), `missing guide text: ${name}`);
+  }
+});
+
+test('task review prompt renders the complete specification guide alongside cited contracts', () => {
+  const prompt = taskReviewPrompt({
+    slug: 'flow-harness',
+    task: 4,
+    base: 'deadbeef1234',
+    taskBlock: '- [ ] 4. Build the prompt',
+    requirements: 'CITED-REQUIREMENT-TEXT',
+    contracts: [{ path: 'contracts/flow.md', text: 'CITED-CONTRACT-TEXT' }],
+    specGuide: FULL_GUIDE,
+    diff: 'DIFF-BODY',
+  });
+  assert.ok(prompt.includes('## Specification guide'));
+  assert.ok(prompt.includes('CITED-REQUIREMENT-TEXT'));
+  assert.ok(prompt.includes('CITED-CONTRACT-TEXT'));
+  for (const [name, text] of Object.entries(FULL_GUIDE)) {
+    assert.ok(prompt.includes(`### ${name}`), `missing guide heading: ${name}`);
+    assert.ok(prompt.includes(text), `missing guide text: ${name}`);
+  }
+});
+
 test('review prompt for a task carries the diff, task block, receipts and cited contracts', () => {
   const prompt = taskReviewPrompt({
     slug: 'flow-harness',
