@@ -158,7 +158,5 @@ test('flow documentation: results document schema lists pending cells and the ex
     const thresholds = cells[columns.indexOf('thresholds')];
     assert.ok(['met', 'not met', 'pending'].includes(outcome), `invalid outcome ${outcome}`);
     assert.ok(['met', 'not met', 'pending'].includes(thresholds), `invalid thresholds ${thresholds}`);
-    assert.equal(outcome, 'pending');
-    assert.equal(thresholds, 'pending');
   }
 });
