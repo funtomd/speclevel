@@ -405,7 +405,9 @@ function runChild({ spawnImpl, command, args, options, prompt, stdout, stderr })
     try {
       child = spawnImpl(command, args, options);
     } catch (error) {
-      resolve({ exitCode: null, stdout: '', stderr: error instanceof Error ? error.message : String(error), error });
+      resolve({
+        exitCode: null, signal: null, stdout: '', stderr: error instanceof Error ? error.message : String(error), error,
+      });
       return;
     }
     let out = '';
@@ -416,7 +418,7 @@ function runChild({ spawnImpl, command, args, options, prompt, stdout, stderr })
         return;
       }
       settled = true;
-      resolve(value);
+      resolve({ signal: null, ...value });
     };
     if (child.stdout !== null && child.stdout !== undefined && typeof child.stdout.on === 'function') {
       child.stdout.on('data', (chunk) => {
@@ -431,14 +433,70 @@ function runChild({ spawnImpl, command, args, options, prompt, stdout, stderr })
     child.on('error', (error) => {
       finish({ exitCode: null, stdout: out, stderr: `${err}${error instanceof Error ? error.message : String(error)}`, error });
     });
-    child.on('close', (code) => {
-      finish({ exitCode: typeof code === 'number' ? code : 1, stdout: out, stderr: err, error: null });
+    child.on('close', (code, signal) => {
+      finish({
+        exitCode: typeof code === 'number' ? code : 1,
+        signal: typeof signal === 'string' ? signal : null,
+        stdout: out,
+        stderr: err,
+        error: null,
+      });
     });
     if (child.stdin !== null && child.stdin !== undefined && typeof child.stdin.end === 'function') {
       child.stdin.on?.('error', () => {});
       child.stdin.end(typeof prompt === 'string' ? prompt : '');
     }
   });
+}
+
+// Optional benchmark/diagnostic logging: one stdout JSONL stream and one meta JSON beside it,
+// named with the same `<stamp>-exec-<role>-<spec>-<task>-a<attempt>` convention as the flow
+// adapter. Nothing is created or read unless SPECLEVEL_OPENCODE_LOG_DIR is non-empty.
+export function turnLogOf({ env, settings, cwd, args, startedAt, durationMs, run }) {
+  const logDirValue = nonEmpty(env?.SPECLEVEL_OPENCODE_LOG_DIR);
+  if (logDirValue === null) {
+    return null;
+  }
+  const logDir = path.isAbsolute(logDirValue)
+    ? logDirValue
+    : path.resolve(nonEmpty(cwd) ?? process.cwd(), logDirValue);
+  const role = nonEmpty(env?.SPECLEVEL_ROLE) ?? 'unknown';
+  const spec = nonEmpty(env?.SPECLEVEL_SPEC) ?? 'spec';
+  const task = nonEmpty(env?.SPECLEVEL_TASK) ?? 'stage';
+  const attempt = nonEmpty(env?.SPECLEVEL_ATTEMPT) ?? '1';
+  const protocol = `exec-${role}`;
+  const timestamp = new Date(startedAt).toISOString().replace(/[:.]/g, '-');
+  const stamp = `${timestamp}-${protocol}-${spec}-${task}-a${attempt}`;
+  return {
+    dir: logDir,
+    stamp,
+    logFile: path.join(logDir, `${stamp}.jsonl`),
+    metaFile: path.join(logDir, `${stamp}.meta.json`),
+    meta: {
+      protocol,
+      role,
+      spec,
+      task,
+      attempt,
+      resumeSession: settings?.session ?? '',
+      cwd,
+      args,
+      startedAt: new Date(startedAt).toISOString(),
+      durationMs,
+      exit: run.exitCode ?? null,
+      signal: run.signal ?? null,
+      error: run.error ? String(run.error) : null,
+    },
+  };
+}
+
+function writeTurnLog(turnLog, run) {
+  if (turnLog === null) {
+    return;
+  }
+  mkdirSync(turnLog.dir, { recursive: true });
+  writeFileSync(turnLog.logFile, typeof run.stdout === 'string' ? run.stdout : '', 'utf8');
+  writeFileSync(turnLog.metaFile, `${JSON.stringify(turnLog.meta, null, 2)}\n`, 'utf8');
 }
 
 function usageText() {
@@ -496,6 +554,7 @@ export async function runAdapter(options = {}) {
     const childEnv = sanitizeChildEnv(env, configDir);
     const args = buildOpencodeArgs(settings);
     const plan = spawnPlan({ args, env: childEnv, cwd, opencode: settings.opencode });
+    const startedAtMs = Date.now();
     const run = await runChild({
       spawnImpl,
       command: plan.command,
@@ -511,6 +570,11 @@ export async function runAdapter(options = {}) {
       stdout,
       stderr,
     });
+    const durationMs = Math.max(0, Date.now() - startedAtMs);
+    const turnLog = turnLogOf({
+      env, settings, cwd, args, startedAt: startedAtMs, durationMs, run,
+    });
+    writeTurnLog(turnLog, run);
     if (run.stderr !== '') {
       stderr.write(run.stderr.endsWith('\n') ? run.stderr : `${run.stderr}\n`);
     }

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -18,10 +18,11 @@ import {
   resolveSettings,
   runAdapter,
   sanitizeChildEnv,
+  turnLogOf,
   writeMinimalConfig,
 } from '../../assets/adapters/opencode-exec.mjs';
 
-function scriptedSpawn({ stdout = '', stderr = '', code = 0, error = null, onSpawn = null } = {}) {
+function scriptedSpawn({ stdout = '', stderr = '', code = 0, signal = null, error = null, onSpawn = null } = {}) {
   const calls = [];
   const spawnImpl = (command, args, options) => {
     calls.push({ command, args, options });
@@ -44,7 +45,7 @@ function scriptedSpawn({ stdout = '', stderr = '', code = 0, error = null, onSpa
           if (stderr !== '') {
             child.stderr.emit('data', Buffer.from(stderr));
           }
-          child.emit('close', code, null);
+          child.emit('close', code, signal);
         });
       },
     };
@@ -293,6 +294,141 @@ test('runAdapter resumes via SPECLEVEL_SESSION and routes reviewer roles to the 
     const written = JSON.parse(readFileSync(resultFile, 'utf8'));
     assert.equal(written.verdict, 'APPROVED');
     assert.equal(written.session, 'ses_resumed_1');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('diagnostic logging stays silent when SPECLEVEL_OPENCODE_LOG_DIR is absent', async () => {
+  const dir = scratch({ 'prompt.md': 'prompt' });
+  try {
+    const resultFile = path.join(dir, 'result.json');
+    const spawnImpl = scriptedSpawn({
+      stdout: eventStream('ses_silent', '{"ok":true}'),
+    });
+    const code = await runAdapter({
+      argv: [],
+      env: {
+        SPECLEVEL_ROLE: 'worker',
+        SPECLEVEL_PROMPT_FILE: path.join(dir, 'prompt.md'),
+        SPECLEVEL_RESULT: resultFile,
+      },
+      cwd: dir,
+      spawnImpl,
+      stdout: { write() {} },
+      stderr: { write() {} },
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(readdirSync(dir).sort(), ['prompt.md', 'result.json']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('diagnostic logging writes raw stdout JSONL and meta with the exec stamp convention', async () => {
+  const dir = scratch({ 'prompt.md': 'prompt' });
+  const logDir = path.join(dir, 'logs', 'cell');
+  try {
+    const resultFile = path.join(dir, 'result.json');
+    const rawStdout = eventStream('ses_log_1', '{"ok":true}');
+    const spawnImpl = scriptedSpawn({ stdout: rawStdout });
+    const code = await runAdapter({
+      argv: [],
+      env: {
+        SPECLEVEL_ROLE: 'worker',
+        SPECLEVEL_SPEC: 'task-feature',
+        SPECLEVEL_TASK: '1',
+        SPECLEVEL_ATTEMPT: '1',
+        SPECLEVEL_SESSION: 'ses_prev',
+        SPECLEVEL_OPENCODE_LOG_DIR: logDir,
+        SPECLEVEL_PROMPT_FILE: path.join(dir, 'prompt.md'),
+        SPECLEVEL_RESULT: resultFile,
+      },
+      cwd: dir,
+      spawnImpl,
+      stdout: { write() {} },
+      stderr: { write() {} },
+    });
+    assert.equal(code, 0);
+    const files = readdirSync(logDir).sort();
+    assert.equal(files.length, 2);
+    const jsonl = files.find((name) => name.endsWith('.jsonl'));
+    const metaFile = files.find((name) => name.endsWith('.meta.json'));
+    assert.ok(jsonl !== undefined && metaFile !== undefined);
+    assert.equal(metaFile, jsonl.replace(/\.jsonl$/, '.meta.json'));
+    assert.match(
+      jsonl,
+      /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-exec-worker-task-feature-1-a1\.jsonl$/,
+    );
+    assert.equal(readFileSync(path.join(logDir, jsonl), 'utf8'), rawStdout);
+    const meta = JSON.parse(readFileSync(path.join(logDir, metaFile), 'utf8'));
+    assert.equal(meta.protocol, 'exec-worker');
+    assert.equal(meta.role, 'worker');
+    assert.equal(meta.spec, 'task-feature');
+    assert.equal(meta.task, '1');
+    assert.equal(meta.attempt, '1');
+    assert.equal(meta.resumeSession, 'ses_prev');
+    assert.equal(meta.cwd, dir);
+    assert.ok(Array.isArray(meta.args));
+    for (const flag of ['--standalone', '--model', '--agent', '--session']) {
+      assert.ok(meta.args.includes(flag), `meta.args names ${flag}`);
+    }
+    assert.match(meta.startedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(Number.isFinite(meta.durationMs), true);
+    assert.equal(meta.exit, 0);
+    assert.equal(meta.signal, null);
+    assert.equal(meta.error, null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('diagnostic logging defaults spec/task/attempt and records a failed spawn', async () => {
+  const dir = scratch({ 'prompt.md': 'prompt' });
+  const logDir = path.join(dir, 'logs');
+  try {
+    const resultFile = path.join(dir, 'result.json');
+    const env = {
+      SPECLEVEL_ROLE: 'reviewer',
+      SPECLEVEL_OPENCODE_LOG_DIR: logDir,
+      SPECLEVEL_PROMPT_FILE: path.join(dir, 'prompt.md'),
+      SPECLEVEL_RESULT: resultFile,
+    };
+    const code = await runAdapter({
+      argv: [],
+      env,
+      cwd: dir,
+      spawnImpl: scriptedSpawn({ stdout: eventStream('ses_def', '{"verdict":"APPROVED"}') }),
+      stdout: { write() {} },
+      stderr: { write() {} },
+    });
+    assert.equal(code, 0);
+    const [jsonl] = readdirSync(logDir).filter((name) => name.endsWith('.jsonl'));
+    assert.match(jsonl, /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-exec-reviewer-spec-stage-a1\.jsonl$/);
+    const meta = JSON.parse(readFileSync(path.join(logDir, jsonl.replace(/\.jsonl$/, '.meta.json')), 'utf8'));
+    assert.equal(meta.protocol, 'exec-reviewer');
+    assert.equal(meta.spec, 'spec');
+    assert.equal(meta.task, 'stage');
+    assert.equal(meta.attempt, '1');
+    assert.equal(meta.resumeSession, '');
+    assert.equal(meta.exit, 0);
+
+    const failedLogDir = path.join(dir, 'logs-failed');
+    const failed = await runAdapter({
+      argv: [],
+      env: { ...env, SPECLEVEL_SPEC: 'demo', SPECLEVEL_TASK: '2', SPECLEVEL_ATTEMPT: '3', SPECLEVEL_OPENCODE_LOG_DIR: failedLogDir },
+      cwd: dir,
+      spawnImpl: scriptedSpawn({ error: new Error('spawn failed') }),
+      stdout: { write() {} },
+      stderr: { write() {} },
+    });
+    assert.notEqual(failed, 0);
+    const failedMetaFile = readdirSync(failedLogDir).find((name) => name.endsWith('.meta.json'));
+    assert.match(failedMetaFile, /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-exec-reviewer-demo-2-a3\.meta\.json$/);
+    const failedMeta = JSON.parse(readFileSync(path.join(failedLogDir, failedMetaFile), 'utf8'));
+    assert.equal(failedMeta.exit, null);
+    assert.equal(failedMeta.signal, null);
+    assert.match(failedMeta.error, /spawn failed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
