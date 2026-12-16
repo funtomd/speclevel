@@ -15,15 +15,18 @@ updated: {{date}}
 
 <!-- a light specification has no intent. Field and table grammar lives in speclevel-format. -->
 
-<!-- A new heavy specification carries a `## Fact Register`: a two-column table with header
-`| fact | source |`, where every row carries one source form - `path:line`, `cmd: <command>`,
-`grill: Q<n>` or `unknown: <reason>`:
+<!-- Opt-in: keep a `## Fact Register` only for a high-risk or contract-heavy specification (public
+API/DTO/events, database schema or migrations, money, auth, permissions, concurrency, data deletion);
+it is off by default for ordinary features and light briefs. Where kept, anchor every fact by file and
+symbol/token, not by line number: the `source` column names `path#<symbol>` (for example
+`src/cli.js#parseArgs`), `cmd: <command>`, `grill: Q<n>` or `unknown: <reason>`, and the `fact` column
+backticks the token the checker finds in that file. An older `path:line` source still resolves.
 
 ## Fact Register
 
 | fact | source |
 | --- | --- |
-| the existing command writes the layout | `src/cli.js:12` |
+| the existing command `parseArgs` writes the layout | `src/cli.js#parseArgs` |
 | the layout check passes | `cmd: node bin/speclevel.js check specs/<slug> --all` |
 | the output directory was chosen by the owner | `grill: Q1` |
 | the repository root holds no index | `unknown: the checkout has no index directory` |

@@ -6,11 +6,11 @@ invocation: internal
 
 # The speclevel format
 
-The format reference: it states what a specification is made of, how its task markers read, how its
-waves are ordered and which commands carry the work. It is an internal reference, reached only through
-a verb - `spec`, `task`, `fix` or `new` - and it is never an entry: a person never loads it by name, it
-resolves no request, and it asks no question. The verb names it and the author reads it, and the text is
-the same for every lane.
+The authoring skills carry the compact checklist; load this format reference only when a `check`
+finding names one of its rules or an authoring question needs a grammar detail the checklist leaves
+out. It is an internal reference, reached only through a verb - `spec`, `task`, `fix`, `new` or
+`check` - and it is never an entry: a person never loads it by name, it resolves no request, and it
+asks no question. The text is the same for every lane.
 
 `speclevel` is one binary with no runtime dependencies: it validates a specification against its own
 contracts and drives task execution from the command line. It never calls a model; the semantic review

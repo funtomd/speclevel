@@ -26,7 +26,7 @@ const flatAuthoring = flat(authoring);
 const flatGates = flat(gates);
 const flatBench = flat(bench);
 
-const SOURCE_SHAPES = ['path:line', 'cmd: <command>', 'grill: Q<n>', 'unknown: <reason>'];
+const SOURCE_SHAPES = ['path#<symbol>', 'path:line', 'cmd: <command>', 'grill: Q<n>', 'unknown: <reason>'];
 const CLOSURE_CODES = [
   ['FACT_CITATION_UNRESOLVED', 'critical'],
   ['CLOSED_SET_BINDING_MISMATCH', 'critical'],
@@ -68,6 +68,10 @@ test('documentation claims: source shapes, closure codes, authoring defect sente
     flatGates,
     /a specification whose `intent\.md` has no `## Fact Register` heading receives no closure finding/,
   );
+  assert.match(flatAuthoring, /opt-in: it is off by default for ordinary feature specifications/);
+  assert.match(flatAuthoring, /anchors its fact by file and symbol or token, not by line\nnumber|anchors its fact by file and symbol or token, not by line number/);
+  assert.match(flatGates, /off by default for ordinary features and light briefs/);
+  assert.match(flatGates, /anchors its fact by file and symbol or token rather than by line number/);
   assert.match(flatGates, /the review skill and its verdict grammar are unchanged/);
 
   assert.ok(bench.includes('measurement fields'), 'the bench document labels its measurement fields section');
@@ -98,7 +102,7 @@ test('second measurement: second-round closure docs, baseline numbers and pre-re
   }
 
   const auditQuestions = [
-    /verify each Fact Register cited line really says what the fact claims/,
+    /verify each Fact Register cited symbol or token really says what the fact claims/,
     /check every JSON key set names all keys and binds to its owning object or array/,
     /check every input placeholder states its resolution rule/,
     /check every CLI behaviour claim cites the deciding code or test line/,

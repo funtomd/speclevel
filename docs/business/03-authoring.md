@@ -270,12 +270,17 @@ or tool is present, the fallback is direct `file:line` reads, tests or CLI help,
 carries its citation. Nothing is invented: an unchecked claim is asked of the owner or marked
 unknown, and every claim is a checked fact with a citation.
 
-A new heavy specification carries one `## Fact Register` table under that heading in `intent.md`,
-with the two-column header `| fact | source |`, where every row names one of four source shapes:
+The `## Fact Register` is opt-in: it is off by default for ordinary feature specifications and
+light briefs, and a high-risk or contract-heavy specification (public API/DTO/events, database
+schema or migrations, money, auth/permissions, concurrency, data deletion) keeps one `## Fact
+Register` table under that heading in `intent.md`. The table has the two-column header
+`| fact | source |`, and every row anchors its fact by file and symbol or token, not by line
+number, so a later edit that moves lines does not invalidate it:
 
 | shape | meaning |
 | --- | --- |
-| `path:line` | an existing repository file and a 1-based line inside it |
+| `path#<symbol>` | an existing repository file and a symbol or token expected inside it (the preferred anchor) |
+| `path:line` | an existing repository file and a 1-based line inside it (legacy; still resolves) |
 | `cmd: <command>` | a non-empty command whose observed output the author judges |
 | `grill: Q<n>` | a question in `grill.md` that exists and has a non-empty, non-placeholder answer |
 | `unknown: <reason>` | an explicitly unverified fact with a non-empty reason, never a guess |
@@ -294,10 +299,14 @@ specification, with its measurement fields and recorded baselines, is in
 [authoring-closure-bench.md](../authoring-closure-bench.md).
 
 The second-round closure audit adds six questions to the author skill's pre-review pass: verify
-each Fact Register cited line really says what the fact claims; check every JSON key set names all
-keys and binds to its owning object or array; check every input placeholder states its resolution
-rule; check every CLI behaviour claim cites the deciding code or test line; check every new
-verb-table row names its neighbour position and every row field; and check task references and
+each Fact Register cited symbol or token really says what the fact claims; check every JSON key set
+names all keys and binds to its owning object or array; check every input placeholder states its
+resolution rule; check every CLI behaviour claim cites the deciding code or test line; check every
+new verb-table row names its neighbour position and every row field; and check task references and
 acceptance criteria cover each other both ways. Where an input resolution rule or a JSON key set is
 still open, the grill round asks it and records it as a decision, the author copies that decision
 into the criterion or contract, and no rule is invented.
+
+The authoring pass itself is one session: write every block in one response, run `check --all` once,
+fix only the critical findings it names in the owning block, and keep the stage walk as CLI
+bookkeeping rather than a model turn per stage.

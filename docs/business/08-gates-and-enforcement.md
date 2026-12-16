@@ -174,11 +174,14 @@ the end-to-end suite.
 
 ## 8.7 Closure findings and the Fact Register opt-in
 
-A new heavy specification carries a `## Fact Register` table in `intent.md` whose rows name one of
-four source shapes: `path:line`, `cmd: <command>`, `grill: Q<n>` or `unknown: <reason>`. The closure
-checks are opt-in: a specification whose `intent.md` has no `## Fact Register` heading receives no
-closure finding, an older specification without the section stays silent, and the review skill and
-its verdict grammar are unchanged. When the heading is present the mechanical closure check reports
+A high-risk or contract-heavy heavy specification may carry an opt-in `## Fact Register` table in
+`intent.md`; it is off by default for ordinary features and light briefs. When kept, every row
+anchors its fact by file and symbol or token rather than by line number: `path#<symbol>`,
+`cmd: <command>`, `grill: Q<n>` or `unknown: <reason>` (a legacy `path:line` source still resolves).
+The closure checks are opt-in: a specification whose `intent.md` has no `## Fact Register` heading
+receives no closure finding, an older specification without the section stays silent, and the review
+skill and its verdict grammar are unchanged. When the heading is present the mechanical closure
+check reports
 six findings: `FACT_CITATION_UNRESOLVED` at critical, `CLOSED_SET_BINDING_MISMATCH` at critical,
 `CLOSED_SET_UNCHECKED` at warn, `STALE_CRITERION_REFERENCE` at critical, `CONTRACT_SYMBOL_UNOWNED`
 at critical and `NOOP_SIDE_EFFECT_CONFLICT` at critical. The second-round closure check adds six
