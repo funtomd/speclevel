@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
-  declaredWriteSet, prepareAttempt, roleArgv, runCommand, validateResult,
+  declaredWriteSet, prepareAttempt, resolveWindowsExecutable, roleArgv, runCommand, validateResult,
 } from '../../src/orchestration/runner.js';
 
 function git(cwd, args) {
@@ -133,6 +133,42 @@ test('runCommand windows cmd shim: resolves a bare shim name through PATH and PA
     assert.equal(result.spawnError, null, result.stderr);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), ['a b', '%VAR%']);
+  });
+});
+
+test('resolveWindowsExecutable prefers .cmd/.bat shims when the command has no extension', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-windows-resolve-'));
+  try {
+    writeFileSync(path.join(dir, 'npm'), '#!/bin/sh\necho npm\n');
+    writeFileSync(path.join(dir, 'npm.cmd'), '@echo off\r\n');
+    writeFileSync(path.join(dir, 'only-shim.bat'), '@echo off\r\n');
+    const env = { Path: dir, PATHEXT: '.com;.exe;.bat;.cmd' };
+    assert.equal(resolveWindowsExecutable('npm', env, dir), path.join(dir, 'npm.cmd'));
+    assert.equal(resolveWindowsExecutable('npm.cmd', env, dir), path.join(dir, 'npm.cmd'));
+    assert.equal(resolveWindowsExecutable('./npm', env, dir), path.join(dir, 'npm.cmd'));
+    assert.equal(resolveWindowsExecutable('only-shim', env, dir), path.join(dir, 'only-shim.bat'));
+    writeFileSync(path.join(dir, 'tool.exe'), '');
+    assert.equal(resolveWindowsExecutable('tool', env, dir), path.join(dir, 'tool.exe'));
+    assert.equal(resolveWindowsExecutable('absent', env, dir), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('runCommand windows cmd shim: bare npm resolves to npm.cmd even with an extensionless npm next to it', { skip: process.platform !== 'win32' }, async () => {
+  await withShimDir(async ({ dir, echo }) => {
+    writeFileSync(path.join(dir, 'npm'), '#!/bin/sh\necho not-a-windows-script\n');
+    writeFileSync(path.join(dir, 'npm.cmd'), `@echo off\r\n"${process.execPath}" "${echo}" %*\r\n`);
+    const result = await runCommand({
+      argv: ['npm', 'a b'],
+      cwd: process.cwd(),
+      env: { ...process.env, PATH: `${dir};${process.env.PATH}`, PATHEXT: '.COM;.EXE;.BAT;.CMD' },
+      timeoutSec: 10,
+      windowsShim: true,
+    });
+    assert.equal(result.spawnError, null, result.stderr);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), ['a b']);
   });
 });
 

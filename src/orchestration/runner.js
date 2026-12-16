@@ -77,10 +77,21 @@ function envLookup(env, name) {
 
 // Resolve argv[0] to a real file the way cmd.exe would: an explicit path as written plus PATHEXT
 // candidates, or PATH directories for a bare name. Returns null when nothing exists.
-function resolveWindowsExecutable(argv0, env, cwd) {
+// A name with no extension prefers the `.cmd`/`.bat` shims ahead of an extensionless file and the
+// other PATHEXT candidates, because nvm-windows ships both `npm` (a shell script) and `npm.cmd`,
+// and a shell-less spawn cannot run the former.
+export function resolveWindowsExecutable(argv0, env, cwd) {
   const pathext = envLookup(env, 'PATHEXT') ?? process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD';
   const extensions = pathext.split(';').filter(Boolean);
-  const candidates = (base) => [base, ...extensions.map((ext) => base + ext)];
+  const isShimExt = (ext) => ext.toLowerCase() === '.cmd' || ext.toLowerCase() === '.bat';
+  const shimExtensions = ['.cmd', '.bat']
+    .map((shim) => extensions.find((ext) => ext.toLowerCase() === shim))
+    .filter((ext) => ext !== undefined);
+  const otherExtensions = extensions.filter((ext) => !isShimExt(ext));
+  const hasKnownExtension = (base) => extensions.some((ext) => base.toLowerCase().endsWith(ext.toLowerCase()));
+  const candidates = (base) => (hasKnownExtension(base)
+    ? [base]
+    : [...shimExtensions, ...otherExtensions].map((ext) => base + ext).concat([base]));
   if (argv0.includes('/') || argv0.includes('\\')) {
     const full = path.resolve(cwd ?? process.cwd(), argv0);
     for (const candidate of candidates(full)) {
