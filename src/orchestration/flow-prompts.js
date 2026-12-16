@@ -89,16 +89,30 @@ function textBlock(title, value) {
   return `## ${title}\n\n\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\``;
 }
 
+const PORTABLE_VERIFY_RULE = '## Portable verify rule\n\nSpecification artifacts never carry machine-dependent absolute paths. A verify command is repository-relative, for example `npm --prefix app test -- --watch=false` or a relative node script.';
+
 export function authorStagePrompt(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
-  const { slug, lane, stage, description, artifactPath, source, existingFiles, findings } = input;
+  const { slug, lane, stage, description, artifactPath, artifactPaths, source, existingFiles, findings } = input;
+  const listed = Array.isArray(artifactPaths)
+    ? artifactPaths.map((entry) => asText(entry).trim()).filter((entry) => entry !== '')
+    : [];
+  const single = asText(artifactPath).trim();
+  const named = listed.length > 0 ? listed : (single === '' ? [] : [single]);
+  const artifactLine = listed.length > 0
+    ? `- Artifacts: ${named.join(', ')}`
+    : `- Artifact: ${asText(artifactPath)}`;
+  const phaseRules = named.length > 0
+    ? `Write only the named artifact(s) for this stage (${named.join(', ')}) inside the specification directory; do not edit any other file.`
+    : 'Write only the named artifact(s) for this stage inside the specification directory; do not edit any other file.';
   const stamp = `# Author stage prompt: ${asText(stage)}`;
   return joinBlocks([
     stamp,
-    `- Specification: ${asText(slug)}\n- Lane: ${asText(lane)}\n- Stage: ${asText(stage)}\n- Description: ${asText(description)}\n- Artifact: ${asText(artifactPath)}`,
+    `- Specification: ${asText(slug)}\n- Lane: ${asText(lane)}\n- Stage: ${asText(stage)}\n- Description: ${asText(description)}\n${artifactLine}`,
     textBlock('Recorded source', source),
     listBlock('Existing files', existingFiles),
-    '## Phase rules\n\nWrite only the named artifact for this stage; do not edit any other file.',
+    `## Phase rules\n\n${phaseRules}`,
+    PORTABLE_VERIFY_RULE,
     textBlock('Prior findings', findings),
   ]);
 }
@@ -145,7 +159,7 @@ export function workerPrompt(options = {}) {
 export function taskReviewPrompt(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
   const {
-    slug, task, taskBlock, requirements, contracts, diff, verifyReceipt, checkReceipt, roundCount,
+    slug, task, base, taskBlock, requirements, contracts, diff, verifyReceipt, checkReceipt, roundCount,
   } = input;
   const count = Number.isInteger(roundCount) ? roundCount : 0;
   const requirementText = Array.isArray(requirements)
@@ -162,7 +176,7 @@ export function taskReviewPrompt(options = {}) {
     : asText(contracts);
   return joinBlocks([
     `# Review prompt: task ${asText(task)} of ${asText(slug)}`,
-    `- Specification: ${asText(slug)}\n- Task: ${asText(task)}\n- Rounds so far in review.md: ${count}`,
+    `- Specification: ${asText(slug)}\n- Task: ${asText(task)}\n- Base: ${asText(base)}\n- Rounds so far in review.md: ${count}`,
     block('Task block', taskBlock),
     block('Cited requirements', requirementText),
     block('Cited contracts', contractText),

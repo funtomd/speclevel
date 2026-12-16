@@ -543,8 +543,7 @@ test('text review: a missing round fails review-round-appended and blocks after 
   });
   const result = await fx.run();
   assert.equal(result.outcome, 'blocked');
-  assert.match(result.reason, /^text-review:/);
-  assert.match(result.reason, /review-round-appended/);
+  assert.equal(result.reason, 'text-review:not-approved:blockers=none:check=clean');
   const guard = fx.events().find((entry) => entry.event === 'guard' && entry.step === 'text-review');
   assert.equal(guard.ok, false);
   assert.equal(guard.checks.find((check) => check.id === 'review-round-appended').ok, false);
@@ -562,8 +561,11 @@ test('text review: a self-approved round fails reviewer-distinct', async (t) => 
   });
   const result = await fx.run();
   assert.equal(result.outcome, 'blocked');
-  assert.equal(result.reason, 'text-review:reviewer-distinct');
+  assert.equal(result.reason, 'text-review:not-approved:blockers=0:check=clean');
   assert.equal(fx.roleCalls.find((call) => call.roleName === 'author').resume, false);
+  const guard = fx.events().find((entry) => entry.event === 'guard' && entry.step === 'text-review');
+  assert.equal(guard.ok, false);
+  assert.equal(guard.checks.find((check) => check.id === 'reviewer-distinct').ok, false);
 });
 
 test('text review: a heading agent disagreeing with the reviewer field fails review-result-match', async (t) => {
@@ -578,7 +580,10 @@ test('text review: a heading agent disagreeing with the reviewer field fails rev
   });
   const result = await fx.run();
   assert.equal(result.outcome, 'blocked');
-  assert.equal(result.reason, 'text-review:review-result-match');
+  assert.equal(result.reason, 'text-review:not-approved:blockers=0:check=clean');
+  const guard = fx.events().find((entry) => entry.event === 'guard' && entry.step === 'text-review');
+  assert.equal(guard.ok, false);
+  assert.equal(guard.checks.find((check) => check.id === 'review-result-match').ok, false);
 });
 
 test('text review: a change inside the specification directory other than review.md fails reviewer-readonly', async (t) => {
@@ -594,7 +599,10 @@ test('text review: a change inside the specification directory other than review
   });
   const result = await fx.run();
   assert.equal(result.outcome, 'blocked');
-  assert.equal(result.reason, 'text-review:reviewer-readonly');
+  assert.equal(result.reason, 'text-review:not-approved:blockers=0:check=clean');
+  const guard = fx.events().find((entry) => entry.event === 'guard' && entry.step === 'text-review');
+  assert.equal(guard.ok, false);
+  assert.equal(guard.checks.find((check) => check.id === 'reviewer-readonly').ok, false);
 });
 
 test('text review: a reviewer result mismatch fails review-result-match', async (t) => {
@@ -609,7 +617,10 @@ test('text review: a reviewer result mismatch fails review-result-match', async 
   });
   const result = await fx.run();
   assert.equal(result.outcome, 'blocked');
-  assert.equal(result.reason, 'text-review:review-result-match');
+  assert.equal(result.reason, 'text-review:not-approved:blockers=0:check=clean');
+  const guard = fx.events().find((entry) => entry.event === 'guard' && entry.step === 'text-review');
+  assert.equal(guard.ok, false);
+  assert.equal(guard.checks.find((check) => check.id === 'review-result-match').ok, false);
 });
 
 test('text review: a human:requirements round is ignored by parseFlowRounds while its number counts for the next round', async (t) => {
@@ -631,4 +642,383 @@ test('text review: a human:requirements round is ignored by parseFlowRounds whil
   assert.match(prompt, /Rounds so far in review\.md: 1/);
   const review = readFileSync(path.join(fx.specDir, 'review.md'), 'utf8');
   assert.match(review, /## Round 2 — /);
+});
+
+test('light stage artifacts: light requirements prompt names brief.md and tasks.md and the stage passes after both are written', async (t) => {
+  const fx = harness(t, {
+    lane: 'light',
+    author: (args, fixture) => {
+      writeFileSync(path.join(fixture.specDir, 'tasks.md'), '# Tasks\n');
+      const text = readFileSync(fixture.primaryPath, 'utf8').replace('# Demo', '# Demo\n\nBRIEF-BODY');
+      writeFileSync(fixture.primaryPath, text);
+      return undefined;
+    },
+    cli: (args, fixture) => {
+      if (args[0] === 'check' && args.includes('--stage')) {
+        const brief = readFileSync(fixture.primaryPath, 'utf8');
+        const tasksPath = path.join(fixture.specDir, 'tasks.md');
+        const tasks = existsSync(tasksPath) ? readFileSync(tasksPath, 'utf8') : '';
+        if (!brief.includes('BRIEF-BODY') || tasks.trim() === '') {
+          return {
+            exitCode: 1,
+            json: {
+              report: {
+                summary: { critical: 1, warn: 0, info: 0 },
+                checked: [{ spec: 'specs/demo', findings: [{ severity: 'critical', code: 'ARTIFACT-MISSING', file: 'tasks.md', line: 1, message: 'missing artifact' }] }],
+                global: [],
+              },
+            },
+            stdout: '',
+            stderr: '',
+          };
+        }
+      }
+      return undefined;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'paused');
+  assert.equal(fx.primaryFields()['stage-requirements'], 'agent');
+  const authors = fx.roleCalls.filter((call) => call.roleName === 'author');
+  assert.equal(authors.length, 1);
+  const prompt = authors[0].promptText;
+  assert.ok(prompt.includes('specs/demo/brief.md'));
+  assert.ok(prompt.includes('specs/demo/tasks.md'));
+  const rules = prompt.slice(prompt.indexOf('## Phase rules'), prompt.indexOf('## Portable verify rule'));
+  assert.ok(rules.includes('specs/demo/brief.md'));
+  assert.ok(rules.includes('specs/demo/tasks.md'));
+});
+
+test('light stage artifacts: a run missing tasks.md fails stage-check and blocks', async (t) => {
+  const fx = harness(t, {
+    lane: 'light',
+    config: baseConfig({ flow: { maxAttempts: 1, warnings: 'record' } }),
+    cli: (args, fixture) => {
+      if (args[0] === 'check' && args.includes('--stage')) {
+        const tasksPath = path.join(fixture.specDir, 'tasks.md');
+        if (!existsSync(tasksPath)) {
+          return {
+            exitCode: 1,
+            json: {
+              report: {
+                summary: { critical: 1, warn: 0, info: 0 },
+                checked: [{ spec: 'specs/demo', findings: [{ severity: 'critical', code: 'ARTIFACT-MISSING', file: 'tasks.md', line: 1, message: 'missing tasks.md' }] }],
+                global: [],
+              },
+            },
+            stdout: '',
+            stderr: '',
+          };
+        }
+      }
+      return undefined;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'blocked');
+  assert.match(result.reason, /^stage-check:requirements:/);
+  assert.match(result.reason, /critical-zero/);
+  const author = fx.roleCalls.find((call) => call.roleName === 'author');
+  assert.ok(author.promptText.includes('specs/demo/brief.md'));
+  assert.ok(author.promptText.includes('specs/demo/tasks.md'));
+});
+
+test('author fix loop: rejected round runs check --all before the fix prompt and fixes criticals before the next round', async (t) => {
+  const order = [];
+  const fullChecks = [];
+  let reviewerCalls = 0;
+  const fx = harness(t, {
+    lane: 'light',
+    config: baseConfig({ humanGate: { required: 'auto', reason: 'owner ok' }, flow: { maxAttempts: 2, warnings: 'record' } }),
+    cli: (args) => {
+      if (args[0] === 'check' && !args.includes('--stage')) {
+        fullChecks.push([...args]);
+        const index = fullChecks.length;
+        if (index === 1) {
+          return { exitCode: 0, stdout: '1 specs, 0 critical, 0 warn, 0 info\n', stderr: '' };
+        }
+        if (index === 2) {
+          order.push('check-critical-1');
+          return { exitCode: 1, stdout: 'CHECK-ALL-FINDING-1\n1 specs, 1 critical, 0 warn, 0 info\n', stderr: '' };
+        }
+        if (index === 3) {
+          order.push('check-critical-2');
+          return { exitCode: 1, stdout: 'CHECK-ALL-FINDING-2\n1 specs, 1 critical, 0 warn, 0 info\n', stderr: '' };
+        }
+        order.push('check-clean');
+        return { exitCode: 0, stdout: '1 specs, 0 critical, 0 warn, 0 info\n', stderr: '' };
+      }
+      return undefined;
+    },
+    author: (args) => {
+      if (args.resume) {
+        const count = order.filter((entry) => entry.startsWith('author-fix')).length + 1;
+        order.push(`author-fix-${count}`);
+      }
+      return undefined;
+    },
+    reviewer: (args, fixture) => {
+      reviewerCalls += 1;
+      if (reviewerCalls === 1) {
+        fixture.appendRound({ number: fixture.nextRoundNumber(), agent: 'rev-1', reviewer: 'rev-1', verdict: 'CHANGES REQUESTED', blockers: 2 });
+        return fixture.reviewerResult({ reviewer: 'rev-1', verdict: 'CHANGES REQUESTED', blockers: 2 });
+      }
+      order.push('reviewer-2');
+      fixture.appendRound({ number: fixture.nextRoundNumber(), agent: 'rev-2', reviewer: 'rev-2', verdict: 'APPROVED', blockers: 0 });
+      return fixture.reviewerResult({ reviewer: 'rev-2', verdict: 'APPROVED', blockers: 0 });
+    },
+  });
+  const result = await fx.run();
+  assert.deepEqual(result, { outcome: 'continue', reviewer: 'rev-2' });
+  for (const call of fullChecks) {
+    assert.deepEqual(call, ['check', 'demo', '--all']);
+  }
+  assert.equal(fullChecks.length >= 4, true);
+  const authors = fx.roleCalls.filter((call) => call.roleName === 'author');
+  assert.equal(authors.length, 3);
+  assert.equal(authors[1].resume, true);
+  assert.equal(authors[1].session, 'ses_author');
+  assert.equal(authors[2].resume, true);
+  assert.equal(authors[2].session, 'ses_author');
+  for (const fix of [authors[1], authors[2]]) {
+    assert.ok(fix.promptText.includes('CHANGES REQUESTED'));
+    assert.ok(fix.promptText.includes('Blockers: 2'));
+    assert.ok(fix.promptText.includes('specs/demo/brief.md'));
+    assert.ok(fix.promptText.includes('specs/demo/tasks.md'));
+  }
+  assert.ok(authors[1].promptText.includes('CHECK-ALL-FINDING-1'));
+  assert.ok(authors[2].promptText.includes('CHECK-ALL-FINDING-2'));
+  const idx = (name) => order.indexOf(name);
+  assert.ok(idx('check-critical-1') >= 0);
+  assert.ok(idx('check-critical-1') < idx('author-fix-1'));
+  assert.ok(idx('author-fix-1') < idx('check-critical-2'));
+  assert.ok(idx('check-critical-2') < idx('author-fix-2'));
+  assert.ok(idx('author-fix-2') < idx('check-clean'));
+  assert.ok(idx('check-clean') < idx('reviewer-2'));
+  assert.equal(reviewerCalls, 2);
+});
+
+test('bounded escalation: cap reason reports critical=<n> when the last check-all report has criticals', async (t) => {
+  let fullCheckCount = 0;
+  const fx = harness(t, {
+    lane: 'light',
+    frontmatter: { 'stage-requirements': 'human', status: 'grilled' },
+    config: baseConfig({ flow: { maxAttempts: 1, warnings: 'record' } }),
+    cli: (args) => {
+      if (args[0] === 'check' && !args.includes('--stage')) {
+        fullCheckCount += 1;
+        if (fullCheckCount === 1) {
+          return { exitCode: 0, stdout: '1 specs, 0 critical, 0 warn, 0 info\n', stderr: '' };
+        }
+        return { exitCode: 1, stdout: '1 specs, 2 critical, 0 warn, 0 info\n', stderr: '' };
+      }
+      return undefined;
+    },
+    reviewer: (args, fixture) => {
+      fixture.appendRound({ number: 1, agent: 'rev-1', reviewer: 'rev-1', verdict: 'CHANGES REQUESTED', blockers: 3 });
+      return fixture.reviewerResult({ reviewer: 'rev-1', verdict: 'CHANGES REQUESTED', blockers: 3 });
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'blocked');
+  assert.equal(result.reason, 'text-review:not-approved:blockers=3:check=critical=2');
+  assert.equal(fullCheckCount, 2);
+});
+
+test('bounded escalation: cap reason reports unknown when the check-all report is missing or invalid', async (t) => {
+  for (const badResult of [
+    { exitCode: 1, stdout: 'not a report\n', stderr: '' },
+    { exitCode: 0, json: { report: { summary: { critical: 'x', warn: 0, info: 0 }, checked: [], global: [] } }, stdout: '', stderr: '' },
+  ]) {
+    let fullCheckCount = 0;
+    const fx = harness(t, {
+      lane: 'light',
+      frontmatter: { 'stage-requirements': 'human', status: 'grilled' },
+      config: baseConfig({ flow: { maxAttempts: 1, warnings: 'record' } }),
+      cli: (args) => {
+        if (args[0] === 'check' && !args.includes('--stage')) {
+          fullCheckCount += 1;
+          if (fullCheckCount === 1) {
+            return { exitCode: 0, stdout: '1 specs, 0 critical, 0 warn, 0 info\n', stderr: '' };
+          }
+          return badResult;
+        }
+        return undefined;
+      },
+      reviewer: (args, fixture) => {
+        fixture.appendRound({ number: 1, agent: 'rev-1', reviewer: 'rev-1', verdict: 'CHANGES REQUESTED', blockers: 1 });
+        return fixture.reviewerResult({ reviewer: 'rev-1', verdict: 'CHANGES REQUESTED', blockers: 1 });
+      },
+    });
+    const result = await fx.run();
+    assert.equal(result.outcome, 'blocked');
+    assert.equal(result.reason, 'text-review:not-approved:blockers=1:check=unknown');
+  }
+});
+
+test('bounded escalation: reviewer crash retry keeps the round number, logs per attempt and succeeds on a later try', async (t) => {
+  let reviewerCalls = 0;
+  const crashed = {
+    ok: false,
+    checks: [
+      { id: 'session-continuity', ok: true, reason: null },
+      { id: 'turn-exit', ok: false, reason: 'exit 1' },
+    ],
+    exit: 1,
+    timedOut: false,
+    durationMs: 5,
+    session: null,
+    result: null,
+    stdout: '',
+    stderr: '',
+  };
+  const fx = harness(t, {
+    lane: 'light',
+    frontmatter: { 'stage-requirements': 'human', status: 'grilled' },
+    config: baseConfig({ flow: { maxAttempts: 3, warnings: 'record' } }),
+    reviewer: (args, fixture) => {
+      reviewerCalls += 1;
+      if (reviewerCalls === 1) {
+        return crashed;
+      }
+      fixture.appendRound({ number: 1, agent: 'rev-1', reviewer: 'rev-1', verdict: 'APPROVED', blockers: 0 });
+      return fixture.reviewerResult({ reviewer: 'rev-1' });
+    },
+  });
+  const result = await fx.run();
+  assert.deepEqual(result, { outcome: 'continue', reviewer: 'rev-1' });
+  assert.equal(reviewerCalls, 2);
+  const reviewers = fx.roleCalls.filter((call) => call.roleName === 'reviewer');
+  assert.equal(reviewers.length, 2);
+  assert.equal(reviewers[0].resume, false);
+  assert.equal(reviewers[1].resume, false);
+  assert.equal(reviewers[0].session, undefined);
+  assert.equal(reviewers[1].session, undefined);
+  assert.match(reviewers[0].promptText, /Rounds so far in review\.md: 0/);
+  assert.match(reviewers[1].promptText, /Rounds so far in review\.md: 0/);
+  const review = readFileSync(path.join(fx.specDir, 'review.md'), 'utf8');
+  assert.match(review, /## Round 1 — /);
+  assert.ok(!review.includes('## Round 2'));
+  const guards = fx.events().filter((entry) => entry.event === 'guard' && entry.step === 'text-review');
+  assert.equal(guards.length, 2);
+  assert.equal(guards[0].round, 1);
+  assert.equal(guards[1].round, 1);
+  assert.equal(guards[0].ok, false);
+  assert.equal(guards[1].ok, true);
+  const turns = fx.events().filter((entry) => entry.event === 'turn_result' && entry.role === 'reviewer');
+  assert.equal(turns.length, 2);
+  assert.equal(turns[0].round, 1);
+  assert.equal(turns[1].round, 1);
+});
+
+test('bounded escalation: reviewer crash exhaustion blocks text-review:turn-exit', async (t) => {
+  let reviewerCalls = 0;
+  const crashed = {
+    ok: false,
+    checks: [
+      { id: 'session-continuity', ok: true, reason: null },
+      { id: 'turn-exit', ok: false, reason: 'exit 1' },
+    ],
+    exit: 1,
+    timedOut: false,
+    durationMs: 5,
+    session: null,
+    result: null,
+    stdout: '',
+    stderr: '',
+  };
+  const fx = harness(t, {
+    lane: 'light',
+    frontmatter: { 'stage-requirements': 'human', status: 'grilled' },
+    config: baseConfig({ flow: { maxAttempts: 2, warnings: 'record' } }),
+    reviewer: () => {
+      reviewerCalls += 1;
+      return crashed;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'blocked');
+  assert.equal(result.reason, 'text-review:turn-exit');
+  assert.equal(reviewerCalls, 2);
+  const guards = fx.events().filter((entry) => entry.event === 'guard' && entry.step === 'text-review');
+  assert.equal(guards.length, 2);
+  assert.ok(guards.every((entry) => entry.ok === false));
+  const turns = fx.events().filter((entry) => entry.event === 'turn_result' && entry.role === 'reviewer');
+  assert.equal(turns.length, 2);
+  assert.equal(fx.roleCalls.filter((call) => call.roleName === 'author').length, 0);
+});
+
+test('bounded escalation: an appended CHANGES REQUESTED round goes to the author without crash retry', async (t) => {
+  let reviewerCalls = 0;
+  const order = [];
+  const failedTurnWithRound = {
+    ok: false,
+    checks: [
+      { id: 'session-continuity', ok: true, reason: null },
+      { id: 'turn-exit', ok: false, reason: 'exit 1' },
+    ],
+    exit: 1,
+    timedOut: false,
+    durationMs: 5,
+    session: 'ses_rev-1',
+    result: null,
+    stdout: '',
+    stderr: '',
+  };
+  const fx = harness(t, {
+    lane: 'light',
+    frontmatter: { 'stage-requirements': 'human', status: 'grilled' },
+    config: baseConfig({ flow: { maxAttempts: 2, warnings: 'record' } }),
+    author: () => {
+      order.push('author-fix');
+      return undefined;
+    },
+    reviewer: (args, fixture) => {
+      reviewerCalls += 1;
+      if (reviewerCalls === 1) {
+        fixture.appendRound({ number: 1, agent: 'rev-1', reviewer: 'rev-1', verdict: 'CHANGES REQUESTED', blockers: 1 });
+        return failedTurnWithRound;
+      }
+      order.push('reviewer-2');
+      fixture.appendRound({ number: 2, agent: 'rev-2', reviewer: 'rev-2', verdict: 'APPROVED', blockers: 0 });
+      return fixture.reviewerResult({ reviewer: 'rev-2' });
+    },
+  });
+  const result = await fx.run();
+  assert.deepEqual(result, { outcome: 'continue', reviewer: 'rev-2' });
+  assert.equal(reviewerCalls, 2);
+  const authors = fx.roleCalls.filter((call) => call.roleName === 'author');
+  assert.equal(authors.length, 1);
+  assert.ok(order.indexOf('author-fix') >= 0);
+  assert.ok(order.indexOf('author-fix') < order.indexOf('reviewer-2'));
+  const review = readFileSync(path.join(fx.specDir, 'review.md'), 'utf8');
+  assert.match(review, /## Round 2 — /);
+});
+
+test('bounded escalation: a resumed invocation starts counters at zero from on-disk review rounds', async (t) => {
+  const reviewText = '## Round 1 — 2026-12-15 — rev-0\n\n- kind: text\n- reviewer: rev-0\n\n**Verdict: CHANGES REQUESTED** · 1 blockers · mode heavy\n';
+  let reviewerCalls = 0;
+  const fx = harness(t, {
+    lane: 'light',
+    frontmatter: { 'stage-requirements': 'human', status: 'grilled' },
+    reviewText,
+    config: baseConfig({ flow: { maxAttempts: 2, warnings: 'record' } }),
+    reviewer: (args, fixture) => {
+      reviewerCalls += 1;
+      const reviewer = `rev-${reviewerCalls + 1}`;
+      const number = fixture.nextRoundNumber();
+      fixture.appendRound({ number, agent: reviewer, reviewer, verdict: 'CHANGES REQUESTED', blockers: 1 });
+      return fixture.reviewerResult({ reviewer, verdict: 'CHANGES REQUESTED', blockers: 1 });
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'blocked');
+  assert.equal(result.reason, 'text-review:not-approved:blockers=1:check=clean');
+  assert.equal(reviewerCalls, 2);
+  const reviewers = fx.roleCalls.filter((call) => call.roleName === 'reviewer');
+  assert.match(reviewers[0].promptText, /Rounds so far in review\.md: 1/);
+  assert.match(reviewers[1].promptText, /Rounds so far in review\.md: 2/);
+  const review = readFileSync(path.join(fx.specDir, 'review.md'), 'utf8');
+  assert.match(review, /## Round 2 — /);
+  assert.match(review, /## Round 3 — /);
 });
