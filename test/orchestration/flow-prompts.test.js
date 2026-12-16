@@ -82,6 +82,24 @@ test('review prompt carries whole specification text and round grammar', () => {
   }
 });
 
+test('portable verify rule: author prompt forbids machine-dependent absolute paths and requires repository-relative verify commands', () => {
+  const prompts = [authorStagePrompt({ slug: 'demo', lane: 'light', stage: 'requirements', description: 'Write the brief and tasks', artifactPaths: ['specs/demo/brief.md', 'specs/demo/tasks.md'] }), authorStagePrompt({ slug: 'demo', lane: 'heavy', stage: 'intent', description: 'Write the intent', artifactPath: 'specs/demo/intent.md' })];
+  for (const prompt of prompts) for (const needle of ['## Portable verify rule', 'machine-dependent absolute paths', 'repository-relative', 'npm --prefix app test -- --watch=false', 'relative node script']) assert.ok(prompt.includes(needle), `missing: ${needle}`);
+});
+
+test('light artifactPaths: author prompt names both brief.md and tasks.md and phase rules allow both', () => {
+  const prompt = authorStagePrompt({ slug: 'demo', lane: 'light', stage: 'requirements', description: 'Write the brief and tasks', artifactPaths: ['specs/demo/brief.md', 'specs/demo/tasks.md'] });
+  const rules = prompt.slice(prompt.indexOf('## Phase rules'), prompt.indexOf('## Portable verify rule'));
+  assert.ok(prompt.includes('- Artifacts: specs/demo/brief.md, specs/demo/tasks.md') && rules.includes('specs/demo/brief.md') && rules.includes('specs/demo/tasks.md'));
+  assert.ok(authorStagePrompt({ slug: 'demo', lane: 'heavy', stage: 'intent', description: 'Write the intent', artifactPath: 'specs/demo/intent.md' }).includes('- Artifact: specs/demo/intent.md'));
+});
+test('task review base: task review prompt prints the resolved base and keeps the claim-base-sha grammar', () => {
+  const full = taskReviewPrompt({ slug: 'demo', task: 2, base: 'deadbeef1234', taskBlock: '- [ ] 2. Build the prompt', diff: 'DIFF-BODY' });
+  const empty = taskReviewPrompt({ slug: 'demo', task: 2, taskBlock: '- [ ] 2. Build the prompt' });
+  assert.ok(full.includes('- Base: deadbeef1234') && full.includes('- base: <claim-base-sha>'));
+  assert.ok(empty.includes('- Base: ') && !empty.includes('deadbeef1234') && empty.includes('- base: <claim-base-sha>'));
+});
+
 test('review prompt for a task carries the diff, task block, receipts and cited contracts', () => {
   const prompt = taskReviewPrompt({
     slug: 'flow-harness',

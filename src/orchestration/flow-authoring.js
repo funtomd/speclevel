@@ -107,6 +107,18 @@ function parseReportFromJson(payload) {
   return report && typeof report === 'object' && report.summary !== undefined ? report : null;
 }
 
+function criticalOfReport(report) {
+  if (report === null || typeof report !== 'object') {
+    return null;
+  }
+  const summary = report.summary;
+  if (summary === null || typeof summary !== 'object') {
+    return null;
+  }
+  const critical = summary.critical;
+  return Number.isInteger(critical) && critical >= 0 ? critical : null;
+}
+
 function extractReport(result) {
   if (result && result.json !== undefined && result.json !== null) {
     const report = parseReportFromJson(result.json);
@@ -389,17 +401,33 @@ export async function runAuthoringEngine(options = {}) {
     return `${specRel}/${file}`;
   }
 
-  function renderAuthorPrompt({ stage, description, findings = '', artifactPath }) {
+  function specificationArtifactPaths() {
+    if (lane === 'light') {
+      return [`${specRel}/brief.md`, `${specRel}/tasks.md`];
+    }
+    const existing = listFiles()
+      .filter((file) => file.rel !== 'review.md' && !file.rel.startsWith('.') && !file.rel.startsWith('contracts/') && file.rel.endsWith('.md'))
+      .map((file) => `${specRel}/${file.rel}`);
+    return existing.length > 0 ? existing : [`${specRel}/${readPrimary().file}`];
+  }
+
+  function renderAuthorPrompt({ stage, description, findings = '', artifactPath, artifactPaths }) {
     const primary = readPrimary();
     const parsed = parseFrontmatter(primary.text);
     const source = parsed.ok && typeof parsed.fields.source === 'string' ? parsed.fields.source.trim() : '';
     const existingFiles = listFiles().map((file) => `${specRel}/${file.rel}`);
+    const resolvedPaths = Array.isArray(artifactPaths) && artifactPaths.length > 0
+      ? artifactPaths
+      : (lane === 'light' && stage === 'requirements')
+        ? [`${specRel}/brief.md`, `${specRel}/tasks.md`]
+        : [artifactPath ?? artifactPathFor(stage)];
     return authorStagePrompt({
       slug,
       lane,
       stage,
       description: description ?? descriptionOf(stage) ?? '',
-      artifactPath: artifactPath ?? artifactPathFor(stage),
+      artifactPath: artifactPath ?? resolvedPaths[0],
+      artifactPaths: resolvedPaths,
       source,
       existingFiles,
       ...(typeof findings === 'string' && findings.trim() !== '' ? { findings } : {}),
@@ -558,41 +586,70 @@ export async function runAuthoringEngine(options = {}) {
     return { outcome: 'paused', next: { stage, command } };
   }
 
+  let lastCheck = { valid: false, critical: null };
+
+  function checkStatePart() {
+    if (!lastCheck.valid) {
+      return 'unknown';
+    }
+    return lastCheck.critical === 0 ? 'clean' : `critical=${lastCheck.critical}`;
+  }
+
+  async function runCheckAllOnce({ attempt = 1 } = {}) {
+    const started = Date.now();
+    const result = await callCli(['check', slug, '--all']);
+    const durationMs = Date.now() - started;
+    const report = extractReport(result);
+    const criticalValue = criticalOfReport(report);
+    const critical = criticalValue === null ? -1 : criticalValue;
+    const warnings = report !== null ? Number(report.summary?.warn ?? 0) : -1;
+    const checks = [
+      { id: 'check-exit-zero', ok: result?.exitCode === 0 },
+      { id: 'critical-zero', ok: criticalValue === 0 },
+      guards.warningsPolicy(warnings, warningsSetting),
+    ];
+    const guard = guards.receipt(checks);
+    lastCheck = { valid: criticalValue !== null, critical: criticalValue };
+    logGuard({
+      step: 'check-all',
+      role: 'author',
+      guard,
+      session: authorSession ?? undefined,
+      durationMs,
+      details: { attempt, exit: result?.exitCode ?? null, critical, warnings },
+    });
+    return {
+      result,
+      report,
+      durationMs,
+      critical,
+      warnings,
+      valid: criticalValue !== null,
+      guard,
+      findings: findingsText(report, result) || guardFailureText(guard, null),
+    };
+  }
+
+  function checkClean(checked) {
+    return checked !== null && checked.valid === true && checked.critical === 0;
+  }
+
   async function runCheckAll() {
     let findings = '';
     let lastFailed = [];
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const started = Date.now();
-      const result = await callCli(['check', slug]);
-      const durationMs = Date.now() - started;
-      const report = extractReport(result);
-      const critical = report !== null ? Number(report.summary?.critical ?? 0) : -1;
-      const warnings = report !== null ? Number(report.summary?.warn ?? 0) : -1;
-      const checks = [
-        { id: 'check-exit-zero', ok: result?.exitCode === 0 },
-        { id: 'critical-zero', ok: report !== null && critical === 0 },
-        guards.warningsPolicy(warnings, warningsSetting),
-      ];
-      const guard = guards.receipt(checks);
-      logGuard({
-        step: 'check-all',
-        role: 'author',
-        guard,
-        session: authorSession ?? undefined,
-        durationMs,
-        details: { attempt, exit: result?.exitCode ?? null, critical, warnings },
-      });
-      if (guard.ok) {
+      const checked = await runCheckAllOnce({ attempt });
+      if (checked.guard.ok) {
         return null;
       }
-      lastFailed = failedIds(guard);
-      findings = findingsText(report, result) || guardFailureText(guard, null);
+      lastFailed = failedIds(checked.guard);
+      findings = checked.findings;
       if (attempt < maxAttempts) {
         const promptText = renderAuthorPrompt({
           stage: 'check-all',
           description: 'Fix every finding of the full specification check',
           findings,
-          artifactPath: `${specRel}/${readPrimary().file}`,
+          artifactPaths: specificationArtifactPaths(),
         });
         const auth = await authorTurn({ promptText, attempt, stage: 'check-all' });
         if (!auth.guard.ok) {
@@ -700,119 +757,161 @@ export async function runAuthoringEngine(options = {}) {
   }
 
   // Text review loop
-  let lastReviewFailed = [];
+  let lastRoundBlockers = 'none';
   for (let roundAttempt = 1; roundAttempt <= maxAttempts; roundAttempt += 1) {
+    lastRoundBlockers = 'none';
     const reviewBefore = readReviewText();
     guards.parseFlowRounds(reviewBefore);
     const beforeNumber = highestRoundNumber(reviewBefore);
-    const promptText = textReviewPrompt({
-      slug,
-      roundCount: beforeNumber,
-      specs: specTextsForReview(),
-    });
-    const beforeDigest = snapshotSpecDir();
-    const headBefore = await probeHead();
-    const turn = await runRole({
-      projectRoot: root,
-      spec: slug,
-      role: config.roles.reviewer,
-      roleName: 'reviewer',
-      promptText,
-      attempt: roundAttempt,
-      task: undefined,
-      base: headBefore ?? undefined,
-      resume: false,
-      session: undefined,
-    });
-    const headAfter = await probeHead();
-    const statusInfo = await probeStatus();
-    const afterDigest = snapshotSpecDir();
-    const reviewAfter = readReviewText();
-    const parsedAfter = guards.parseFlowRounds(reviewAfter);
-    const appended = parsedAfter.rounds.find((round) => round.number === beforeNumber + 1)
-      ?? parsedAfter.rounds.filter((round) => round.number > beforeNumber)[0]
-      ?? null;
-    const roundText = appended !== null ? extractRoundBlock(reviewAfter, appended.number) : '';
-    const reviewerResult = turn?.result ?? null;
-    const reviewerId = typeof reviewerResult?.reviewer === 'string' ? reviewerResult.reviewer.trim() : '';
-    const changedSpecPaths = changedDigestPaths(beforeDigest, afterDigest);
-    const readonlyOk = headBefore !== null
-      && headAfter !== null
-      && headBefore === headAfter
-      && statusInfo.ok
-      && guards.residueClean(statusInfo.paths, ignoredPaths).ok
-      && changedSpecPaths.every((file) => file === 'review.md');
-    const checks = [
-      { id: 'turn-exit', ok: turnExitOk(turn) },
-      { id: 'reviewer-readonly', ok: readonlyOk },
-      guards.reviewRoundAppended(beforeNumber, reviewAfter, { kind: 'text' }),
-      guards.reviewResultMatch(appended, reviewerResult),
-      guards.reviewApproved(appended ?? { verdict: null, blockers: null }),
-      guards.reviewerDistinct(reviewerId, authorSession ? [authorSession] : []),
-    ];
-    const guard = guards.receipt(checks);
-    const durationMs = turn?.durationMs ?? 0;
-    logGuard({
-      step: 'text-review',
-      role: 'reviewer',
-      guard,
-      session: turn?.session ?? undefined,
-      durationMs,
-      details: {
-        round: beforeNumber + 1,
-        verdict: appended?.verdict ?? null,
-        blockers: appended?.blockers ?? null,
-        reviewer: reviewerId !== '' ? reviewerId : null,
-      },
-    });
-    events.append({
-      event: 'turn_result',
-      step: 'text-review',
-      role: 'reviewer',
-      attempt: roundAttempt,
-      exit: turn?.exit ?? null,
-      durationMs,
-      session: turn?.session ?? undefined,
-      summary: turn?.result?.summary,
-      round: beforeNumber + 1,
-    });
-    if (guard.ok) {
-      const approvalResult = await callCli(['review', slug, '--scope', '--agreed-by', reviewerId]);
-      const fields = parseFrontmatter(readPrimary().text).fields ?? {};
-      const approvalChecks = [
-        { id: 'turn-exit', ok: approvalResult?.exitCode === 0 },
-        guards.approvalRecorded(fields, reviewerId),
-      ];
-      const approvalGuard = guards.receipt(approvalChecks);
-      events.transition({
-        step: 'approval',
-        role: 'reviewer',
+    const roundNumber = beforeNumber + 1;
+    for (let tryIndex = 1; tryIndex <= maxAttempts; tryIndex += 1) {
+      const promptText = textReviewPrompt({
+        slug,
+        roundCount: beforeNumber,
+        specs: specTextsForReview(),
+      });
+      const beforeDigest = snapshotSpecDir();
+      const headBefore = await probeHead();
+      const turn = await runRole({
+        projectRoot: root,
+        spec: slug,
+        role: config.roles.reviewer,
+        roleName: 'reviewer',
+        promptText,
+        attempt: roundAttempt,
         task: undefined,
-        guard: approvalGuard,
-        event: 'approval_recorded',
+        base: headBefore ?? undefined,
+        resume: false,
+        session: undefined,
+      });
+      const headAfter = await probeHead();
+      const statusInfo = await probeStatus();
+      const afterDigest = snapshotSpecDir();
+      const reviewAfter = readReviewText();
+      const parsedAfter = guards.parseFlowRounds(reviewAfter);
+      const appended = parsedAfter.rounds.find((round) => round.number === roundNumber)
+        ?? parsedAfter.rounds.filter((round) => round.number > beforeNumber)[0]
+        ?? null;
+      const roundText = appended !== null ? extractRoundBlock(reviewAfter, appended.number) : '';
+      const reviewerResult = turn?.result ?? null;
+      const reviewerId = typeof reviewerResult?.reviewer === 'string' ? reviewerResult.reviewer.trim() : '';
+      const changedSpecPaths = changedDigestPaths(beforeDigest, afterDigest);
+      const readonlyOk = headBefore !== null
+        && headAfter !== null
+        && headBefore === headAfter
+        && statusInfo.ok
+        && guards.residueClean(statusInfo.paths, ignoredPaths).ok
+        && changedSpecPaths.every((file) => file === 'review.md');
+      const checks = [
+        { id: 'turn-exit', ok: turnExitOk(turn) },
+        { id: 'reviewer-readonly', ok: readonlyOk },
+        guards.reviewRoundAppended(beforeNumber, reviewAfter, { kind: 'text' }),
+        guards.reviewResultMatch(appended, reviewerResult),
+        guards.reviewApproved(appended ?? { verdict: null, blockers: null }),
+        guards.reviewerDistinct(reviewerId, authorSession ? [authorSession] : []),
+      ];
+      const guard = guards.receipt(checks);
+      const durationMs = turn?.durationMs ?? 0;
+      logGuard({
+        step: 'text-review',
+        role: 'reviewer',
+        guard,
         session: turn?.session ?? undefined,
-        durationMs: 0,
-        details: { reviewer: reviewerId, round: appended?.number ?? beforeNumber + 1 },
+        durationMs,
+        details: {
+          round: roundNumber,
+          attempt: tryIndex,
+          verdict: appended?.verdict ?? null,
+          blockers: appended?.blockers ?? null,
+          reviewer: reviewerId !== '' ? reviewerId : null,
+        },
       });
-      if (!approvalGuard.ok) {
-        return { outcome: 'blocked', reason: `approval:${failedIds(approvalGuard).join(',')}` };
-      }
-      return { outcome: 'continue', reviewer: reviewerId };
-    }
-    lastReviewFailed = failedIds(guard);
-    if (roundAttempt < maxAttempts) {
-      const fixPrompt = renderAuthorPrompt({
-        stage: 'text-review',
-        description: 'Fix the findings of the text review round',
-        findings: roundText !== '' ? roundText : guardFailureText(guard, turn),
-        artifactPath: `${specRel}/${readPrimary().file}`,
+      events.append({
+        event: 'turn_result',
+        step: 'text-review',
+        role: 'reviewer',
+        attempt: tryIndex,
+        exit: turn?.exit ?? null,
+        durationMs,
+        session: turn?.session ?? undefined,
+        summary: turn?.result?.summary,
+        round: roundNumber,
       });
-      await authorTurn({ promptText: fixPrompt, attempt: roundAttempt, stage: 'text-review' });
-      const afterFix = await runCheckAll();
-      if (afterFix !== null) {
-        return afterFix;
+      const crash = !turnExitOk(turn) && appended === null;
+      if (crash) {
+        if (tryIndex < maxAttempts) {
+          continue;
+        }
+        return { outcome: 'blocked', reason: 'text-review:turn-exit' };
       }
+      if (guard.ok) {
+        const approvalResult = await callCli(['review', slug, '--scope', '--agreed-by', reviewerId]);
+        const fields = parseFrontmatter(readPrimary().text).fields ?? {};
+        const approvalChecks = [
+          { id: 'turn-exit', ok: approvalResult?.exitCode === 0 },
+          guards.approvalRecorded(fields, reviewerId),
+        ];
+        const approvalGuard = guards.receipt(approvalChecks);
+        events.transition({
+          step: 'approval',
+          role: 'reviewer',
+          task: undefined,
+          guard: approvalGuard,
+          event: 'approval_recorded',
+          session: turn?.session ?? undefined,
+          durationMs: 0,
+          details: { reviewer: reviewerId, round: appended?.number ?? roundNumber },
+        });
+        if (!approvalGuard.ok) {
+          return { outcome: 'blocked', reason: `approval:${failedIds(approvalGuard).join(',')}` };
+        }
+        return { outcome: 'continue', reviewer: reviewerId };
+      }
+      if (Number.isInteger(appended?.blockers) && appended.blockers >= 0) {
+        lastRoundBlockers = String(appended.blockers);
+      }
+      let checked = await runCheckAllOnce({ attempt: 1 });
+      if (roundAttempt < maxAttempts) {
+        const roundBody = roundText !== '' ? roundText : guardFailureText(guard, turn);
+        let fixAttempts = 0;
+        while (fixAttempts < maxAttempts) {
+          fixAttempts += 1;
+          const fixParts = [
+            roundBody,
+            `Blockers: ${lastRoundBlockers}`,
+            checked.findings,
+          ].filter((part) => typeof part === 'string' && part.trim() !== '');
+          const fixPrompt = renderAuthorPrompt({
+            stage: 'text-review',
+            description: 'Fix the findings of the text review round',
+            findings: fixParts.join('\n\n'),
+            artifactPaths: specificationArtifactPaths(),
+          });
+          const auth = await authorTurn({ promptText: fixPrompt, attempt: roundAttempt, stage: 'text-review' });
+          checked = await runCheckAllOnce({ attempt: fixAttempts + 1 });
+          if (!auth.guard.ok) {
+            checked.findings = `${checked.findings}\n${guardFailureText(auth.guard, auth.turn)}`.trim();
+          }
+          if (checkClean(checked)) {
+            break;
+          }
+        }
+        if (!checkClean(checked)) {
+          return {
+            outcome: 'blocked',
+            reason: `text-review:not-approved:blockers=${lastRoundBlockers}:check=${checkStatePart()}`,
+          };
+        }
+        break;
+      }
+      return {
+        outcome: 'blocked',
+        reason: `text-review:not-approved:blockers=${lastRoundBlockers}:check=${checkStatePart()}`,
+      };
     }
   }
-  return { outcome: 'blocked', reason: `text-review:${lastReviewFailed.join(',')}` };
+  return {
+    outcome: 'blocked',
+    reason: `text-review:not-approved:blockers=${lastRoundBlockers}:check=${checkStatePart()}`,
+  };
 }
