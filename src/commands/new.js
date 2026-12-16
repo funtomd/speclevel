@@ -291,9 +291,6 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
   const clause = source ?? 'TODO source clause';
   const header = [
     `# Fill every TODO placeholder below:`,
-    `#   speclevel author ${slug} --file ${blocksPath}`,
-    `#   speclevel check ${specPath} --all`,
-    `#   speclevel finalize ${slug} --agreed-by <id> --reviewer <name> --notes "<why>"`,
     `# lane: ${lane === 'heavy' ? 'heavy' : kind === 'bug' ? 'light (type: bug)' : 'light'} · verify: ${verify} · source: ${source ?? 'TODO source'}`,
     lane === 'heavy'
       ? '# budget: <=2200 words; cite file:line; tests in task.'
@@ -329,6 +326,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '1. WHEN TODO trigger THEN THE SYSTEM SHALL TODO observable result (check: `TODO test file` > TODO test name).',
       '2. WHEN TODO edge THEN THE SYSTEM SHALL TODO observable result (observable: TODO observable).',
       '',
+      '<!-- Boundary: input/refusals concrete; normalize exactly none|trim|trim+lower|number|exact: <values>; after starts resets <target>|keeps <target>|navigates <target>|unchanged|defaults to <value> -->',
       '| input | normalize | refusals (in order) | after |',
       '| --- | --- | --- | --- |',
       '| TODO input | trim | TODO refusal or none | unchanged |',
@@ -430,7 +428,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '## Task Dependency Graph',
       '',
       '```json',
-      '{ "waves": [ { "id": 0, "tasks": ["1"], "dependsOn": [] } ], "after": {} }',
+      '{"waves":[{"id":0,"tasks":["1"],"dependsOn":[]}],"after":{}}',
       '```',
       '',
       '## Constitution Check',
@@ -522,6 +520,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '## Boundaries',
       '',
+      '<!-- Boundary: input/refusals concrete; normalize exactly none|trim|trim+lower|number|exact: <values>; after starts resets <target>|keeps <target>|navigates <target>|unchanged|defaults to <value> -->',
       '| input | normalize | refusals (in order) | after |',
       '| --- | --- | --- | --- |',
       '| TODO blank or padded input | trim | TODO refusal code or none | unchanged |',
@@ -554,7 +553,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '## Task Dependency Graph',
       '',
       '```json',
-      '{ "waves": [ { "id": 0, "tasks": ["1"], "dependsOn": [] } ], "after": {} }',
+      '{"waves":[{"id":0,"tasks":["1"],"dependsOn":[]}],"after":{}}',
       '```',
       '',
       '## Constitution Check',

@@ -36,6 +36,8 @@ TODO
 
 ## Boundaries
 
+<!-- Boundary: input/refusals concrete; normalize exactly none | trim | trim+lower | number | exact: <values>; after starts resets <target> | keeps <target> | navigates <target> | unchanged | defaults to <value> -->
+
 | input | normalize | refusals (in order) | after |
 | --- | --- | --- | --- |
 

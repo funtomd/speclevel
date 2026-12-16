@@ -1,6 +1,6 @@
 ---
 name: speclevel-light
-description: Light-lane cheat-sheet for `task` and `fix`: one fill, one author, one check, one finalize.
+description: Light-lane cheat-sheet: one fill, one author, one check, one finalize.
 invocation: internal
 ---
 
@@ -48,19 +48,21 @@ never guess a path or a line.
 - Observed: `not ok 1 - keeps query` at `src/link.js:12`
 ```
 
-Bug tests cover reported reproduction, boundary variants (trim, blank, duplicates), invalid-input
+Bug tests cover reported repro, boundary variants (trim, blank, duplicates), invalid-input
 state unchanged, repeated/ordered transitions, UI flow when affected — acceptance-matrix categories.
-One author, one check, one finalize, stop.
+One pass.
 
 ## Compact edge/acceptance matrix
 
 One `## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) ONCE in brief
 behaviour, referenced from the task, never duplicated; each row names one concrete observable
-assertion/test. Keep applicable categories, not prose/filler: validation precedence (which rule wins
+assertion/test. Categories: validation precedence (which rule wins
 on conflict); invalid input (empty, blank, whitespace, case, padding, wrong type); failed operation
 (state unchanged, preservation/atomicity); ordering (stable add, toggle, remove, all-done, remaining); UI flow
 only when UI is touched (re-render/flow), never a UI row in a non-UI spec. Boundaries rows are real
-behavioral rows (normalize, refusal, after-state), never filler none/none. `## Constitution Check`:
+behavioral rows (normalize, refusal, after-state), never filler none/none: input/refusals concrete;
+normalize exactly none, trim, trim+lower, number or exact: <values>; after starts resets <target>,
+keeps <target>, navigates <target>, unchanged or defaults to <value>. `## Constitution Check`:
 one-line evidence or N/A with reason, not bare numbers/pass.
 
 ## Lean artifact budget
@@ -70,7 +72,7 @@ prose/filler; stop once `check --all` passes.
 
 ## Brief and task grammar
 
-Frontmatter is `new`'s. Body: `State: open`, then `Questions: none — <reason>.` or `grill.md`;
+Body: `State: open`, then `Questions: none — <reason>.` or `grill.md`;
 `## Behaviour`; `## Acceptance` with numbered criteria proving themselves `(check: <file> > <test
 fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)` (`BRIEF_AC_UNTESTABLE`);
 `## Acceptance Matrix`; `## Boundaries` with `| input | normalize | refusals (in order) | after |`
@@ -88,8 +90,7 @@ modules) is one task whose `Files:` and `Outputs:` list the app and test files w
 add a test-only task only when tests cover an independently delivered behaviour. Then
 `## Task Dependency Graph` with `{"waves":[{"id":0,"tasks":["1"]}]}`, then `## Constitution Check`
 answering light rules 1, 3 and 4 with one-line evidence after the colon (`pass: <evidence>`), never
-bare `- 1. pass`, `- 3. pass`, `- 4. pass` (or `waived: <reason>`). One block: one result, five
-paths.
+bare `- 1. pass`, `- 3. pass`, `- 4. pass` (or `waived: <reason>`).
 
 ## Worked example (light lane)
 
@@ -106,8 +107,8 @@ Keeps query.
 
 ## Acceptance
 
-1. WHEN a request carries a query THEN IT SHALL keep it (check: `test/link.test.js` > keeps query).
-2. WHEN query blank or padded THEN IT SHALL trim it (check: `test/link.test.js` > keeps query).
+1. WHEN a query exists IT SHALL be kept (check: `test/link.test.js` > keeps query).
+2. WHEN query blank or padded IT SHALL trim (check: `test/link.test.js` > keeps query).
 
 ## Acceptance Matrix
 
@@ -140,7 +141,7 @@ npm test
   - Files: `src/link.js`, `test/link.test.js`
   - Outputs: `src/link.js`, `test/link.test.js`
   - Inputs: none
-  - Keeps query; acceptance matrix; test here (_Tests: yes).
+  - Keeps query; acceptance matrix; test (_Tests: yes).
   - _Type: backend_
   - _Requirements: 1, 2_
   - _Tests: yes_

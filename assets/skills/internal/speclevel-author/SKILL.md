@@ -6,8 +6,8 @@ invocation: internal
 
 # Author a specification or a brief
 
-Heavy skill (`spec`): internal reference, reached only through a verb, never an entry, never loads
-itself; light: `speclevel-light`. `explore-spec` (.speclevel/explore/).
+Heavy skill (`spec`): internal reference reached only through a verb; never an entry, never loads
+itself. Light: `speclevel-light`. `explore-spec` (.speclevel/explore/).
 
 **Never read speclevel source or templates.** Edit only TODO markers in the scaffolded block file
 once; never rename or add `@@` markers (`@@intent`, `@@architecture`, `@@contracts/<name>`, `@@tasks`,
@@ -18,13 +18,12 @@ once; never rename or add `@@` markers (`@@intent`, `@@architecture`, `@@contrac
 ```text
 speclevel new <slug> --source-file <req>
 speclevel spec <slug>
-# fill every TODO in specs/<slug>/blocks.txt once (one response)
 speclevel author <slug> --file <path>
 speclevel check specs/<slug> --all
 speclevel finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"
 ```
 
-`new` writes a fill-ready skeleton (headings, tables, graph, TODOs). Fill it once in one response:
+`new` writes a fill-ready skeleton. Fill it once in one response:
 no redesign, no repository tour. `author --file <path>` writes all artifacts in one call (`--file -
 ` reads stdin). Run `check specs/<slug> --all` once (run one whole-specification check); a second `--all` with nothing changed is the only redundant one. Fix only the critical findings it reports,
 each in the block that owns it, and re-run only while a critical remains. `speclevel-format` is
@@ -59,8 +58,10 @@ validation precedence (which rule wins on conflict); invalid input (empty, blank
 padding, wrong type); failed operation (state unchanged, preservation/atomicity); ordering (stable
 across add, toggle, remove, all-done, remaining); UI flow only when UI is touched (re-render/flow),
 never a UI row in a non-UI spec. Boundaries rows are real behavioral rows (normalize, refusal,
-after-state), never filler none/none. `## Constitution Check` gives one-line evidence or N/A with
-reason per principle, not bare numbers/pass.
+after-state), never filler none/none: input/refusals concrete; normalize exactly none, trim,
+trim+lower, number or exact: <values>; after starts resets <target>, keeps <target>, navigates
+<target>, unchanged or defaults to <value>. `## Constitution Check` gives one-line evidence or N/A
+with reason per principle, not bare numbers/pass.
 
 ## Block and task grammar
 
@@ -188,23 +189,23 @@ None.
 @@grill
 # Grill: keep the query string
 
-### Q1. Keep a repeated parameter once or twice?
+### Q1. Keep a repeated parameter once?
 
-**Recommended.** Keep it once.
-**Answer.** Keep it once, the request wins.
-**Change.** Narrows Requirement 1 criterion 1.1.
+**Recommended.** Once.
+**Answer.** Once, request wins.
+**Change.** Requirement 1 criterion 1.1.
 
-### Q2. Which hosts are out of scope?
+### Q2. Which hosts stay out?
 
-**Recommended.** Other hosts stay out.
-**Answer.** Other hosts stay out of scope.
-**Change.** Adds Requirement 1 criterion 1.1 boundary.
+**Recommended.** Other hosts.
+**Answer.** Other hosts stay out.
+**Change.** Requirement 1 criterion 1.1 boundary.
 
-### Q3. Which module owns the helper?
+### Q3. Which module owns it?
 
-**Recommended.** One redirect module.
-**Answer.** The redirect module owns it.
-**Change.** Names contracts/core.md interface.
+**Recommended.** One module.
+**Answer.** The redirect module.
+**Change.** contracts/core.md interface.
 ````
 
 ## Lean artifact budget

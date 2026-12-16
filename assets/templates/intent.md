@@ -76,8 +76,8 @@ One line: what this builds, for whom, and what exists once it ships.
 | priority | exact: low / normal / high | E_INVALID_PRIORITY | resets to normal |
 | add(text, undefined) | trim | none | resets to normal |
 
-`normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is one of
-`resets`, `keeps`, `navigates`, `unchanged`, optionally followed by its target; every refusal names a
+`normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` starts
+`resets <target>`, `keeps <target>`, `navigates <target>`, `unchanged` or `defaults to <value>`; every refusal names a
 code in the owning contract's `## Errors` table, in the order that table's `Order` column states.
 Rows are real behavioral rows (normalize, refusal, after-state), never filler none/none. One
 `## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) in the contract or tasks
