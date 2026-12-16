@@ -84,6 +84,105 @@ test('runCommand enforces the timeout with a process-tree kill', async () => {
   assert.ok(result.durationMs < 5000);
 });
 
+async function withShimDir(body) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-windows-shim-'));
+  try {
+    const echo = path.join(dir, 'echoargs.js');
+    writeFileSync(echo, 'process.stdout.write(JSON.stringify(process.argv.slice(2)));\n');
+    const cmdShim = path.join(dir, 'echo.cmd');
+    const batShim = path.join(dir, 'echo.bat');
+    const line = `@echo off\r\n"${process.execPath}" "${echo}" %*\r\n`;
+    writeFileSync(cmdShim, line);
+    writeFileSync(batShim, line);
+    return await body({ dir, echo, cmdShim, batShim });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('runCommand windows cmd shim: .cmd and .bat echo every argument verbatim', { skip: process.platform !== 'win32' }, async () => {
+  await withShimDir(async ({ cmdShim, batShim }) => {
+    const args = ['a b', 'q"uote', '%VAR%', '100% done', '!bang', '^caret', '&|<>', 'plain'];
+    for (const shim of [cmdShim, batShim]) {
+      const result = await runCommand({
+        argv: [shim, ...args],
+        cwd: process.cwd(),
+        env: { ...process.env, VAR: 'expanded' },
+        timeoutSec: 10,
+        windowsShim: true,
+      });
+      assert.equal(result.spawnError, null, result.stderr);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), args, `${path.extname(shim)}: ${result.stderr}`);
+    }
+  });
+});
+
+test('runCommand windows cmd shim: resolves a bare shim name through PATH and PATHEXT', { skip: process.platform !== 'win32' }, async () => {
+  await withShimDir(async ({ dir }) => {
+    const result = await runCommand({
+      argv: ['echo', 'a b', '%VAR%'],
+      cwd: process.cwd(),
+      env: { ...process.env, PATH: `${dir};${process.env.PATH}`, PATHEXT: '.CMD;.BAT;.EXE' },
+      timeoutSec: 10,
+      windowsShim: true,
+    });
+    assert.equal(result.spawnError, null, result.stderr);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), ['a b', '%VAR%']);
+  });
+});
+
+test('runCommand windows cmd shim: a .exe still spawns directly', { skip: process.platform !== 'win32' }, async () => {
+  const result = await runCommand({
+    argv: [process.execPath, '-e', 'process.stdout.write(JSON.stringify(process.argv.slice(1)))', 'x y', 'a%b'],
+    cwd: process.cwd(),
+    env: { ...process.env, VAR: 'expanded' },
+    timeoutSec: 10,
+    windowsShim: true,
+  });
+  assert.equal(result.spawnError, null, result.stderr);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), ['x y', 'a%b']);
+});
+
+test('runCommand windows cmd shim: the default call without the option does not use the shim', { skip: process.platform !== 'win32' }, async () => {
+  await withShimDir(async ({ cmdShim }) => {
+    const result = await runCommand({
+      argv: [cmdShim, 'x'],
+      cwd: process.cwd(),
+      env: process.env,
+      timeoutSec: 10,
+    });
+    assert.ok(result.spawnError !== null || result.exitCode !== 0, 'a .cmd must not run through the shim without the option');
+  });
+});
+
+test('runCommand windows cmd shim: NUL, CR or LF arguments fail before spawning', async () => {
+  await withShimDir(async ({ cmdShim }) => {
+    for (const argv of [
+      [cmdShim, 'ok', 'a\0b'],
+      [cmdShim, 'a\rb'],
+      [cmdShim, 'a\nb'],
+      ['cmd-exe-with\nnewline', 'arg'],
+    ]) {
+      const result = await runCommand({
+        argv,
+        cwd: process.cwd(),
+        env: process.env,
+        timeoutSec: 10,
+        windowsShim: true,
+      });
+      assert.equal(result.exitCode, null);
+      assert.equal(result.signal, null);
+      assert.equal(result.timedOut, false);
+      assert.ok(typeof result.spawnError === 'string' && result.spawnError.length > 0);
+      assert.equal(result.stdout, '');
+      assert.equal(result.stderr, '');
+    }
+  });
+});
+
 test('prepareAttempt writes the prompt and exposes the required environment, then cleans up', () => {
   const attempt = prepareAttempt({
     projectRoot: process.cwd(),

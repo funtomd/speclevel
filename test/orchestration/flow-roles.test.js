@@ -147,6 +147,27 @@ test('resume turn expands {session} in resumeCommand and sets SPECLEVEL_SESSION 
   });
 });
 
+test('flow role spawn passes windowsShim so a .cmd role command runs through cmd.exe', { skip: process.platform !== 'win32' }, async () => {
+  await withDir(async (dir, fakePath) => {
+    const shim = path.join(dir, 'fake-role.cmd');
+    writeFileSync(shim, `@echo off\r\n"${process.execPath}" "${fakePath}" %*\r\n`);
+    const role = {
+      runner: 'command',
+      command: [shim],
+      env: {
+        CAPTURE: path.join(dir, 'capture.json'),
+        FAKE_MODE: 'write',
+        FAKE_RESULT: JSON.stringify({ session: 'ses_shim_1', summary: 'ran through the shim' }),
+      },
+      timeoutSec: 10,
+    };
+    const turn = await runRoleTurn(turnOpts(dir, role, 'author'));
+    assert.equal(turn.ok, true, JSON.stringify(turn.checks));
+    assert.equal(turn.exit, 0);
+    assert.equal(turn.session, 'ses_shim_1');
+  });
+});
+
 test('session-continuity fails without spawning when a resume has no prior session', async () => {
   await withDir(async (dir, fakePath) => {
     const role = fakeRole(fakePath, dir, {
