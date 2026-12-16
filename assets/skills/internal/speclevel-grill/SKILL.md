@@ -98,8 +98,11 @@ Code facts are looked up before they are asked: use a codebase indexing tool whe
 is available, and when no index or tool is present use the fallback of direct file:line reads, tests
 or CLI help, citing the source. Every claim is a checked fact with a citation and nothing is
 invented; a fact that cannot be verified is asked of the owner or marked unknown with a reason, never
-guessed. A new-behaviour answer is copied into the criterion or contract it changes as well as into
-the log: the decision lives in the normative artifact and never only in `grill.md`.
+guessed. When the source leaves an input resolution rule or an exact JSON key set open, the grill
+asks it and records it as a decision before the text is written, and the answer is copied into the
+criterion or contract it changes; no rule is invented by the author. A new-behaviour answer is
+copied into the criterion or contract it changes as well as into the log: the decision lives in the
+normative artifact and never only in `grill.md`.
 
 ## The bound
 
