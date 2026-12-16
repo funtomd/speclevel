@@ -40,8 +40,29 @@ function workedExample(relative) {
 }
 
 // The minimal edit a fill-ready scaffold asks for: every TODO placeholder phrase replaced once by
-// the author's answer; nothing else in the skeleton changes.
+// the author's answer; nothing else in the skeleton changes. Row-shaped keys come before the
+// shorter phrases they contain so the boundaries and matrix cells become real behavioral rows.
 const FILL = Object.freeze([
+  ['TODO blank or padded input | trim | TODO refusal code or none', 'query | trim | none'],
+  ['TODO mixed-case input | trim+lower | none | keeps TODO state', 'query | trim+lower | none | keeps previous state'],
+  ['TODO input | trim | TODO refusal or none', 'query | trim | none'],
+  ['TODO blank or padded input', 'padded query'],
+  ['TODO mixed-case input', 'mixed-case query'],
+  ['TODO refusal code or none', 'none'],
+  ['TODO state', 'previous state'],
+  ['TODO rule conflict result', 'request wins over target'],
+  ['TODO conflict', 'request wins over target'],
+  ['TODO blank, whitespace, case, padding or wrong type result', 'padded query trims to none'],
+  ['TODO blank, whitespace, case, padding, wrong type', 'blank query trims to none'],
+  ['TODO reported reproduction', 'a padded query'],
+  ['TODO corrected result', 'keeps the query'],
+  ['TODO blank, padded or duplicate input', 'duplicate padded query'],
+  ['TODO failing input now succeeds', 'reported failing input keeps the query'],
+  ['TODO trim, blank or duplicate input result', 'duplicate input keeps request value'],
+  ['TODO state unchanged after refusal', 'refused input leaves query unchanged'],
+  ['TODO repeated or ordered result', 'repeated transition stays ordered'],
+  ['TODO failure at file:line', 'not ok 1 - keeps query at test/link.test.js:1'],
+  ['TODO evidence or N/A with reason', 'no dependency added; npm test runs the change'],
   ['TODO observable outcome', 'A moved page keeps its query string'],
   ['TODO capability', 'a redirect to keep it'],
   ['TODO benefit', 'lists stay filtered'],
@@ -57,9 +78,9 @@ const FILL = Object.freeze([
   ['TODO component', 'redirect'],
   ['TODO responsibility', 'carries the query string'],
   ['TODO data model', 'None.'],
-  ['TODO what the run proves', 'keeps the query string'],
-  ['TODO seam reason', 'no seam is touched.'],
-  ['TODO data impact', 'None.'],
+  ['TODO proves', 'keeps the query string'],
+  ['TODO seam', 'no seam is touched.'],
+  ['TODO impact', 'None.'],
   ['TODO behaviour proved', 'keeps the query string'],
   ['TODO domain', 'redirect'],
   ['TODO signature and behaviour', '`redirectUrl(target, requestUrl)` keeps the query string.'],
@@ -72,12 +93,10 @@ const FILL = Object.freeze([
   ['TODO owner answer.', 'Keep it once, the request value wins.'],
   ['TODO scope line', 'The redirect keeps the query string.'],
   ['TODO non-goal boundary', 'Redirects between hosts.'],
-  ['TODO why the files settle every boundary.', 'the change is one line.'],
+  ['TODO reason.', 'the change is one line.'],
   ['TODO one observable behaviour.', 'A moved page keeps the query string.'],
-  ['TODO input | trim', 'query | trim'],
   ['TODO boundary', 'Redirects between hosts.'],
   ['TODO failing test or entry point', 'test/link.test.js'],
-  ['TODO expected failure text, cite the existing source as file:line', 'not ok 1 - keeps query (test/link.test.js:1)'],
   ['TODO source clause', 'Keep the query string across a redirect.'],
   ['TODO title', 'keep the query string'],
 ]);
@@ -157,10 +176,16 @@ test('heavy scaffold writes the exact artifacts, TODO markers, block scaffold an
     for (const skeleton of [
       '## Source Clauses', '## Scope', '## Non-Goals', '#### Acceptance Criteria',
       '| operation | empty | exhausted | position | repeat | interleave | failure |',
+      '| input | normalize | refusals (in order) | after |',
+      '| TODO input | trim | TODO refusal or none | unchanged |',
+      '| TODO mixed-case input | trim+lower | none | keeps TODO state |',
       '## Components', '## Data Model', '## Error Model', '## Verification', '## Seams',
       '## Data Impact', '## Testing', '## Contracts', '## Interface', '## Inputs', '## Outputs', '## Errors',
+      '## Acceptance Matrix', '| category | concrete assertion/test | proof |',
+      '| validation precedence | TODO conflict |', '| invalid input | TODO blank, whitespace, case, padding, wrong type |',
       '- _Type: backend_', '- _Tests: yes_', '_Verify: ', '## Task Dependency Graph', '"waves"', '"after"',
-      '## Constitution Check', '- 1. pass', '- 6. pass', '### Q1.', '**Recommended.**', '**Answer.**', '**Change.**',
+      '## Constitution Check', '- 1. pass: TODO evidence', '- 6. pass: TODO evidence',
+      '### Q1.', '**Recommended.**', '**Answer.**', '**Change.**',
     ]) {
       assert.ok(blocks.includes(skeleton), `the heavy scaffold carries ${skeleton}`);
     }
@@ -187,18 +212,25 @@ test('light scaffold writes the brief, the plan, the block scaffold and next com
     const blocks = read(dir, 'specs/demo/blocks.txt');
     assert.ok(Buffer.byteLength(blocks) <= 2.5 * 1024, `light blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
     assert.ok(Buffer.byteLength(blocks) >= 1.2 * 1024, 'the light scaffold is fill-ready, not a stub');
-    assert.match(blocks, /550 words/);
+    assert.match(blocks, /600 words/);
     assert.match(blocks, /source: Keep the query string/);
     assert.match(blocks, /verify: /);
     assert.ok(blocks.includes('@@brief') && blocks.includes('@@tasks'));
     assert.equal(blocks.includes('@@intent'), false);
     for (const skeleton of [
-      '## Behaviour', '## Acceptance', '## Boundaries', '| input | normalize | refusals (in order) | after |',
+      '## Behaviour', '## Acceptance', '## Acceptance Matrix',
+      '| category | concrete assertion/test | proof |',
+      '| validation precedence | TODO rule conflict result |',
+      '| invalid input | TODO blank, whitespace, case, padding or wrong type result |',
+      '## Boundaries', '| input | normalize | refusals (in order) | after |',
+      '| TODO blank or padded input | trim | TODO refusal code or none | unchanged |',
+      '| TODO mixed-case input | trim+lower | none | keeps TODO state |',
       '## Out of Scope', '## Verification', 'State: open', 'Questions: none', '- _Tests: yes_',
-      '## Task Dependency Graph', '"waves"', '- 1. pass', '- 3. pass', '- 4. pass',
+      '## Task Dependency Graph', '"waves"', '- 1. pass: TODO evidence', '- 3. pass: TODO evidence', '- 4. pass: TODO evidence',
     ]) {
       assert.ok(blocks.includes(skeleton), `the light scaffold carries ${skeleton}`);
     }
+    assert.equal(/^\| UI flow \|/m.test(blocks), false, 'a non-UI scaffold carries no UI matrix row');
     assert.equal(blocks.includes('## Diagnosis'), false, 'a change brief carries no Diagnosis block');
     const tasks = read(dir, 'specs/demo/tasks.md');
     assert.ok(tasks.includes('## Task Dependency Graph') && tasks.includes('_Verify: '));
@@ -351,8 +383,12 @@ for (const kind of ['heavy', 'light', 'bug']) {
       const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
       assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
       const report = reportOf(checked);
-      assert.equal(report.summary.critical, 0);
+      assert.equal(report.summary.critical, 0, 'the first check after a filled scaffold has 0 critical');
       assert.equal(report.summary.warn, 0, JSON.stringify(report.checked.flatMap((entry) => entry.findings)));
+      const codes = report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code));
+      for (const code of ['BOUNDARY_UNSTATED', 'EDGE_MATRIX_UNSTATED', 'INTENT_PLACEHOLDER', 'PROSE_PATH', 'BRIEF_DIAGNOSIS_MISSING']) {
+        assert.equal(codes.includes(code), false, `${kind} first check has no ${code}`);
+      }
       if (kind === 'bug' || kind === 'light') {
         const tasks = read(dir, 'specs/demo/tasks.md');
         assert.match(tasks, /- _Tests: yes_/);
@@ -378,6 +414,10 @@ test('the bug scaffold writes type: bug and the Diagnosis skeleton', () => {
     assert.match(blocks, /- Exit: 1/);
     assert.match(blocks, /- Observed: /);
     assert.match(blocks, /file:line/);
+    for (const category of ['reported reproduction', 'boundary variants', 'invalid input', 'repeated or ordered transitions']) {
+      assert.ok(blocks.includes(`| ${category} |`), `the bug scaffold matrix carries the ${category} category`);
+    }
+    assert.match(blocks, /## Acceptance Matrix/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

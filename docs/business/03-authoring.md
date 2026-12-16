@@ -40,11 +40,21 @@ artifact is read as UTF-8 with a leading BOM stripped, so a BOM-led file parses 
 
 A light brief carries `## Boundaries` as a first-class section: one four-column table,
 `| input | normalize | refusals (in order) | after |`, for every input that may be refused (an older
-brief that keeps the table under `## Acceptance` still passes). The `after` column keeps the
+brief that keeps the table under `## Acceptance` still passes). Rows are real behavioral rows
+(normalize, refusal, after-state), never filler none/none. The `after` column keeps the
 canonical words `resets`, `keeps`, `navigates` and `unchanged` (optionally with their target) and
-also accepts the equivalent `defaults to <value>` / `defaults <value>`. The brief's other sections
-are `## Behaviour`, `## Acceptance`, `## Out of Scope`, `## Verification` and, for a bug,
-`## Diagnosis`.
+also accepts the equivalent `defaults to <value>` / `defaults <value>`. One compact
+`## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) records validation
+precedence (which rule wins on conflict), invalid inputs (empty, blank, whitespace, case, padding,
+wrong type), failed-operation state unchanged, ordering stability across add, toggle, remove,
+all-done and remaining transitions, and UI flow when UI is touched (never a UI row in a non-UI
+spec). It appears ONCE in a contract or the brief behaviour, referenced from the task and never
+duplicated; every row names one concrete observable assertion/test, replacing duplicated prose or
+filler rather than adding bulk. The brief's other sections are `## Behaviour`, `## Acceptance`,
+`## Out of Scope`, `## Verification` and, for a bug, `## Diagnosis`. A bug scaffold and its skill
+require the reported reproduction, boundary variants (trim, blank, duplicates), invalid-input state
+unchanged, repeated or ordered transitions, and UI flow when affected, as general categories; its
+`## Diagnosis` fields and boundaries table are valid on the first check and need no format loop.
 
 `--only=<artifact>` accepts the fourteen artifact ids (`intent`, `architecture`, `contracts`,
 `tasks`, `graph`, `grill`, `principles`, `amendments`, `deviations`, `brief`, `kind`, `prose`,
@@ -121,10 +131,12 @@ or the tree holds that path; a two-word pair such as `disabled/enabled` is prose
 outside acceptance headings fire `ALGORITHM_IN_PROSE`.
 
 A light brief's `## Constitution Check` answers only the rules marked `(light)` — rules 1, 3 and 4 in
-the shipped register — as bare `- 1. pass`, `- 3. pass` and `- 4. pass` lines, changing a line to
-`waived: <reason>` only when that rule truly does not apply; a heavy plan answers every rule. Each
-answer is `pass` or `waived: <reason>`; the tasks template ships the six shipped rules as
-`- 1. pass` through `- 6. pass`, and a custom register requires its own rule ids.
+the shipped register — with one-line evidence after the colon (`- 1. pass: <evidence>`, `- 3. pass:
+<evidence>`, `- 4. pass: <evidence>`), changing a line to `waived: <reason>` only when that rule
+truly does not apply; a heavy plan answers every rule. Each principle carries one-line evidence or
+`N/A` with reason, never bare numbers or bare `pass`; the checker still accepts legacy `- 1. pass`
+lines, and the scaffold writes evidence placeholders for the six shipped rules (`- 1. pass:` through
+`- 6. pass:`), while a custom register requires its own rule ids.
 
 `_Tests:` is required only by a specification whose primary artifact declares `evidence: required`;
 in the default `optional` mode the line may be omitted, and when it is present it must read `yes`,
@@ -170,8 +182,9 @@ are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference
 to one; an unknown id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
 once, on the criterion; an edge-matrix cell cites the criterion whose test actually exercises that
 cell; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean heavy
-specification targets roughly 1800-2200 words and a light brief at most 550: cut duplication, never
-Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or grill Decisions. Every
+specification targets roughly 1800-2200 words and a light brief at most 600: cut duplication, never
+Source Clauses, the edge matrix, acceptance matrix, boundaries, criteria proofs, error tables or
+grill Decisions; the acceptance matrix replaces duplicated prose/filler rather than adding bulk. Every
 error code a contract's `## Errors` table declares must be named by a criterion, or
 `CONTRACT_ERROR_NO_CRITERION` warns on the requirement section; every `E_` code a criterion names —
 including an existing code named by a preservation criterion — must appear in a contract's `## Errors`

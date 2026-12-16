@@ -27,6 +27,13 @@ TODO
 1. TODO
 2. TODO
 
+## Acceptance Matrix
+
+<!-- One row per applicable category: validation precedence, invalid input, failed operation, ordering, UI flow only when UI is touched; each row names one concrete observable assertion/test. -->
+
+| category | concrete assertion/test | proof |
+| --- | --- | --- |
+
 ## Boundaries
 
 | input | normalize | refusals (in order) | after |
@@ -63,10 +70,17 @@ A request to a moved page keeps its query string.
 ## Acceptance
 1. WHEN a request carries a query string THEN THE REDIRECT SHALL keep it (check: `test/link.test.js` > keeps query).
 
+## Acceptance Matrix
+| category | concrete assertion/test | proof |
+| --- | --- | --- |
+| validation precedence | request value wins | (check: 1) |
+| invalid input | blank query trims to none | (check: 1) |
+
 ## Boundaries
 | input | normalize | refusals (in order) | after |
 | --- | --- | --- | --- |
-| query | trim | none | unchanged |
+| padded query | trim | none | keeps the target |
+| mixed-case query | trim+lower | none | keeps the request |
 
 ## Out of Scope
 - Redirects between hosts.

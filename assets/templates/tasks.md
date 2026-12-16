@@ -35,11 +35,11 @@ A task is one worker's unit of work and proof. `[M]` marks manual work; `Modifie
 
 ## Constitution Check
 
-<!-- Answer every rule in `principles.md` with `pass` or `waived: <reason>`; the shipped six start as pass, and a custom register still requires its own ids. -->
+<!-- Answer every rule in `principles.md` with `pass` or `waived: <reason>`; each `pass` carries one-line evidence after the colon (or N/A with reason), never a bare number/pass, and a custom register still requires its own ids. -->
 
-- 1. pass
-- 2. pass
-- 3. pass
-- 4. pass
-- 5. pass
-- 6. pass
+- 1. pass: TODO evidence or N/A with reason
+- 2. pass: TODO evidence or N/A with reason
+- 3. pass: TODO evidence or N/A with reason
+- 4. pass: TODO evidence or N/A with reason
+- 5. pass: TODO evidence or N/A with reason
+- 6. pass: TODO evidence or N/A with reason
