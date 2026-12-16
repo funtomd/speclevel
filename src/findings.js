@@ -299,6 +299,15 @@ const ERROR_TABLE = [
   ['STALE_CRITERION_REFERENCE', 'critical'],
   ['CONTRACT_SYMBOL_UNOWNED', 'critical'],
   ['NOOP_SIDE_EFFECT_CONFLICT', 'critical'],
+  // From specs/authoring-closure-2/contracts/closure.md "## Errors": the six second-round closure
+  // rows, in that table's order, appended last because that contract is the newest table the
+  // catalogue unions.
+  ['FACT_CITATION_UNSUPPORTED', 'critical'],
+  ['JSON_KEY_SET_MISMATCH', 'critical'],
+  ['INPUT_RESOLUTION_UNSTATED', 'critical'],
+  ['VERB_ROW_UNDERSTATED', 'critical'],
+  ['TASK_UNKNOWN_CRITERION', 'critical'],
+  ['COVERAGE_UNCOVERED_CRITERION', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(
