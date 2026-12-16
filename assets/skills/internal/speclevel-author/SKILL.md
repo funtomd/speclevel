@@ -1,14 +1,13 @@
 ---
 name: speclevel-author
-description: Compact heavy-lane cheat-sheet behind `spec` - edit TODO markers, one `author --file`, one `check --all`, Fact Register opt-in.
+description: Heavy-lane authoring cheat-sheet for `spec` - edit TODO markers, one `author --file`, one `check --all`, Fact Register opt-in.
 invocation: internal
 ---
 
 # Author a specification or a brief
 
-Heavy-lane skill opened by `spec`: an internal reference, reached only through a verb, never an
-entry, never loads itself; light: `speclevel-light`. Exploration is optional: `explore-spec` weighs
-options in `.speclevel/explore/`.
+Heavy skill (`spec`): an internal reference, reached only through a verb, never an entry, never
+loads itself; light: `speclevel-light`. Optional: `explore-spec` in `.speclevel/explore/`.
 
 **Never read speclevel source or templates.** Edit only TODO markers in the scaffolded block file;
 do not rename or add `@@` markers.
@@ -38,10 +37,9 @@ one finding and is never a loop step.
 
 `review <slug>` opens the read-only text gate for a separate reviewing agent; the author never
 self-approves and adds no second review loop. `review <slug> --scope --agreed-by <id>` records the
-APPROVED round; `review <slug> --close --owner <name>` opens the closing round before `close <slug>`. The
-stage walk is CLI bookkeeping only: `check --stage <name>` and `stage <slug> <name> --agent` record
-a clean stage, the human signs `stage <slug> requirements --human --note "<why>"`; no model turn per
-stage. Then `start`, `claim`, `done`, `close`.
+APPROVED round; `review <slug> --close --owner <name>` opens the closing round before `close <slug>`.
+The stage walk is CLI bookkeeping only: `check --stage <name>` / `stage <slug> <name> --agent`, the
+human signs `stage <slug> requirements --human --note "<why>"`; no model turn per stage.
 
 ## Block and task grammar
 
@@ -115,14 +113,14 @@ No stored record changes.
 
 ## Contracts
 
-`contracts/core.md` defines the redirect interface.
+`contracts/core.md` defines the redirect.
 
 @@contracts/core
 # Contract: core
 
 ## Interface
 
-`redirectUrl(target, requestUrl)` returns the target URL with the query string.
+`redirectUrl(target, requestUrl)` keeps the query string.
 
 ## Inputs
 
@@ -194,8 +192,7 @@ No stored record changes.
 
 ## Compact checklist
 
-- One language: behaviour, criteria with proofs, contracts. No placeholder (`NEEDS CLARIFICATION`,
-  `TBD`, `TODO`, `FIXME`, `???`) survives a finished block.
+- No placeholder (`NEEDS CLARIFICATION`, `TBD`, `TODO`, `FIXME`, `???`) survives a finished block.
 - Paths belong only in task fields, brief verification and criterion proofs; prose writes
   `enabled or disabled`, never `enabled/disabled` (`PROSE_PATH`). Each file has one writing block;
   a block names one observable result and at most five paths.
