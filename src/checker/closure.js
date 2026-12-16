@@ -799,12 +799,18 @@ function boundSpanFindings(artifact, tree) {
     for (const span of spans) {
       outside = outside.split(span.raw).join(' ');
     }
+    const ignored = new Set(['Object.freeze']);
+    for (const span of bound) {
+      ignored.add(span.symbol);
+      ignored.add(span.path);
+      ignored.add(span.path.split('/').pop());
+    }
     const claimed = new Set();
     BACKTICKED.lastIndex = 0;
     let match;
     while ((match = BACKTICKED.exec(outside)) !== null) {
       const value = match[1].trim();
-      if (value !== '') {
+      if (value !== '' && !ignored.has(value)) {
         claimed.add(value);
       }
     }

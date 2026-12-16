@@ -458,6 +458,27 @@ The row keys are \`owner\`, \`status\`, \`level\` and \`extra\` (bound: src/row.
     assert.match(findings[0].message, /omits `level`/);
     assert.match(findings[1].message, /names `extra`/);
   },
+  'the bound symbol, its path and Object.freeze beside the keys stay clean and an extra key still fires': () => {
+    const clean = `${BASE_INTENT}
+## Closed Sets
+
+The \`ROW\` keys in \`src/row.js\` (\`row.js\`, \`Object.freeze\`) are \`owner\`, \`status\` and \`level\` (bound: src/row.js::ROW).
+
+The \`FROZEN\` keys are \`id\` and \`kind\` (\`Object.freeze\`) (bound: src/frozen-row.js::FROZEN).
+`;
+    assert.deepEqual(runClosure({ intent: clean, treeFiles: BOUND_OBJECT_FILES }), []);
+
+    const extra = `${BASE_INTENT}
+## Closed Sets
+
+The \`ROW\` keys in \`src/row.js\` are \`owner\`, \`status\`, \`level\` and \`extra\` (bound: src/row.js::ROW).
+`;
+    const findings = runClosure({ intent: extra, treeFiles: BOUND_OBJECT_FILES });
+    assert.deepEqual(pairs(findings), [
+      ['JSON_KEY_SET_MISMATCH', 'intent.md', lineOf(extra, '`extra`')],
+    ]);
+    assert.match(findings[0].message, /names `extra`/);
+  },
   'a computed object or a function returning a variable warns as unchecked': () => {
     const intent = `${BASE_INTENT}
 ## Closed Sets
