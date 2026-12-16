@@ -35,10 +35,16 @@ test('the light skill is compact, internal and names the light loop', () => {
   assert.equal(/[\u0400-\u04FF]/u.test(skill), false, 'the skill carries no Cyrillic');
   const bytes = statSync(SKILL).size;
   assert.ok(bytes >= 3500, `the skill is ${bytes} bytes`);
-  assert.ok(bytes <= 6144, `the skill stays at or below 6 KB, got ${bytes} bytes`);
+  assert.ok(bytes <= 7168, `the skill stays at or below 7 KB, got ${bytes} bytes`);
   assert.ok(skill.includes('Never read speclevel source or templates'));
   assert.match(text, /Edit only TODO markers/);
   assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by <id>'));
+  assert.ok(skill.includes('## Round 1 — <date> — `speclevel-review` on deepseek-v4.1-flash'));
+  assert.ok(skill.includes('**Verdict: APPROVED** · mode light · 0 blockers'));
+  assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by speclevel-review'));
+  assert.ok(skill.includes('speclevel stage <slug> requirements --human --note "autonomous clean round"'));
+  assert.match(text, /<=550 words/);
+  assert.match(text, /stop once `check --all` passes/);
   assert.match(skill, /````text\n@@brief/);
 });
 

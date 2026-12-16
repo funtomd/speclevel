@@ -152,6 +152,61 @@ for (const lane of [
   });
 }
 
+for (const lane of [
+  { kind: 'heavy', skill: 'assets/skills/internal/speclevel-author/SKILL.md', mode: 'heavy' },
+  { kind: 'light', skill: 'assets/skills/internal/speclevel-light/SKILL.md', mode: 'light' },
+]) {
+  test(`the ${lane.kind} autonomous clean-round recipe reaches status approved with check green`, () => {
+    const dir = project();
+    try {
+      assert.equal(cli(dir, ['new', 'demo', '--kind', lane.kind, '--source', 'Keep the query string across a redirect.']).status, 0);
+      writeFileSync(path.join(dir, 'blocks.txt'), workedExample(lane.skill));
+      assert.equal(cli(dir, ['author', 'demo', '--file', 'blocks.txt']).status, 0);
+      assert.equal(cli(dir, ['check', 'specs/demo', '--all', '--json']).status, 0);
+      assert.equal(cli(dir, ['review', 'demo']).status, 0);
+      const date = new Date().toISOString().slice(0, 10);
+      const tick = '`';
+      writeFileSync(path.join(dir, 'specs', 'demo', 'review.md'), [
+        `## Round 1 — ${date} — ${tick}speclevel-review${tick} on deepseek-v4.1-flash`,
+        '- kind: text',
+        '- reviewer: speclevel-review',
+        '',
+        `**Verdict: APPROVED** · mode ${lane.mode} · 0 blockers`,
+        '',
+        'Check --all is green; no blockers.',
+        '',
+      ].join('\n'));
+      const approved = cli(dir, ['review', 'demo', '--scope', '--agreed-by', 'speclevel-review']);
+      assert.equal(approved.status, 0, approved.stderr);
+      const stages = lane.kind === 'heavy'
+        ? [
+          ['intent', '--agent'],
+          ['requirements', '--agent'],
+          ['requirements', '--human', '--note', 'autonomous clean round'],
+          ['clarify', '--agent'],
+          ['design', '--agent'],
+          ['contracts', '--agent'],
+          ['tasks', '--agent'],
+        ]
+        : [['requirements', '--human', '--note', 'autonomous clean round']];
+      for (const stage of stages) {
+        const staged = cli(dir, ['stage', 'demo', ...stage]);
+        assert.equal(staged.status, 0, `${stage.join(' ')}: ${staged.stderr}`);
+      }
+      const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+      assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+      const report = reportOf(checked);
+      assert.equal(report.summary.critical, 0);
+      const primary = read(dir, `specs/demo/${lane.kind === 'light' ? 'brief.md' : 'intent.md'}`);
+      assert.match(primary, /^status: approved$/m);
+      assert.match(primary, /^verdict: APPROVED$/m);
+      assert.match(primary, /^blockers: 0$/m);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 test('new --kind light preflights the source words and refuses a heavy trigger before writing', () => {
   const dir = project();
   try {

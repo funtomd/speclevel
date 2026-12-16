@@ -33,7 +33,7 @@ test('the skill is compact, internal and holds the closed-set rule paragraph', (
   assert.equal(/[\u0400-\u04FF]/u.test(skill), false, 'the skill carries no Cyrillic');
   assert.equal(existsSync(RETIRED), false, 'the bare-named copy stays retired');
   const bytes = statSync(SKILL).size;
-  assert.ok(bytes <= 8192, `the compact skill stays at or below 8 KB, got ${bytes} bytes`);
+  assert.ok(bytes <= 9216, `the compact skill stays at or below 9 KB, got ${bytes} bytes`);
   assert.ok(skill.split('\n').length <= 260, 'the compact skill stays at or below 260 lines');
   for (const phrase of ['internal reference', 'reached only through a verb', 'never an entry', 'never loads itself']) {
     assert.ok(text.includes(phrase), `the skill says "${phrase}"`);
@@ -66,6 +66,12 @@ test('one authoring pass: one block file, one check --all, fixes only in the own
   assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by <id>'));
   assert.match(skill, /````text\n@@intent/);
   assert.ok(skill.includes('@@contracts/core'));
+  assert.ok(skill.includes('## Round 1 — <date> — `speclevel-review` on deepseek-v4.1-flash'));
+  assert.ok(skill.includes('**Verdict: APPROVED** · mode heavy · 0 blockers'));
+  assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by speclevel-review'));
+  assert.ok(skill.includes('speclevel stage <slug> requirements --human --note "autonomous clean round"'));
+  assert.match(text, /1500-2200 words/);
+  assert.match(text, /stop when `check --all` passes/);
 });
 
 test('the compact checklist keeps the first-draft rules without multi-step narration', () => {

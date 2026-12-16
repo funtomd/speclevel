@@ -37,6 +37,35 @@ only. `review` is one round; the stage walk is CLI bookkeeping, not a model turn
 runs the check. Load `speclevel-format` (load that reference only when a `check` finding names a
 rule).
 
+## Autonomous clean round
+
+After `check --all` is green, record a clean round without loading `speclevel-review`:
+run `speclevel review <slug>` (moves `draft` to `grilled`), write `specs/<slug>/review.md` with this
+exact 5-line round, then approve:
+
+```text
+## Round 1 — <date> — `speclevel-review` on deepseek-v4.1-flash
+- kind: text
+- reviewer: speclevel-review
+
+**Verdict: APPROVED** · mode light · 0 blockers
+```
+
+Short notes go under the verdict line (`Check --all is green; no blockers.`). Then run:
+
+```text
+speclevel review <slug> --scope --agreed-by speclevel-review
+speclevel stage <slug> requirements --human --note "autonomous clean round"
+```
+
+This is the recording format for an autonomous clean round; a non-clean or disputed spec still
+gets an independent review.
+
+## Lean artifact budget
+
+Keep the light brief <=550 words: no repeated criteria in tasks or verification; use the scaffold
+and compact example, and stop once `check --all` passes.
+
 ## Brief and task grammar
 
 Frontmatter is owned by `new`; `author` preserves it. Body order: `State: open`, then

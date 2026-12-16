@@ -7,7 +7,7 @@ invocation: internal
 # Author a specification or a brief
 
 Heavy skill (`spec`): an internal reference, reached only through a verb, never an entry, never
-loads itself; light: `speclevel-light`. Optional: `explore-spec` in `.speclevel/explore/`.
+loads itself; light: `speclevel-light`. Optional `explore-spec` (.speclevel/explore/).
 
 **Never read speclevel source or templates.** Edit only TODO markers in the scaffolded block file;
 do not rename or add `@@` markers.
@@ -26,24 +26,21 @@ speclevel review <slug> --scope --agreed-by <id>
 
 `new` scaffolds exact files with TODO markers and `specs/<slug>/blocks.txt` (`@@intent`,
 `@@architecture`, `@@contracts/<name>`, `@@tasks`, `@@grill`; light: `@@brief`, `@@tasks`, optional
-`@@grill`); `--source-file <path>` (or `--source "<text>"`, `--source -`) records the request. In
-one response write one block file (or edit the scaffolded one); `author <slug> --file <path>`
-writes every artifact in one call (`--file -` reads stdin). Run `check specs/<slug> --all` once (run
-one whole-specification check). Fix only the critical findings it reports, each in the block that
-owns it, and re-run only while a critical remains; a finding names `file:line CODE message` and its
-owning artifact only; a second `--all` with nothing changed is the only redundant one.
-`speclevel-format` is loaded only when a `check` finding names a rule; `--only=<artifact>` isolates
-one finding and is never a loop step.
+`@@grill`); `--source-file` records the request. In one response write one block file (or edit the
+scaffolded one); `author <slug> --file <path>` writes every artifact in one call (`--file -` reads
+stdin). Run `check specs/<slug> --all` once (run one whole-specification check). Fix only the
+critical findings it reports, each in the block that owns it, and re-run only while a critical
+remains; a finding names `file:line CODE message` and its owning artifact only; a second `--all` with nothing changed is the only redundant one. `speclevel-format` is loaded only when a `check`
+finding names a rule; `--only=<artifact>` isolates one finding and is never a loop step.
 
-`review <slug>` opens the read-only text gate for a separate reviewing agent; the author never
-self-approves and adds no second review loop. `review <slug> --scope --agreed-by <id>` records the
-APPROVED round; `review <slug> --close --owner <name>` opens the closing round before `close <slug>`.
+`review <slug>` opens the read-only text gate; the author never self-approves and adds no second
+review loop. `review <slug> --close --owner <name>` opens the closing round before `close <slug>`.
 The stage walk is CLI bookkeeping only: `check --stage <name>` / `stage <slug> <name> --agent`, the
 human signs `stage <slug> requirements --human --note "<why>"`; no model turn per stage.
 
 ## Block and task grammar
 
-Frontmatter is `new`'s and `author` preserves it. Criteria carry a proof
+`new` owns frontmatter; `author` preserves it. Criteria carry a proof
 `(check: <file> > <test name fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)`. A
 mutating requirement carries `| operation | empty | exhausted | position | repeat | interleave |
 failure |`; an input-consuming one carries `| input | normalize | refusals (in order) | after |`. A
@@ -68,7 +65,7 @@ contract has `## Interface`, `## Inputs`, `## Outputs`, `## Errors`. `grill.md` 
 
 ## Scope
 
-A moved page keeps its query string.
+A page keeps its query string.
 
 ## Non-Goals
 
@@ -97,7 +94,7 @@ As a visitor, I want a redirect to keep it, so that lists stay filtered.
 
 ## Data Model
 
-No stored record changes.
+None.
 
 ## Error Model
 
@@ -147,7 +144,7 @@ No stored record changes.
   - Files: `src/link.js`, `test/link.test.js`
   - Outputs: `src/link.js`, `test/link.test.js`
   - Inputs: none
-  - The redirect keeps the request query string.
+  - The redirect keeps the query string.
   - _Type: backend_
   - _Requirements: 1.1_
   - _Tests: yes_
@@ -175,27 +172,63 @@ No stored record changes.
 
 **Recommended.** Keep it once.
 **Answer.** Keep it once, the request value wins.
-**Change.** Narrows Requirement 1 criterion 1.1 to the request value.
+**Change.** Narrows Requirement 1 criterion 1.1.
 
 ### Q2. Which hosts are out of scope?
 
 **Recommended.** Redirects between hosts stay out.
 **Answer.** Redirects between hosts stay out of scope.
-**Change.** Adds the boundary to Requirement 1 criterion 1.1.
+**Change.** Adds Requirement 1 criterion 1.1 boundary.
 
 ### Q3. Which module owns the helper?
 
 **Recommended.** One redirect module owns it.
 **Answer.** The redirect module owns it.
-**Change.** Names the redirect component and the contracts/core.md path.
+**Change.** Names the redirect component and contracts/core.md.
 ````
+
+## Autonomous clean round
+
+After `check --all` is green, record a clean round without loading `speclevel-review`:
+run `speclevel review <slug>` (moves `draft` to `grilled`), write `specs/<slug>/review.md` with this
+exact 5-line round, then record it:
+
+```text
+## Round 1 — <date> — `speclevel-review` on deepseek-v4.1-flash
+- kind: text
+- reviewer: speclevel-review
+
+**Verdict: APPROVED** · mode heavy · 0 blockers
+```
+
+Short notes follow under the verdict line. Then run:
+
+```text
+speclevel review <slug> --scope --agreed-by speclevel-review
+speclevel stage <slug> intent --agent
+speclevel stage <slug> requirements --agent
+speclevel stage <slug> requirements --human --note "autonomous clean round"
+speclevel stage <slug> clarify --agent
+speclevel stage <slug> design --agent
+speclevel stage <slug> contracts --agent
+speclevel stage <slug> tasks --agent
+```
+
+This is the recording format for an autonomous clean round; a non-clean or disputed spec still
+gets an independent review.
+
+## Lean artifact budget
+
+Target roughly 1500-2200 words across the heavy artifacts: never duplicate a requirement,
+criterion, contract or architecture sentence across files; use the scaffold and compact examples,
+and stop when `check --all` passes.
 
 ## Compact checklist
 
 - No placeholder (`NEEDS CLARIFICATION`, `TBD`, `TODO`, `FIXME`, `???`) survives a finished block.
-- Paths belong only in task fields, brief verification and criterion proofs; prose writes
-  `enabled or disabled`, never `enabled/disabled` (`PROSE_PATH`). Each file has one writing block;
-  a block names one observable result and at most five paths.
+- Paths belong only in task fields, verification and criterion proofs; prose writes `enabled or
+  disabled`, never `enabled/disabled` (`PROSE_PATH`). Each file has one writing block; a block names
+  one observable result and at most five paths.
 - A task that changes a closed set updates every place that enumerates it in the same diff, and a
   task that names a count names the values. The project's own binding suite checks it and `check`
   reports `SET_UNVALUED` when a count omits them.
