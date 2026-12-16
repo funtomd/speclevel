@@ -201,6 +201,15 @@ const PENDING = {
   STALE_CRITERION_REFERENCE: 0,
   CONTRACT_SYMBOL_UNOWNED: 0,
   NOOP_SIDE_EFFECT_CONFLICT: 0,
+  // The six second-round closure codes are proven by the payload-based audit test under
+  // test/fixtures/closure/ (test/closure-audit.test.js: the second wiring and opt-in payload test),
+  // not by a corpus fixture directory with expected.json.
+  FACT_CITATION_UNSUPPORTED: 0,
+  JSON_KEY_SET_MISMATCH: 0,
+  INPUT_RESOLUTION_UNSTATED: 0,
+  VERB_ROW_UNDERSTATED: 0,
+  TASK_UNKNOWN_CRITERION: 0,
+  COVERAGE_UNCOVERED_CRITERION: 0,
 };
 
 function producedCodes() {
