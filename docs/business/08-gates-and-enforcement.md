@@ -51,7 +51,7 @@ changed lines, and its approval and start are judged exactly as the heavy lane's
 
 | Move | Command | Refused by the command itself |
 | --- | --- | --- |
-| create | `new spec --kind heavy\|light` | a directory already holding an artifact (`E_SPEC_EXISTS`) without `--force`; a bad slug (`E_BAD_NAME`) |
+| create | `new spec --kind heavy\|light\|bug` | a directory already holding an artifact (`E_SPEC_EXISTS`) without `--force`; a bad slug (`E_BAD_NAME`) |
 | `draft` → `grilled` | `review spec`, or `status spec grilled` | a heavy grill log with a critical finding (`R_GRILL`); a backward move (`E_TRANSITION`) |
 | → `approved` | `review spec --scope --agreed-by X`, `record spec --scope --agreed-by X`, or the manual `status spec approved --agreed-by X` | wrong state, no round, wrong verdict, open blockers, no attestor (`R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS`, `R_NO_ATTESTATION`) |
 | → `in-progress` | `start spec --branch B` | no plan (`E_NO_PLAN`); status neither `approved` nor `in-progress` (`R_APPROVED`); a critical check finding (`R_CHECK`); no branch (`E_NO_BRANCH`); a different branch on a repeat (`E_TRANSITION`) |

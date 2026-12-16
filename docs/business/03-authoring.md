@@ -15,7 +15,7 @@ procedure; a subset is a narrowing tool for one finding, never a step of the loo
 
 ```mermaid
 flowchart TD
-  N["new spec --kind heavy or --kind light"] --> S["Verb opens the lane's skill: speclevel-author for spec, speclevel-light for task and fix"]
+  N["new spec --kind heavy, --kind light or --kind bug"] --> S["Verb opens the lane's skill: speclevel-author for spec, speclevel-light for task and fix"]
   S --> B["Write every block"]
   B --> ALL["One whole-specification check: check --all"]
   ALL --> CR{"Critical findings?"}

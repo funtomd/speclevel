@@ -24,7 +24,7 @@ speclevel review <slug>
 speclevel review <slug> --scope --agreed-by <id>
 ```
 
-`new` scaffolds exact files with TODO markers and `specs/<slug>/blocks.txt` (`@@intent`,
+`new` scaffolds files with TODO markers and `specs/<slug>/blocks.txt` (`@@intent`,
 `@@architecture`, `@@contracts/<name>`, `@@tasks`, `@@grill`; light: `@@brief`, `@@tasks`, optional
 `@@grill`); `--source-file` records the request. In one response write one block file (or edit the
 scaffolded one); `author <slug> --file <path>` writes every artifact in one call (`--file -` reads
@@ -40,7 +40,7 @@ human signs `stage <slug> requirements --human --note "<why>"`; no model turn pe
 
 ## Block and task grammar
 
-`new` owns frontmatter; `author` preserves it. Criteria carry a proof
+Frontmatter is `new`'s; criteria carry a proof
 `(check: <file> > <test name fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)`. A
 mutating requirement carries `| operation | empty | exhausted | position | repeat | interleave |
 failure |`; an input-consuming one carries `| input | normalize | refusals (in order) | after |`. A
@@ -189,9 +189,8 @@ None.
 
 ## Autonomous clean round
 
-After `check --all` is green, record a clean round without loading `speclevel-review`:
-run `speclevel review <slug>` (moves `draft` to `grilled`), write `specs/<slug>/review.md` with this
-exact 5-line round, then record it:
+After `check --all` is green, run `speclevel review <slug>` (draft to `grilled`) without loading
+`speclevel-review`, write `specs/<slug>/review.md` with this exact 5-line round:
 
 ```text
 ## Round 1 — <date> — `speclevel-review` on deepseek-v4.1-flash
@@ -201,10 +200,9 @@ exact 5-line round, then record it:
 **Verdict: APPROVED** · mode heavy · 0 blockers
 ```
 
-Short notes follow under the verdict line. Then run:
+Short notes under the verdict line; run stage bookkeeping, then approve last:
 
 ```text
-speclevel review <slug> --scope --agreed-by speclevel-review
 speclevel stage <slug> intent --agent
 speclevel stage <slug> requirements --agent
 speclevel stage <slug> requirements --human --note "autonomous clean round"
@@ -212,14 +210,15 @@ speclevel stage <slug> clarify --agent
 speclevel stage <slug> design --agent
 speclevel stage <slug> contracts --agent
 speclevel stage <slug> tasks --agent
+speclevel review <slug> --scope --agreed-by speclevel-review
 ```
 
-This is the recording format for an autonomous clean round; a non-clean or disputed spec still
-gets an independent review.
+After status approved, STOP; never run author/check/review/stage again. Clean
+autonomous round recording; a non-clean or disputed spec still gets an independent review.
 
 ## Lean artifact budget
 
-Target roughly 1500-2200 words across the heavy artifacts: never duplicate a requirement,
+Keep heavy artifacts at or below 2200 words (target 1500-2200): never duplicate a requirement,
 criterion, contract or architecture sentence across files; use the scaffold and compact examples,
 and stop when `check --all` passes.
 
@@ -250,6 +249,5 @@ not by line number: header `| fact | source |`; source `path#<symbol>` (`src/cli
 
 - Never reads speclevel source or templates. Never runs a subset as a loop step; a subset only
   isolates one finding.
-- Never writes a file the verb did not open, never invents a fact, path, number or threshold,
-  never self-approves.
+- Never writes a file the verb did not open, invents a fact/path/number/threshold or self-approves.
 - Never leaves a block wider than the critical ceiling: at that width it is a wave, not a task.

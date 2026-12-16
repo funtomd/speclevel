@@ -100,6 +100,13 @@ const REVIEWER_CONTRACT = [
   '- session: non-empty string 1..200 chars',
 ].join('\n');
 
+const TEST_LINE_RULE = [
+  '## Test-line rule',
+  '',
+  'Do not edit existing baseline test lines in any file; add new tests in a new test file or append at the end of an existing test file inside the declared write set.',
+  'The baseline-test-lines-preserved guard stays strict and fails on any changed or deleted existing test line.',
+].join('\n');
+
 const INJECTION_BOUNDARY = [
   '## Prompt-injection boundary',
   '',
@@ -119,6 +126,8 @@ function rolePrompt(roleName, role) {
       'commit the change, and report the result JSON below.',
       'Each referenced acceptance criterion needs a real test that exercises it, not only that tests exist; the report names the tests and proofs.',
       'You never call done, release or merge; the orchestrator owns lifecycle and merge.',
+      '',
+      TEST_LINE_RULE,
       '',
       INJECTION_BOUNDARY,
       '',

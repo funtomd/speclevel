@@ -7,8 +7,9 @@
 // substitution itself produces is not substituted again.
 //
 // `--kind` chooses the lane's skeleton: the light lane is the brief and its plan, the heavy lane is
-// the base five. An absent flag keeps the heavy scaffold and an unknown value is a usage error, so a
-// typo can never write the wrong skeleton.
+// the base five, and `bug` is the light-lane brief already typed as a defect (type: bug) with its
+// diagnosis block. An absent flag keeps the heavy scaffold and an unknown value is a usage error, so
+// a typo can never write the wrong skeleton.
 //
 // `--source` records the request the specification is written from: the primary artifact's templates
 // carry an empty `source:` field, and the flag fills it in the same call, verbatim. `--source-file`
@@ -21,7 +22,7 @@ import path from 'node:path';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { wordsOf } from '../checker/brief.js';
 import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
-import { parseFrontmatter, stripBom } from '../frontmatter.js';
+import { stripBom } from '../frontmatter.js';
 import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
 import { laneFacts, laneVerdict } from '../lanes.js';
 import { substitute, templateText } from '../templates.js';
@@ -43,18 +44,19 @@ export const TEMPLATE_FILES = Object.freeze([
   'grill.md',
 ]);
 
-// The two lane values `--kind` takes. The light lane writes its brief and its plan — the brief is
-// the description and `tasks.md` is the work, and a light unit with no plan is a change nobody can
-// dispatch; the heavy lane is the five below, and its intent template already carries `kind:
-// heavy`, so the lane field reaches the file through the template with no extra rewrite.
-export const KINDS = Object.freeze(['light', 'heavy']);
+// The kind values `--kind` takes. The light lane writes its brief and its plan — the brief is the
+// description and `tasks.md` is the work, and a light unit with no plan is a change nobody can
+// dispatch; `bug` is that light-lane pair with the brief typed as a defect; the heavy lane is the
+// five below, and its intent template already carries `kind: heavy`, so the lane field reaches the
+// file through the template with no extra rewrite.
+export const KINDS = Object.freeze(['light', 'heavy', 'bug']);
 export const LIGHT_TEMPLATE_FILES = Object.freeze(['brief.md', 'tasks.md']);
 const DEFAULT_KIND = 'heavy';
 
 // The primary artifact of each lane: the file whose frontmatter carries the lifecycle fields, and
 // therefore the one `--source` writes the request into. `raise` reads the same table, so the two
 // lanes never hold two copies of the artifact set.
-export const PRIMARY_FILE = Object.freeze({ heavy: 'intent.md', light: 'brief.md' });
+export const PRIMARY_FILE = Object.freeze({ heavy: 'intent.md', light: 'brief.md', bug: 'brief.md' });
 
 // A directory holds a specification artifact when one of these files or a non-empty `contracts/`
 // or `amendments/` exists — the discovery rule of contracts/spec-format.md. `brief.md` is an
@@ -243,66 +245,93 @@ function withLightConstitution(text) {
   return lines.join('\n');
 }
 
-// The body of an artifact without its leading frontmatter: the block file carries bodies only,
-// because `author` preserves the tool-owned frontmatter the scaffold wrote.
-function bodyOf(text) {
-  const parsed = parseFrontmatter(text);
-  const body = parsed.ok ? text.slice(parsed.bodyStart) : text;
-  return body.replace(/\r\n/g, '\n').replace(/^\n+/, '').trim();
+// `--kind bug` writes the light-lane brief already typed as a defect, so no post-scaffold frontmatter
+// edit is needed. The diagnosis block is already in the brief template.
+function withBugType(text) {
+  if (/^type:.*$/m.test(text)) {
+    return text.replace(/^type:.*$/m, () => 'type: bug');
+  }
+  if (/^kind:.*$/m.test(text)) {
+    return text.replace(/^(kind:.*)$/m, (line) => `${line}\ntype: bug`);
+  }
+  return text.replace(/^---(\r?\n)/, (opening, eol) => `${opening}type: bug${eol}`);
 }
 
-// One marker file holding every block of the lane in artifact order, derived from the same rendered
-// templates the scaffold writes, so a reader edits TODO markers in one place and one `author` call
-// writes every artifact. The header lines precede the first marker and are ignored by `author`.
-function blockScaffold({ slug, kind, blocksPath, rendered, contractText }) {
+// A minimal block skeleton: marker lines plus concise TODO hints only. The artifact files carry the
+// exact headings and tables; the lane skills carry the block grammar and worked examples, so this
+// file does not duplicate them into the author's context.
+function blockScaffold({ slug, kind, blocksPath, specPath }) {
+  const lane = kind === 'heavy' ? 'heavy' : 'light';
   const lines = [
-    `# Block scaffold for ${slug} (${kind} lane).`,
-    `# Edit only TODO markers in the blocks below, then run: speclevel author ${slug} --file ${blocksPath}`,
-    '# Do not rename or add @@ markers; do not read speclevel source or templates.',
+    `# Minimal block scaffold for ${slug} (${kind === 'bug' ? 'bug, light lane' : `${kind} lane`}).`,
+    `# Edit TODO markers below, then: speclevel author ${slug} --file ${blocksPath}`,
+    `# Then: speclevel check ${specPath} --all; grammar and worked example: speclevel-${lane === 'heavy' ? 'author' : 'light'}`,
+    lane === 'heavy'
+      ? '# Budget: heavy artifacts <=2200 words (target 1500-2200); no duplicated requirement, criterion, contract or architecture text.'
+      : '# Budget: light brief <=550 words; no repeated criteria in tasks or verification.',
     '',
   ];
-  let contractWritten = contractText === null;
-  for (const entry of rendered) {
-    if (!contractWritten && entry.marker === 'tasks') {
-      lines.push('@@contracts/example', bodyOf(contractText), '');
-      contractWritten = true;
-    }
-    lines.push(`@@${entry.marker}`, bodyOf(entry.text), '');
-  }
-  if (!contractWritten) {
-    lines.push('@@contracts/example', bodyOf(contractText), '');
+  if (lane === 'heavy') {
+    lines.push(
+      '@@intent',
+      'TODO: write intent from the speclevel-author worked example.',
+      '',
+      '@@architecture',
+      'TODO: write architecture from the speclevel-author worked example.',
+      '',
+      '@@contracts/example',
+      'TODO: write one contract per interface domain from the speclevel-author example (rename the marker to contracts/<domain>).',
+      '',
+      '@@tasks',
+      'TODO: write tasks from the speclevel-author worked example.',
+      '',
+      '@@grill',
+      'TODO: write at least three answered questions.',
+      '',
+    );
+  } else {
+    const briefHint = kind === 'bug'
+      ? 'TODO: write the bug brief (type: bug is already set) with ## Diagnosis (- Command:, - Exit:, - Observed:).'
+      : 'TODO: write the brief from the speclevel-light worked example.';
+    lines.push(
+      '@@brief',
+      briefHint,
+      '',
+      '@@tasks',
+      'TODO: write tasks from the speclevel-light worked example.',
+      '',
+      '# optional block: @@grill',
+      '',
+    );
   }
   return lines.join('\n');
 }
 
 function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
   const date = new Date().toISOString().slice(0, 10);
-  const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
+  const lane = kind === 'heavy' ? 'heavy' : 'light';
+  const files = lane === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
   const primary = PRIMARY_FILE[kind];
   const actions = [];
-  const rendered = [];
   for (const relative of files) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
     let written = substitute(templateText(projectRoot, relative, specsDir), slug, date);
-    if (kind === 'light' && relative === 'tasks.md') {
+    if (lane === 'light' && relative === 'tasks.md') {
       written = withLightConstitution(written);
     }
-    const finalText = relative === primary ? withWalk(withSource(written, source), walk) : written;
+    let finalText = relative === primary ? withWalk(withSource(written, source), walk) : written;
+    if (kind === 'bug' && relative === 'brief.md') {
+      finalText = withBugType(finalText);
+    }
     writeAtomic(file, finalText);
     actions.push({ path: display(file, projectRoot), status: existed ? 'replaced' : 'created' });
-    rendered.push({ marker: path.basename(relative, '.md'), text: finalText });
   }
-  if (kind !== 'light') {
+  if (lane !== 'light') {
     // No example contract is written (it was red on arrival); the empty directory is the heavy
     // lane's, because a specification whose work touches no interface has no contract file.
     mkdirSync(path.join(target, 'contracts'), { recursive: true });
   }
-  // The heavy lane's block file carries one contract block (author requires one), while the
-  // contracts directory itself stays empty until `author` writes the artifact.
-  const contractText = kind === 'light'
-    ? null
-    : substitute(templateText(projectRoot, 'contracts/example.md', specsDir), slug, date);
   const blocksFile = path.join(target, 'blocks.txt');
   const blocksExisted = existsSync(blocksFile);
   writeAtomic(
@@ -310,25 +339,44 @@ function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
     blockScaffold({
       slug,
       kind,
+      lane,
       blocksPath: display(blocksFile, projectRoot),
-      rendered,
-      contractText,
+      specPath: display(target, projectRoot),
     }),
   );
   actions.push({ path: display(blocksFile, projectRoot), status: blocksExisted ? 'replaced' : 'created' });
   return actions;
 }
 
-function nextCommands(slug, target, projectRoot) {
+function nextCommands(slug, target, projectRoot, kind, lane) {
   const specPath = display(target, projectRoot);
   const blocksPath = display(path.join(target, 'blocks.txt'), projectRoot);
-  return [
+  const reviewFile = display(path.join(target, 'review.md'), projectRoot);
+  const lines = [
     `edit TODO markers in ${blocksPath}`,
     `speclevel author ${slug} --file ${blocksPath}`,
     `speclevel check ${specPath} --all`,
     `speclevel review ${slug}`,
-    `speclevel review ${slug} --scope --agreed-by <id>`,
+    `# write ${reviewFile} (5-line clean round in speclevel-${lane === 'heavy' ? 'author' : 'light'})`,
   ];
+  if (kind === 'heavy') {
+    lines.push(
+      `speclevel stage ${slug} intent --agent`,
+      `speclevel stage ${slug} requirements --agent`,
+      `speclevel stage ${slug} requirements --human --note "autonomous clean round"`,
+      `speclevel stage ${slug} clarify --agent`,
+      `speclevel stage ${slug} design --agent`,
+      `speclevel stage ${slug} contracts --agent`,
+      `speclevel stage ${slug} tasks --agent`,
+    );
+  } else {
+    lines.push(`speclevel stage ${slug} requirements --human --note "autonomous clean round"`);
+  }
+  lines.push(
+    `speclevel review ${slug} --scope --agreed-by speclevel-review`,
+    '# after status approved: STOP; never run author/check/review/stage again',
+  );
+  return lines;
 }
 
 function emit(command, actions, json, next) {
@@ -371,16 +419,17 @@ export async function run(name, argv, globals) {
     throw new CliError('E_SPEC_EXISTS', `${where} already holds a specification artifact; pass --force to overwrite`);
   }
 
-  const lane = kind ?? DEFAULT_KIND;
-  // Preflight the lane against the request's own words: a light scaffold whose source fires a heavy
-  // trigger is refused before any file is written, so the lane is corrected at scaffold time.
+  const requestedKind = kind ?? DEFAULT_KIND;
+  const lane = requestedKind === 'heavy' ? 'heavy' : 'light';
+  // Preflight the lane against the request's own words: a light or bug scaffold whose source fires a
+  // heavy trigger is refused before any file is written, so the lane is corrected at scaffold time.
   if (lane === 'light' && source !== undefined) {
     const verdict = laneVerdict('light', laneFacts({ words: wordsOf(source) }));
     if (verdict.triggers.length > 0) {
       const ids = verdict.triggers.map((trigger) => trigger.id).join(', ');
       throw new CliError(
         'R_HEAVY_TRIGGER',
-        `--kind light is refused because the source fires a heavy trigger: ${ids} · run: speclevel new ${slug} --kind heavy`,
+        `--kind ${requestedKind} is refused because the source fires a heavy trigger: ${ids} · run: speclevel new ${slug} --kind heavy`,
         EXIT_FINDINGS,
       );
     }
@@ -388,9 +437,9 @@ export async function run(name, argv, globals) {
 
   emit(
     name,
-    scaffold(target, projectRoot, slug, lane, source, resolvedSpecsDir, walk),
+    scaffold(target, projectRoot, slug, requestedKind, source, resolvedSpecsDir, walk),
     globals.json,
-    nextCommands(slug, target, projectRoot),
+    nextCommands(slug, target, projectRoot, requestedKind, lane),
   );
   return EXIT_OK;
 }

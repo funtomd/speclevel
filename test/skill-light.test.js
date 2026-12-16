@@ -43,6 +43,8 @@ test('the light skill is compact, internal and names the light loop', () => {
   assert.ok(skill.includes('**Verdict: APPROVED** · mode light · 0 blockers'));
   assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by speclevel-review'));
   assert.ok(skill.includes('speclevel stage <slug> requirements --human --note "autonomous clean round"'));
+  assert.ok(skill.includes('speclevel new <slug> --kind bug --source-file <req>'));
+  assert.ok(skill.includes('After status approved, STOP; never run author/check/review/stage again'));
   assert.match(text, /<=550 words/);
   assert.match(text, /stop once `check --all` passes/);
   assert.match(skill, /````text\n@@brief/);

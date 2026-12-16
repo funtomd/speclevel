@@ -357,6 +357,9 @@ test('buildTaskBrief builds the minimal brief without unrelated spec text', () =
   assert.match(bodies['write-set-and-verify'], /Declared write set: src\/widget\.js/);
   assert.match(bodies['write-set-and-verify'], /Verify command: node --test test\/widget\.test\.js/);
   assert.match(bodies['write-set-and-verify'], /Forbidden paths: specs\/demo\/, \.speclevel\/, \.git\//);
+  assert.match(bodies['write-set-and-verify'], /Test-line rule: do not edit existing baseline test lines/);
+  assert.match(bodies['write-set-and-verify'], /add new tests in a new test file or append at the end of an existing test file inside the declared write set/);
+  assert.match(bodies['write-set-and-verify'], /baseline-test-lines-preserved/);
   assert.match(bodies['planned-edit-graph'], /"sharedFiles": \[\]/);
   assert.match(bodies['spec-index'], /- intent\.md \(\d+ bytes\) — headings: Intent; 1\. Builder; 2\. Unrelated/);
   assert.match(bodies['context-access'], /speclevel exec context demo --task 1/);
@@ -369,6 +372,22 @@ test('buildTaskBrief builds the minimal brief without unrelated spec text', () =
   assert.ok(brief.sizes.indexBytes > 0);
   assert.ok(brief.estimatedTokens > 0);
   assert.equal(brief.selected.contracts.includes('contracts/widget.md'), true);
+});
+
+test('buildTaskBrief names existing test files in the declared write set for the test-line rule', () => {
+  const { item, tasksText } = minimalTask('/does/not/exist');
+  const brief = buildTaskBrief({
+    guide: MINIMAL_FILES,
+    slug: 'demo',
+    task: { ...item, number: '1' },
+    tasksText,
+    refs: item.refs,
+    writeSet: ['src/widget.js', 'test/widget.test.js'],
+    verify: 'node --test test/widget.test.js',
+  });
+  const body = brief.blocks.find((block) => block.id === 'write-set-and-verify').body;
+  assert.match(body, /Existing test files in the declared write set .*test\/widget\.test\.js/);
+  assert.match(body, /never edit existing lines/);
 });
 
 test('buildTaskBrief includes only referenced acceptance criteria and requires a real test per criterion', () => {

@@ -1101,6 +1101,22 @@ function taskBlockText(task, tasksText) {
   return `Task: ${number} ${title}`.trim();
 }
 
+const TEST_LINE_RULE = 'Test-line rule: do not edit existing baseline test lines; add new tests in a new test file or append at the end of an existing test file inside the declared write set; the baseline-test-lines-preserved guard stays strict.';
+
+function isTestFile(path) {
+  const value = String(path ?? '');
+  return /(^|\/)(tests?|__tests__|spec)\//i.test(value) || /\.(test|spec)\./i.test(value);
+}
+
+function testLineRuleLines(writeSet) {
+  const lines = [TEST_LINE_RULE];
+  const tests = (Array.isArray(writeSet) ? writeSet : []).map(String).filter(isTestFile);
+  if (tests.length > 0) {
+    lines.push(`Existing test files in the declared write set (append new tests only; never edit existing lines): ${tests.join(', ')}`);
+  }
+  return lines;
+}
+
 function writeSetVerifyBody({
   slug, task, writeSet, verify, forbiddenPaths, attempt, base, extraInstructions,
 }) {
@@ -1122,6 +1138,7 @@ function writeSetVerifyBody({
     `Declared write set: ${list.length > 0 ? list.join(', ') : '(none)'}`,
     `Verify command: ${typeof verify === 'string' && verify !== '' ? verify : '(none)'}`,
     `Forbidden paths: ${forbidden.length > 0 ? forbidden.join(', ') : '(none specified)'}`,
+    ...testLineRuleLines(list),
   );
   if (typeof extraInstructions === 'string' && extraInstructions.trim() !== '') {
     lines.push('', extraInstructions.trim());
@@ -1249,6 +1266,7 @@ function resultContractReminder() {
     'files {added, changed, deleted}, symbols [{name, file, kind}],',
     'tests [{command, exit, ran, passed}], deps, refs {requirements, contracts}.',
     'Edit only the declared write set; commit before reporting; each referenced criterion needs a real test.',
+    'Do not edit existing baseline test lines; add new tests in a new test file or append at the end of an existing test file inside the declared write set.',
     'Never call done, release, merge or orca-orch.',
   ].join('\n');
 }
@@ -1394,6 +1412,7 @@ export function selectWorkerSessionContext(options = {}) {
       `Verify command: ${verify === '' ? '(none)' : verify}`,
       `Forbidden paths: ${forbidden.length > 0 ? forbidden.join(', ') : '(none specified)'}`,
       `Attempt: ${attempt}`,
+      ...testLineRuleLines(writeSet),
     ].join('\n')),
     blockOf('task-delta', 'Delta since previous task', renderWorkerDelta(input.delta)),
     blockOf('result-contract-reminder', 'Worker result JSON reminder', resultContractReminder()),

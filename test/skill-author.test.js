@@ -70,8 +70,9 @@ test('one authoring pass: one block file, one check --all, fixes only in the own
   assert.ok(skill.includes('**Verdict: APPROVED** · mode heavy · 0 blockers'));
   assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by speclevel-review'));
   assert.ok(skill.includes('speclevel stage <slug> requirements --human --note "autonomous clean round"'));
-  assert.match(text, /1500-2200 words/);
+  assert.match(text, /at or below 2200 words \(target 1500-2200\)/);
   assert.match(text, /stop when `check --all` passes/);
+  assert.ok(skill.includes('After status approved, STOP; never run author/check/review/stage again'));
 });
 
 test('the compact checklist keeps the first-draft rules without multi-step narration', () => {

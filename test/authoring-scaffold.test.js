@@ -67,7 +67,9 @@ test('heavy scaffold writes the exact artifacts, TODO markers, block scaffold an
       'speclevel author demo --file specs/demo/blocks.txt',
       'speclevel check specs/demo --all',
       'speclevel review demo',
-      'speclevel review demo --scope --agreed-by <id>',
+      'speclevel review demo --scope --agreed-by speclevel-review',
+      'speclevel stage demo requirements --human --note "autonomous clean round"',
+      'after status approved: STOP',
     ]) {
       assert.ok(created.stdout.includes(line), `${line} is a next command`);
     }
@@ -94,6 +96,8 @@ test('heavy scaffold writes the exact artifacts, TODO markers, block scaffold an
     }
 
     const blocks = read(dir, 'specs/demo/blocks.txt');
+    assert.ok(Buffer.byteLength(blocks) <= 3 * 1024, `heavy blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
+    assert.match(blocks, /2200 words/);
     const order = ['@@intent', '@@architecture', '@@contracts/example', '@@tasks', '@@grill']
       .map((marker) => blocks.indexOf(`\n${marker}\n`));
     assert.ok(order.every((index) => index !== -1), 'every heavy marker is present');
@@ -119,6 +123,8 @@ test('light scaffold writes the brief, the plan, the block scaffold and next com
     assert.ok(brief.includes('State: open'));
     assert.ok(brief.includes('TODO'), 'brief keeps TODO markers');
     const blocks = read(dir, 'specs/demo/blocks.txt');
+    assert.ok(Buffer.byteLength(blocks) <= 1.5 * 1024, `light blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
+    assert.match(blocks, /550 words/);
     assert.ok(blocks.includes('@@brief') && blocks.includes('@@tasks'));
     assert.equal(blocks.includes('@@intent'), false);
     const tasks = read(dir, 'specs/demo/tasks.md');
@@ -176,8 +182,6 @@ for (const lane of [
         'Check --all is green; no blockers.',
         '',
       ].join('\n'));
-      const approved = cli(dir, ['review', 'demo', '--scope', '--agreed-by', 'speclevel-review']);
-      assert.equal(approved.status, 0, approved.stderr);
       const stages = lane.kind === 'heavy'
         ? [
           ['intent', '--agent'],
@@ -193,6 +197,8 @@ for (const lane of [
         const staged = cli(dir, ['stage', 'demo', ...stage]);
         assert.equal(staged.status, 0, `${stage.join(' ')}: ${staged.stderr}`);
       }
+      const approved = cli(dir, ['review', 'demo', '--scope', '--agreed-by', 'speclevel-review']);
+      assert.equal(approved.status, 0, approved.stderr);
       const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
       assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
       const report = reportOf(checked);
@@ -206,6 +212,41 @@ for (const lane of [
     }
   });
 }
+
+test('the bug scaffold passes author, check, review/approve once and needs no post-approval edits', () => {
+  const dir = project();
+  try {
+    assert.equal(cli(dir, ['new', 'demo', '--kind', 'bug', '--source', 'Keep the query string across a redirect.']).status, 0);
+    const lightBlocks = workedExample('assets/skills/internal/speclevel-light/SKILL.md');
+    const bugBlocks = lightBlocks.replace('\n@@tasks\n', '\n## Diagnosis\n\n- Command: `npm test -- test/link.test.js`\n- Exit: 1\n- Observed: `not ok 1 - keeps query`\n\n@@tasks\n');
+    assert.notEqual(bugBlocks, lightBlocks, 'the bug block file carries the Diagnosis section');
+    writeFileSync(path.join(dir, 'blocks.txt'), bugBlocks);
+    assert.equal(cli(dir, ['author', 'demo', '--file', 'blocks.txt']).status, 0);
+    assert.equal(cli(dir, ['check', 'specs/demo', '--all', '--json']).status, 0);
+    assert.equal(cli(dir, ['review', 'demo']).status, 0);
+    const date = new Date().toISOString().slice(0, 10);
+    writeFileSync(path.join(dir, 'specs', 'demo', 'review.md'), [
+      `## Round 1 — ${date} — \`speclevel-review\` on deepseek-v4.1-flash`,
+      '- kind: text',
+      '- reviewer: speclevel-review',
+      '',
+      '**Verdict: APPROVED** · mode light · 0 blockers',
+      '',
+    ].join('\n'));
+    assert.equal(cli(dir, ['stage', 'demo', 'requirements', '--human', '--note', 'autonomous clean round']).status, 0);
+    const approved = cli(dir, ['review', 'demo', '--scope', '--agreed-by', 'speclevel-review']);
+    assert.equal(approved.status, 0, approved.stderr);
+    const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+    assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+    assert.equal(reportOf(checked).summary.critical, 0);
+    const brief = read(dir, 'specs/demo/brief.md');
+    assert.match(brief, /^type: bug$/m);
+    assert.match(brief, /^status: approved$/m);
+    assert.match(brief, /^verdict: APPROVED$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('new --kind light preflights the source words and refuses a heavy trigger before writing', () => {
   const dir = project();

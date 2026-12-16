@@ -27,7 +27,7 @@
       "exit": [0, 1, 2],
       "usage": "new <spec> [--specs-dir <path>] [--kind <lane>] [--source <text>|--source-file <path>|--source -] [--walk] [--force]",
       "summary": "Create specs/<spec>/ from the templates",
-      "help": "`--source-file <path>` reads the request from a file and `--source -` reads it from stdin; one line, non-empty.",
+      "help": "`--source-file <path>` reads the request from a file and `--source -` reads it from stdin; one line, non-empty. `--kind` is heavy, light or bug (bug writes the light brief already typed type: bug with ## Diagnosis).",
       "flags": ["--specs-dir", "--force", "--kind", "--source", "--source-file", "--walk"],
       "module": "./commands/new.js",
       "door": null

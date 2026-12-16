@@ -76,6 +76,10 @@ test('system prompts contain contract, injection boundary and a valid example fo
   }
   assert.match(roleSystemPrompt('worker'), /Each referenced acceptance criterion needs a real test that exercises it/);
   assert.match(roleSystemPrompt('worker'), /the report names the tests and proofs/);
+  const workerPrompt = roleSystemPrompt('worker');
+  assert.match(workerPrompt, /Do not edit existing baseline test lines/);
+  assert.match(workerPrompt, /add new tests in a new test file or append at the end of an existing test file inside the declared write set/);
+  assert.match(workerPrompt, /baseline-test-lines-preserved guard stays strict/);
 });
 
 test('unknown role throws', () => {

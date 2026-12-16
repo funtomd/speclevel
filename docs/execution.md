@@ -88,8 +88,11 @@ fallbacks are `SPECLEVEL_<ROLE>_MODEL`, `SPECLEVEL_<ROLE>_AGENT`, `SPECLEVEL_ROL
 (`reviewer`, `focused-reviewer`, `final-reviewer`) default to the no-tool `speclevel-reviewer`
 agent; every other role defaults to the restricted `speclevel-worker` agent.
 
-Use the adapter as the role command and resume command in `.speclevel/orchestration.json` (give the
-path to the installed package's asset, for example
+The built-in adapter is the documented default role command for `speclevel exec` worker and
+reviewer roles (and can be used for every `speclevel flow` role, including the `author` role where
+flow uses role commands), because it launches OpenCode with a sanitized environment, `--standalone`
+and the minimal config above. Use it as the role command and resume command in
+`.speclevel/orchestration.json` (give the path to the installed package's asset, for example
 `node_modules/speclevel/assets/adapters/opencode-exec.mjs`, or the repository's
 `assets/adapters/opencode-exec.mjs` while developing speclevel itself):
 

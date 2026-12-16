@@ -86,11 +86,11 @@ flowchart TD
 ```
 
 `task` and `fix` share the heavy-trigger door and open `speclevel-light`: a fresh slug opens the
-skill, which creates no directory (the pair is created first with `new <slug> --kind light`). For a
-bug, the brief frontmatter line `type: change` is edited to `type: bug` before `check`, and the
-`## Diagnosis` block is added. The red-command door `R_NO_RED_COMMAND` no longer exists; a bug brief
-is still held to its `## Diagnosis` by `check` (`BRIEF_DIAGNOSIS_MISSING`) and by `claim`
-(`E_DIAGNOSIS_MISSING`). `raise --kind heavy` is
+skill, which creates no directory (the pair is created first with `new <slug> --kind light`, or
+`new <slug> --kind bug` for a defect). `new --kind bug` is the light-lane scaffold already typed
+`type: bug` with the `## Diagnosis` block (`- Command:`, `- Exit:`, `- Observed:`), so no
+post-scaffold frontmatter edit is needed. `check` holds a bug brief to its `## Diagnosis`
+(`BRIEF_DIAGNOSIS_MISSING`) and `claim` refuses it (`E_DIAGNOSIS_MISSING`). `raise --kind heavy` is
 always allowed and scaffolds the full heavy artifact set from the shared lane table (`intent.md`,
 `architecture.md`, `tasks.md`, `grill.md` and `contracts/`), preserving files that already exist.
 `raise --kind light` requires `brief.md` and is refused while the specification's facts fire a heavy

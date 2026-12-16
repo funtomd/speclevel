@@ -90,12 +90,16 @@ cases("new creates the four artifacts, an empty contracts directory and the slug
     assert.ok(lines.some((line) => line.trim() === 'speclevel check specs/store-admin --all'), result.stdout);
     assert.ok(lines.some((line) => line.trim() === 'speclevel review store-admin'), result.stdout);
     assert.ok(
-      lines.some((line) => line.trim() === 'speclevel review store-admin --scope --agreed-by <id>'),
+      lines.some((line) => line.trim() === 'speclevel review store-admin --scope --agreed-by speclevel-review'),
       result.stdout,
     );
+    assert.ok(lines.some((line) => line.trim() === 'speclevel stage store-admin requirements --human --note "autonomous clean round"'));
+    assert.ok(lines.some((line) => line.includes('after status approved: STOP')));
     const blocks = read(dir, 'specs/store-admin/blocks.txt');
+    assert.ok(Buffer.byteLength(blocks) <= 3 * 1024, `heavy blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
     assert.ok(blocks.includes('@@intent') && blocks.includes('@@architecture'));
     assert.ok(blocks.includes('@@contracts/example') && blocks.includes('@@tasks') && blocks.includes('@@grill'));
+    assert.ok(blocks.includes('TODO'));
   });
 },
   "a fresh spec is clean apart from the placeholders the author must fill": () => {
@@ -382,6 +386,7 @@ cases("--json returns one result object with an action per created file (+2)", {
     assert.ok(outLines.some((line) => line.trim() === 'speclevel author store-admin --file specs/store-admin/blocks.txt'));
     assert.ok(outLines.some((line) => line.trim() === 'speclevel check specs/store-admin --all'));
     const lightBlocks = read(dir, 'specs/store-admin/blocks.txt');
+    assert.ok(Buffer.byteLength(lightBlocks) <= 1.5 * 1024, `light blocks.txt is ${Buffer.byteLength(lightBlocks)} bytes`);
     assert.ok(lightBlocks.includes('@@brief') && lightBlocks.includes('@@tasks'));
     assert.equal(lightBlocks.includes('@@intent'), false, 'the light block scaffold carries no heavy block');
 
@@ -479,6 +484,30 @@ cases("an unknown --kind is E_USAGE, exits 2 and builds no path (+2)", {
     const result = cli(dir, ['store-admin', '--kind', 'light']);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(read(dir, 'specs/store-admin/brief.md'), '# Brief: store-admin\n\n{{other}}\n');
+  });
+},
+  "--kind bug writes the light-lane bug brief with Diagnosis and a minimal bug scaffold": () => {
+  inProject((dir) => {
+    writeFileSync(path.join(dir, 'request.txt'), 'Fix the redirect losing its query string.\n');
+    const result = cli(dir, ['bugfix-admin', '--kind', 'bug', '--source-file', 'request.txt']);
+    assert.equal(result.status, 0, result.stderr);
+    const brief = read(dir, 'specs/bugfix-admin/brief.md');
+    assert.match(brief, /^kind: light$/m);
+    assert.match(brief, /^type: bug$/m);
+    assert.match(brief, /^source: Fix the redirect losing its query string\.$/m);
+    assert.match(brief, /^## Diagnosis$/m);
+    assert.match(brief, /^- Command: /m);
+    assert.match(brief, /^- Exit: /m);
+    assert.match(brief, /^- Observed: /m);
+    assert.ok(existsSync(path.join(dir, 'specs', 'bugfix-admin', 'tasks.md')));
+    assert.equal(existsSync(path.join(dir, 'specs', 'bugfix-admin', 'intent.md')), false);
+    const blocks = read(dir, 'specs/bugfix-admin/blocks.txt');
+    assert.ok(Buffer.byteLength(blocks) <= 1.5 * 1024, `bug blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
+    assert.ok(blocks.includes('@@brief') && blocks.includes('@@tasks'));
+    assert.ok(blocks.includes('bug'));
+    assert.ok(blocks.includes('Diagnosis'));
+    assert.ok(result.stdout.includes('speclevel review bugfix-admin --scope --agreed-by speclevel-review'));
+    assert.ok(result.stdout.includes('after status approved: STOP'));
   });
 },
 });
