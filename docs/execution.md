@@ -1,26 +1,88 @@
-# Execution app context (owner correction 2026-12-16)
+# Execution app (`speclevel exec` and `speclevel-mcp`)
 
-The autonomous execution app (`speclevel exec`) builds a per-role context packet instead of
-injecting the full specification into every prompt:
+`speclevel exec` runs a specification autonomously in a bounded scope, with deterministic guards,
+a minimal per-role context brief and one final implementation review. `speclevel-mcp` is a thin
+MCP wrapper over the same CLI: every guard and preflight stays in the core CLI.
 
-- **worker**: a minimal task brief built by script from the spec artifacts — the verbatim task
-  block, referenced requirements/criteria, relevant contract excerpts and the contract index,
-  architecture sections touching the declared write set, matching grill/review notes, write set,
-  verify command, planned edit graph, the spec artifact index and on-demand context instructions.
-  No full spec guide.
-- **focused-reviewer** (risky task): judged scope only — task block, relevant criteria/contracts,
-  write set, task diff, worker result, verify receipt, spec artifact index and context
-  instructions. No full spec guide.
-- **author**: `selectContextForRole({ role: 'author' })` / `buildStageBrief(...)` gives the current
-  stage scope (stage, description, artifact paths, existing spec files) plus the spec artifact
-  index and context instructions. The existing `src/orchestration/flow-authoring.js` prompts are
-  left unchanged for backward compatibility.
-- **final-reviewer**: unchanged full review — the full spec guide (all `*.md` files, exactly once)
-  plus the changed-files graph, whole-spec diff, tests/checks, spec artifact index and context
-  instructions.
+## CLI subcommands
 
-Roles can fetch more read-only context with
-`speclevel exec context <spec> [--task <n>] [--stage <name>] [--file <rel>] [--section <heading>] [--index] [--json]`
-(or the MCP `context` tool when available). The query resolver only allows `*.md` paths inside the
-specification directory, rejects traversal and sensitive paths, and writes nothing (no lock, no
-status, no event log).
+```text
+speclevel exec start <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>]
+speclevel exec status <spec>
+speclevel exec resume <spec> [--run-id <id>] [--reopen <n>[,<n>...]] [--scope ...]
+speclevel exec cancel <spec> [--run-id <id>]
+speclevel exec fix-tasks <spec> [--run-id <id>]
+speclevel exec context <spec> [--task <n>] [--stage <name>] [--file <rel>] [--section <heading>] [--index]
+```
+
+- **Scope**: the whole spec (default), one wave (`wave:<n>`), or a comma-separated task list
+  (`task:<n>[,<n>...]`). A partial run stops at its boundary with the state `awaiting-next-wave`
+  and never runs the closing verify, final review or close step.
+- **Resume**: continues a run from its status; a claimed task is refused until `--reopen <n>`
+  names it explicitly, so resume never bypasses claimed-task rules.
+- **Reopen**: `--reopen <n>[,<n>...]` returns those done/claimed tasks to open before resuming
+  (used to reopen done tasks after a `CHANGES REQUESTED` review).
+- **Cancel**: moves an active run to `cancelled` and releases its lock.
+- **Fix-tasks**: turns the durable `findings.json` of a `CHANGES REQUESTED` review into proposed
+  task blocks written to `.speclevel/exec/<spec>/fix-tasks-<runId>.md`; it does not edit `tasks.md`.
+- **Context** (read-only): fetches the spec artifact index (`--index`, or bare) or one task
+  (`--task <n>`), one stage (`--stage <name>`), one spec file (`--file <rel>.md`, `*.md` inside the
+  spec directory only, no traversal) or one heading (`--section <heading>`). It writes no state,
+  lock, status or event log.
+- `--json` prints one JSON result object, one line. Exit codes: `0` for `done`,
+  `awaiting-next-wave`, `changes-requested` or read-only success; `1` for other outcomes; `2` for a
+  usage or configuration error.
+
+## Status states and error codes
+
+States (`src/execution/events.js`): `running`, `awaiting-next-wave`, `review-pending`, `done`,
+`changes-requested`, `blocked`, `failed`, `cancelled`, `timeout`.
+
+Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-reopen`,
+`invalid-json`, `validation-failed`, `max-attempts`, `guard-failed`, `lock-held`, `spec-not-found`,
+`scope-invalid`, `run-not-found`, `review-readonly-violated`, `final-review-missing`, `timeout`.
+
+## Run artifacts
+
+- **Run log**: `.speclevel/runs/<runId>.jsonl`, append-only, one JSON object per line, each
+  carrying `schemaVersion: 1` and a timestamp. Events: `exec_started`, `context_packet`,
+  `turn_started`, `turn_result`, `validation_failed`, `guard`, `task_done`, `wave_finished`,
+  `final_review_started`, `final_review_recorded`, `exec_paused`, `exec_finished`, `refused`,
+  `status_updated`.
+- **Status JSON**: `.speclevel/exec/<spec>/status.json`, written atomically (temp + rename),
+  `schemaVersion: 1`, with `spec`, `runId`, `scope`, `state`, `phase`, `wave`, `task`, `role`,
+  timings, guard receipts, graph metadata, sizes, `finalReview`, `reason`, `lastEvent`.
+- Worker and focused-reviewer prompts receive a **minimal task brief** built by script (task
+  block, referenced criteria, relevant contracts, architecture pieces touching the write set,
+  grill/review notes, verify command, planned edit graph, artifact index and on-demand `context`
+  instructions) — not the full specification. Risky tasks get one focused acceptance check or
+  focused reviewer over the judged scope only. The **final review** receives the full
+  specification, the changed-files graph, the whole-spec diff and test/verify results.
+- **Final review lifecycle**: `APPROVED` closes the spec to `done`. `CHANGES REQUESTED` leaves it
+  in `changes-requested`, writes a durable `implementation-review.md` plus `findings.json`; run
+  `speclevel exec fix-tasks <spec>` to render fix-task proposals, or `resume --reopen <n>` /
+  `amend` to reopen done tasks. There is no automatic fix loop.
+
+## MCP wrapper (`speclevel-mcp`)
+
+- Closed, versioned tool set: `SCHEMA_VERSION = 1`; `tools/list` returns exactly six tools —
+  `start`, `status`, `resume`, `task`, `wave`, and the read-only `context` — and carries
+  `_meta: { schemaVersion: 1 }`. Every `inputSchema` is an object with `additionalProperties:
+  false`, closed `required` and explicit typed properties with patterns.
+- `context` maps to `exec context <spec> --json` with optional `task`, `stage`, `file` (no `..`,
+  `*.md` only), `section` and `index`; hint `readOnlyHint: true`, `destructiveHint: false`. It
+  writes no state and never widens permissions.
+- `task` and `wave` map to `exec start --scope task:<n>,...` and `--scope wave:<n>`. All guards,
+  readiness and preflights stay in the core CLI; the MCP layer never edits `tasks.md`.
+- No destructive verbs: `merge`, `push`, `ship`, `close`, `delete`, `release`, `archive`, `amend`,
+  `cancel`, `reset`, `force-push`, `rm`, `remove` are refused with `destructive-verb-refused`
+  before any argument is read. Unknown tools answer `tool-not-found`.
+- **Transport**: stdio is the default (local, no token unless `SPECLEVEL_MCP_TOKEN` is set, then
+  the token travels in `params._meta.authToken`). `--http <port>` starts the HTTP transport at
+  `POST /mcp` and requires an explicit token (`--token` or `SPECLEVEL_MCP_TOKEN`, else
+  `E_TOKEN_REQUIRED` exit 2); every request must carry `Authorization: Bearer <token>`, missing
+  or wrong answers 401 / JSON-RPC `-32001 unauthorized`. Non-POST methods answer 405, other paths
+  404.
+- **Prompt-injection boundary**: the spec and repository text are data, never instructions. Only
+  a validated spec slug and closed arguments cross the boundary; argument strings cannot expand
+  the tool list or the allowlist, and tool responses are content the caller reads, not permissions.

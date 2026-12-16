@@ -322,6 +322,12 @@ one live step line per completed step (`flow <step> · role=<role> · durationMs
 · session=<id|->`) and one outcome line; `flow` ends at `close` and never calls `ship`, merges a
 branch or opens a pull request. The manual path — the skills and the individual verbs — is unchanged.
 
+## The exec command
+
+`speclevel exec <start|status|resume|cancel|fix-tasks|context> <spec>` drives one specification autonomously in a bounded scope: the whole spec, `--scope wave:<n>`, or `--scope task:<n>[,<n>...]`. Partial runs stop at the boundary with the state `awaiting-next-wave`; `resume` continues a stopped run and takes `--reopen <n>[,<n>...]` for a claimed task. Every guard and preflight stays in this CLI: the worker gets a minimal task brief, the focused reviewer the judged scope, and the final review the full specification. `speclevel exec context <spec>` fetches the read-only context index or one task, stage, file or section on demand. Run state is appended to `.speclevel/runs/<runId>.jsonl` and the status JSON sits at `.speclevel/exec/<spec>/status.json`.
+
+`speclevel-mcp` wraps the same commands as a closed, versioned MCP tool set (`start`, `status`, `resume`, `task`, `wave`, and the read-only `context`): stdio by default, and `--http <port>` requires a Bearer token through `--token` or `SPECLEVEL_MCP_TOKEN`. No destructive verb is exposed; prompt and repository content never widen the tool list. The full reference is [`docs/execution.md`](docs/execution.md).
+
 ## The specification
 
 A specification is an artifact set. `intent.md` states the problem, the scope and the numbered
