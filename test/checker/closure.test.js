@@ -394,7 +394,19 @@ cases('finding codes: the closure codes keep their contract severities and the m
   },
 });
 
-cases('fact citation support: every named token and phrase must appear on the cited line', {
+cases('fact citation support: every named token and phrase must appear in the cited file', {
+  'a token shifted off the cited line stays supported while the cited file still contains it': () => {
+    const intent = factsIntent([
+      '| `two` is cited at line one but lives at line two | `src/a.js:1` |',
+      '| `absent` is in no line of the cited file | `src/a.js:1` |',
+    ]);
+    const findings = checkFacts({ text: intent, tree: memoryTree() });
+    assert.deepEqual(pairs(findings), [
+      ['FACT_CITATION_UNSUPPORTED', 'intent.md', 8],
+    ]);
+    assert.match(findings[0].message, /`absent`/);
+    assert.match(findings[0].message, /cited file src\/a\.js/);
+  },
   'supported tokens and phrases stay silent and each missing one reports at the row line': () => {
     const intent = factsIntent([
       '| `one` and "const one" appear here | `src/a.js:1` |',

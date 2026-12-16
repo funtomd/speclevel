@@ -294,12 +294,14 @@ function citationSupportFindings(row, source, tree, file) {
   const lineText = stripCr(lines[target.line - 1]);
   const findings = [];
   for (const token of factTokensOf(row.fact)) {
-    if (!lineText.includes(token)) {
+    // A code edit can shift the line while the cited token stays in the same file: accept a
+    // token found anywhere in the cited file, and flag only one absent from the file.
+    if (!lineText.includes(token) && !content.includes(token)) {
       findings.push(makeFinding(
         'FACT_CITATION_UNSUPPORTED',
         file,
         row.line,
-        `the fact names \`${token}\` which does not appear on the cited line ${target.path}:${target.line}`,
+        `the fact names \`${token}\` which does not appear in the cited file ${target.path} (cited line ${target.line})`,
       ));
     }
   }
