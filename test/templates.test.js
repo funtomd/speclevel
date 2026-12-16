@@ -397,8 +397,15 @@ cases("the shipped templates avoid the first-draft fix-round pitfalls (+5)", {
     const answers = section.split('\n').filter((line) => /^- \d+\./.test(line));
     assert.deepEqual(
       answers,
-      ['- 1. pass', '- 2. pass', '- 3. pass', '- 4. pass', '- 5. pass', '- 6. pass'],
-      'the shipped six rules start as pass',
+      [
+        '- 1. pass: TODO evidence or N/A with reason',
+        '- 2. pass: TODO evidence or N/A with reason',
+        '- 3. pass: TODO evidence or N/A with reason',
+        '- 4. pass: TODO evidence or N/A with reason',
+        '- 5. pass: TODO evidence or N/A with reason',
+        '- 6. pass: TODO evidence or N/A with reason',
+      ],
+      'the shipped six rules start as evidence placeholders, never bare pass',
     );
     assert.match(section, /answer every rule in `principles\.md` with `pass` or `waived: <reason>`/i);
     assert.match(section, /custom register still requires its own ids/i);

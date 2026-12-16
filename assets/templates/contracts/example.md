@@ -29,6 +29,13 @@ Name who calls this operation, why it is public, and what stays private behind i
 | `ok` | boolean | true when the operation accepted the input |
 | `value` | string | the parsed value, present only when `ok` is true |
 
+## Acceptance Matrix
+
+| category | concrete assertion/test | proof |
+| --- | --- | --- |
+| validation precedence | empty value is refused before parsing | (check: 1.1) |
+| invalid input | padded value is trimmed before parsing | (check: 1.1) |
+
 ## Errors
 
 | Code | Condition | Order | Exit |

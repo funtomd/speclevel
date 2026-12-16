@@ -79,8 +79,12 @@ One line: what this builds, for whom, and what exists once it ships.
 `normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is one of
 `resets`, `keeps`, `navigates`, `unchanged`, optionally followed by its target; every refusal names a
 code in the owning contract's `## Errors` table, in the order that table's `Order` column states.
-Every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and
-exit, including an existing code named by a preservation criterion. A criterion that names any `E_` code -
+Rows are real behavioral rows (normalize, refusal, after-state), never filler none/none. One
+`## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) in the contract or tasks
+records validation precedence, invalid inputs, failed-operation state, ordering and UI flow (UI
+only) once, referenced from the other. Every `E_` code a criterion names must appear in a contract's
+`## Errors` table with its order and exit, including an existing code named by a preservation
+criterion. A criterion that names any `E_` code -
 including an existing code named by a preservation requirement - requires a boundaries table on that
 requirement (`| input | normalize | refusals (in order) | after |`), or `BOUNDARY_UNSTATED` is reported.
 

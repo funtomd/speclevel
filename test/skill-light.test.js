@@ -43,7 +43,7 @@ test('the light skill is compact, internal and names the light loop', () => {
   assert.ok(skill.includes('After status approved, STOP; never run author/check/finalize/stage again'));
   assert.match(text, /appends one real APPROVED text round and records the stage and approval fields in one call/);
   assert.match(text, /it refuses a red tree/);
-  assert.match(text, /<=550 words/);
+  assert.match(text, /<=600 words/);
   assert.match(text, /stop once `check --all` passes/);
   assert.match(skill, /````text\n@@brief/);
 });

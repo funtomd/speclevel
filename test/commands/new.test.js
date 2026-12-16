@@ -405,8 +405,12 @@ cases("--json returns one result object with an action per created file (+2)", {
     const answers = constitution.split(/\r?\n/).filter((line) => /^- \d+\./.test(line));
     assert.deepEqual(
       answers,
-      ['- 1. pass', '- 3. pass', '- 4. pass'],
-      'the light scaffold pre-answers its three light rules and no heavy-only one',
+      [
+        '- 1. pass: TODO evidence or N/A with reason',
+        '- 3. pass: TODO evidence or N/A with reason',
+        '- 4. pass: TODO evidence or N/A with reason',
+      ],
+      'the light scaffold pre-answers its three light rules with evidence placeholders and no heavy-only one',
     );
 
     for (const relative of ARTIFACTS.filter((file) => file !== 'tasks.md')) {
@@ -437,8 +441,8 @@ cases("--json returns one result object with an action per created file (+2)", {
       assert.match(read(dir, `specs/${slug}/intent.md`), /^kind: heavy$/m);
       assert.equal(existsSync(path.join(dir, 'specs', slug, 'brief.md')), false, `${slug} wrote a brief`);
       const tasks = read(dir, `specs/${slug}/tasks.md`);
-      const answers = tasks.split(/\r?\n/).filter((line) => /^- \d+\. pass$/.test(line));
-      assert.equal(answers.length, 6, 'the heavy scaffold keeps its six rule lines answered pass');
+      const answers = tasks.split(/\r?\n/).filter((line) => /^- \d+\. pass: .+/.test(line));
+      assert.equal(answers.length, 6, 'the heavy scaffold keeps its six rule lines answered with evidence placeholders');
     }
   });
 },

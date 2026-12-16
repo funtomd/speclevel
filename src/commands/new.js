@@ -225,7 +225,11 @@ function display(file, projectRoot) {
 // The light lane answers only the rules the register marks `(light)`: the shipped register marks
 // rules 1, 3 and 4, and the scaffold pre-answers exactly those three. The heavy lane keeps all six
 // template lines.
-const LIGHT_CONSTITUTION = Object.freeze(['- 1. pass', '- 3. pass', '- 4. pass']);
+const LIGHT_CONSTITUTION = Object.freeze([
+  '- 1. pass: TODO evidence or N/A with reason',
+  '- 3. pass: TODO evidence or N/A with reason',
+  '- 4. pass: TODO evidence or N/A with reason',
+]);
 
 function withLightConstitution(text) {
   const lines = text.split('\n');
@@ -286,14 +290,14 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
   const title = source ?? 'TODO title';
   const clause = source ?? 'TODO source clause';
   const header = [
-    `# Fill every TODO placeholder below, then run in order:`,
+    `# Fill every TODO placeholder below:`,
     `#   speclevel author ${slug} --file ${blocksPath}`,
     `#   speclevel check ${specPath} --all`,
-    `#   speclevel finalize ${slug} --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"`,
+    `#   speclevel finalize ${slug} --agreed-by <id> --reviewer <name> --notes "<why>"`,
     `# lane: ${lane === 'heavy' ? 'heavy' : kind === 'bug' ? 'light (type: bug)' : 'light'} · verify: ${verify} · source: ${source ?? 'TODO source'}`,
     lane === 'heavy'
-      ? '# budget: <=2200 words; no invented facts (cite existing file:line); tests live in the implementation task.'
-      : '# budget: <=550 words; no invented facts (cite existing file:line); tests live in the implementation task.',
+      ? '# budget: <=2200 words; cite file:line; tests in task.'
+      : '# budget: <=600 words; cite file:line; tests in task.',
     '',
   ];
   const lines = [...header];
@@ -325,6 +329,11 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '1. WHEN TODO trigger THEN THE SYSTEM SHALL TODO observable result (check: `TODO test file` > TODO test name).',
       '2. WHEN TODO edge THEN THE SYSTEM SHALL TODO observable result (observable: TODO observable).',
       '',
+      '| input | normalize | refusals (in order) | after |',
+      '| --- | --- | --- | --- |',
+      '| TODO input | trim | TODO refusal or none | unchanged |',
+      '| TODO mixed-case input | trim+lower | none | keeps TODO state |',
+      '',
       '| operation | empty | exhausted | position | repeat | interleave | failure |',
       '| --- | --- | --- | --- | --- | --- | --- |',
       '| n/a | n/a | n/a | n/a | n/a | n/a | n/a |',
@@ -336,7 +345,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '| Component | Path | Responsibility |',
       '| --- | --- | --- |',
-      '| TODO component | `TODO path` | TODO responsibility |',
+      '| TODO component | TODO path | TODO responsibility |',
       '',
       '## Data Model',
       '',
@@ -352,15 +361,15 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '| Command | Proves | When |',
       '| --- | --- | --- |',
-      `| \`${verify}\` | TODO what the run proves | before merge |`,
+      `| \`${verify}\` | TODO proves | before merge |`,
       '',
       '## Seams',
       '',
-      'none — TODO seam reason',
+      'none — TODO seam',
       '',
       '## Data Impact',
       '',
-      'TODO data impact',
+      'TODO impact',
       '',
       '## Testing',
       '',
@@ -391,6 +400,14 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '| --- | --- | --- |',
       '| TODO output | string | TODO meaning |',
       '',
+      '## Acceptance Matrix',
+      '',
+      '<!-- Keep applicable; failed operation, ordering (stable add/toggle/remove/all-done/remaining), UI flow (UI only) -->',
+      '| category | concrete assertion/test | proof |',
+      '| --- | --- | --- |',
+      '| validation precedence | TODO conflict | (check: `TODO test file` > TODO test name) |',
+      '| invalid input | TODO blank, whitespace, case, padding, wrong type | (check: `TODO test file` > TODO test name) |',
+      '',
       '## Errors',
       '',
       '| Code | Condition | Order | Exit |',
@@ -404,7 +421,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '  - Files: `TODO src file`, `TODO test file`',
       '  - Outputs: `TODO src file`, `TODO test file`',
       '  - Inputs: none',
-      '  - TODO observable result; the owning test lands in this task (_Tests: yes).',
+      '  - TODO observable result; covers acceptance matrix; test in this task (_Tests: yes).',
       '  - _Type: backend_',
       '  - _Requirements: 1.1, 1.2_',
       '  - _Tests: yes_',
@@ -418,12 +435,12 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '## Constitution Check',
       '',
-      '- 1. pass',
-      '- 2. pass',
-      '- 3. pass',
-      '- 4. pass',
-      '- 5. pass',
-      '- 6. pass',
+      '- 1. pass: TODO evidence or N/A with reason',
+      '- 2. pass: TODO evidence or N/A with reason',
+      '- 3. pass: TODO evidence or N/A with reason',
+      '- 4. pass: TODO evidence or N/A with reason',
+      '- 5. pass: TODO evidence or N/A with reason',
+      '- 6. pass: TODO evidence or N/A with reason',
       '',
       '@@grill',
       `# Grill: ${title}`,
@@ -454,16 +471,42 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
         '',
         `- Command: \`${verify}\` TODO failing test or entry point`,
         '- Exit: 1',
-        '- Observed: TODO expected failure text, cite the existing source as file:line',
+        '- Observed: TODO failure at file:line',
         '',
       ]
       : [];
+    const acceptance = kind === 'bug'
+      ? [
+        '1. WHEN TODO reported reproduction THEN THE SYSTEM SHALL TODO corrected result (check: `TODO test file` > TODO test name).',
+        '2. WHEN TODO blank, padded or duplicate input THEN THE SYSTEM SHALL TODO corrected result (observable: TODO observable).',
+      ]
+      : [
+        '1. WHEN TODO trigger THEN THE SYSTEM SHALL TODO observable result (check: `TODO test file` > TODO test name).',
+        '2. WHEN TODO edge THEN THE SYSTEM SHALL TODO observable result (observable: TODO observable).',
+      ];
+    const matrix = kind === 'bug'
+      ? [
+        '<!-- Keep rows; UI flow when affected -->',
+        '| category | concrete assertion/test | proof |',
+        '| --- | --- | --- |',
+        '| reported reproduction | TODO failing input now succeeds | (check: `TODO test file` > TODO test name) |',
+        '| boundary variants | TODO trim, blank or duplicate input result | (check: `TODO test file` > TODO test name) |',
+        '| invalid input | TODO state unchanged after refusal | (observable: TODO observable) |',
+        '| repeated or ordered transitions | TODO repeated or ordered result | (observable: TODO observable) |',
+      ]
+      : [
+        '<!-- Keep applicable: failed operation (unchanged), ordering (stable add/toggle/remove/all-done/remaining), UI flow (UI only). -->',
+        '| category | concrete assertion/test | proof |',
+        '| --- | --- | --- |',
+        '| validation precedence | TODO rule conflict result | (check: `TODO test file` > TODO test name) |',
+        '| invalid input | TODO blank, whitespace, case, padding or wrong type result | (check: `TODO test file` > TODO test name) |',
+      ];
     lines.push(
       '@@brief',
       `# Brief: ${title}`,
       '',
       'State: open',
-      'Questions: none — TODO why the files settle every boundary.',
+      'Questions: none — TODO reason.',
       '',
       '## Behaviour',
       '',
@@ -471,14 +514,18 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '## Acceptance',
       '',
-      '1. WHEN TODO trigger THEN THE SYSTEM SHALL TODO observable result (check: `TODO test file` > TODO test name).',
-      '2. WHEN TODO edge THEN THE SYSTEM SHALL TODO observable result (observable: TODO observable).',
+      ...acceptance,
+      '',
+      '## Acceptance Matrix',
+      '',
+      ...matrix,
       '',
       '## Boundaries',
       '',
       '| input | normalize | refusals (in order) | after |',
       '| --- | --- | --- | --- |',
-      '| TODO input | trim | none | unchanged |',
+      '| TODO blank or padded input | trim | TODO refusal code or none | unchanged |',
+      '| TODO mixed-case input | trim+lower | none | keeps TODO state |',
       '',
       '## Out of Scope',
       '',
@@ -498,7 +545,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '  - Files: `TODO src file`, `TODO test file`',
       '  - Outputs: `TODO src file`, `TODO test file`',
       '  - Inputs: none',
-      '  - TODO observable result; the owning test lands in this task (_Tests: yes).',
+      '  - TODO observable result; covers acceptance matrix; owning test in this task (_Tests: yes).',
       '  - _Type: backend_',
       '  - _Requirements: 1, 2_',
       '  - _Tests: yes_',
@@ -512,9 +559,9 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '## Constitution Check',
       '',
-      '- 1. pass',
-      '- 3. pass',
-      '- 4. pass',
+      '- 1. pass: TODO evidence or N/A with reason',
+      '- 3. pass: TODO evidence or N/A with reason',
+      '- 4. pass: TODO evidence or N/A with reason',
       '',
       '# optional block: @@grill (add only when a question was asked; then change the Questions line to the grill.md link)',
       '',
