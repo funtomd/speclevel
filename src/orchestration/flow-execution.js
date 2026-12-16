@@ -505,7 +505,7 @@ export async function runExecutionEngine(options = {}) {
     }
 
     const baseRun = normalizeRun(await runCommand({
-      argv: verifyArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec,
+      argv: verifyArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec, windowsShim: true,
     }));
     const baseHash = guardsLib.outputHash(baseRun.stdout, baseRun.stderr);
     const baseChecks = [
@@ -542,9 +542,7 @@ export async function runExecutionEngine(options = {}) {
       && evidenceAtClaim.owner === owner;
     const claimCommitRaw = typeof claimPayload?.commit === 'string' && claimPayload.commit !== ''
       ? claimPayload.commit
-      : (typeof evidenceAtClaim?.claimCommit === 'string' && evidenceAtClaim.claimCommit !== ''
-        ? evidenceAtClaim.claimCommit
-        : null);
+      : null;
     const claimBase = claimCommitRaw !== null ? await git.resolveRef(claimCommitRaw) : null;
     const claimOk = claimResult.exitCode === 0
       && markerAfterClaim === '~'
@@ -552,13 +550,12 @@ export async function runExecutionEngine(options = {}) {
       && typeof claimBase === 'string'
       && claimBase !== '';
     const claimGuard = makeReceipt([{ id: 'claim-recorded', ok: claimOk }]);
-    const claimCommitField = claimBase ?? claimCommitRaw ?? undefined;
     const claimTransition = transition(log, {
       step: 'claim',
       task: taskNumber,
       guard: claimGuard,
       event: 'task_claimed',
-      details: { task: taskNumber, owner, base: claimCommitField, claimCommit: claimCommitField },
+      details: { task: taskNumber, owner, base: claimBase ?? undefined, claimCommit: claimBase ?? undefined },
     });
     if (!claimTransition.ok) {
       return blocked(reasonFor('claim', claimGuard.checks));
@@ -699,7 +696,7 @@ export async function runExecutionEngine(options = {}) {
       }
 
       const afterRun = normalizeRun(await runCommand({
-        argv: verifyArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec,
+        argv: verifyArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec, windowsShim: true,
       }));
       const afterArgv = verifyArgv.slice();
       const afterHash = guardsLib.outputHash(afterRun.stdout, afterRun.stderr);
@@ -765,6 +762,7 @@ export async function runExecutionEngine(options = {}) {
       const reviewPrompt = taskReviewPrompt({
         slug,
         task: taskNumber,
+        base: claimBase,
         taskBlock: taskBlockText(tasksText, task),
         requirements: requirementsBody,
         contracts: contractsBody === '' ? '' : [{ path: 'contracts', text: contractsBody }],
@@ -773,67 +771,95 @@ export async function runExecutionEngine(options = {}) {
         checkReceipt: taskCheckReceipt,
         roundCount: beforeRoundNumber,
       });
-      const reviewTurn = await runRole({
-        projectRoot: rootAbs,
-        spec: slug,
-        role: config?.roles?.reviewer,
-        roleName: 'reviewer',
-        promptText: reviewPrompt,
-        attempt: beforeRoundNumber + 1,
-        task: taskNumber,
-        base: claimBase,
-        resume: false,
-        session: undefined,
-      });
-      const reviewTurnChecks = Array.isArray(reviewTurn?.checks) ? reviewTurn.checks : [];
-      const reviewTurnExitCheck = reviewTurnChecks.find((entry) => entry !== null && entry !== undefined && entry.id === 'turn-exit');
-      const reviewResultValid = reviewTurn !== null && reviewTurn !== undefined
-        && reviewTurn.result !== null && reviewTurn.result !== undefined
-        && guardsLib.validateReviewerResult(reviewTurn.result);
-      const reviewExitOk = reviewTurnExitCheck !== undefined ? reviewTurnExitCheck.ok === true : reviewTurn?.exit === 0;
-      const reviewTurnOk = reviewExitOk && reviewTurn?.exit === 0 && reviewTurn?.timedOut !== true && reviewResultValid === true;
+      let reviewGuard;
+      let reviewTurn;
+      let reviewChecks;
+      let addedRound;
+      let reviewAfterText;
+      for (let reviewTry = 1; reviewTry <= maxAttempts; reviewTry += 1) {
+        reviewTurn = await runRole({
+          projectRoot: rootAbs,
+          spec: slug,
+          role: config?.roles?.reviewer,
+          roleName: 'reviewer',
+          promptText: reviewPrompt,
+          attempt: beforeRoundNumber + 1,
+          task: taskNumber,
+          base: claimBase,
+          resume: false,
+          session: undefined,
+        });
+        const reviewTurnChecks = Array.isArray(reviewTurn?.checks) ? reviewTurn.checks : [];
+        const reviewTurnExitCheck = reviewTurnChecks.find((entry) => entry !== null && entry !== undefined && entry.id === 'turn-exit');
+        const reviewResultValid = reviewTurn !== null && reviewTurn !== undefined
+          && reviewTurn.result !== null && reviewTurn.result !== undefined
+          && guardsLib.validateReviewerResult(reviewTurn.result);
+        const reviewExitOk = reviewTurnExitCheck !== undefined ? reviewTurnExitCheck.ok === true : reviewTurn?.exit === 0;
+        const reviewTurnOk = reviewExitOk && reviewTurn?.exit === 0 && reviewTurn?.timedOut !== true && reviewResultValid === true;
 
-      const headAfterReview = await git.head();
-      const statusAfterReview = asPathList(await git.status());
-      const reviewResidueOk = guardsLib.residueClean(statusAfterReview, ignoredPaths).ok === true;
-      const snapshotAfterReview = snapshotSpecDir(guardsLib, specDirAbs);
-      const readonlyOk = typeof headAfterReview === 'string'
-        && headAfterReview === commitResolved
-        && reviewResidueOk
-        && onlyReviewMdDiffers(snapshotBeforeReview, snapshotAfterReview);
-      const reviewAfterText = readReviewText();
-      const appendedCheck = guardsLib.reviewRoundAppended(beforeRoundNumber, reviewAfterText, {
-        kind: 'gate', task: taskNumber, base: claimBase,
-      });
-      const parsedRoundsAfter = guardsLib.parseFlowRounds(reviewAfterText);
-      const addedRound = parsedRoundsAfter.rounds.find((entry) => entry.number === beforeRoundNumber + 1) ?? null;
-      const resultMatchCheck = guardsLib.reviewResultMatch(addedRound, reviewTurn?.result ?? null);
-      const approvedCheck = guardsLib.reviewApproved(addedRound);
-      const distinctCheck = guardsLib.reviewerDistinct(
-        reviewTurn?.result?.reviewer,
-        workerSession ? [workerSession] : [],
-      );
-      const reviewChecks = [
-        { id: 'turn-exit', ok: reviewTurnOk },
-        { id: 'reviewer-readonly', ok: readonlyOk },
-        appendedCheck,
-        resultMatchCheck,
-        approvedCheck,
-        distinctCheck,
-      ];
-      const reviewGuard = logGuard({
-        step: 'task-review',
-        role: 'reviewer',
-        task: taskNumber,
-        guard: makeReceipt(reviewChecks),
-        session: typeof reviewTurn?.session === 'string' ? reviewTurn.session : null,
-        durationMs: Number.isFinite(reviewTurn?.durationMs) ? reviewTurn.durationMs : 0,
-        details: {
+        const headAfterReview = await git.head();
+        const statusAfterReview = asPathList(await git.status());
+        const reviewResidueOk = guardsLib.residueClean(statusAfterReview, ignoredPaths).ok === true;
+        const snapshotAfterReview = snapshotSpecDir(guardsLib, specDirAbs);
+        const readonlyOk = typeof headAfterReview === 'string'
+          && headAfterReview === commitResolved
+          && reviewResidueOk
+          && onlyReviewMdDiffers(snapshotBeforeReview, snapshotAfterReview);
+        reviewAfterText = readReviewText();
+        const appendedCheck = guardsLib.reviewRoundAppended(beforeRoundNumber, reviewAfterText, {
+          kind: 'gate', task: taskNumber, base: claimBase,
+        });
+        const parsedRoundsAfter = guardsLib.parseFlowRounds(reviewAfterText);
+        addedRound = parsedRoundsAfter.rounds.find((entry) => entry.number === beforeRoundNumber + 1) ?? null;
+        const resultMatchCheck = guardsLib.reviewResultMatch(addedRound, reviewTurn?.result ?? null);
+        const approvedCheck = guardsLib.reviewApproved(addedRound);
+        const distinctCheck = guardsLib.reviewerDistinct(
+          reviewTurn?.result?.reviewer,
+          workerSession ? [workerSession] : [],
+        );
+        reviewChecks = [
+          { id: 'turn-exit', ok: reviewTurnOk },
+          { id: 'reviewer-readonly', ok: readonlyOk },
+          appendedCheck,
+          resultMatchCheck,
+          approvedCheck,
+          distinctCheck,
+        ];
+        const reviewDurationMs = Number.isFinite(reviewTurn?.durationMs) ? reviewTurn.durationMs : 0;
+        const reviewSession = typeof reviewTurn?.session === 'string' ? reviewTurn.session : null;
+        reviewGuard = logGuard({
+          step: 'task-review',
+          role: 'reviewer',
+          task: taskNumber,
+          guard: makeReceipt(reviewChecks),
+          session: reviewSession,
+          durationMs: reviewDurationMs,
+          details: {
+            round: beforeRoundNumber + 1,
+            attempt: reviewTry,
+            ...(typeof commitResolved === 'string' && commitResolved !== '' ? { commit: commitResolved } : {}),
+          },
+        });
+        log.append({
+          event: 'turn_result',
+          step: 'task-review',
+          role: 'reviewer',
+          task: taskNumber,
+          attempt: reviewTry,
           round: beforeRoundNumber + 1,
-          attempt,
-          ...(typeof commitResolved === 'string' && commitResolved !== '' ? { commit: commitResolved } : {}),
-        },
-      });
+          exit: reviewTurn?.exit ?? null,
+          durationMs: reviewDurationMs,
+          session: reviewSession,
+          summary: reviewTurn?.result?.summary,
+        });
+        if (reviewTurnOk !== true && addedRound === null) {
+          if (reviewTry < maxAttempts) {
+            continue;
+          }
+          return blocked('task-review:turn-exit');
+        }
+        break;
+      }
       if (!reviewGuard.ok) {
         if (attempt >= maxAttempts) {
           return blocked(reasonFor('task-review', reviewChecks));
@@ -891,7 +917,7 @@ export async function runExecutionEngine(options = {}) {
     return blocked(reasonFor('closing-verify', closingGuard.checks));
   }
   const closingRun = normalizeRun(await runCommand({
-    argv: closingArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec,
+    argv: closingArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec, windowsShim: true,
   }));
   const closingHash = guardsLib.outputHash(closingRun.stdout, closingRun.stderr);
   const closingChecks = [
