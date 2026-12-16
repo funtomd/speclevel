@@ -63,6 +63,64 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
   `speclevel exec fix-tasks <spec>` to render fix-task proposals, or `resume --reopen <n>` /
   `amend` to reopen done tasks. There is no automatic fix loop.
 
+## Minimal OpenCode adapter
+
+`assets/adapters/opencode-exec.mjs` is a shipped, built-in role command for `speclevel exec` and
+`speclevel flow` that launches OpenCode without the ~50k-token baseline loaded from the user's
+global config/instructions. It reads the existing role contract (`SPECLEVEL_PROMPT_FILE`,
+`SPECLEVEL_RESULT`, `SPECLEVEL_ROLE`, `SPECLEVEL_SESSION`) and spawns
+`opencode run --standalone --format json --auto --model <model> --agent <agent> [--session <id>]`
+with the prompt passed over stdin. The final JSON object in the assistant's text is written to
+`SPECLEVEL_RESULT` with the OpenCode `session` id attached, so the orchestrator can store and resume
+the session.
+
+The child environment removes every Orca-injected `OPENCODE*` variable and sets
+`OPENCODE_CONFIG_DIR` to a minimal temporary config directory (defining the no-tool
+`speclevel-reviewer` agent whose permissions deny every action) and
+`OPENCODE_CONFIG_CONTENT='{}'`. `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` and the OpenCode
+data directory are untouched, so provider credentials and session storage keep working. The adapter
+takes optional arguments `node assets/adapters/opencode-exec.mjs [model] [agent]` plus flags
+`--model`, `--agent`, `--reviewer-agent`, `--session`, `--opencode` and `--config-dir`; environment
+fallbacks are `SPECLEVEL_<ROLE>_MODEL`, `SPECLEVEL_<ROLE>_AGENT`, `SPECLEVEL_ROLE_MODEL`,
+`SPECLEVEL_ROLE_AGENT`, `SPECLEVEL_REVIEWER_AGENT` and `OPENCODE_BIN`. Reviewer roles
+(`reviewer`, `focused-reviewer`, `final-reviewer`) default to the no-tool `speclevel-reviewer`
+agent; every other role defaults to `build`.
+
+Use the adapter as the role command and resume command in `.speclevel/orchestration.json` (give the
+path to the installed package's asset, for example
+`node_modules/speclevel/assets/adapters/opencode-exec.mjs`, or the repository's
+`assets/adapters/opencode-exec.mjs` while developing speclevel itself):
+
+```json
+{
+  "roles": {
+    "worker": {
+      "runner": "command",
+      "command": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "build"],
+      "resumeCommand": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "build", "--session", "{session}"],
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "agent": "build"
+    },
+    "reviewer": {
+      "runner": "command",
+      "command": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-reviewer"],
+      "resumeCommand": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-reviewer", "--session", "{session}"],
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "agent": "speclevel-reviewer",
+      "readOnly": true
+    }
+  }
+}
+```
+
+Measured with OpenCode 2.4.1 and `opencode-go/deepseek-v4.1-flash` on a trivial `Reply OK` prompt:
+the inherited Orca environment used 48,812 input tokens plus 1,152 cache-read tokens (49,964 total
+prompt tokens); the adapter's sanitized environment and minimal config used 14,306 input tokens
+plus 2,688 cache-read tokens (16,994 total) for the worker role, and 1,099 input tokens plus 256
+cache-read tokens (1,355 total) for the no-tool reviewer role. Session resume across separate
+processes returned the same session id and preserved the conversation, and provider auth/model
+resolution stayed intact.
+
 ## MCP wrapper (`speclevel-mcp`)
 
 - Closed, versioned tool set: `SCHEMA_VERSION = 1`; `tools/list` returns exactly six tools —
