@@ -102,7 +102,10 @@ async function withShimDir(body) {
 
 test('runCommand windows cmd shim: .cmd and .bat echo every argument verbatim', { skip: process.platform !== 'win32' }, async () => {
   await withShimDir(async ({ cmdShim, batShim }) => {
-    const args = ['a b', 'q"uote', '%VAR%', '100% done', '!bang', '^caret', '&|<>', 'plain'];
+    const args = [
+      'a b', 'q"uote', '%VAR%', '100% done', '!bang', '^caret', '&|<>', 'plain',
+      'C:\\dir\\', 'a\\"b', 'x\\\\', '', 'he said "hi" ok',
+    ];
     for (const shim of [cmdShim, batShim]) {
       const result = await runCommand({
         argv: [shim, ...args],
@@ -130,6 +133,44 @@ test('runCommand windows cmd shim: resolves a bare shim name through PATH and PA
     assert.equal(result.spawnError, null, result.stderr);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), ['a b', '%VAR%']);
+  });
+});
+
+test('runCommand windows cmd shim: a relative shim path resolves in cwd and Path is found case-insensitively', { skip: process.platform !== 'win32' }, async () => {
+  await withShimDir(async ({ dir }) => {
+    const env = { ...process.env, PATHEXT: '.CMD;.BAT;.EXE' };
+    for (const key of Object.keys(env)) {
+      if (key.toLowerCase() === 'path') {
+        delete env[key];
+      }
+    }
+    env.Path = `${dir};${process.env.PATH ?? ''}`;
+    const relative = await runCommand({
+      argv: ['.\\echo.cmd', 'a b'],
+      cwd: dir,
+      env,
+      timeoutSec: 10,
+      windowsShim: true,
+    });
+    assert.equal(relative.spawnError, null, relative.stderr);
+    assert.equal(relative.exitCode, 0, relative.stderr);
+    assert.deepEqual(JSON.parse(relative.stdout), ['a b']);
+  });
+});
+
+test('runCommand windows cmd shim: timeout kills a long-running .cmd shim', { skip: process.platform !== 'win32' }, async () => {
+  await withShimDir(async ({ dir }) => {
+    const hang = path.join(dir, 'hang.cmd');
+    writeFileSync(hang, `@echo off\r\n"${process.execPath}" -e "setTimeout(() => {}, 10000)"\r\n`);
+    const result = await runCommand({
+      argv: [hang, 'x'],
+      cwd: process.cwd(),
+      env: process.env,
+      timeoutSec: 0.4,
+      windowsShim: true,
+    });
+    assert.equal(result.timedOut, true);
+    assert.ok(result.durationMs < 5000);
   });
 });
 

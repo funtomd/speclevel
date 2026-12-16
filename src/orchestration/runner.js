@@ -57,21 +57,40 @@ function isFile(file) {
   }
 }
 
+// Windows env keys are case-insensitive (`Path` vs `PATH`); find the key without caring about case,
+// preferring an exact-case override when a caller built the env by spreading process.env.
+function envLookup(env, name) {
+  if (env === null || env === undefined) {
+    return undefined;
+  }
+  if (Object.hasOwn(env, name)) {
+    return env[name];
+  }
+  const wanted = name.toLowerCase();
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === wanted) {
+      return env[key];
+    }
+  }
+  return undefined;
+}
+
 // Resolve argv[0] to a real file the way cmd.exe would: an explicit path as written plus PATHEXT
 // candidates, or PATH directories for a bare name. Returns null when nothing exists.
-function resolveWindowsExecutable(argv0, env) {
-  const pathext = (env && env.PATHEXT) || process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD';
+function resolveWindowsExecutable(argv0, env, cwd) {
+  const pathext = envLookup(env, 'PATHEXT') ?? process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD';
   const extensions = pathext.split(';').filter(Boolean);
   const candidates = (base) => [base, ...extensions.map((ext) => base + ext)];
   if (argv0.includes('/') || argv0.includes('\\')) {
-    for (const candidate of candidates(argv0)) {
+    const full = path.resolve(cwd ?? process.cwd(), argv0);
+    for (const candidate of candidates(full)) {
       if (isFile(candidate)) {
         return candidate;
       }
     }
     return null;
   }
-  const pathValue = (env && env.PATH) || process.env.PATH || '';
+  const pathValue = envLookup(env, 'PATH') ?? process.env.PATH ?? '';
   for (const rawDir of pathValue.split(';')) {
     const dir = rawDir.replace(/^"+|"+$/g, '');
     if (dir === '') {
@@ -87,11 +106,22 @@ function resolveWindowsExecutable(argv0, env) {
 }
 
 // One Windows-quoted token for cmd.exe: wrapped in quotes, embedded quotes doubled, `%` broken out
-// as `"^%"` so cmd never expands a variable; the whole line gets one outer pair of quotes.
+// as `"^%"` so cmd never expands a variable, and a backslash run before a quote or the end of the
+// token doubled so the CRT parser does not eat the closing quote. The whole line gets one outer
+// pair of quotes.
 function quoteWindowsToken(token) {
   let out = '"';
-  for (const char of token) {
-    if (char === '"') {
+  for (let index = 0; index < token.length; index += 1) {
+    const char = token[index];
+    if (char === '\\') {
+      let run = 1;
+      while (token[index + run] === '\\') {
+        run += 1;
+      }
+      const next = token[index + run];
+      out += '\\'.repeat(next === '"' || next === undefined ? run * 2 : run);
+      index += run - 1;
+    } else if (char === '"') {
       out += '""';
     } else if (char === '%') {
       out += '"^%"';
@@ -130,7 +160,7 @@ export function runCommand({ argv, cwd, env, timeoutSec, windowsShim = false }) 
     let args = argv.slice(1);
     let verbatim = false;
     if (windowsShim === true && process.platform === 'win32' && typeof argv[0] === 'string' && argv[0] !== '') {
-      const resolved = resolveWindowsExecutable(argv[0], env);
+      const resolved = resolveWindowsExecutable(argv[0], env, cwd);
       if (resolved !== null && /\.(cmd|bat)$/i.test(resolved)) {
         file = 'cmd.exe';
         args = ['/d', '/s', '/c', windowsShimCommandLine([resolved, ...args])];
