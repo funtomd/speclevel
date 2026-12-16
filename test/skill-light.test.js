@@ -38,27 +38,34 @@ test('the light skill is compact, internal and names the light loop', () => {
   assert.ok(bytes <= 7168, `the skill stays at or below 7 KB, got ${bytes} bytes`);
   assert.ok(skill.includes('Never read speclevel source or templates'));
   assert.match(text, /Edit only TODO markers/);
-  assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by <id>'));
-  assert.ok(skill.includes('## Round 1 — <date> — `speclevel-review` on deepseek-v4.1-flash'));
-  assert.ok(skill.includes('**Verdict: APPROVED** · mode light · 0 blockers'));
-  assert.ok(skill.includes('speclevel review <slug> --scope --agreed-by speclevel-review'));
-  assert.ok(skill.includes('speclevel stage <slug> requirements --human --note "autonomous clean round"'));
+  assert.ok(skill.includes('speclevel finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"'));
   assert.ok(skill.includes('speclevel new <slug> --kind bug --source-file <req>'));
-  assert.ok(skill.includes('After status approved, STOP; never run author/check/review/stage again'));
+  assert.ok(skill.includes('After status approved, STOP; never run author/check/finalize/stage again'));
+  assert.match(text, /appends one real APPROVED text round and records the stage and approval fields in one call/);
+  assert.match(text, /it refuses a red tree/);
   assert.match(text, /<=550 words/);
   assert.match(text, /stop once `check --all` passes/);
   assert.match(skill, /````text\n@@brief/);
 });
 
-test('the loop runs task or fix through one authoring pass, check --all, review, stage, start, claim, done and close', () => {
+test('the bug flow carries a compact diagnosis example with file:line citations', () => {
+  assert.ok(skill.includes('type: bug'));
+  assert.ok(skill.includes('## Diagnosis'));
+  assert.ok(skill.includes('- Command:'));
+  assert.ok(skill.includes('- Exit: 1'));
+  assert.ok(skill.includes('- Observed:'));
+  assert.ok(skill.includes('file:line'));
+  assert.match(text, /never guess a path or a line/);
+});
+
+test('the loop runs task or fix through one authoring pass, check --all, finalize, start, claim, done and close', () => {
   for (const step of [
     'speclevel task <slug>',
     'speclevel fix <slug>',
     'speclevel new <slug> --kind light --source-file <req>',
     'speclevel author <slug> --file <path>',
     'speclevel check specs/<slug> --all',
-    'speclevel review <slug>',
-    'speclevel stage <slug> requirements --human',
+    'speclevel finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"',
     'speclevel start <slug> --branch <branch>',
     'speclevel claim <slug> --next',
     'speclevel done <slug> <task>',
@@ -71,9 +78,9 @@ test('the loop runs task or fix through one authoring pass, check --all, review,
   assert.match(text, /ten model turns/i);
 });
 
-test('one pass: write the blocks once, check once, fix only the named criticals, stage walk is CLI bookkeeping', () => {
+test('one pass: fill the scaffold once, check once, fix only the named criticals, stage walk is CLI bookkeeping', () => {
   assert.ok(skill.includes('@@brief') && skill.includes('@@tasks') && skill.includes('@@grill'));
-  assert.match(text, /write one block file/);
+  assert.match(text, /fill the scaffolded block file once in one response/);
   assert.match(text, /`author` writes all blocks once/);
   assert.match(text, /`check` runs once/);
   assert.match(text, /fix only the critical findings it reports in the block that owns each one/);
@@ -81,6 +88,16 @@ test('one pass: write the blocks once, check once, fix only the named criticals,
   assert.match(text, /stage walk is CLI bookkeeping, not a model turn per stage/);
   assert.match(text, /speclevel-format/);
   assert.match(text, /load that reference only when a `check` finding names a rule/);
+  assert.match(text, /no redesign, no repository tour/);
+  assert.match(text, /Keep reasoning concise/);
+  assert.match(text, /no repeated loops/);
+});
+
+test('a small coherent feature is one task with tests in the same task', () => {
+  assert.match(text, /Tests live in the implementation task/);
+  assert.match(text, /a small coherent feature \(at most five files across two modules\) is one task/);
+  assert.match(text, /list the app and test files with `_Tests: yes`/);
+  assert.match(text, /add a test-only task only when tests cover an independently delivered behaviour/);
 });
 
 test('the brief format, proofs, boundaries, source clauses and task grammar are named', () => {

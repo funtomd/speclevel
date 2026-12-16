@@ -1,6 +1,6 @@
 ---
 name: speclevel-author
-description: Heavy-lane authoring cheat-sheet for `spec` - edit TODO markers, one `author --file`, one `check --all`, Fact Register opt-in.
+description: Heavy-lane authoring cheat-sheet for `spec` - fill the scaffold TODOs once, one `author --file`, one `check --all`, one `finalize`, Fact Register opt-in.
 invocation: internal
 ---
 
@@ -9,34 +9,50 @@ invocation: internal
 Heavy skill (`spec`): an internal reference, reached only through a verb, never an entry, never
 loads itself; light: `speclevel-light`. Optional `explore-spec` (.speclevel/explore/).
 
-**Never read speclevel source or templates.** Edit only TODO markers in the scaffolded block file;
-do not rename or add `@@` markers.
+**Never read speclevel source or templates.** Edit only TODO markers in the scaffolded block file
+once; never rename or add `@@` markers (`@@intent`, `@@architecture`, `@@contracts/<name>`, `@@tasks`,
+`@@grill`; light: `@@brief`, `@@tasks`).
 
 ## One authoring pass
 
 ```text
 speclevel new <slug> --source-file <req>
 speclevel spec <slug>
-# edit only TODO markers in specs/<slug>/blocks.txt
+# fill every TODO placeholder in specs/<slug>/blocks.txt once (one response)
 speclevel author <slug> --file <path>   # <path> = specs/<slug>/blocks.txt
 speclevel check specs/<slug> --all
-speclevel review <slug>
-speclevel review <slug> --scope --agreed-by <id>
+speclevel finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"
 ```
 
-`new` scaffolds files with TODO markers and `specs/<slug>/blocks.txt` (`@@intent`,
-`@@architecture`, `@@contracts/<name>`, `@@tasks`, `@@grill`; light: `@@brief`, `@@tasks`, optional
-`@@grill`); `--source-file` records the request. In one response write one block file (or edit the
-scaffolded one); `author <slug> --file <path>` writes every artifact in one call (`--file -` reads
-stdin). Run `check specs/<slug> --all` once (run one whole-specification check). Fix only the
+`new` writes a fill-ready skeleton: exact headings, tables, graph JSON and TODO placeholders,
+prefixed by source text, lane and verify command; `--source-file` records the request. Fill it once
+in one response: no open-ended redesign, no repository tour, no second pass over the structure.
+`author <slug> --file <path>` writes every artifact in one call (`--file -`
+reads stdin). Run `check specs/<slug> --all` once (run one whole-specification check). Fix only the
 critical findings it reports, each in the block that owns it, and re-run only while a critical
-remains; a finding names `file:line CODE message` and its owning artifact only; a second `--all` with nothing changed is the only redundant one. `speclevel-format` is loaded only when a `check`
-finding names a rule; `--only=<artifact>` isolates one finding and is never a loop step.
+remains; a finding names `file:line CODE message`; a second `--all` with nothing changed is the only redundant one.
+`speclevel-format` is loaded only when a `check` finding names a rule;
+`--only=<artifact>` isolates one finding and is never a loop step.
 
-`review <slug>` opens the read-only text gate; the author never self-approves and adds no second
-review loop. `review <slug> --close --owner <name>` opens the closing round before `close <slug>`.
-The stage walk is CLI bookkeeping only: `check --stage <name>` / `stage <slug> <name> --agent`, the
-human signs `stage <slug> requirements --human --note "<why>"`; no model turn per stage.
+`finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"` is the one approval call: after
+a green check it appends one real APPROVED text round to `review.md` (heading, date, reviewer,
+verdict, check line), writes the `stage-<name>` bookkeeping and records `verdict`, `reviewed`,
+`blockers`, `reviewer`, `scope`, `status: approved`, `agreed_by` and `agreed_at`; it refuses a red
+tree and any status already approved. After status approved, STOP; never run
+author/check/finalize/stage again. The stage walk is CLI bookkeeping only: `check --stage <name>` /
+`stage <slug> <name> --agent`, the human signs `stage <slug> requirements --human --note "<why>"`;
+no model turn per stage. `review <slug>` opens the read-only text gate for an independent review
+(a non-clean or disputed spec); the author never self-approves and adds no second review loop.
+`review <slug> --close --owner <name>` opens the closing round before `close <slug>`.
+
+Keep reasoning and output concise: one check pass, one finalize, no repeated loops; cite existing
+code as `file:line` for every diagnosis and fact.
+
+## Tests live in the implementation task
+
+A small coherent feature (at most five files across two modules) is ONE task: its `Files:` and
+`Outputs:` list both the app files and the test files, with `_Tests: yes` in that same task. Write a
+separate test-only task only when the tests cover an independently delivered behaviour.
 
 ## Block and task grammar
 
@@ -47,9 +63,8 @@ failure |`; an input-consuming one carries `| input | normalize | refusals (in o
 task is `- [ ] N. <imperative title>` with `Files:`, `Outputs:`, `Inputs:`, optional `Modifies:`,
 `_Type:` (`backend`, `ui`, `docs`), `_Requirements:` (`1.1`), `_Tests:` (`yes`, `no`, `mvp`),
 `_Verify: \`<command>\``. `tasks.md` ends with `## Task Dependency Graph` holding
-`{"waves":[{"id":0,"tasks":["1"],"dependsOn":[]}],"after":{}}` and `## Constitution Check`. A
-contract has `## Interface`, `## Inputs`, `## Outputs`, `## Errors`. `grill.md` has three
-`### Q<N>.` blocks with `**Recommended.**`, `**Answer.**`, `**Change.**`.
+`{"waves":[{"id":0,"tasks":["1"],"dependsOn":[]}],"after":{}}` and `## Constitution Check`.
+`grill.md` has three `### Q<N>.` blocks with `**Recommended.**`, `**Answer.**`, `**Change.**`.
 
 ## Worked example (heavy lane)
 
@@ -187,35 +202,6 @@ None.
 **Change.** Names the redirect component and contracts/core.md.
 ````
 
-## Autonomous clean round
-
-After `check --all` is green, run `speclevel review <slug>` (draft to `grilled`) without loading
-`speclevel-review`, write `specs/<slug>/review.md` with this exact 5-line round:
-
-```text
-## Round 1 — <date> — `speclevel-review` on deepseek-v4.1-flash
-- kind: text
-- reviewer: speclevel-review
-
-**Verdict: APPROVED** · mode heavy · 0 blockers
-```
-
-Short notes under the verdict line; run stage bookkeeping, then approve last:
-
-```text
-speclevel stage <slug> intent --agent
-speclevel stage <slug> requirements --agent
-speclevel stage <slug> requirements --human --note "autonomous clean round"
-speclevel stage <slug> clarify --agent
-speclevel stage <slug> design --agent
-speclevel stage <slug> contracts --agent
-speclevel stage <slug> tasks --agent
-speclevel review <slug> --scope --agreed-by speclevel-review
-```
-
-After status approved, STOP; never run author/check/review/stage again. Clean
-autonomous round recording; a non-clean or disputed spec still gets an independent review.
-
 ## Lean artifact budget
 
 Keep heavy artifacts at or below 2200 words (target 1500-2200): never duplicate a requirement,
@@ -249,5 +235,6 @@ not by line number: header `| fact | source |`; source `path#<symbol>` (`src/cli
 
 - Never reads speclevel source or templates. Never runs a subset as a loop step; a subset only
   isolates one finding.
-- Never writes a file the verb did not open, invents a fact/path/number/threshold or self-approves.
+- Never redesigns the scaffold, repeats check/edit/finalize loops, adds a test-only task for a small
+  feature, writes a file the verb did not open, invents a fact/path/number/threshold or self-approves.
 - Never leaves a block wider than the critical ceiling: at that width it is a wave, not a task.

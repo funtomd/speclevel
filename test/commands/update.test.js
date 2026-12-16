@@ -389,6 +389,7 @@ function previousExpanded() {
 // release carries no data baselines in its install record.
 function legacyExpanded() {
   return readFileSync(new URL('../../assets/profiles/expanded.json', import.meta.url), 'utf8')
+    .replace(/,\n    "finalize"/, '')
     .replace(/,\n    "flow",\n    "exec"/, '');
 }
 

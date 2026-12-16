@@ -263,6 +263,7 @@ speclevel list
 speclevel show demo
 speclevel review demo
 speclevel stage demo
+speclevel finalize demo --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"
 speclevel record demo --scope intent.md --agreed-by you
 speclevel plan billing
 speclevel next billing

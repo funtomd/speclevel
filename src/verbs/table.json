@@ -188,6 +188,22 @@
       "door": null
     },
     {
+      "verb": "finalize",
+      "command": "finalize",
+      "aliases": [],
+      "argument": "slug, `--agreed-by`, `--reviewer`, `--notes`",
+      "preconditions": "the status is `draft` or `grilled`, the grill is green, and `check --all` reports no critical finding",
+      "artifact": "one APPROVED text round in review.md, the stage fields, and the approved frontmatter",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "finalize <spec> --agreed-by <id> --reviewer <name> --notes <text> [--specs-dir <path>]",
+      "summary": "Record the clean review round, stage bookkeeping and approval in one call",
+      "help": "One clean autonomous round: appends the APPROVED text round to review.md, writes the stage fields (agent, or human where the stage requires a human) and records the approval fields through the same recorder as `record` and `review --scope`.",
+      "flags": ["--agreed-by", "--reviewer", "--notes", "--specs-dir"],
+      "module": "./commands/finalize.js",
+      "door": null
+    },
+    {
       "verb": "record",
       "command": "record",
       "aliases": [],

@@ -240,6 +240,25 @@ the command falls back to). `status spec approved` is the manual path for a roun
 it needs a round, an `APPROVED` verdict, zero blockers and an attestor, and `start` refuses a
 specification that is neither `approved` nor already `in-progress`.
 
+## 3.4a Finalize: one honest clean round
+
+An autonomous authoring pass ends with one call:
+
+```sh
+speclevel finalize demo --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"
+```
+
+`finalize` refuses a status other than `draft` or `grilled`, refuses a red tree (the same full
+`check --all` `start` runs, with no critical finding allowed), and then records the round the same
+way `record` and `review --scope` do: one real `## Round N — <date> — <reviewer>` block in
+`review.md` with `kind: text`, the reviewer and the check line, then one human round per
+human-required stage (`human:requirements` by default, every stage under `stages: walk`), the
+`stage-<name>` fields (`agent`, or `human` where the stage requires a human), and the frontmatter
+fields `verdict`, `reviewed`, `blockers`, `reviewer`, `scope`, `status: approved`, `agreed_by` and
+`agreed_at`. A status at or past `approved` is refused: after approval nothing is re-authored,
+re-checked or re-finalized. `review` and `stage` stay available for an independent gate and a manual
+walk.
+
 ## 3.5 What the author never does
 
 - It never runs a subset as a step of the loop; a subset only isolates one finding.
@@ -307,6 +326,6 @@ acceptance criteria cover each other both ways. Where an input resolution rule o
 still open, the grill round asks it and records it as a decision, the author copies that decision
 into the criterion or contract, and no rule is invented.
 
-The authoring pass itself is one session: write every block in one response, run `check --all` once,
-fix only the critical findings it names in the owning block, and keep the stage walk as CLI
-bookkeeping rather than a model turn per stage.
+The authoring pass itself is one session: fill the scaffolded block file once, run `check --all`
+once, fix only the critical findings it names in the owning block, then record the clean round and
+the stage bookkeeping with one `finalize` call and stop.

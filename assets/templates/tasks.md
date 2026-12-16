@@ -2,7 +2,7 @@ Mode: stabilize
 
 # Tasks: {{name}}
 
-A task is one worker's unit of work and proof. `[M]` marks manual work; `Modifies:` names an `Outputs:` path the task changes; `_Tests:` is required only under `evidence: required`.
+A task is one worker's unit of work and proof. `[M]` marks manual work; `Modifies:` names an `Outputs:` path the task changes; `_Tests:` is required only under `evidence: required`. Tests belong in the implementation task: a small coherent feature (at most five files across two modules) is one task whose `Files:` and `Outputs:` list both the app files and the test files, with `_Tests: yes`; add a separate test-only task only when the tests cover an independently delivered behaviour.
 
 - [ ] 1. Write the example module
   - Files: `src/example.js`, `test/example.test.js`
