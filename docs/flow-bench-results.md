@@ -19,10 +19,17 @@ recorded baseline numbers above.
 
 | cell | outcome | wall_min | exec_min | glue_min | exec_tokens | glue_tokens | tests | blind | thresholds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| flow-feature | blocked (exit 1) at `task-check`: 0/4 tasks done, 1 partial commit `d1c86dd` | 18.87 | 0.83 | 18.04 | 79810 | 601657 | 15 passed (baseline 31) | not met (baseline better: spec 14.5 vs 15, code 7 vs 14) | not met |
-| flow-light | done (exit 0), 1/1 tasks `[x]`, `close` recorded | 5.67 | 1.05 | 4.62 | 64999 | 169061 | 18 passed first pass (baseline 18) | met (flow better: spec 15 vs 14, code 15 vs 14.5) | not met (time and tokens higher than baseline; tests and blind met) |
-| flow-bugfix | done (exit 0), 1/1 tasks `[x]`, `close` recorded | 5.63 | 1.19 | 4.44 | 68676 | 256761 | 17 passed first pass (baseline 17) | not met (spec 14 vs baseline 12; code 14 vs baseline 15) | not met (time and tokens higher; blind code lower) |
-| overall | 2/3 cells done, 1/3 blocked | 30.17 | 3.07 | 27.10 | 213485 | 1027479 | 50 passed vs baseline 66 | not met (baseline better on 2/3 specs and 2/3 code; quality non-regression failed on flow-feature) | not met |
+| flow-feature | not met | 18.87 | 0.83 | 18.04 | 79810 | 601657 | 15 passed (baseline 31) | not met | not met |
+| flow-light | met | 5.67 | 1.05 | 4.62 | 64999 | 169061 | 18 passed first pass (baseline 18) | met | not met |
+| flow-bugfix | met | 5.63 | 1.19 | 4.44 | 68676 | 256761 | 17 passed first pass (baseline 17) | not met | not met |
+| overall | not met | 30.17 | 3.07 | 27.10 | 213485 | 1027479 | 50 passed vs baseline 66 | not met | not met |
+
+### Cell notes
+
+- **flow-feature:** outcome blocked (exit 1) at `task-check` with 0/4 tasks done and 1 partial commit `d1c86dd`, so the cell outcome is `not met`. Blind `not met` (baseline better: spec 14.5 vs 15, code 7 vs 14). Thresholds `not met`.
+- **flow-light:** outcome done (exit 0), 1/1 tasks `[x]`, `close` recorded, so the cell outcome is `met`. Blind `met` (flow better: spec 15 vs 14, code 15 vs 14.5). Thresholds `not met` (time and tokens higher than baseline; tests and blind met).
+- **flow-bugfix:** outcome done (exit 0), 1/1 tasks `[x]`, `close` recorded, so the cell outcome is `met`. Blind `not met` (spec 14 vs baseline 12; code 14 vs baseline 15). Thresholds `not met` (time and tokens higher; blind code lower).
+- **overall:** 2/3 cells done, 1/3 blocked, so the overall outcome is `not met`. Blind `not met` (baseline better on 2/3 specs and 2/3 code; quality non-regression failed on flow-feature). Thresholds `not met`.
 
 ### Threshold verdicts vs the recorded baseline
 
