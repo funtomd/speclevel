@@ -9,6 +9,7 @@ import path from 'node:path';
 
 import { parseBrief } from '../checker/brief.js';
 import { primaryArtifact } from '../checker/discover.js';
+import { closeCheckFindings } from '../checker/index.js';
 import { buildTaskBundle } from '../commands/context.js';
 import { readPlan } from '../commands/next.js';
 import { renderBundle, selectCommands } from '../context.js';
@@ -87,9 +88,30 @@ function checkFacts(result) {
   const summary = report !== null && report.summary !== null && typeof report.summary === 'object'
     ? report.summary
     : {};
+  const findings = [];
+  if (report !== null && Array.isArray(report.checked)) {
+    for (const entry of report.checked) {
+      if (entry !== null && typeof entry === 'object' && Array.isArray(entry.findings)) {
+        for (const finding of entry.findings) {
+          if (finding !== null && typeof finding === 'object') {
+            findings.push(finding);
+          }
+        }
+      }
+    }
+  }
+  if (report !== null && Array.isArray(report.global)) {
+    for (const finding of report.global) {
+      if (finding !== null && typeof finding === 'object') {
+        findings.push(finding);
+      }
+    }
+  }
   return {
     critical: Number.isInteger(summary.critical) ? summary.critical : null,
     warn: Number.isInteger(summary.warn) ? summary.warn : null,
+    findings,
+    criticalFindings: findings.filter((finding) => finding.severity === 'critical'),
   };
 }
 
@@ -961,9 +983,20 @@ export async function runExecutionEngine(options = {}) {
 
   const closeCheckResult = await callCli(['check', slug, '--json']);
   const closeFacts = checkFacts(closeCheckResult);
+  // The close/check predicate is shared with the CLI close verb and the exec engine: at close a
+  // KIND_UNDERSTATED finding is reported as ignored, never blocking, and every other critical
+  // finding blocks with the command's non-zero exit.
+  const { blocking: closeBlocking, ignored: closeIgnored } = closeCheckFindings(closeFacts.criticalFindings);
+  const closeEffectiveCritical = closeFacts.critical === null
+    ? null
+    : Math.max(0, closeFacts.critical - closeIgnored.length);
+  const closeExitExplained = closeCheckResult.exitCode !== 0
+    && closeBlocking.length === 0
+    && closeIgnored.length > 0
+    && closeEffectiveCritical === 0;
   const closeChecks = [
-    { id: 'check-exit-zero', ok: closeCheckResult.exitCode === 0 },
-    { id: 'critical-zero', ok: closeFacts.critical === 0 },
+    { id: 'check-exit-zero', ok: closeCheckResult.exitCode === 0 || closeExitExplained },
+    { id: 'critical-zero', ok: closeEffectiveCritical === 0 && closeBlocking.length === 0 },
     guardsLib.warningsPolicy(closeFacts.warn, warnPolicy),
   ];
   let closeResult = null;

@@ -10,6 +10,7 @@ import path from 'node:path';
 
 import { briefWords, parseBrief } from '../checker/brief.js';
 import { primaryArtifact } from '../checker/discover.js';
+import { closeCheckFindings } from '../checker/index.js';
 import { readPlan } from '../commands/next.js';
 import { selectCommands } from '../context.js';
 import { isValid as isValidEvidenceRecord } from '../evidence.js';
@@ -660,6 +661,69 @@ export async function runExecution(options = {}) {
       return parsed.ok ? parsed.fields : {};
     };
 
+    const primaryFieldsAtResume = readPrimaryFields();
+    const primaryStatusAtResume = typeof primaryFieldsAtResume.status === 'string'
+      ? primaryFieldsAtResume.status.trim()
+      : null;
+    const allTasksClosedAtEntry = tasksAtEntry.order.every((number) => {
+      const item = tasksAtEntry.items.get(number);
+      return item === undefined || item.manual === true || item.marker === 'x';
+    });
+    // Resume idempotency for a failed/blocked close: every task is done, so no task work is rerun.
+    // A specification already transitioned to `done` completes the run without calling a role or
+    // the close verb; a run blocked at the close step after its final review retries only `close`.
+    if (mode === 'resume' && allTasksClosedAtEntry) {
+      if (primaryStatusAtResume === 'done') {
+        logGuard({
+          step: 'close',
+          guard: makeReceipt([{ id: 'close-recorded', ok: true }]),
+          details: { alreadyDone: true },
+        });
+        status = eventsLib.updateStatus(status, {
+          state: 'done', phase: 'done', finishedAt: now(), reason: null, role: null, task: null,
+          timingsMs: { total: Date.now() - startedMs },
+        }, now());
+        log.append({ event: 'exec_finished', outcome: 'done' });
+        status.lastEvent = 'exec_finished';
+        writeStatusNow();
+        return {
+          outcome: 'done', state: 'done', idempotent: true, status, events: log.events,
+          ...(status.finalReview !== null && typeof status.finalReview === 'object'
+            ? { finalReview: status.finalReview }
+            : {}),
+        };
+      }
+      const priorReason = typeof previous?.reason === 'string' ? previous.reason : '';
+      if (previous?.state === 'blocked' && priorReason.startsWith('close:')) {
+        const closeResult = await callCli(['close', slug]);
+        const fieldsAfterRetry = readPrimaryFields();
+        const retryStatus = typeof fieldsAfterRetry.status === 'string' ? fieldsAfterRetry.status : null;
+        const retryChecks = [{ id: 'close-recorded', ok: closeResult.exitCode === 0 && retryStatus === 'done' }];
+        const retryGuard = logGuard({
+          step: 'close', guard: makeReceipt(retryChecks),
+          details: { exit: closeResult.exitCode, status: retryStatus ?? undefined },
+        });
+        if (!retryGuard.ok) {
+          return await block('close:close-recorded', 'final-review');
+        }
+        const finalReview = status.finalReview !== null && typeof status.finalReview === 'object'
+          ? status.finalReview
+          : null;
+        status = eventsLib.updateStatus(status, {
+          state: 'done', phase: 'done', finishedAt: now(), reason: null, role: null, task: null,
+          ...(finalReview !== null ? { finalReview } : {}),
+          timingsMs: { total: Date.now() - startedMs },
+        }, now());
+        log.append({ event: 'exec_finished', outcome: 'done' });
+        status.lastEvent = 'exec_finished';
+        writeStatusNow();
+        return {
+          outcome: 'done', state: 'done', idempotent: true, status, events: log.events,
+          ...(finalReview !== null ? { finalReview } : {}),
+        };
+      }
+    }
+
     // Entry refusal for claimed tasks not owned by this run (explicit reopen releases them first).
     const reopenList = Array.isArray(opts.reopen) ? opts.reopen.map(String) : [];
     for (const number of tasksAtEntry.order) {
@@ -929,11 +993,11 @@ export async function runExecution(options = {}) {
 
       const checkResult = await callCli(['check', slug, '--json']);
       const facts = checkReport(checkResult);
-      // Closing check: KIND_UNDERSTATED is a lane declaration property checked at preflight
-      // (planned scope) and at authoring; a light spec that passed preflight must not newly
-      // block closing on a trigger the implementation evidence introduced.
-      const ignoredKind = facts.criticalFindings.filter((finding) => finding.code === 'KIND_UNDERSTATED');
-      const blockingCritical = facts.criticalFindings.filter((finding) => finding.code !== 'KIND_UNDERSTATED');
+      // Closing check shares the close/check predicate with the CLI `close` verb:
+      // KIND_UNDERSTATED is a lane declaration property checked at preflight and authoring; a
+      // light spec that passed preflight must not newly block closing on a trigger the
+      // implementation evidence introduced. The ignored finding stays recorded in the guard.
+      const { blocking: blockingCritical, ignored: ignoredKind } = closeCheckFindings(facts.criticalFindings);
       const ignoredCount = facts.hasFindings ? ignoredKind.length : 0;
       const effectiveCritical = facts.hasFindings
         ? blockingCritical.length

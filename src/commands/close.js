@@ -417,7 +417,10 @@ export async function run(name, argv, globals = {}) {
   // commission a review of a specification that still has open tasks (contracts/lifecycle.md).
   assertEveryTaskClosed(specName, tasks);
   assertEveryEvidence(spec.absolute, specName, tasks);
-  assertCheckIsGreen({ rootDir, specsDir, spec, slug: specName, command: 'close', code: 'E_CLOSE_CHECK', phase: 'close' });
+  const checkResult = assertCheckIsGreen({
+    rootDir, specsDir, spec, slug: specName, command: 'close', code: 'E_CLOSE_CHECK', phase: 'close',
+  });
+  const ignored = Array.isArray(checkResult?.ignored) ? checkResult.ignored : [];
 
   const reviewFile = path.join(spec.absolute, REVIEW_FILE);
   const reviewText = existsSync(reviewFile) ? readText(reviewFile) : '';
@@ -522,6 +525,16 @@ export async function run(name, argv, globals = {}) {
       from: result.from,
       to: result.to,
       checks: checksFor(selfReviewReason),
+      ...(ignored.length > 0
+        ? {
+          ignored: ignored.map((finding) => ({
+            code: finding.code,
+            file: finding.file,
+            line: finding.line ?? null,
+            message: finding.message,
+          })),
+        }
+        : {}),
     })}\n`);
     return EXIT_OK;
   }
@@ -530,6 +543,12 @@ export async function run(name, argv, globals = {}) {
   out(`${specName}: ${result.from} -> ${result.to}\n`);
   for (let index = 0; index < checks.length; index += 1) {
     out(`check ${index + 1}/5: ${checks[index]}\n`);
+  }
+  for (const finding of ignored) {
+    const where = finding.line === null || finding.line === undefined
+      ? String(finding.file)
+      : `${finding.file}:${finding.line}`;
+    out(`ignored: ${where} ${finding.code}: ${finding.message} (non-blocking at close)\n`);
   }
   return EXIT_OK;
 }

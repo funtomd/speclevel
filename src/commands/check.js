@@ -17,7 +17,7 @@ import { CliError, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { readConfig, resolveSpecsDir } from '../config.js';
 import { clarifyScope } from '../clarify-scope.js';
 import { substitute, templateText } from '../templates.js';
-import { artifactForPath, checkTree, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
+import { artifactForPath, checkTree, closeCheckFindings, specDirForFile, specLane, SUBSET_ARTIFACTS } from '../checker/index.js';
 import { artifactOfStage, stageState, stagesOf } from '../stages.js';
 import { discoverSpecs, isSpecDir, primaryArtifact, readSpecFiles } from '../checker/discover.js';
 import { setFields } from '../frontmatter.js';
@@ -469,10 +469,14 @@ function globalOfSpec(globals, relative) {
 }
 
 /**
- * The specification's own mechanical check, refused as `code` when it reports a critical finding.
- * The project data is read here when the caller passes none, so a tree without `.speclevel/`
- * resolves a lane that falls back to `heavy` exactly as `check` does — every caller is correct by
- * construction rather than by remembering to pass the data.
+ * The specification's own mechanical check, refused as `code` when it reports a blocking critical
+ * finding. The project data is read here when the caller passes none, so a tree without
+ * `.speclevel/` resolves a lane that falls back to `heavy` exactly as `check` does — every caller
+ * is correct by construction rather than by remembering to pass the data.
+ *
+ * The close phase uses the shared close/check predicate (`closeCheckFindings`): an ignored
+ * KIND_UNDERSTATED finding is returned to the caller for its output and never blocks the close.
+ * Returns `{ ignored }`, the non-blocking critical findings of the close phase (empty elsewhere).
  */
 export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, code, data, phase }) {
   const { report } = checkTree({
@@ -489,11 +493,17 @@ export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, cod
   // stay on a project-scoped run (`check specs`), except those about this specification's own files.
   report.global = globalOfSpec(report.global, spec.relative);
   summarize(report);
-  if (!(report.summary.critical > 0)) {
-    return;
+  const findings = [
+    ...report.checked.flatMap((entry) => entry.findings),
+    ...report.global,
+  ];
+  const split = phase === 'close'
+    ? closeCheckFindings(findings)
+    : { blocking: findings.filter((finding) => finding.severity === 'critical'), ignored: [] };
+  if (split.blocking.length === 0) {
+    return { ignored: split.ignored };
   }
-  const first = [...report.checked.flatMap((entry) => entry.findings), ...report.global]
-    .find((finding) => finding.severity === 'critical');
+  const first = split.blocking[0];
   const where = first.line === null || first.line === undefined
     ? String(first.file)
     : `${first.file}:${first.line}`;

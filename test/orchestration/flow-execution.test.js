@@ -1156,3 +1156,75 @@ test('close boundary: status done is recorded by close, guard precedes spec_clos
     assert.equal(readFileSync(path.join(spec.specDir, 'intent.md'), 'utf8').includes('status: done'), true);
   });
 });
+
+test('close boundary: KIND_UNDERSTATED only is ignored through the shared predicate; a real critical still blocks', async () => {
+  await withSpec({ tasks: DONE_TASK }, async (spec) => {
+    const baseCli = makeCli(spec.specDir);
+    const checkWith = (findings) => async (args) => {
+      if (args[0] === 'check') {
+        const critical = findings.filter((finding) => finding.severity === 'critical').length;
+        return {
+          exitCode: critical > 0 ? 1 : 0,
+          stdout: '',
+          stderr: '',
+          json: {
+            event: 'report',
+            report: {
+              summary: { specs: 1, critical, warn: 0, info: 0 },
+              checked: [{ spec: `specs/${SLUG}`, findings }],
+            },
+          },
+        };
+      }
+      return baseCli(args);
+    };
+    const ignoredCli = checkWith([{
+      code: 'KIND_UNDERSTATED', severity: 'critical', file: 'brief.md', line: null,
+      message: 'light declared while triggers fired: breadth',
+    }]);
+    const { result } = await runEngine(spec, {
+      cli: ignoredCli, runRole: makeRunRole([]), runCommand: makeRunCommand([]),
+    });
+    assert.equal(result.outcome, 'done');
+    const closeGuards = guardEvents(readEvents(spec.root), 'close');
+    assert.equal(closeGuards.length, 1);
+    assert.equal(closeGuards[0].ok, true);
+    assert.equal(checkOf(closeGuards[0], 'check-exit-zero').ok, true);
+    assert.equal(checkOf(closeGuards[0], 'critical-zero').ok, true);
+    assert.equal(checkOf(closeGuards[0], 'close-recorded').ok, true);
+    assert.equal(baseCli.calls.some((args) => args[0] === 'close'), true);
+  });
+
+  await withSpec({ tasks: DONE_TASK }, async (spec) => {
+    const baseCli = makeCli(spec.specDir);
+    const blockingCli = async (args) => {
+      if (args[0] === 'check') {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: '',
+          json: {
+            event: 'report',
+            report: {
+              summary: { specs: 1, critical: 1, warn: 0, info: 0 },
+              checked: [{
+                spec: `specs/${SLUG}`,
+                findings: [{
+                  code: 'FACT_CITATION_UNRESOLVED', severity: 'critical', file: 'intent.md', line: 4,
+                  message: 'the cited file is missing',
+                }],
+              }],
+            },
+          },
+        };
+      }
+      return baseCli(args);
+    };
+    const { result } = await runEngine(spec, {
+      cli: blockingCli, runRole: makeRunRole([]), runCommand: makeRunCommand([]),
+    });
+    assert.equal(result.outcome, 'blocked');
+    assert.match(result.reason, /^close:check-exit-zero,critical-zero|^close:critical-zero|close:/);
+    assert.equal(baseCli.calls.some((args) => args[0] === 'close'), false);
+  });
+});

@@ -404,6 +404,32 @@ function laneOfArtifacts(discovered) {
  * its own — so the lane in the report can never disagree with the checks a run
  * selected.
  */
+/**
+ * The close/check predicate shared by the `close` verb and both execution engines.
+ *
+ * `KIND_UNDERSTATED` is a lane-declaration property judged while authoring and at preflight/start;
+ * once the work has run, the evidence diff can legitimately widen the paths past the breadth limit.
+ * At close that finding is reported as ignored, never blocking, and every other critical finding
+ * still blocks. Exit 0 on the close command means the transition was recorded, so a run that only
+ * ignored this finding must not turn its exit into a failure.
+ */
+export function closeCheckFindings(findings) {
+  const list = Array.isArray(findings) ? findings : [];
+  const blocking = [];
+  const ignored = [];
+  for (const finding of list) {
+    if (finding === null || typeof finding !== 'object' || finding.severity !== 'critical') {
+      continue;
+    }
+    if (finding.code === 'KIND_UNDERSTATED') {
+      ignored.push(finding);
+    } else {
+      blocking.push(finding);
+    }
+  }
+  return { blocking, ignored };
+}
+
 export function specLane({ dir = '', files = null, tree = null } = {}) {
   const port = tree === undefined || tree === null ? NULL_TREE : tree;
   const discovered = files !== null && typeof files === 'object'
