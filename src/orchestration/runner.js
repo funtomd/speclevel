@@ -5,7 +5,7 @@
 // judges one result JSON. `src/commands/run.js` owns the loop, the events and the state moves.
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -47,19 +47,134 @@ function killTree(child) {
   }
 }
 
+const BAD_SHIM_ARG = /[\0\r\n]/;
+
+function isFile(file) {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// Windows env keys are case-insensitive (`Path` vs `PATH`); find the key without caring about case,
+// preferring an exact-case override when a caller built the env by spreading process.env.
+function envLookup(env, name) {
+  if (env === null || env === undefined) {
+    return undefined;
+  }
+  if (Object.hasOwn(env, name)) {
+    return env[name];
+  }
+  const wanted = name.toLowerCase();
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === wanted) {
+      return env[key];
+    }
+  }
+  return undefined;
+}
+
+// Resolve argv[0] to a real file the way cmd.exe would: an explicit path as written plus PATHEXT
+// candidates, or PATH directories for a bare name. Returns null when nothing exists.
+function resolveWindowsExecutable(argv0, env, cwd) {
+  const pathext = envLookup(env, 'PATHEXT') ?? process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD';
+  const extensions = pathext.split(';').filter(Boolean);
+  const candidates = (base) => [base, ...extensions.map((ext) => base + ext)];
+  if (argv0.includes('/') || argv0.includes('\\')) {
+    const full = path.resolve(cwd ?? process.cwd(), argv0);
+    for (const candidate of candidates(full)) {
+      if (isFile(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+  const pathValue = envLookup(env, 'PATH') ?? process.env.PATH ?? '';
+  for (const rawDir of pathValue.split(';')) {
+    const dir = rawDir.replace(/^"+|"+$/g, '');
+    if (dir === '') {
+      continue;
+    }
+    for (const candidate of candidates(path.join(dir, argv0))) {
+      if (isFile(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+// One Windows-quoted token for cmd.exe: wrapped in quotes, embedded quotes doubled, `%` broken out
+// as `"^%"` so cmd never expands a variable, and a backslash run before a quote or the end of the
+// token doubled so the CRT parser does not eat the closing quote. The whole line gets one outer
+// pair of quotes.
+function quoteWindowsToken(token) {
+  let out = '"';
+  for (let index = 0; index < token.length; index += 1) {
+    const char = token[index];
+    if (char === '\\') {
+      let run = 1;
+      while (token[index + run] === '\\') {
+        run += 1;
+      }
+      const next = token[index + run];
+      out += '\\'.repeat(next === '"' || next === undefined ? run * 2 : run);
+      index += run - 1;
+    } else if (char === '"') {
+      out += '""';
+    } else if (char === '%') {
+      out += '"^%"';
+    } else {
+      out += char;
+    }
+  }
+  return `${out}"`;
+}
+
+function windowsShimCommandLine(argv) {
+  return `"${argv.map(quoteWindowsToken).join(' ')}"`;
+}
+
 // Spawn one command directly and wait for it. Returns `{ exitCode, signal, timedOut, spawnError,
 // durationMs, stdout, stderr }`. A spawn failure (no binary) resolves with `spawnError` instead of
-// rejecting, so the caller can record a failed attempt.
-export function runCommand({ argv, cwd, env, timeoutSec }) {
+// rejecting, so the caller can record a failed attempt. With `windowsShim: true` on Windows a
+// resolved `.cmd`/`.bat` runs through `cmd.exe /d /s /c`; everything else stays shell-less.
+export function runCommand({ argv, cwd, env, timeoutSec, windowsShim = false }) {
   return new Promise((resolve) => {
     const started = Date.now();
+    const fail = (spawnError) => ({
+      exitCode: null,
+      signal: null,
+      timedOut: false,
+      spawnError,
+      durationMs: Date.now() - started,
+      stdout: '',
+      stderr: '',
+    });
+    if (windowsShim === true && argv.some((item) => typeof item === 'string' && BAD_SHIM_ARG.test(item))) {
+      resolve(fail('argument contains NUL, CR or LF; refused before spawning through the Windows command shim'));
+      return;
+    }
+    let file = argv[0];
+    let args = argv.slice(1);
+    let verbatim = false;
+    if (windowsShim === true && process.platform === 'win32' && typeof argv[0] === 'string' && argv[0] !== '') {
+      const resolved = resolveWindowsExecutable(argv[0], env, cwd);
+      if (resolved !== null && /\.(cmd|bat)$/i.test(resolved)) {
+        file = 'cmd.exe';
+        args = ['/d', '/s', '/c', windowsShimCommandLine([resolved, ...args])];
+        verbatim = true;
+      }
+    }
     let child;
     try {
-      child = spawn(argv[0], argv.slice(1), {
+      child = spawn(file, args, {
         cwd,
         env,
         shell: false,
         windowsHide: true,
+        windowsVerbatimArguments: verbatim,
         detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
       });

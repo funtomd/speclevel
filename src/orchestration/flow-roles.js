@@ -228,6 +228,7 @@ export async function runRoleTurn(options) {
       cwd: projectRoot,
       env,
       timeoutSec: role?.timeoutSec ?? 1800,
+      windowsShim: true,
     });
 
     const checks = [{ id: 'session-continuity', ok: true, reason: null }];
