@@ -512,6 +512,46 @@ test('attempt cap blocks after flow.maxAttempts failed attempts', (t) => {
   assert.ok(reviewGuards.every((entry) => entry.ok === false));
 });
 
+test('single task base: review round carries the claim commit, not the evidence pre-claim base', (t) => {
+  const okRoot = specRepo(t, { config: buildConfig() });
+  const ok = runFlow(okRoot, ['demo', '--json']);
+  assert.equal(ok.status, 0, `${ok.stdout}\n${ok.stderr}`);
+  const payload = JSON.parse(ok.stdout.trim());
+  const claimed = eventsOfFile(okRoot, payload.events).find((entry) => entry.event === 'task_claimed');
+  const evidence = JSON.parse(read(okRoot, 'specs/demo/evidence/1.json'));
+  assert.equal(payload.outcome, 'done');
+  assert.notEqual(claimed.base, evidence.claimCommit);
+  assert.equal(git(okRoot, ['rev-parse', `${claimed.base}^`]), evidence.claimCommit);
+  assert.ok(read(okRoot, 'specs/demo/review.md').includes(`- base: ${claimed.base}`));
+  const badRoot = specRepo(t, { config: buildConfig({ flow: { maxAttempts: 1, warnings: 'record' }, env: { reviewer: { FLOW_REVIEW_BASE_MODE: 'evidence' } } }) });
+  const bad = runFlow(badRoot, ['demo', '--json']);
+  assert.equal(bad.status, 1, bad.stderr);
+  assert.equal(JSON.parse(bad.stdout.trim()).reason, 'task-review:review-round-appended');
+});
+
+test('reviewer crash retry: a crashed reviewer retries a fresh session then succeeds or blocks', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-review-counter-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const crashEnv = (count, name) => ({ reviewer: { FLOW_REVIEW_CRASH_COUNT: String(count), FLOW_REVIEW_COUNTER: path.join(dir, name) } });
+  const okRoot = specRepo(t, { config: buildConfig({ flow: { maxAttempts: 2, warnings: 'record' }, env: crashEnv(1, 'ok') }) });
+  const ok = runFlow(okRoot, ['demo', '--json']);
+  assert.equal(ok.status, 0, `${ok.stdout}\n${ok.stderr}`);
+  const payload = JSON.parse(ok.stdout.trim());
+  const events = eventsOfFile(okRoot, payload.events);
+  assert.equal(payload.outcome, 'done');
+  assert.equal(events.filter((entry) => entry.event === 'guard' && entry.step === 'task-review').length, 2);
+  assert.deepEqual(events.filter((entry) => entry.event === 'turn_result' && entry.step === 'task-review').map((entry) => [entry.attempt, entry.round, entry.exit]), [[1, 2, 1], [2, 2, 0]]);
+  assert.equal(read(okRoot, 'specs/demo/review.md').match(/^## Round 2\b/gm).length, 1);
+  const badRoot = specRepo(t, { config: buildConfig({ flow: { maxAttempts: 2, warnings: 'record' }, env: crashEnv(5, 'bad') }) });
+  const bad = runFlow(badRoot, ['demo', '--json']);
+  assert.equal(bad.status, 1, bad.stderr);
+  const badPayload = JSON.parse(bad.stdout.trim());
+  const badEvents = eventsOfFile(badRoot, badPayload.events);
+  assert.equal(badPayload.reason, 'task-review:turn-exit');
+  assert.equal(badEvents.filter((entry) => entry.event === 'guard' && entry.step === 'task-review').length, 2);
+  assert.equal(badEvents.filter((entry) => entry.event === 'turn_result' && entry.step === 'task-review').length, 2);
+});
+
 test('claimed task marker refuses with reason claimed-task in a repository initialised by init', (t) => {
   const root = specRepo(t, { config: buildConfig(), init: true }, { marker: '~' });
   assert.match(read(root, '.gitignore'), /# speclevel: start\n[\s\S]*\.speclevel\/runs\/[\s\S]*# speclevel: end/);

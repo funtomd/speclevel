@@ -116,9 +116,9 @@ function makeCli(specDir, options = {}) {
           path.join(specDir, 'evidence', `${task}.json`),
           JSON.stringify({
             task,
-            owner,
+            owner: opts.claim.evidenceOwner ?? owner,
             claimedAt: '2026-12-15T10:00:00.000Z',
-            claimCommit: opts.claim.commit ?? CLAIM,
+            claimCommit: opts.claim.evidenceCommit ?? opts.claim.commit ?? CLAIM,
             doneAt: null,
             files: [],
             commitPaths: [],
@@ -126,11 +126,14 @@ function makeCli(specDir, options = {}) {
           'utf8',
         );
       }
+      const payloadCommit = opts.claim.payloadCommit !== undefined
+        ? opts.claim.payloadCommit
+        : (opts.claim.commit ?? CLAIM);
       return {
         exitCode: 0,
         stdout: '',
         stderr: '',
-        json: { event: 'result', command: 'claim', task, to: '~', owner, commit: opts.claim.commit ?? CLAIM },
+        json: { event: 'result', command: 'claim', task, to: '~', owner, commit: payloadCommit },
       };
     }
     if (verb === 'done') {
@@ -196,24 +199,27 @@ function makeGit(overrides = {}) {
     present: new Set(['src/a.js']),
     ...overrides,
   };
+  const calls = { count: [], diff: [], changed: [], isAncestor: [] };
   return {
     state,
+    calls,
     async head() { return state.head; },
     async resolveRef(ref) {
       return state.refs instanceof Map ? (state.refs.get(ref) ?? null) : (state.refs[ref] ?? null);
     },
-    async changedPaths() {
+    async changedPaths(...args) {
+      calls.changed.push(args);
       return Array.isArray(state.changed) ? state.changed.slice() : state.changed();
     },
     async status() {
       return typeof state.status === 'function' ? state.status() : state.status.slice();
     },
-    async count() { return state.count; },
-    async isAncestor() { return state.ancestor; },
+    async count(...args) { calls.count.push(args); return state.count; },
+    async isAncestor(...args) { calls.isAncestor.push(args); return state.ancestor; },
     async existsAt(commit, file) {
       return state.present instanceof Set ? state.present.has(file) : state.present(file);
     },
-    async diff() { return state.diff; },
+    async diff(...args) { calls.diff.push(args); return state.diff; },
   };
 }
 
@@ -485,6 +491,49 @@ test('claim receipt failure blocks when the evidence record is missing', async (
     assert.equal(runRole.calls.length, 0);
     assert.equal(readEvents(spec.root).some((event) => event.event === 'task_claimed'), false);
   });
+});
+
+test('single task base: task review base uses the claim commit and rejects the evidence pre-claim base', async () => {
+  const claim = { exitCode: 0, evidence: true, commit: COMMIT2, evidenceCommit: OTHER_HEAD };
+  await withSpec({}, async (spec) => {
+    const git = makeGit();
+    const runRole = makeRunRole([workerOk(git), reviewerTurn(spec.specDir, { base: OTHER_HEAD })]);
+    const { result } = await runEngine(spec, { cli: makeCli(spec.specDir, { claim }), runRole, git, runCommand: makeRunCommand([]) });
+    assert.equal(result.reason, 'task-review:review-round-appended');
+  });
+  await withSpec({}, async (spec) => {
+    const git = makeGit();
+    const runCommand = makeRunCommand([]);
+    const runRole = makeRunRole([workerOk(git), reviewerTurn(spec.specDir, { base: COMMIT2 })]);
+    const { result } = await runEngine(spec, { cli: makeCli(spec.specDir, { claim }), runRole, git, runCommand });
+    const claimed = readEvents(spec.root).find((event) => event.event === 'task_claimed');
+    assert.deepEqual(result, { outcome: 'done' });
+    assert.deepEqual([runRole.calls[0].base, runRole.calls[1].base, claimed.base, claimed.claimCommit], [COMMIT2, COMMIT2, COMMIT2, COMMIT2]);
+    assert.equal(runRole.calls[0].promptText.includes(`- Claim base: ${COMMIT2}`), true);
+    assert.equal(runRole.calls[1].promptText.includes(`- Base: ${COMMIT2}`), true);
+    assert.deepEqual(git.calls.count[0], [COMMIT2, COMMIT]);
+    assert.deepEqual(git.calls.diff[0], [COMMIT2, COMMIT]);
+    assert.equal(runCommand.calls.every((call) => call.windowsShim === true), true);
+  });
+});
+
+test('single task base: missing or invalid claim commit and missing or foreign evidence block before any worker turn', async () => {
+  const cases = [
+    ['missing commit', { exitCode: 0, evidence: true, payloadCommit: null }],
+    ['invalid commit', { exitCode: 0, evidence: true, payloadCommit: 'not-a-sha' }],
+    ['unresolvable commit', { exitCode: 0, evidence: true, payloadCommit: OTHER_HEAD }],
+    ['missing evidence', { exitCode: 0, evidence: false }],
+    ['foreign evidence', { exitCode: 0, evidence: true, evidenceOwner: 'flow-foreign' }],
+  ];
+  for (const [name, claim] of cases) {
+    await withSpec({}, async (spec) => {
+      const git = makeGit();
+      const runRole = makeRunRole([]);
+      const { result } = await runEngine(spec, { cli: makeCli(spec.specDir, { claim }), runRole, git, runCommand: makeRunCommand([]) });
+      const claimed = readEvents(spec.root).some((event) => event.event === 'task_claimed');
+      assert.deepEqual([result.reason, runRole.calls.length, claimed], ['claim:claim-recorded', 0, false], name);
+    });
+  }
 });
 
 test('worker receipt: a commit outside the declared write set fails write-set-subset', async () => {
@@ -783,6 +832,35 @@ test('task review rejected then worker resume then approved', async () => {
     assert.equal(reviews[1].round, 2);
     assert.ok(events.some((event) => event.event === 'task_done'));
     assert.ok(events.some((event) => event.event === 'spec_closed'));
+  });
+});
+
+test('reviewer crash retry: a crashed reviewer turn retries a fresh session for the same round then approves', async () => {
+  const crash = { ok: false, checks: [{ id: 'session-continuity', ok: true, reason: null }, { id: 'turn-exit', ok: false, reason: 'role command exited 1' }], exit: 1, timedOut: false, durationMs: 3, session: null, result: null, stdout: '', stderr: 'crash' };
+  const config = makeConfig({ flow: { maxAttempts: 2, warnings: 'record' } });
+  await withSpec({}, async (spec) => {
+    const git = makeGit();
+    const runRole = makeRunRole([workerOk(git), crash, reviewerTurn(spec.specDir)]);
+    const { result } = await runEngine(spec, { cli: makeCli(spec.specDir), runRole, git, runCommand: makeRunCommand([]), config });
+    const events = readEvents(spec.root);
+    const reviews = guardEvents(events, 'task-review');
+    const turns = events.filter((event) => event.event === 'turn_result' && event.step === 'task-review');
+    assert.deepEqual(result, { outcome: 'done' });
+    assert.deepEqual([runRole.calls[1].roleName, runRole.calls[1].resume, runRole.calls[1].session, runRole.calls[1].attempt], ['reviewer', false, undefined, 1]);
+    assert.equal(runRole.calls[1].promptText, runRole.calls[2].promptText);
+    assert.deepEqual([reviews.length, reviews[0].ok, reviews[1].ok], [2, false, true]);
+    assert.deepEqual(turns.map((event) => [event.attempt, event.round, event.exit]), [[1, 1, 1], [2, 1, 0]]);
+  });
+  await withSpec({}, async (spec) => {
+    const git = makeGit();
+    const runRole = makeRunRole([workerOk(git), crash, crash]);
+    const { result } = await runEngine(spec, { cli: makeCli(spec.specDir), runRole, git, runCommand: makeRunCommand([]), config });
+    const events = readEvents(spec.root);
+    assert.equal(result.reason, 'task-review:turn-exit');
+    assert.equal(runRole.calls.length, 3);
+    assert.equal(runRole.calls[2].resume, false);
+    assert.equal(guardEvents(events, 'task-review').length, 2);
+    assert.equal(events.filter((event) => event.event === 'turn_result' && event.step === 'task-review').length, 2);
   });
 });
 
