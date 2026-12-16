@@ -7,7 +7,7 @@ MCP wrapper over the same CLI: every guard and preflight stays in the core CLI.
 ## CLI subcommands
 
 ```text
-speclevel exec start <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>]
+speclevel exec start <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>] [--worker-session <id>]
 speclevel exec status <spec>
 speclevel exec resume <spec> [--run-id <id>] [--reopen <n>[,<n>...]] [--scope ...]
 speclevel exec cancel <spec> [--run-id <id>]
@@ -23,6 +23,16 @@ speclevel exec context <spec> [--task <n>] [--stage <name>] [--file <rel>] [--se
 - **Reopen**: `--reopen <n>[,<n>...]` returns those done/claimed tasks to open before resuming
   (used to reopen done tasks after a `CHANGES REQUESTED` review).
 - **Cancel**: moves an active run to `cancelled` and releases its lock.
+- **Worker-session handoff** (`start --worker-session <id>`, or `SPECLEVEL_EXEC_SESSION`; the flag
+  wins): the first worker turn resumes that existing session with a small `phase-switch` block
+  plus the incremental task brief — no full specification guide resend — and says explicitly that
+  this is the execution phase, to edit only the task write-set, never edit spec files, implement
+  and test. The returned session id must equal the requested id; a different or missing id, a
+  non-zero exit or a failed resume falls back once to a fresh worker with the full init guide and
+  logs `handoff: fallback` (event `handoff`, reason `handoff-fallback`), and the status records
+  `handoff: {source, requestedSession, outcome, session, reason}`. A new session id is never
+  accepted as the handoff itself. Spec or graph changes mid-run reset the session to a fresh init
+  guide exactly as for a normal shared session.
 - **Fix-tasks**: turns the durable `findings.json` of a `CHANGES REQUESTED` review into proposed
   task blocks written to `.speclevel/exec/<spec>/fix-tasks-<runId>.md`; it does not edit `tasks.md`.
 - **Context** (read-only): fetches the spec artifact index (`--index`, or bare) or one task
@@ -46,12 +56,35 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
 
 - **Run log**: `.speclevel/runs/<runId>.jsonl`, append-only, one JSON object per line, each
   carrying `schemaVersion: 1` and a timestamp. Events: `exec_started`, `context_packet`,
-  `turn_started`, `turn_result`, `validation_failed`, `guard`, `task_done`, `wave_finished`,
-  `final_review_started`, `final_review_recorded`, `exec_paused`, `exec_finished`, `refused`,
-  `status_updated`.
+  `turn_started`, `turn_result`, `worker_session`, `handoff`, `phase_timing`, `session_reset`,
+  `validation_failed`, `guard`, `task_done`, `wave_finished`, `final_review_started`,
+  `final_review_recorded`, `exec_paused`, `exec_finished`, `refused`, `status_updated`.
 - **Status JSON**: `.speclevel/exec/<spec>/status.json`, written atomically (temp + rename),
   `schemaVersion: 1`, with `spec`, `runId`, `scope`, `state`, `phase`, `wave`, `task`, `role`,
-  timings, guard receipts, graph metadata, sizes, `finalReview`, `reason`, `lastEvent`.
+  timings, guard receipts, graph metadata, sizes, `finalReview`, `reason`, `lastEvent`, and
+  `verifyCache`/`handoff` when present.
+- **Phase timing**: status carries `timingsMs.total` and `timingsMs.byPhase` elapsed milliseconds
+  for `preflight`, `baseline`, `graph`, `claim`, `taskTurns` (worker role turns), `guards`
+  (base/after verify, test-integrity, task-done), `review` (focused/final reviewer turns),
+  `closing` (closing verify/check and packet) and `close` (the close verb). Each phase also emits a
+  `phase_timing` event with `{phase, durationMs}`; prompts and result contracts are unchanged.
+- **Scan speed**: baseline test-integrity and planned-graph scans prefer `git ls-files` tracked
+  files (with a directory-walk fallback when git is unavailable or the project is not its own
+  repository root); the fallback ignores generated caches (`.angular`, `.vite`, `.turbo`, `.next`,
+  `.nuxt`, `.svelte-kit`, `.parcel-cache`, `.output`, etc.) while tracked source under similar
+  names stays visible.
+- **Closing verify cache and concurrency**: the last task's after-verify receipt is cached by
+  command argv + cwd + HEAD + status/tree hash (status `verifyCache`, receipt fields in the
+  `after-verify` guard event). Closing verify reuses that exact receipt without rerunning; a
+  different command, HEAD or tree hash reruns and caches the closing receipt. On a frozen immutable
+  HEAD the closing verify/check and the final review run concurrently — both must finish before
+  `close`, and closing requires green checks/verify plus an `APPROVED` read-only review whose
+  packet was built from the frozen SHA.
+- **Final review packet trim**: the full specification guide appears once and the unified diff is
+  kept with full new files; full changed-file contents are dropped when the diff reconstructs that
+  file completely (added files and whole-file hunks) and kept only for files the diff does not
+  cover or when the diff is truncated. Test summary counts/exits, criteria checklist and guard
+  receipts stay in the packet.
 - Worker and focused-reviewer prompts receive a **minimal task brief** built by script (task
   block, referenced criteria, relevant contracts, architecture pieces touching the write set,
   grill/review notes, verify command, planned edit graph, artifact index and on-demand `context`
@@ -88,11 +121,14 @@ fallbacks are `SPECLEVEL_<ROLE>_MODEL`, `SPECLEVEL_<ROLE>_AGENT`, `SPECLEVEL_ROL
 (`reviewer`, `focused-reviewer`, `final-reviewer`) default to the no-tool `speclevel-reviewer`
 agent; every other role defaults to the restricted `speclevel-worker` agent.
 
-The built-in adapter is the documented default role command for `speclevel exec` worker and
+The built-in adapter is the documented lean default role command for `speclevel exec` worker and
 reviewer roles (and can be used for every `speclevel flow` role, including the `author` role where
 flow uses role commands), because it launches OpenCode with a sanitized environment, `--standalone`
-and the minimal config above. Use it as the role command and resume command in
-`.speclevel/orchestration.json` (give the path to the installed package's asset, for example
+and the minimal config above (restricted `speclevel-worker` agent, no skills/web/subagents, and the
+no-tool `speclevel-reviewer`). It resumes an existing OpenCode session through `--session` /
+`SPECLEVEL_SESSION`, which is what a `--worker-session` handoff uses. Use it as the role command
+and resume command in `.speclevel/orchestration.json` (give the path to the installed package's
+asset, for example
 `node_modules/speclevel/assets/adapters/opencode-exec.mjs`, or the repository's
 `assets/adapters/opencode-exec.mjs` while developing speclevel itself):
 

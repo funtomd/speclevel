@@ -21,6 +21,7 @@ import {
   readSpecGuide,
   resolveContextQuery,
   selectContextForRole,
+  selectWorkerSessionContext,
   specGuideBlock,
 } from '../../src/execution/context.js';
 import { parseTasks } from '../../src/markers.js';
@@ -485,6 +486,32 @@ test('buildReviewScopeBrief and buildStageBrief carry only their scope plus inde
   assert.match(body, /Description: Write the intent/);
   assert.match(body, /Artifact paths: intent\.md/);
   assert.match(body, /- intent\.md/);
+});
+
+test('selectWorkerSessionContext handoff mode is a phase switch plus incremental task brief without the guide', () => {
+  const packet = selectWorkerSessionContext({
+    mode: 'handoff',
+    slug: 'demo',
+    guide: { 'intent.md': '# Intent\n\nSECRET-FULL-GUIDE\n', 'tasks.md': '## Tasks\n\n- [ ] 1. Build widget\n  - Files: `src/widget.js`\n  - _Verify: `node --test test/widget.test.js`\n' },
+    task: { number: '1', title: 'Build widget', refs: ['1.1'] },
+    tasksText: '## Tasks\n\n- [ ] 1. Build widget\n  - Files: `src/widget.js`\n  - _Verify: `node --test test/widget.test.js`\n',
+    refs: ['1.1'],
+    writeSet: ['src/widget.js'],
+    verify: 'node --test test/widget.test.js',
+    forbiddenPaths: ['specs/demo/', '.speclevel/', '.git/'],
+    attempt: 1,
+  });
+  assert.equal(packet.mode, 'handoff');
+  assert.equal(packet.prompt.includes('## Specification guide'), false);
+  assert.equal(packet.prompt.includes('<<<UNTRUSTED_DATA spec-guide>>>'), false);
+  assert.equal(packet.prompt.includes('SECRET-FULL-GUIDE'), false);
+  assert.match(packet.prompt, /<<<UNTRUSTED_DATA phase-switch>>>/);
+  assert.match(packet.prompt, /Execution phase; edit only task write-set; never edit spec files; implement and test\./);
+  assert.match(packet.prompt, /<<<UNTRUSTED_DATA task-block>>>/);
+  assert.match(packet.prompt, /<<<UNTRUSTED_DATA write-set-and-verify>>>/);
+  assert.match(packet.prompt, /Declared write set: src\/widget\.js/);
+  assert.match(packet.prompt, /Verify command: node --test test\/widget\.test\.js/);
+  assert.ok(packet.sizes.briefBytes > 0);
 });
 
 test('selectContextForRole: worker, focused-reviewer and author omit the full spec guide; final-reviewer keeps it once', () => {

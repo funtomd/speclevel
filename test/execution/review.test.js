@@ -269,3 +269,76 @@ test('final review packet is one compact bounded call: a single guide block, bou
   assert.ok(packet.sizes.promptBytes < 120000, `packet bounded: ${packet.sizes.promptBytes}`);
   assert.equal(packet.sizes.reviewPacketBytes, packet.sizes.promptBytes);
 });
+
+test('final review packet drops duplicate full changed-file contents when the complete diff covers them', () => {
+  const guide = {
+    'intent.md': '# Intent\n\nGUIDE-ONCE\n',
+    'tasks.md': '## Tasks\n\n- [x] 1. Add new module\n  - _Requirements: 1.1\n',
+  };
+  const fullDiff = [
+    'diff --git a/src/new.js b/src/new.js',
+    'new file mode 100644',
+    '--- /dev/null',
+    '+++ b/src/new.js',
+    '@@ -0,0 +1,3 @@',
+    '+export const a = 1;',
+    '+export const b = 2;',
+    '+export const c = 3;',
+    '',
+  ].join('\n');
+  const content = 'export const a = 1;\nexport const b = 2;\nexport const c = 3;\n';
+  const complete = buildFinalReviewPacket({
+    specDirAbs: '/does/not/exist',
+    slug: 'demo',
+    systemPrompt: 'SYSTEM-FINAL',
+    guide,
+    graph: { files: { 'src/new.js': { status: 'added', tasks: ['1'], symbols: [] } } },
+    diff: fullDiff,
+    changedPaths: ['src/new.js'],
+    ignorePaths: ['specs/demo', '.speclevel', '.git'],
+    changedFileContents: { 'src/new.js': content },
+    testsAndChecks: { totals: { commands: 1, failed: 0, ran: 3, passed: 3 }, check: { exitCode: 0 } },
+    criteriaChecklist: '- 1.1. Add new module — tasks: 1 (done)',
+    guardResults: { allOk: true, steps: [] },
+  });
+  assert.equal(complete.prompt.split('<<<UNTRUSTED_DATA spec-guide>>>').length - 1, 1, 'full guide still once');
+  assert.match(complete.prompt, /<<<UNTRUSTED_DATA implementation-diff>>>/);
+  assert.match(complete.prompt, /<<<UNTRUSTED_DATA tests-and-checks>>>/);
+  assert.match(complete.prompt, /<<<UNTRUSTED_DATA criteria-checklist>>>/);
+  assert.match(complete.prompt, /<<<UNTRUSTED_DATA guard-results>>>/);
+  assert.equal(complete.prompt.includes('<<<UNTRUSTED_DATA changed-files>>>'), false, 'covered full contents are not repeated');
+  assert.equal(complete.prompt.includes('### src/new.js'), false);
+  assert.equal(complete.prompt.split('export const a = 1;').length - 1, 1, 'changed line appears only in the diff');
+  assert.deepEqual(complete.selected.coveredByDiff, ['src/new.js']);
+  assert.equal(complete.sizes.changedFileBytes, 0);
+  assert.ok(complete.prompt.split('GUIDE-ONCE').length - 1 === 1);
+
+  const partialDiff = [
+    'diff --git a/src/a.js b/src/a.js',
+    '--- a/src/a.js',
+    '+++ b/src/a.js',
+    '@@ -2,1 +2,1 @@',
+    '-export const value = 1;',
+    '+export const value = 2;',
+    '',
+  ].join('\n');
+  const partialContent = 'export const head = 0;\nexport const value = 2;\nexport const tail = 9;\n';
+  const partial = buildFinalReviewPacket({
+    specDirAbs: '/does/not/exist',
+    slug: 'demo',
+    systemPrompt: 'SYSTEM-FINAL',
+    guide,
+    diff: partialDiff,
+    changedPaths: ['src/a.js'],
+    ignorePaths: ['specs/demo', '.speclevel', '.git'],
+    changedFileContents: { 'src/a.js': partialContent },
+    testsAndChecks: { totals: { commands: 1, failed: 0, ran: 1, passed: 1 } },
+    criteriaChecklist: '- 1.1. done',
+    guardResults: { allOk: true, steps: [] },
+  });
+  assert.match(partial.prompt, /<<<UNTRUSTED_DATA changed-files>>>/);
+  assert.match(partial.prompt, /export const head = 0;/);
+  assert.match(partial.prompt, /export const tail = 9;/);
+  assert.deepEqual(partial.selected.coveredByDiff, []);
+  assert.ok(partial.sizes.changedFileBytes > 0);
+});

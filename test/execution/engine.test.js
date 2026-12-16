@@ -460,6 +460,10 @@ test('full-spec run: two tasks, guards, closing, one fresh final review, approve
     assert.equal(status.taskResults.length, 2);
     assert.equal(status.attempts['1'], 1);
     assert.equal(typeof status.timingsMs.total, 'number');
+    for (const phase of ['preflight', 'baseline', 'graph', 'claim', 'taskTurns', 'guards', 'review', 'closing', 'close']) {
+      assert.equal(typeof status.timingsMs.byPhase[phase], 'number', `status timing phase ${phase}`);
+      assert.ok(status.timingsMs.byPhase[phase] >= 0, `status timing phase ${phase} is non-negative`);
+    }
     assert.ok(status.sizes.promptBytes > 0);
     assert.ok(status.guards.length > 0);
     assert.equal(status.graph.planned.taskCount, 2);
@@ -551,6 +555,10 @@ test('full-spec run: two tasks, guards, closing, one fresh final review, approve
     assert.equal(status.finalReview.blockers, 0);
     assert.deepEqual(exitEvents(events).map((event) => event.outcome), ['done']);
     assert.equal(guardEvents(events, 'focused-review').length, 0);
+    const timingPhases = new Set(events.filter((event) => event.event === 'phase_timing').map((event) => event.phase));
+    for (const phase of ['preflight', 'baseline', 'graph', 'claim', 'taskTurns', 'guards', 'review', 'closing', 'close']) {
+      assert.ok(timingPhases.has(phase), `events carry timing for ${phase}`);
+    }
   });
 });
 
@@ -1611,6 +1619,7 @@ test('closing check: KIND_UNDERSTATED from evidence is not newly blocking; a rea
         task: '2', commit: COMMIT2, changed: ['src/b.js'],
         files: { added: ['src/b.js'], changed: [], deleted: [] },
       }),
+      reviewerTurn({ verdict: 'APPROVED' }),
     ]);
     const { result } = await runEngine(spec, {
       cli, git, runRole, runCommand: makeRunCommand([]),
@@ -1777,4 +1786,373 @@ test('resume idempotency: retry after a blocked close reruns only close, never t
     assert.equal(checkOf(guard, 'close-recorded').ok, true);
     assert.equal(readStatus({ projectRoot: spec.root, spec: SLUG }).state, 'done');
   });
+});
+
+const SINGLE_TASK_SAME_VERIFY = [
+  '## Tasks', '',
+  '- [ ] 1. Build first',
+  '  - Files: `src/a.js`',
+  '  - _Verify: `node verify-all.js`',
+  '',
+].join('\n');
+
+const SINGLE_TASK = [
+  '## Tasks', '',
+  '- [ ] 1. Build first',
+  '  - Files: `src/a.js`',
+  '  - _Verify: `node --test test/a.test.js`',
+  '',
+].join('\n');
+
+test('closing verify reuses the last task after-verify receipt when argv, cwd, HEAD and tree match', async () => {
+  await withSpec({ tasks: SINGLE_TASK_SAME_VERIFY }, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runCommand = makeRunCommand([]);
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'] }),
+      reviewerTurn({ verdict: 'APPROVED' }),
+    ]);
+    const { result } = await runEngine(spec, { cli, git, runRole, runCommand });
+    assert.equal(result.outcome, 'done');
+    assert.equal(runCommand.calls.length, 2, 'base verify and after verify only; closing verify is reused');
+    assert.deepEqual(runCommand.calls.map((call) => call.argv), [CLOSING_ARGV, CLOSING_ARGV]);
+    const events = readEvents(spec.root);
+    const closingGuard = guardEvents(events, 'closing-verify')[0];
+    assert.equal(closingGuard.ok, true);
+    assert.equal(closingGuard.reused, true);
+    assert.equal(closingGuard.cached, true);
+    assert.equal(closingGuard.source, 'after-verify');
+    assert.equal(closingGuard.exit, 0);
+    assert.equal(closingGuard.head, COMMIT);
+    assert.equal(typeof closingGuard.cacheKey, 'string');
+    assert.match(closingGuard.outputHash, /^[0-9a-f]{64}$/);
+    assert.equal(checkOf(closingGuard, 'closing-verify-green').ok, true);
+    assert.equal(checkOf(closingGuard, 'output-hash').ok, true);
+    const status = readStatus({ projectRoot: spec.root, spec: SLUG });
+    assert.equal(status.state, 'done');
+    assert.equal(Object.keys(status.verifyCache).length, 1);
+    assert.equal(Object.values(status.verifyCache)[0].source, 'after-verify');
+    const afterGuard = guardEvents(events, 'after-verify')[0];
+    assert.equal(afterGuard.cacheKey, closingGuard.cacheKey);
+    assert.equal(afterGuard.head, COMMIT);
+  });
+});
+
+test('closing verify reruns when the command differs and caches the receipt by command, cwd, HEAD and tree', async () => {
+  await withSpec({}, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runCommand = makeRunCommand([]);
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'] }),
+      workerTurn(git, {
+        task: '2', commit: COMMIT2, changed: ['src/b.js'],
+        files: { added: ['src/b.js'], changed: [], deleted: [] },
+      }),
+      reviewerTurn({ verdict: 'APPROVED' }),
+    ]);
+    const { result } = await runEngine(spec, { cli, git, runRole, runCommand });
+    assert.equal(result.outcome, 'done');
+    assert.equal(runCommand.calls.length, 5, 'two base, two after and one closing verify');
+    assert.deepEqual(runCommand.calls[4].argv, CLOSING_ARGV);
+    const events = readEvents(spec.root);
+    const closingGuard = guardEvents(events, 'closing-verify')[0];
+    assert.equal(closingGuard.reused, false);
+    assert.equal(closingGuard.ok, true);
+    assert.equal(closingGuard.head, COMMIT2);
+    const status = readStatus({ projectRoot: spec.root, spec: SLUG });
+    const entries = Object.values(status.verifyCache);
+    assert.equal(entries.length, 3, 'two after-verify entries and one closing-verify entry');
+    assert.equal(entries.some((entry) => entry.source === 'closing-verify'), true);
+    const cached = entries.find((entry) => entry.source === 'closing-verify');
+    assert.deepEqual(cached.argv, CLOSING_ARGV);
+    assert.equal(cached.head, COMMIT2);
+    assert.equal(typeof cached.treeHash, 'string');
+    assert.equal(typeof cached.cwd, 'string');
+    assert.match(cached.outputHash, /^[0-9a-f]{64}$/);
+  });
+});
+
+test('closing verify reruns when the status tree hash differs even with the same command and HEAD', async () => {
+  await withSpec({ tasks: SINGLE_TASK_SAME_VERIFY }, async (spec) => {
+    const git = makeGit();
+    const baseCli = makeCli(spec.specDir);
+    const cli = async (args) => {
+      const result = await baseCli(args);
+      if (args[0] === 'done') {
+        git.state.status = ['specs/demo/tasks.md'];
+      }
+      return result;
+    };
+    const runCommand = makeRunCommand([]);
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'] }),
+      reviewerTurn({ verdict: 'APPROVED' }),
+    ]);
+    const { result } = await runEngine(spec, { cli, git, runRole, runCommand });
+    assert.equal(result.outcome, 'done');
+    assert.equal(runCommand.calls.length, 3, 'tree hash change invalidates the after-verify receipt');
+    const closingGuard = guardEvents(readEvents(spec.root), 'closing-verify')[0];
+    assert.equal(closingGuard.ok, true);
+    assert.equal(closingGuard.reused, false);
+    const status = readStatus({ projectRoot: spec.root, spec: SLUG });
+    assert.equal(Object.keys(status.verifyCache).length, 2);
+  });
+});
+
+test('closing verify/check and final review run concurrently on frozen HEAD and both finish before close', { timeout: 15000 }, async () => {
+  await withSpec({ tasks: SINGLE_TASK }, async (spec) => {
+    const git = makeGit();
+    let reviewStartedResolve;
+    const reviewStarted = new Promise((resolve) => { reviewStartedResolve = resolve; });
+    const order = [];
+    const runCommand = async (options) => {
+      if (options.argv.join(' ') === CLOSING_ARGV.join(' ')) {
+        order.push('verify-start');
+        await reviewStarted;
+        order.push('verify-done');
+        return { exitCode: 0, stdout: 'closing ok', stderr: '', durationMs: 5 };
+      }
+      return { exitCode: 0, stdout: 'ok', stderr: '', durationMs: 5 };
+    };
+    const baseCli = makeCli(spec.specDir);
+    const cli = async (args) => {
+      if (args[0] === 'close') order.push('close');
+      return baseCli(args);
+    };
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'] }),
+      async () => {
+        order.push('review-start');
+        reviewStartedResolve();
+        await new Promise((resolve) => setImmediate(resolve));
+        order.push('review-done');
+        return reviewerTurn({ verdict: 'APPROVED' })();
+      },
+    ]);
+    const { result } = await runEngine(spec, { cli, git, runRole, runCommand });
+    assert.equal(result.outcome, 'done');
+    assert.ok(order.includes('review-start'));
+    assert.ok(order.includes('verify-start'));
+    assert.ok(order.includes('verify-done'));
+    assert.ok(order.indexOf('verify-start') < order.indexOf('review-done'), 'verify ran while review was still in flight');
+    assert.ok(order.indexOf('review-start') < order.indexOf('verify-done'), 'review started before verify finished');
+    assert.ok(order.indexOf('close') > order.indexOf('review-done'));
+    assert.ok(order.indexOf('close') > order.indexOf('verify-done'));
+    assert.ok(git.calls.diff.some(([base, head]) => base === HEAD0 && head === COMMIT), 'packet diff built from frozen HEAD');
+    const events = readEvents(spec.root);
+    assert.equal(guardEvents(events, 'closing-verify')[0].ok, true);
+    assert.equal(guardEvents(events, 'final-review')[0].ok, true);
+  });
+});
+
+test('closing failure ordering: closing check and verify failures beat a concurrent review verdict and never close', async () => {
+  await withSpec({ tasks: SINGLE_TASK_SAME_VERIFY }, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir, { check: { exitCode: 1, critical: 1, warn: 0 } });
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'] }),
+      reviewerTurn({
+        verdict: 'CHANGES REQUESTED',
+        findings: [{ id: 'F1', severity: 'blocker', file: 'src/a.js', line: 1, message: 'bad', requirement: '1' }],
+      }),
+    ]);
+    const { result } = await runEngine(spec, { cli, git, runRole, runCommand: makeRunCommand([]) });
+    assert.equal(result.outcome, 'blocked');
+    assert.match(result.reason, /^closing-check:/);
+    assert.equal(runRole.calls.length, 2, 'review ran concurrently and finished');
+    assert.equal(cli.calls.some((args) => args[0] === 'close'), false);
+    assert.equal(existsSync(path.join(spec.root, '.speclevel', 'exec', SLUG, 'findings.json')), false);
+  });
+
+  await withSpec({ tasks: SINGLE_TASK }, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runCommand = async (options) => {
+      if (options.argv.join(' ') === CLOSING_ARGV.join(' ')) {
+        return { exitCode: 1, stdout: '', stderr: 'closing red', durationMs: 5 };
+      }
+      return { exitCode: 0, stdout: 'ok', stderr: '', durationMs: 5 };
+    };
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'] }),
+      reviewerTurn({
+        verdict: 'CHANGES REQUESTED',
+        findings: [{ id: 'F1', severity: 'blocker', file: 'src/a.js', line: 1, message: 'bad', requirement: '1' }],
+      }),
+    ]);
+    const { result } = await runEngine(spec, { cli, git, runRole, runCommand });
+    assert.equal(result.outcome, 'blocked');
+    assert.match(result.reason, /^closing-verify:/);
+    assert.equal(runRole.calls.length, 2);
+    assert.equal(cli.calls.some((args) => args[0] === 'check'), false);
+    assert.equal(cli.calls.some((args) => args[0] === 'close'), false);
+    assert.equal(guardEvents(readEvents(spec.root), 'closing-verify')[0].ok, false);
+  });
+});
+
+test('session handoff: same-id resume uses the handoff brief without the guide and records the source', async () => {
+  await withSpec({ tasks: SINGLE_TASK_SAME_VERIFY }, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'], session: 'ses_author' }),
+      reviewerTurn({ verdict: 'APPROVED' }),
+    ]);
+    const { result } = await runEngine(spec, {
+      cli, git, runRole, runCommand: makeRunCommand([]),
+      options: { workerSession: 'ses_author', workerSessionSource: 'cli' },
+    });
+    assert.equal(result.outcome, 'done');
+    assert.equal(runRole.calls[0].roleName, 'worker');
+    assert.equal(runRole.calls[0].resume, true);
+    assert.equal(runRole.calls[0].session, 'ses_author');
+    const handoffPrompt = runRole.calls[0].promptText;
+    assert.equal(handoffPrompt.includes('## Specification guide'), false);
+    assert.equal(handoffPrompt.includes('<<<UNTRUSTED_DATA spec-guide>>>'), false);
+    assert.equal(handoffPrompt.includes('UNRELATED-REQUIREMENT-TEXT'), false);
+    assert.equal(handoffPrompt.includes('UNRELATED-CONTRACT-BODY'), false);
+    assert.match(handoffPrompt, /Execution phase; edit only task write-set; never edit spec files; implement and test\./);
+    assert.match(handoffPrompt, /<<<UNTRUSTED_DATA phase-switch>>>/);
+    assert.match(handoffPrompt, /<<<UNTRUSTED_DATA task-block>>>/);
+    assert.match(handoffPrompt, /Declared write set: src\/a\.js/);
+    assert.match(handoffPrompt, /Verify command: node verify-all\.js/);
+    const events = readEvents(spec.root);
+    const packet = events.find((event) => event.event === 'context_packet' && event.role === 'worker');
+    assert.equal(packet.mode, 'handoff');
+    assert.equal(packet.guideBytes, 0);
+    assert.equal(events.some((event) => event.event === 'handoff' && event.outcome === 'accepted'), true);
+    assert.equal(events.some((event) => event.event === 'session_reset' && event.reason === 'handoff-fallback'), false);
+    const status = readStatus({ projectRoot: spec.root, spec: SLUG });
+    assert.equal(status.handoff.source, 'cli');
+    assert.equal(status.handoff.requestedSession, 'ses_author');
+    assert.equal(status.handoff.outcome, 'accepted');
+    assert.equal(status.handoff.session, 'ses_author');
+    assert.equal(status.worker.session, 'ses_author');
+    assert.equal(guardEvents(events, 'worker')[0].ok, true, 'spec-dir-untouched and other guards still run');
+  });
+});
+
+test('session handoff: a different returned session id falls back once to a fresh init worker', async () => {
+  await withSpec({ tasks: SINGLE_TASK_SAME_VERIFY }, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const wrongSessionTurn = () => ({
+      ok: true,
+      checks: [{ id: 'turn-exit', ok: true, reason: null }],
+      exit: 0,
+      timedOut: false,
+      durationMs: 5,
+      session: 'ses_other',
+      result: {
+        task: '1',
+        commit: COMMIT,
+        status: 'done',
+        summary: 'wrong session',
+        purpose: 'x',
+        files: { added: [], changed: ['src/a.js'], deleted: [] },
+        symbols: [],
+        tests: [{ command: 'node --test test/a.test.js', exit: 0, ran: 1, passed: 1 }],
+        deps: [],
+        refs: { requirements: [], contracts: [] },
+        session: 'ses_other',
+      },
+      stdout: '',
+      stderr: '',
+    });
+    const runRole = makeRunRole([
+      wrongSessionTurn,
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'], session: 'ses_fresh' }),
+      reviewerTurn({ verdict: 'APPROVED' }),
+    ]);
+    const { result } = await runEngine(spec, {
+      cli, git, runRole, runCommand: makeRunCommand([]),
+      options: { workerSession: 'ses_author', workerSessionSource: 'env' },
+    });
+    assert.equal(result.outcome, 'done');
+    assert.equal(runRole.calls.length, 3);
+    assert.equal(runRole.calls[0].resume, true);
+    assert.equal(runRole.calls[0].session, 'ses_author');
+    assert.equal(runRole.calls[0].promptText.includes('## Specification guide'), false);
+    assert.equal(runRole.calls[1].roleName, 'worker');
+    assert.equal(runRole.calls[1].resume, false);
+    assert.equal(runRole.calls[1].session, undefined);
+    const freshPrompt = runRole.calls[1].promptText;
+    assert.equal(freshPrompt.split('<<<UNTRUSTED_DATA spec-guide>>>').length - 1, 1);
+    assert.equal(freshPrompt.includes('<<<UNTRUSTED_DATA phase-switch>>>'), false);
+    assert.match(freshPrompt, /<<<UNTRUSTED_DATA task-block>>>/);
+    const events = readEvents(spec.root);
+    const packetModes = events.filter((event) => event.event === 'context_packet' && event.role === 'worker').map((event) => event.mode);
+    assert.deepEqual(packetModes, ['handoff', 'init']);
+    const handoff = events.find((event) => event.event === 'handoff');
+    assert.equal(handoff.handoff, 'fallback');
+    assert.equal(handoff.outcome, 'fallback');
+    assert.equal(handoff.reason, 'session-id-mismatch');
+    assert.equal(handoff.requestedSession, 'ses_author');
+    assert.equal(handoff.returnedSession, 'ses_other');
+    assert.equal(events.some((event) => event.event === 'session_reset' && event.reason === 'handoff-fallback'), true);
+    const status = readStatus({ projectRoot: spec.root, spec: SLUG });
+    assert.equal(status.handoff.source, 'env');
+    assert.equal(status.handoff.outcome, 'fallback');
+    assert.equal(status.handoff.reason, 'session-id-mismatch');
+    assert.equal(status.worker.session, 'ses_fresh');
+  });
+});
+
+test('session handoff: missing session id and failed resume both fall back once to the fresh init guide', async () => {
+  for (const [label, firstTurn, expectedReason] of [
+    ['missing', () => ({
+      ok: false,
+      checks: [{ id: 'turn-exit', ok: true, reason: null }],
+      exit: 0,
+      timedOut: false,
+      durationMs: 5,
+      session: null,
+      result: {
+        task: '1', commit: COMMIT, status: 'done', summary: 'no session', purpose: 'x',
+        files: { added: [], changed: ['src/a.js'], deleted: [] }, symbols: [],
+        tests: [{ command: 'node --test test/a.test.js', exit: 0, ran: 1, passed: 1 }],
+        deps: [], refs: { requirements: [], contracts: [] },
+      },
+      stdout: '', stderr: '',
+    }), 'session-id-missing'],
+    ['resume-failed', () => ({
+      ok: false,
+      checks: [{ id: 'turn-exit', ok: false, reason: 'resume failed' }],
+      exit: 1,
+      timedOut: false,
+      durationMs: 5,
+      session: 'ses_author',
+      result: null,
+      stdout: '', stderr: 'session not found',
+    }), 'resume-failed'],
+  ]) {
+    await withSpec({ tasks: SINGLE_TASK_SAME_VERIFY }, async (spec) => {
+      const git = makeGit();
+      const cli = makeCli(spec.specDir);
+      const runRole = makeRunRole([
+        firstTurn,
+        workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'], session: 'ses_fresh' }),
+        reviewerTurn({ verdict: 'APPROVED' }),
+      ]);
+      const { result } = await runEngine(spec, {
+        cli, git, runRole, runCommand: makeRunCommand([]),
+        options: { workerSession: 'ses_author' },
+      });
+      assert.equal(result.outcome, 'done', label);
+      assert.equal(runRole.calls.length, 3, label);
+      assert.equal(runRole.calls[0].resume, true, label);
+      assert.equal(runRole.calls[1].resume, false, label);
+      assert.equal(runRole.calls[1].promptText.split('<<<UNTRUSTED_DATA spec-guide>>>').length - 1, 1, label);
+      const events = readEvents(spec.root);
+      const handoff = events.find((event) => event.event === 'handoff');
+      assert.equal(handoff.handoff, 'fallback', label);
+      assert.equal(handoff.reason, expectedReason, label);
+      const status = readStatus({ projectRoot: spec.root, spec: SLUG });
+      assert.equal(status.handoff.outcome, 'fallback', label);
+      assert.equal(status.handoff.reason, expectedReason, label);
+      assert.equal(status.handoff.source, 'cli', label);
+    });
+  }
 });

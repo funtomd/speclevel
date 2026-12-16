@@ -536,14 +536,14 @@
       "verb": "exec",
       "command": "exec",
       "aliases": [],
-      "argument": "subcommand, slug, optional scope, run id, reopen list and context query",
+      "argument": "subcommand, slug, optional scope, run id, reopen list, worker session and context query",
       "preconditions": "the specification exists and the orchestration configuration validates (context is read-only and needs no run); no active exec run unless resuming its run id",
       "artifact": "the versioned status JSON, an append-only exec event log, the changed-files graph, and the final implementation review artifact",
       "skill": null,
       "exit": [0, 1, 2],
-      "usage": "exec <start|status|resume|cancel|fix-tasks|context> <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>] [--reopen <tasks>] [--task <n>] [--stage <name>] [--file <rel>] [--section <heading>] [--index] [--orchestration <path>] [--specs-dir <path>]",
+      "usage": "exec <start|status|resume|cancel|fix-tasks|context> <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>] [--reopen <tasks>] [--worker-session <id>] [--task <n>] [--stage <name>] [--file <rel>] [--section <heading>] [--index] [--orchestration <path>] [--specs-dir <path>]",
       "summary": "Run a specification or part of it autonomously with deterministic guards and one final review; context fetches read-only spec context on demand",
-      "flags": ["--scope", "--run-id", "--reopen", "--task", "--stage", "--file", "--section", "--index", "--orchestration", "--specs-dir"],
+      "flags": ["--scope", "--run-id", "--reopen", "--worker-session", "--task", "--stage", "--file", "--section", "--index", "--orchestration", "--specs-dir"],
       "module": "./commands/exec.js",
       "door": null
     }

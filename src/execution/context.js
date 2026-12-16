@@ -263,6 +263,92 @@ export function filterDiffForReview(diff, options = {}) {
   };
 }
 
+// When the unified diff reconstructs a changed file's complete new content (added files and
+// whole-file hunks), repeating the full file in changed-files only duplicates bytes in the packet.
+function diffSectionForPath(diff, rel) {
+  const target = String(rel ?? '').replace(/\\/g, '/');
+  const sections = String(diff ?? '').split(/(?=^diff --git )/m);
+  for (const section of sections) {
+    const match = /^diff --git a\/(.+?) b\/(.+)$/m.exec(section);
+    if (match !== null && match[2].replace(/\\/g, '/') === target) {
+      return section;
+    }
+  }
+  return null;
+}
+
+export function diffCoversFile(diff, rel, content) {
+  const section = diffSectionForPath(diff, rel);
+  if (section === null) {
+    return false;
+  }
+  if (/^GIT binary patch/m.test(section) || /^Binary files /m.test(section)) {
+    return false;
+  }
+  const lines = section.split(/\r?\n/);
+  const out = [];
+  let sawHunk = false;
+  let newPos = 1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(lines[index]);
+    if (header === null) {
+      continue;
+    }
+    sawHunk = true;
+    const start = Number(header[3]);
+    const newCount = header[4] === undefined ? 1 : Number(header[4]);
+    if (start !== newPos) {
+      return false;
+    }
+    let oldLeft = header[2] === undefined ? 1 : Number(header[2]);
+    let newLeft = newCount;
+    index += 1;
+    for (; index < lines.length; index += 1) {
+      const line = lines[index];
+      if (line.startsWith('@@ ')) {
+        index -= 1;
+        break;
+      }
+      if (line.startsWith('\\')) {
+        continue;
+      }
+      if (line.startsWith(' ')) {
+        if (oldLeft <= 0 || newLeft <= 0) return false;
+        out.push(line.slice(1));
+        oldLeft -= 1;
+        newLeft -= 1;
+      } else if (line.startsWith('+')) {
+        if (newLeft <= 0) return false;
+        out.push(line.slice(1));
+        newLeft -= 1;
+      } else if (line.startsWith('-')) {
+        if (oldLeft <= 0) return false;
+        oldLeft -= 1;
+      } else if (line === '') {
+        if (oldLeft !== 0 || newLeft !== 0) return false;
+        break;
+      } else {
+        return false;
+      }
+    }
+    if (oldLeft !== 0 || newLeft !== 0) {
+      return false;
+    }
+    newPos += newCount;
+  }
+  if (!sawHunk) {
+    return false;
+  }
+  const normalize = (value) => {
+    const split = String(value ?? '').replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+    return split.length === 1 && split[0] === '' ? [] : split;
+  };
+  const reconstructed = normalize(out.join('\n'));
+  const expected = normalize(content);
+  return reconstructed.length === expected.length
+    && reconstructed.every((line, index) => line === expected[index]);
+}
+
 export function renderChangedFileContents(contents, options = {}) {
   const opts = options !== null && typeof options === 'object' ? options : {};
   const maxBytes = Number.isFinite(opts.maxBytes) ? opts.maxBytes : FINAL_REVIEW_LIMITS.contentBytes;
@@ -1345,7 +1431,7 @@ function renderCheckpointSummary(summary) {
 
 export function selectWorkerSessionContext(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
-  const mode = ['init', 'incremental', 'retry'].includes(input.mode) ? input.mode : 'init';
+  const mode = ['init', 'incremental', 'retry', 'handoff'].includes(input.mode) ? input.mode : 'init';
   const guide = input.guide !== null && typeof input.guide === 'object' && !Array.isArray(input.guide) ? input.guide : {};
   const task = input.task !== null && typeof input.task === 'object' ? input.task : {};
   const slug = input.slug ?? null;
@@ -1419,6 +1505,27 @@ export function selectWorkerSessionContext(options = {}) {
   ];
   if (typeof input.feedback === 'string' && input.feedback.trim() !== '') {
     incrementalBlocks.push(blockOf('previous-findings', 'Previous findings', input.feedback.trim()));
+  }
+
+  if (mode === 'handoff') {
+    const phaseBlock = blockOf('phase-switch', 'Execution phase handoff', [
+      'Execution phase; edit only task write-set; never edit spec files; implement and test.',
+      `Task: ${taskNumber ?? '?'} ${task.title ?? ''}`.trim(),
+      `Target files (declared write set): ${writeSet.length > 0 ? writeSet.join(', ') : '(none)'}`,
+      `Verify command: ${verify === '' ? '(none)' : verify}`,
+      `Forbidden paths: ${forbidden.length > 0 ? forbidden.join(', ') : '(none specified)'}`,
+      'This session resumes from authoring: do not re-read the full specification guide; the task block, criteria references, write set and delta below are the increment for this turn.',
+      'Commit the change before reporting one JSON object per the worker result contract; do not self-review, merge or call orca-orch.',
+    ].join('\n'));
+    const handoffBlocks = [phaseBlock, ...incrementalBlocks];
+    const packet = buildContextPacket({
+      role: 'worker', systemPrompt: '', guide: {}, graph: null, extraBlocks: handoffBlocks, slug, omitSystem: true,
+    });
+    return {
+      ...addBriefBytes(packet, handoffBlocks),
+      mode,
+      selected: { role: 'worker', task: taskNumber, mode, refs, writeSet },
+    };
   }
 
   if (mode === 'incremental') {
@@ -1674,17 +1781,42 @@ export function selectContextForRole(options = {}) {
     });
   }
   let contentResult = null;
+  const coveredByDiff = [];
   if (input.changedFileContents !== undefined && input.changedFileContents !== null) {
-    contentResult = renderChangedFileContents(input.changedFileContents, {
-      maxBytes: input.maxContentBytes,
-      perFileBytes: input.maxPerFileBytes,
-      maxFiles: input.maxChangedFiles,
-    });
-    extraBlocks.push({
-      id: 'changed-files',
-      title: 'Changed file contents',
-      body: contentResult.text,
-    });
+    const rawContents = input.changedFileContents !== null
+      && typeof input.changedFileContents === 'object'
+      && !Array.isArray(input.changedFileContents)
+      ? input.changedFileContents
+      : {};
+    const rawPaths = Object.keys(rawContents);
+    const diffText = diffResult !== null && diffResult.truncated !== true && diffResult.text.includes('diff --git ')
+      ? diffResult.text
+      : null;
+    const remaining = {};
+    for (const rel of rawPaths) {
+      if (diffText !== null && diffCoversFile(diffText, rel, rawContents[rel])) {
+        coveredByDiff.push(rel);
+      } else {
+        remaining[rel] = rawContents[rel];
+      }
+    }
+    const remainingPaths = Object.keys(remaining);
+    if (remainingPaths.length > 0 || rawPaths.length === 0) {
+      contentResult = renderChangedFileContents(remainingPaths.length > 0 ? remaining : rawContents, {
+        maxBytes: input.maxContentBytes,
+        perFileBytes: input.maxPerFileBytes,
+        maxFiles: input.maxChangedFiles,
+      });
+      extraBlocks.push({
+        id: 'changed-files',
+        title: 'Changed file contents',
+        body: contentResult.text,
+      });
+    } else {
+      contentResult = {
+        text: '', included: [], omitted: [], truncated: false,
+      };
+    }
   }
   if (input.testsAndChecks !== undefined && input.testsAndChecks !== null) {
     const body = JSON.stringify(input.testsAndChecks, null, 2);
@@ -1745,6 +1877,7 @@ export function selectContextForRole(options = {}) {
       guideBlocks,
       diffBytes: diffResult === null ? 0 : bytesOf(diffResult.text),
       changedFiles: contentResult === null ? [] : contentResult.included,
+      coveredByDiff: coveredByDiff.slice().sort(),
       omitted: {
         diff: diffResult === null ? [] : diffResult.omitted,
         files: contentResult === null ? [] : contentResult.omitted,
