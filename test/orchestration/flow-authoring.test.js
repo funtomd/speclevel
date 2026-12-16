@@ -636,6 +636,24 @@ test('text review: a change inside the specification directory other than review
   assert.equal(guard.checks.find((check) => check.id === 'reviewer-readonly').ok, false);
 });
 
+test('text review: runtime .run files in the specification directory do not fail reviewer-readonly', async (t) => {
+  const fx = harness(t, {
+    lane: 'light',
+    frontmatter: { 'stage-requirements': 'human', status: 'grilled' },
+    config: baseConfig({ flow: { maxAttempts: 1, warnings: 'record' } }),
+    reviewer: (args, fixture) => {
+      writeFileSync(path.join(fixture.specDir, '.run.json'), '{"verb":"check"}', 'utf8');
+      writeFileSync(path.join(fixture.specDir, '.run.jsonl'), '{"verb":"check"}\n', 'utf8');
+      fixture.appendRound({ number: 1 });
+      return fixture.reviewerResult({ reviewer: 'rev-1' });
+    },
+  });
+  const result = await fx.run();
+  assert.notEqual(result.outcome, 'blocked');
+  const guard = fx.events().find((entry) => entry.event === 'guard' && entry.step === 'text-review');
+  assert.equal(guard.checks.find((check) => check.id === 'reviewer-readonly').ok, true);
+});
+
 test('text review: a reviewer result mismatch fails review-result-match', async (t) => {
   const fx = harness(t, {
     lane: 'light',

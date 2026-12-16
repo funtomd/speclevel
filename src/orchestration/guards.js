@@ -185,6 +185,15 @@ export function outputHash(stdout, stderr) {
     .digest('hex');
 }
 
+// The runtime bookkeeping files every run writes at the specification root (`RUN_FILES` in
+// src/history.js). They say what the last run did, never what the specification says, so a snapshot
+// or digest that includes them would see every read-only call as an edit.
+const SPEC_RUNTIME_FILES = new Set(['.run.json', '.run.jsonl']);
+
+export function isSpecRuntimeFile(relPath) {
+  return SPEC_RUNTIME_FILES.has(normalisePath(relPath));
+}
+
 // Accepts a Map, a plain object or an array of [path, content] entries; content is a UTF-8 string
 // or bytes (Buffer, Uint8Array). Returns a plain object sorted by relative path.
 export function specDirDigest(files) {
@@ -203,7 +212,7 @@ export function specDirDigest(files) {
       continue;
     }
     const key = normalisePath(entry[0]);
-    if (key === '') {
+    if (key === '' || isSpecRuntimeFile(key)) {
       continue;
     }
     const hash = createHash('sha256');

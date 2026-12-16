@@ -143,6 +143,19 @@ test('specDirDigest hashes file bytes and changes only when a file changes', () 
   assert.equal(specDirUntouched(before, changed).ok, false);
 });
 
+test('specDirDigest ignores runtime run files at the spec root but still sees spec artifacts', () => {
+  const before = specDirDigest({ 'intent.md': 'one', 'review.md': 'round 1', 'evidence/1.json': '{"task":"1"}' });
+  const runtimeAdded = specDirDigest({
+    'intent.md': 'one', 'review.md': 'round 1', 'evidence/1.json': '{"task":"1"}', '.run.json': '{"verb":"check"}', '.run.jsonl': '{"verb":"check"}\n',
+  });
+  assert.deepEqual(runtimeAdded, before);
+  assert.equal(specDirUntouched(before, runtimeAdded).ok, true);
+
+  assert.equal(specDirUntouched(before, specDirDigest({ 'intent.md': 'changed', 'review.md': 'round 1', 'evidence/1.json': '{"task":"1"}' })).ok, false);
+  assert.equal(specDirUntouched(before, specDirDigest({ 'intent.md': 'one', 'review.md': 'round 2', 'evidence/1.json': '{"task":"1"}' })).ok, false);
+  assert.equal(specDirUntouched(before, specDirDigest({ 'intent.md': 'one', 'review.md': 'round 1', 'evidence/1.json': '{"task":"2"}' })).ok, false);
+});
+
 test('write-set-subset rejects empty changed list and paths outside the declared set', () => {
   assert.equal(writeSetSubset(['src/a.js'], ['src/a.js']).ok, true);
   assert.equal(writeSetSubset(['src/a.js'], ['src/']).ok, true);

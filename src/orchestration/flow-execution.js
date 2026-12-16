@@ -131,7 +131,7 @@ function snapshotSpecDir(guardsLib, specDirAbs) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full, rel);
-      } else if (entry.isFile()) {
+      } else if (entry.isFile() && !guardsLib.isSpecRuntimeFile(rel)) {
         files.set(rel, readFileSync(full));
       }
     }

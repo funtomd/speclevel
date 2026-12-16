@@ -349,7 +349,7 @@ export async function runAuthoringEngine(options = {}) {
         const childAbs = path.join(dir, entry.name);
         if (entry.isDirectory()) {
           walk(childAbs, childRel);
-        } else if (entry.isFile()) {
+        } else if (entry.isFile() && !guards.isSpecRuntimeFile(childRel)) {
           files.push({ rel: childRel, abs: childAbs });
         }
       }

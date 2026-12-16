@@ -952,6 +952,44 @@ test('task review read-only violation blocks reviewer-readonly', async () => {
   });
 });
 
+test('task review: runtime .run files in the spec dir do not fail reviewer-readonly', async () => {
+  await withSpec({}, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([
+      workerOk(git),
+      reviewerTurn(spec.specDir, {
+        onTurn: () => {
+          writeFileSync(path.join(spec.specDir, '.run.json'), '{"verb":"check"}', 'utf8');
+          writeFileSync(path.join(spec.specDir, '.run.jsonl'), '{"verb":"check"}\n', 'utf8');
+        },
+      }),
+    ]);
+    const { result } = await runEngine(spec, { cli, runRole, git, runCommand: makeRunCommand([]) });
+    assert.equal(result.outcome, 'done');
+    const guard = guardEvents(readEvents(spec.root), 'task-review')[0];
+    assert.equal(checkOf(guard, 'reviewer-readonly').ok, true);
+  });
+});
+
+test('task review: a real spec artifact edit during the reviewer turn still fails reviewer-readonly', async () => {
+  await withSpec({}, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([
+      workerOk(git),
+      reviewerTurn(spec.specDir, {
+        onTurn: () => writeFileSync(path.join(spec.specDir, 'architecture.md'), '# edited by reviewer\n', 'utf8'),
+      }),
+    ]);
+    const { result } = await runEngine(spec, { cli, runRole, git, runCommand: makeRunCommand([]) });
+    assert.equal(result.outcome, 'blocked');
+    assert.equal(result.reason, 'task-review:reviewer-readonly');
+    const guard = guardEvents(readEvents(spec.root), 'task-review')[0];
+    assert.equal(checkOf(guard, 'reviewer-readonly').ok, false);
+  });
+});
+
 test('a ledger with a human round before the task round is accepted', async () => {
   const review = [
     '## Round 1 — 2026-12-14 — human:requirements',
