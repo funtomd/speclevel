@@ -129,6 +129,13 @@ const CLOSURE_TABLE = {
   url: new URL('../specs/authoring-closure/contracts/closure.md', import.meta.url),
 };
 
+// The second closure rows, appended after the first closure table: its contract is the newest
+// table the catalogue unions.
+const CLOSURE2_TABLE = {
+  label: 'specs/authoring-closure-2/contracts/closure.md',
+  url: new URL('../specs/authoring-closure-2/contracts/closure.md', import.meta.url),
+};
+
 const LIVE_TABLES = TABLES.map(readTable);
 const LIVE_ASSETS = readTable(ASSET_TABLE);
 const LIVE_SPEC = SPEC_TABLES.map(readTable);
@@ -138,6 +145,7 @@ const LIVE_SEAM = readTable(SEAM_TABLE);
 const LIVE_NORMFORM = readTable(NORMFORM_TABLE);
 const LIVE_WIDTH = readTable(WIDTH_TABLE);
 const LIVE_CLOSURE = readTable(CLOSURE_TABLE);
+const LIVE_CLOSURE2 = readTable(CLOSURE2_TABLE);
 const LIVE_MISSING = [
   ...LIVE_TABLES.map((table) => table.missing),
   LIVE_ASSETS.missing,
@@ -148,6 +156,7 @@ const LIVE_MISSING = [
   LIVE_NORMFORM.missing,
   LIVE_WIDTH.missing,
   LIVE_CLOSURE.missing,
+  LIVE_CLOSURE2.missing,
 ].filter(Boolean);
 
 // The rows of the `## Errors` section that carry a severity, from either table shape -
@@ -223,6 +232,12 @@ test('catalogue matches the union of the contract tables exactly, in order', {
   assert.equal(widthRows.length, 2, "the width contract's Errors table carries the count's two codes");
   const closureRows = severityRows(LIVE_CLOSURE.text);
   assert.equal(closureRows.length, 6, "the closure contract's Errors table carries this unit's six codes");
+  const closure2Rows = severityRows(LIVE_CLOSURE2.text);
+  assert.equal(
+    closure2Rows.length,
+    6,
+    "the second closure contract's Errors table carries this unit's six codes",
+  );
   const rows = [
     ...LIVE_TABLES.flatMap((table) => contractRows(table.text)),
     ...assets,
@@ -233,6 +248,7 @@ test('catalogue matches the union of the contract tables exactly, in order', {
     ...normRows,
     ...widthRows,
     ...closureRows,
+    ...closure2Rows,
   ];
   assert.ok(rows.length > baseRows.length, 'the lane and brief tables added rows');
 
@@ -283,6 +299,27 @@ test('the task-width rows sit last, at the severities their contract states, onc
   const codes = rows.map((row) => row.code);
   assert.equal(new Set(CATALOGUE.map((entry) => entry.code)).size, CATALOGUE.length);
   assert.equal(new Set(codes).size, codes.length, 'no width code appears twice');
+  for (const row of rows) {
+    assert.equal(severityOf(row.code), row.severity);
+  }
+});
+
+test('the authoring-closure-2 rows sit last, at the severities their contract states, once each', {
+  skip: LIVE_CLOSURE2.missing ?? false,
+}, () => {
+  const rows = severityRows(LIVE_CLOSURE2.text);
+  assert.deepEqual(rows, [
+    { code: 'FACT_CITATION_UNSUPPORTED', severity: 'critical' },
+    { code: 'JSON_KEY_SET_MISMATCH', severity: 'critical' },
+    { code: 'INPUT_RESOLUTION_UNSTATED', severity: 'critical' },
+    { code: 'VERB_ROW_UNDERSTATED', severity: 'critical' },
+    { code: 'TASK_UNKNOWN_CRITERION', severity: 'critical' },
+    { code: 'COVERAGE_UNCOVERED_CRITERION', severity: 'critical' },
+  ]);
+  assert.deepEqual(CATALOGUE.slice(-rows.length), rows);
+  const codes = rows.map((row) => row.code);
+  assert.equal(new Set(CATALOGUE.map((entry) => entry.code)).size, CATALOGUE.length);
+  assert.equal(new Set(codes).size, codes.length, 'no second closure code appears twice');
   for (const row of rows) {
     assert.equal(severityOf(row.code), row.severity);
   }

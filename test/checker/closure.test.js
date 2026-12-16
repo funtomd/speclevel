@@ -83,9 +83,11 @@ function lineOf(text, fragment) {
   return index + 1;
 }
 
+const COVERING_TASK = '- [ ] 1. Cover every criterion\n  - Files: `src/a.js`\n  - _Requirements: 1.1, 2.1_\n';
+
 function runClosure(options = {}) {
   const intent = options.intent ?? BASE_INTENT;
-  const tasksText = options.tasks ?? '';
+  const tasksText = options.tasks ?? COVERING_TASK;
   const contracts = options.contracts ?? [];
   const architecture = options.architecture ?? '';
   const grill = options.grill ?? '';
@@ -255,9 +257,12 @@ cases('stale reference: unknown criterion ids and requirements fire in each arti
     assert.ok(findings.every((finding) => finding.severity === 'critical'));
   },
   'tasks names an unknown criterion': () => {
-    const tasks = '- [ ] 1. Do it\n  - Files: `src/a.js`\n  - _Requirements: 1.1, 9.9_\n';
+    const tasks = '- [ ] 1. Do it\n  - Files: `src/a.js`\n  - _Requirements: 1.1, 2.1, 9.9_\n';
     const findings = runClosure({ tasks });
-    assert.deepEqual(pairs(findings), [['STALE_CRITERION_REFERENCE', 'tasks.md', 3]]);
+    assert.deepEqual(pairs(findings), [
+      ['STALE_CRITERION_REFERENCE', 'tasks.md', 3],
+      ['TASK_UNKNOWN_CRITERION', 'tasks.md', 3],
+    ]);
   },
   'a contract file names an unknown criterion': () => {
     const contracts = [{ file: 'contracts/demo.md', text: '# Contract: demo\n\nSee criterion 2.7.\n' }];
@@ -302,9 +307,9 @@ export function parseThing(input) {
 ## Errors
 `,
     };
-    const ownedTasks = '- [ ] 1. Build the parser\n  - Files: `src/parser.js`\n  - Calls `parseThing(input)`.\n';
+    const ownedTasks = '- [ ] 1. Build the parser\n  - Files: `src/parser.js`\n  - Calls `parseThing(input)`.\n  - _Requirements: 1.1, 2.1_\n';
     assert.deepEqual(runClosure({ tasks: ownedTasks, contracts: [contract] }), []);
-    const unownedTasks = '- [ ] 1. Build another thing\n  - Files: `src/other-task.js`\n';
+    const unownedTasks = '- [ ] 1. Build another thing\n  - Files: `src/other-task.js`\n  - _Requirements: 1.1, 2.1_\n';
     const findings = runClosure({ tasks: unownedTasks, contracts: [contract] });
     assert.deepEqual(pairs(findings), [['CONTRACT_SYMBOL_UNOWNED', 'contracts/demo.md', 6]]);
     assert.equal(findings[0].severity, 'critical');
@@ -329,7 +334,10 @@ export function parseThing(input) {
 ## Errors
 `,
     };
-    assert.deepEqual(runClosure({ tasks: '- [ ] 1. Something else\n', contracts: [contract] }), []);
+    assert.deepEqual(runClosure({
+      tasks: '- [ ] 1. Something else\n  - Files: `src/a.js`\n  - _Requirements: 1.1, 2.1_\n',
+      contracts: [contract],
+    }), []);
   },
   'one requirement promising no file write beside a log statement is a conflict': () => {
     const intent = `${BASE_INTENT}
@@ -350,13 +358,13 @@ A status writes no file.
     assert.deepEqual(runClosure({ intent: clean }), []);
   },
   'a clean register and clean artifacts produce no finding': () => {
-    const tasks = '- [ ] 1. First task\n  - Files: `src/a.js`\n  - _Requirements: 1.1_\n';
+    const tasks = '- [ ] 1. First task\n  - Files: `src/a.js`\n  - _Requirements: 1.1, 2.1_\n';
     assert.deepEqual(runClosure({ tasks, grill: GRILL }), []);
   },
 });
 
-cases('finding codes: the six closure codes keep their contract severities and the module is pure', {
-  'the six codes carry the contract severities': () => {
+cases('finding codes: the closure codes keep their contract severities and the module is pure', {
+  'the closure codes carry the contract severities': () => {
     const expected = {
       FACT_CITATION_UNRESOLVED: 'critical',
       CLOSED_SET_BINDING_MISMATCH: 'critical',
@@ -364,6 +372,12 @@ cases('finding codes: the six closure codes keep their contract severities and t
       STALE_CRITERION_REFERENCE: 'critical',
       CONTRACT_SYMBOL_UNOWNED: 'critical',
       NOOP_SIDE_EFFECT_CONFLICT: 'critical',
+      FACT_CITATION_UNSUPPORTED: 'critical',
+      JSON_KEY_SET_MISMATCH: 'critical',
+      INPUT_RESOLUTION_UNSTATED: 'critical',
+      VERB_ROW_UNDERSTATED: 'critical',
+      TASK_UNKNOWN_CRITERION: 'critical',
+      COVERAGE_UNCOVERED_CRITERION: 'critical',
     };
     for (const [code, severity] of Object.entries(expected)) {
       assert.equal(severityOf(code), severity);
@@ -377,6 +391,293 @@ cases('finding codes: the six closure codes keep their contract severities and t
     assert.equal(/node:fs|child_process|from\s+['"]fs['"]|from\s+['"]process['"]/.test(source), false);
     assert.equal(/\bprocess\./.test(source), false);
     assert.equal(/\bconsole\b/.test(source), false);
+  },
+});
+
+cases('fact citation support: every named token and phrase must appear on the cited line', {
+  'supported tokens and phrases stay silent and each missing one reports at the row line': () => {
+    const intent = factsIntent([
+      '| `one` and "const one" appear here | `src/a.js:1` |',
+      '| `two` and `absent` name line two | `src/a.js:2` |',
+      '| `alpha` and `beta` are both missing | `src/a.js:1` |',
+      '| says "not on the line" | `src/a.js:1` |',
+      '| a plain fact names no token | `src/a.js:1` |',
+      '| `one` is named but the file is missing | `src/missing.js:1` |',
+    ]);
+    const findings = checkFacts({ text: intent, tree: memoryTree() });
+    assert.deepEqual(pairs(findings), [
+      ['FACT_CITATION_UNSUPPORTED', 'intent.md', 8],
+      ['FACT_CITATION_UNSUPPORTED', 'intent.md', 9],
+      ['FACT_CITATION_UNSUPPORTED', 'intent.md', 9],
+      ['FACT_CITATION_UNSUPPORTED', 'intent.md', 10],
+      ['FACT_CITATION_UNRESOLVED', 'intent.md', 12],
+    ]);
+    assert.ok(findings.slice(0, 4).every((finding) => finding.severity === 'critical'));
+    assert.match(findings[0].message, /`absent`/);
+  },
+});
+
+const BOUND_OBJECT_FILES = {
+  'src/row.js': "export const ROW = { owner: 'a', status: 1, level: 2 };\n",
+  'src/frozen-row.js': "export const FROZEN = Object.freeze({ id: 'x', kind: 'y' });\n",
+  'src/row-maker.js': "export function makeRow(input) {\n  return { id: input.id, name: 'x' };\n}\n",
+  'src/arrow-row.js': "export const makeArrow = (input) => {\n  return { id: input.id, title: 't' };\n};\n",
+  'src/var-maker.js': "export function makeVar() {\n  const out = { id: 1 };\n  return out;\n}\n",
+  'src/spread-row.js': 'export const SPREAD = { ...base, id: 1 };\n',
+};
+
+cases('key set binding: object literals compare their top-level keys and non-literals warn', {
+  'a bare object, a frozen object and function-returned objects match': () => {
+    const intent = `${BASE_INTENT}
+## Closed Sets
+
+The row keys are \`owner\`, \`status\` and \`level\` (bound: src/row.js::ROW).
+
+The frozen keys are \`id\` and \`kind\` (bound: src/frozen-row.js::FROZEN).
+
+The returned keys are \`id\` and \`name\` (bound: src/row-maker.js::makeRow).
+
+The arrow keys are \`id\` and \`title\` (bound: src/arrow-row.js::makeArrow).
+`;
+    assert.deepEqual(runClosure({ intent, treeFiles: BOUND_OBJECT_FILES }), []);
+  },
+  'an omitted key or an extra key is a JSON_KEY_SET_MISMATCH at the paragraph line': () => {
+    const intent = `${BASE_INTENT}
+## Closed Sets
+
+The row keys are \`owner\` and \`status\` (bound: src/row.js::ROW).
+
+The row keys are \`owner\`, \`status\`, \`level\` and \`extra\` (bound: src/row.js::ROW).
+`;
+    const findings = runClosure({ intent, treeFiles: BOUND_OBJECT_FILES });
+    assert.deepEqual(pairs(findings), [
+      ['JSON_KEY_SET_MISMATCH', 'intent.md', lineOf(intent, '`owner` and `status`')],
+      ['JSON_KEY_SET_MISMATCH', 'intent.md', lineOf(intent, '`extra`')],
+    ]);
+    assert.ok(findings.every((finding) => finding.severity === 'critical'));
+    assert.match(findings[0].message, /omits `level`/);
+    assert.match(findings[1].message, /names `extra`/);
+  },
+  'a computed object or a function returning a variable warns as unchecked': () => {
+    const intent = `${BASE_INTENT}
+## Closed Sets
+
+The var keys are \`id\` (bound: src/var-maker.js::makeVar).
+
+The spread keys are \`id\` (bound: src/spread-row.js::SPREAD).
+`;
+    const findings = runClosure({ intent, treeFiles: BOUND_OBJECT_FILES });
+    assert.deepEqual(pairs(findings), [
+      ['CLOSED_SET_UNCHECKED', 'intent.md', lineOf(intent, 'var keys')],
+      ['CLOSED_SET_UNCHECKED', 'intent.md', lineOf(intent, 'spread keys')],
+    ]);
+    assert.ok(findings.every((finding) => finding.severity === 'warn'));
+  },
+});
+
+const RESOLVE_HELPERS = {
+  'src/resolve-input.js': "export function resolveSpec(slug) {\n  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug)) throw new Error('E_SPEC_NOT_FOUND');\n  return slug;\n}\n",
+  'src/resolve-weak.js': 'export function resolveSpec(slug) {\n  return slug;\n}\n',
+};
+
+const VERB_TABLE_TREE = {
+  'src/verbs/table.json': JSON.stringify({
+    verbs: [
+      { verb: 'check', command: 'check', flags: [] },
+      { verb: 'flow', command: 'flow', door: null, help: 'text' },
+    ],
+  }),
+};
+
+const VERB_TASK = '- [ ] 1. Edit the verb table\n  - Files: `src/verbs/table.json`\n  - _Requirements: 1.1, 2.1_\n';
+
+cases('input and verb row: placeholders need resolution and a verb table edit needs its row', {
+  'a requirement placeholder triggers unless the sentence is exempt or the block states resolution': () => {
+    const intent = `${BASE_INTENT}
+### Requirement 3: Inputs
+
+- The command runs \`speclevel show <spec>\` against the tree.
+
+### Requirement 4: Rule definition
+
+- The \`INPUT_RESOLUTION_UNSTATED\` rule names \`speclevel show <spec>\` as a trigger.
+`;
+    const findings = runClosure({ intent });
+    assert.deepEqual(pairs(findings), [
+      ['INPUT_RESOLUTION_UNSTATED', 'intent.md', lineOf(intent, 'speclevel show <spec>')],
+    ]);
+    assert.equal(findings[0].severity, 'critical');
+
+    const stated = `${BASE_INTENT}
+### Requirement 3: Inputs with rule
+
+- The command runs \`speclevel show <spec>\` after resolving by the slug pattern \`^[a-z0-9][a-z0-9-]{0,63}$\` and refusing with \`E_SPEC_NOT_FOUND\`.
+`;
+    assert.deepEqual(runClosure({ intent: stated }), []);
+  },
+  'contract interface subsections and input table rows trigger and a file statement suppresses': () => {
+    const contract = {
+      file: 'contracts/demo.md',
+      text: `# Contract: demo
+
+## Interface
+
+### Details
+
+- The command runs \`speclevel show <slug>\` against the tree.
+
+## Inputs
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| \`speclevel show <spec>\` | string | the named specification |
+
+## Outputs
+
+Nothing.
+`,
+    };
+    const findings = runClosure({ contracts: [contract] });
+    assert.deepEqual(pairs(findings), [
+      ['INPUT_RESOLUTION_UNSTATED', 'contracts/demo.md', lineOf(contract.text, 'speclevel show <slug>')],
+      ['INPUT_RESOLUTION_UNSTATED', 'contracts/demo.md', lineOf(contract.text, '| `speclevel show <spec>`')],
+    ]);
+    const suppressed = {
+      file: 'contracts/demo.md',
+      text: `${contract.text}
+## Resolution
+
+The placeholder resolves by the slug pattern \`^[a-z0-9][a-z0-9-]{0,63}$\` and refuses with \`E_USAGE\`.
+`,
+    };
+    assert.deepEqual(runClosure({ contracts: [suppressed] }), []);
+  },
+  'a bound helper suppresses only when its exported source carries the pattern and a refusal code': () => {
+    const positive = `${BASE_INTENT}
+### Requirement 3: Bound helper
+
+- The command runs \`speclevel show <spec>\` (bound: src/resolve-input.js::resolveSpec).
+`;
+    const negative = `${BASE_INTENT}
+### Requirement 3: Weak helper
+
+- The command runs \`speclevel show <spec>\` (bound: src/resolve-weak.js::resolveSpec).
+`;
+    const positiveInput = runClosure({ intent: positive, treeFiles: RESOLVE_HELPERS })
+      .filter((finding) => finding.code === 'INPUT_RESOLUTION_UNSTATED');
+    assert.deepEqual(positiveInput, []);
+    const negativeInput = runClosure({ intent: negative, treeFiles: RESOLVE_HELPERS })
+      .filter((finding) => finding.code === 'INPUT_RESOLUTION_UNSTATED');
+    assert.deepEqual(pairs(negativeInput), [
+      ['INPUT_RESOLUTION_UNSTATED', 'intent.md', lineOf(negative, 'speclevel show <spec>')],
+    ]);
+  },
+  'a complete verb row statement passes and a missing position or key reports at the task header': () => {
+    const complete = [{
+      file: 'contracts/verbs.md',
+      text: '# Contract: verbs\n\n## Interface\n\nThe new row goes after `check` and names `verb`, `command`, `flags`, `door` and `help`.\n',
+    }];
+    assert.deepEqual(runClosure({
+      tasks: VERB_TASK,
+      contracts: complete,
+      treeFiles: VERB_TABLE_TREE,
+    }), []);
+
+    const inRequirement = `${BASE_INTENT}
+### Requirement 3: Verb table
+
+The new row goes before \`flow\` and names \`verb\`, \`command\`, \`flags\`, \`door\` and \`help\`.
+`;
+    assert.deepEqual(runClosure({
+      intent: inRequirement,
+      tasks: VERB_TASK,
+      treeFiles: VERB_TABLE_TREE,
+    }), []);
+
+    const incomplete = [{
+      file: 'contracts/verbs.md',
+      text: '# Contract: verbs\n\n## Interface\n\nThe new row names `verb`, `command`, `flags` and `door`.\n',
+    }];
+    const findings = runClosure({
+      tasks: VERB_TASK,
+      contracts: incomplete,
+      treeFiles: VERB_TABLE_TREE,
+    });
+    assert.deepEqual(pairs(findings), [
+      ['VERB_ROW_UNDERSTATED', 'tasks.md', 1],
+      ['VERB_ROW_UNDERSTATED', 'tasks.md', 1],
+    ]);
+    assert.ok(findings.every((finding) => finding.severity === 'critical'));
+    assert.ok(findings.some((finding) => /help/.test(finding.message)));
+    assert.ok(findings.some((finding) => /neighbour position/.test(finding.message)));
+
+    const unknownNeighbour = [{
+      file: 'contracts/verbs.md',
+      text: '# Contract: verbs\n\n## Interface\n\nThe new row goes after `unknownverb` and names `verb`, `command`, `flags`, `door` and `help`.\n',
+    }];
+    assert.deepEqual(pairs(runClosure({
+      tasks: VERB_TASK,
+      contracts: unknownNeighbour,
+      treeFiles: VERB_TABLE_TREE,
+    })), [['VERB_ROW_UNDERSTATED', 'tasks.md', 1]]);
+  },
+  'a missing verb table is skipped without crashing': () => {
+    assert.deepEqual(runClosure({ tasks: VERB_TASK }), []);
+  },
+});
+
+test('input and verb row: the live first and second specifications stay clean under the input rule', (t) => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  for (const name of ['authoring-closure', 'authoring-closure-2']) {
+    let intent;
+    let tasksText;
+    let contractText;
+    try {
+      intent = readFileSync(`${root}specs/${name}/intent.md`, 'utf8');
+      tasksText = readFileSync(`${root}specs/${name}/tasks.md`, 'utf8');
+      contractText = readFileSync(`${root}specs/${name}/contracts/closure.md`, 'utf8');
+    } catch {
+      t.skip(`specs/${name} is absent from this checkout`);
+      return;
+    }
+    const findings = checkClosure({
+      files: { intent, architecture: '', tasks: tasksText, grill: '' },
+      tree: memoryTree(),
+      criteria: criteriaMapFrom(parseRequirements(intent).requirements),
+      tasks: parseTasks(tasksText),
+      contracts: [{ file: 'contracts/closure.md', text: contractText }],
+    });
+    assert.deepEqual(
+      findings.filter((finding) => finding.code === 'INPUT_RESOLUTION_UNSTATED'),
+      [],
+      `${name} stays clean under the input rule`,
+    );
+  }
+});
+
+cases('criterion coverage: unknown references fire beside stale ones and uncovered criteria report at a null line', {
+  'an unknown task criterion fires at the _Requirements line beside the stale reference': () => {
+    const tasks = '- [ ] 1. Do it\n  - Files: `src/a.js`\n  - _Requirements: 1.1, 2.1, 9.9_\n';
+    const findings = runClosure({ tasks });
+    assert.deepEqual(pairs(findings), [
+      ['STALE_CRITERION_REFERENCE', 'tasks.md', 3],
+      ['TASK_UNKNOWN_CRITERION', 'tasks.md', 3],
+    ]);
+    assert.equal(findings.find((finding) => finding.code === 'TASK_UNKNOWN_CRITERION').severity, 'critical');
+  },
+  'an uncovered criterion reports at tasks.md with a null line': () => {
+    const tasks = '- [ ] 1. First only\n  - Files: `src/a.js`\n  - _Requirements: 1.1_\n';
+    const findings = runClosure({ tasks });
+    assert.deepEqual(pairs(findings), [['COVERAGE_UNCOVERED_CRITERION', 'tasks.md', null]]);
+    assert.equal(findings[0].severity, 'critical');
+    assert.match(findings[0].message, /2\.1/);
+  },
+  'an optional task still counts as covering the criteria it names': () => {
+    const tasks = '- [ ] 1. First\n  - Files: `src/a.js`\n  - _Requirements: 1.1_\n\n- [ ]* 2. Second optional\n  - Files: `src/a.js`\n  - _Requirements: 2.1_\n';
+    assert.deepEqual(runClosure({ tasks }), []);
+  },
+  'a clean plan covering both criteria produces no finding': () => {
+    assert.deepEqual(runClosure(), []);
   },
 });
 
