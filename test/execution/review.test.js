@@ -224,3 +224,48 @@ test('renderFixTasksArtifact carries the header, apply instructions and the bloc
   assert.match(empty.text, /No findings\./);
   assert.deepEqual(empty.blocks, []);
 });
+
+test('final review packet is one compact bounded call: a single guide block, bounded diff and file content, no exploration', () => {
+  const guide = {
+    'intent.md': '# Intent\n\nGUIDE-MARKER\n',
+    'tasks.md': '## Tasks\n\n- [x] 1. Do it\n  - _Requirements: 1.1\n',
+  };
+  const hugeDiff = [
+    'diff --git a/src/big.js b/src/big.js',
+    `+${'x'.repeat(200000)}`,
+    'diff --git a/specs/demo/intent.md b/specs/demo/intent.md',
+    '+SHOULD-BE-EXCLUDED-SPEC-DIFF',
+  ].join('\n');
+  const packet = buildFinalReviewPacket({
+    specDirAbs: '/does/not/exist',
+    slug: 'demo',
+    systemPrompt: 'SYSTEM-FINAL',
+    guide,
+    graph: { files: { 'src/big.js': { status: 'changed', tasks: ['1'], symbols: [] } } },
+    diff: hugeDiff,
+    changedPaths: ['src/big.js', 'specs/demo/intent.md'],
+    ignorePaths: ['specs/demo', '.speclevel', '.git'],
+    changedFileContents: { 'src/big.js': `// content\n${'y'.repeat(200000)}\n` },
+    testsAndChecks: { totals: { commands: 1, failed: 0, ran: 3, passed: 3 }, check: { exitCode: 0, critical: 0 } },
+    criteriaChecklist: '- 1.1. Do it [cmd] — tasks: 1 (done)',
+    guardResults: { allOk: true, steps: [] },
+  });
+  assert.equal(packet.prompt.split('## Specification guide').length - 1, 1, 'guide appears exactly once');
+  assert.equal(packet.prompt.split('<<<UNTRUSTED_DATA spec-guide>>>').length - 1, 1);
+  assert.equal(packet.sizes.guideBlocks, 1);
+  assert.equal(packet.prompt.split('GUIDE-MARKER').length - 1, 1);
+  for (const id of [
+    'spec-guide', 'planned-graph', 'implementation-diff', 'changed-files', 'tests-and-checks',
+    'criteria-checklist', 'guard-results', 'spec-index', 'context-access',
+  ]) {
+    assert.match(packet.prompt, new RegExp(`<<<UNTRUSTED_DATA ${id}>>>`), `final packet misses ${id}`);
+  }
+  assert.equal(packet.prompt.includes('SHOULD-BE-EXCLUDED-SPEC-DIFF'), false, 'changes outside code/test scope are omitted');
+  assert.equal(packet.prompt.includes('Do not call filesystem'), true, 'the packet forbids repository exploration');
+  assert.equal(packet.selected.truncated, true);
+  assert.ok(packet.selected.omitted.diff.includes('specs/demo/intent.md'));
+  assert.ok(packet.sizes.diffBytes <= 61000, `diff bounded: ${packet.sizes.diffBytes}`);
+  assert.ok(packet.sizes.changedFileBytes <= 61000, `content bounded: ${packet.sizes.changedFileBytes}`);
+  assert.ok(packet.sizes.promptBytes < 120000, `packet bounded: ${packet.sizes.promptBytes}`);
+  assert.equal(packet.sizes.reviewPacketBytes, packet.sizes.promptBytes);
+});

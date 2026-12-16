@@ -491,6 +491,46 @@ function evidenceFacts(port, specDir, readEvidence) {
   return measured ? { paths } : null;
 }
 
+// The paths this specification's tasks declare or evidence records show changed after the
+// authoring baseline. Used by the Fact Register check so a legitimate implementation rename in a
+// touched file does not become a critical citation defect at close.
+function modifiedPathsOf(taskSet, readEvidence) {
+  const paths = new Set();
+  const add = (raw) => {
+    const value = String(raw ?? '').trim().replace(/^`+|`+$/g, '').replace(/\\/g, '/').replace(/^\.\//, '');
+    if (value !== '') {
+      paths.add(value);
+    }
+  };
+  for (const task of taskSet.items.values()) {
+    for (const group of [task.files, task.outputs, task.modifies]) {
+      for (const entry of Array.isArray(group) ? group : []) {
+        add(entry);
+      }
+    }
+  }
+  for (const number of taskSet.order) {
+    if (typeof readEvidence !== 'function') {
+      break;
+    }
+    let record = null;
+    try {
+      record = readEvidence(String(number));
+    } catch {
+      record = null;
+    }
+    if (record === null || typeof record !== 'object') {
+      continue;
+    }
+    for (const group of [record.files, record.commitPaths]) {
+      for (const entry of Array.isArray(group) ? group : []) {
+        add(entry);
+      }
+    }
+  }
+  return [...paths].sort();
+}
+
 // The artifact checkers the kind checker has already reported absent, so the
 // dispatcher does not report the same absence twice.
 function absentCheckers(kindFindings) {
@@ -654,7 +694,13 @@ function runOne(name, context) {
     case 'grill':
       return checkGrill({ text: files.grill });
     case 'facts':
-      return checkFacts({ text: files.intent, file: 'intent.md', tree, grill: files.grill ?? null });
+      return checkFacts({
+        text: files.intent,
+        file: 'intent.md',
+        tree,
+        grill: files.grill ?? null,
+        modifiedPaths: context.modifiedPaths,
+      });
     case 'closure': {
       const parsedIntent = parseRequirements(files.intent ?? '');
       return checkClosure({
@@ -962,6 +1008,7 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   const reader = typeof opts.readEvidence === 'function'
     ? opts.readEvidence
     : (number) => readEvidenceFile(opts.specPath === undefined ? specDir : opts.specPath, number);
+  const modifiedPaths = modifiedPathsOf(taskSet, reader);
 
   // The lane facts the kind checker reads. `words` are the brief's behaviour and
   // acceptance tokens (empty on the heavy lane), and the evidence paths are
@@ -1030,6 +1077,7 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     principlesText,
     artifactEntries,
     readEvidence: reader,
+    modifiedPaths,
     primary,
     // The `kind` the primary artifact declares, beside the lane it resolves to: the seam section
     // is demanded by the declaration, never by the lane a run falls back to.

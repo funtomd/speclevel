@@ -142,6 +142,9 @@ function rolePrompt(roleName, role) {
       : roleName === 'final-reviewer'
         ? 'Final review: judge the whole merged implementation, its changed-files graph, diff and tests.'
         : 'Review the delivered change with full independence from the author.',
+    ...(roleName === 'final-reviewer'
+      ? ['Read the supplied packet only. Do not call filesystem, shell, search, network or browser tools and do not explore the repository; every changed file, criterion and check you must judge is included in the packet.']
+      : []),
     'You never modify files, run destructive commands or merge.',
     '',
     INJECTION_BOUNDARY,
