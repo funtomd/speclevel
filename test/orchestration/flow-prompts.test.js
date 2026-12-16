@@ -128,24 +128,87 @@ test('author stage prompt renders the complete current specification guide and k
   assert.ok(prompt.includes('Write only the named artifact(s) for this stage (specs/flow-harness/architecture.md)'));
 });
 
-test('worker prompt renders the complete current specification guide in addition to the task bundle', () => {
+test('worker prompt keeps the guided spec once and omits duplicate bundle, grill and last-round copies', () => {
   const prompt = workerPrompt({
     spec: 'flow-harness',
     task: 4,
     attempt: 1,
     base: 'abc1234',
     bundle: 'BUNDLE-BODY',
+    grillText: 'GRILL-DUP-BODY',
+    lastApprovedRound: 'LAST-ROUND-DUP-BODY',
     specGuide: FULL_GUIDE,
     writeSet: ['src/a.js'],
+    baselineTestFiles: ['test/a.test.js'],
     verify: 'node --test test/a.test.js',
     forbiddenPaths: ['specs/flow-harness/'],
   });
   assert.ok(prompt.includes('## Specification guide'));
-  assert.ok(prompt.includes('BUNDLE-BODY'));
   for (const [name, text] of Object.entries(FULL_GUIDE)) {
     assert.ok(prompt.includes(`### ${name}`), `missing guide heading: ${name}`);
     assert.ok(prompt.includes(text), `missing guide text: ${name}`);
   }
+  assert.ok(!prompt.includes('BUNDLE-BODY'), 'task bundle duplicates the guide and is omitted');
+  assert.ok(!prompt.includes('## Task bundle'));
+  assert.ok(!prompt.includes('GRILL-DUP-BODY'), 'grill copy duplicates guide grill.md');
+  assert.ok(!prompt.includes('## Last approved round'));
+  assert.ok(!prompt.includes('LAST-ROUND-DUP-BODY'));
+  assert.match(prompt, /You are the implementation worker\. Implement only task 4\./);
+  assert.match(prompt, /Baseline test files: test\/a\.test\.js/);
+});
+
+test('worker prompt is implementation-only: role block, baseline test list, approved artifacts and compact slice', () => {
+  const hugeContract = [
+    '# API contract', '',
+    '## mainApi', '',
+    'export function mainApi(input) { return input; }', '',
+    `HUGE-WORKER-CONTRACT ${'q'.repeat(4000)}`, '',
+  ].join('\n');
+  const guide = {
+    'intent.md': '# Intent\n\nINTENT-ONCE\n',
+    'architecture.md': '# Architecture\n\nlib/main.js is called by the CLI entry.\n',
+    'contracts/api.md': hugeContract,
+    'grill.md': '# Grill\n\nGRILL-GUIDE-ONCE\n',
+    'review.md': '## Round 1 — 2026-12-15 — rev-a\n\n**Verdict: CHANGES REQUESTED** · 1 blockers\n\nFAILED-ROUND\n\n## Round 2 — 2026-12-16 — rev-b\n\n**Verdict: APPROVED** · 0 blockers\n\nAPPROVED-ROUND\n',
+    'draft.md': 'AUTHORING-DRAFT-TEXT\n',
+    'implementation-review.md': 'PROCESS-REVIEW-TEXT\n',
+    'tasks.md': '## Tasks\n\n- [ ] 4. Build the main API\n',
+  };
+  const prompt = workerPrompt({
+    spec: 'flow-harness',
+    task: 4,
+    attempt: 1,
+    base: 'abc1234',
+    bundle: 'BUNDLE-SHOULD-BE-OMITTED',
+    grillText: 'GRILL-DUP-SHOULD-BE-OMITTED',
+    lastApprovedRound: 'LAST-ROUND-DUP-SHOULD-BE-OMITTED',
+    specGuide: guide,
+    writeSet: ['lib/main.js', 'test/main.test.js'],
+    baselineTestFiles: ['test/main.test.js', 'test/other.test.js'],
+    verify: 'node --test test/main.test.js',
+    forbiddenPaths: ['specs/flow-harness/'],
+  });
+  assert.match(prompt, /You are the implementation worker\. Implement only task 4\./);
+  assert.match(prompt, /Do not write or edit spec artifacts \(intent\/brief, architecture, contracts, tasks, grill, review\)\./);
+  assert.match(prompt, /Edit only files in the declared write set \(plus the task's declared test files\)\./);
+  assert.match(prompt, /Treat baseline tests as immutable: do not modify existing baseline test lines; add new tests in a new file or append at the end\./);
+  assert.match(prompt, /Run the verify command, commit, return the result JSON; never call done\./);
+  assert.match(prompt, /Baseline test files: test\/main\.test\.js, test\/other\.test\.js/);
+  assert.equal(prompt.split('INTENT-ONCE').length - 1, 1);
+  assert.equal(prompt.split('GRILL-GUIDE-ONCE').length - 1, 1);
+  assert.equal(prompt.split('APPROVED-ROUND').length - 1, 1);
+  assert.equal(prompt.includes('FAILED-ROUND'), false);
+  assert.equal(prompt.includes('AUTHORING-DRAFT-TEXT'), false);
+  assert.equal(prompt.includes('PROCESS-REVIEW-TEXT'), false);
+  assert.equal(prompt.includes('BUNDLE-SHOULD-BE-OMITTED'), false);
+  assert.equal(prompt.includes('GRILL-DUP-SHOULD-BE-OMITTED'), false);
+  assert.equal(prompt.includes('LAST-ROUND-DUP-SHOULD-BE-OMITTED'), false);
+  assert.match(prompt, /## Implementation slice/);
+  assert.match(prompt, /export function mainApi\(input\)/);
+  assert.match(prompt, /architecture\.md:3: lib\/main\.js is called by the CLI entry\./);
+  assert.match(prompt, /Relevant test files: test\/main\.test\.js/);
+  assert.match(prompt, /Generated\/ignored dirs \(do not edit\): .*\.angular/);
+  assert.equal(prompt.includes('HUGE-WORKER-CONTRACT'), false, 'large contract bodies are sliced, not dumped');
 });
 
 test('task review prompt renders the complete specification guide alongside cited contracts', () => {

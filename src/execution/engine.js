@@ -414,19 +414,6 @@ export async function runExecution(options = {}) {
   const startedMs = Date.now();
   const mode = opts.mode === 'resume' ? 'resume' : 'start';
   const owner = `exec-${runId}`;
-  const optHandoffSession = typeof opts.workerSession === 'string' && opts.workerSession.trim() !== ''
-    ? opts.workerSession.trim()
-    : null;
-  const envHandoffSession = typeof process.env.SPECLEVEL_EXEC_SESSION === 'string'
-    && process.env.SPECLEVEL_EXEC_SESSION.trim() !== ''
-    ? process.env.SPECLEVEL_EXEC_SESSION.trim()
-    : null;
-  const requestedHandoffSession = optHandoffSession ?? envHandoffSession;
-  const requestedHandoffSource = requestedHandoffSession !== null
-    ? (typeof opts.workerSessionSource === 'string' && opts.workerSessionSource !== ''
-      ? opts.workerSessionSource
-      : (optHandoffSession !== null ? 'cli' : 'env'))
-    : null;
   const maxAttempts = Number.isInteger(config?.flow?.maxAttempts) && config.flow.maxAttempts >= 1
     ? config.flow.maxAttempts
     : 3;
@@ -617,19 +604,6 @@ export async function runExecution(options = {}) {
         checkpoint: previous.checkpoint !== null && typeof previous.checkpoint === 'object' ? previous.checkpoint : null,
       };
     }
-    if (mode === 'start' && requestedHandoffSession !== null
-      && !(typeof status.workerSession === 'string' && status.workerSession !== '')) {
-      status = {
-        ...status,
-        workerSession: requestedHandoffSession,
-        handoff: {
-          source: requestedHandoffSource,
-          requestedSession: requestedHandoffSession,
-          outcome: 'pending',
-          session: null,
-        },
-      };
-    }
     status.verifyCache = mode === 'resume'
       && previous?.verifyCache !== null && typeof previous?.verifyCache === 'object' && !Array.isArray(previous.verifyCache)
       ? { ...previous.verifyCache }
@@ -649,11 +623,6 @@ export async function runExecution(options = {}) {
       };
       log.append({ event: 'phase_timing', phase, durationMs });
     };
-    let handoffPending = status.handoff !== null && typeof status.handoff === 'object'
-      && status.handoff.outcome === 'pending';
-    const handoffSourceValue = status.handoff !== null && typeof status.handoff === 'object'
-      && typeof status.handoff.source === 'string' ? status.handoff.source : requestedHandoffSource;
-
     writeStatusNow();
     log.append({
       event: 'exec_started',
@@ -662,7 +631,6 @@ export async function runExecution(options = {}) {
       mode,
       owner: status.owner,
       startCommit: status.startCommit,
-      ...(status.handoff !== null && typeof status.handoff === 'object' ? { handoff: status.handoff.source } : {}),
     });
     status.lastEvent = 'exec_started';
 
@@ -841,6 +809,7 @@ export async function runExecution(options = {}) {
       });
     }
     recordPhase('baseline', Date.now() - baselineStartMs);
+    const baselineTestFiles = Object.keys(baselineSnapshot?.files ?? {}).sort();
 
     const graphStartMs = Date.now();
     let plannedGraph = buildPlannedGraph({
@@ -1906,19 +1875,15 @@ export async function runExecution(options = {}) {
           writeSet: declared,
           verify: verifyArgv.join(' '),
           forbiddenPaths,
+          baselineTestFiles,
           attempt,
           feedback,
           delta: taskDelta,
         };
-        const handoffTurn = handoffPending && hadSession;
         let packet;
         if (hadSession && attempt > 1) {
           // Retry within a task: resume the same session with only findings/failing lines.
           packet = selectWorkerSessionContext({ ...commonWorkerOptions, mode: 'retry' });
-        } else if (handoffTurn) {
-          // Authoring -> execution handoff: resume the authoring session with a small
-          // phase-switch plus incremental task brief, never the full specification guide.
-          packet = selectWorkerSessionContext({ ...commonWorkerOptions, mode: 'handoff' });
         } else if (hadSession) {
           // Next task in the same long-lived session: incremental brief only.
           packet = selectWorkerSessionContext({ ...commonWorkerOptions, mode: 'incremental' });
@@ -2010,80 +1975,6 @@ export async function runExecution(options = {}) {
           session: resumeAttempt ? workerSession : undefined,
         });
         recordPhase('taskTurns', Date.now() - turnStartMs);
-        let handoffAcceptedNow = false;
-        if (handoffTurn) {
-          const requestedSession = workerSession;
-          const returnedSession = turn !== null && turn !== undefined
-            && typeof turn.session === 'string' && turn.session !== ''
-            ? turn.session
-            : null;
-          const resumeOk = turn !== null && turn !== undefined
-            && turn.exit === 0 && turn.timedOut !== true
-            && returnedSession !== null && returnedSession === requestedSession;
-          if (resumeOk) {
-            handoffPending = false;
-            handoffAcceptedNow = true;
-            status.handoff = {
-              ...(status.handoff !== null && typeof status.handoff === 'object' ? status.handoff : {}),
-              source: handoffSourceValue,
-              requestedSession,
-              outcome: 'accepted',
-              session: returnedSession,
-            };
-            log.append({
-              event: 'handoff',
-              handoff: 'accepted',
-              outcome: 'accepted',
-              source: handoffSourceValue,
-              requestedSession,
-              returnedSession,
-              task: taskNumber,
-            });
-          } else {
-            const reason = returnedSession === null
-              ? 'session-id-missing'
-              : (returnedSession !== requestedSession
-                ? 'session-id-mismatch'
-                : (turn?.timedOut === true ? 'resume-timeout' : 'resume-failed'));
-            handoffPending = false;
-            status.handoff = {
-              ...(status.handoff !== null && typeof status.handoff === 'object' ? status.handoff : {}),
-              source: handoffSourceValue,
-              requestedSession,
-              outcome: 'fallback',
-              session: null,
-              returnedSession,
-              reason,
-            };
-            log.append({
-              event: 'handoff',
-              handoff: 'fallback',
-              outcome: 'fallback',
-              source: handoffSourceValue,
-              requestedSession,
-              returnedSession,
-              reason,
-              task: taskNumber,
-            });
-            log.append({
-              event: 'session_reset',
-              spec: slug,
-              task: taskNumber,
-              reason: 'handoff-fallback',
-              handoff: 'fallback',
-              session: requestedSession,
-              requestedSession,
-              returnedSession,
-            });
-            workerSession = null;
-            workerSpecHash = null;
-            workerGraphHash = null;
-            workerInitializedAt = null;
-            persistWorkerState({ lastTask: taskNumber });
-            attempt -= 1;
-            continue;
-          }
-        }
         // A persisted session that is no longer alive answers without a usable session/result:
         // start one fresh session once with the guide + checkpoint summary + remaining tasks.
         if (hadSession && !workerSessionUsedHere && !reattachFallbackUsed
@@ -2120,7 +2011,6 @@ export async function runExecution(options = {}) {
             task: taskNumber,
             session: workerSession,
             mode: packet.mode,
-            ...(handoffAcceptedNow ? { handoff: 'accepted' } : {}),
           });
           persistWorkerState({ lastTask: taskNumber });
         }

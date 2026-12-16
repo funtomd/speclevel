@@ -67,7 +67,7 @@ test('table row, profile and help expose the exec verb', () => {
   assert.equal(row.module, './commands/exec.js');
   assert.equal(row.skill, null);
   assert.deepEqual(row.exit, [0, 1, 2]);
-  assert.deepEqual(row.flags, ['--scope', '--run-id', '--reopen', '--worker-session', '--task', '--stage', '--file', '--section', '--index', '--orchestration', '--specs-dir']);
+  assert.deepEqual(row.flags, ['--scope', '--run-id', '--reopen', '--task', '--stage', '--file', '--section', '--index', '--orchestration', '--specs-dir']);
   assert.match(row.usage, /^exec <start\|status\|resume\|cancel\|fix-tasks\|context> <spec>/);
   const expanded = JSON.parse(readFileSync(new URL('../../assets/profiles/expanded.json', import.meta.url), 'utf8'));
   assert.ok(expanded.verbs.includes('exec'));
@@ -182,45 +182,6 @@ test('start maps scope, reopen, run id and engine result to output and exit code
   const refusedJson = JSON.parse(refused.io.out);
   assert.equal(refusedJson.outcome, 'refused');
   assert.equal(refusedJson.reason, 'run-active');
-});
-
-test('--worker-session and SPECLEVEL_EXEC_SESSION pass the handoff session and its source to the engine', async (t) => {
-  const root = project(t);
-  const calls = [];
-  const fakeEngine = async (options) => {
-    calls.push(options);
-    return { outcome: 'done', state: 'done', events: `.speclevel/runs/${options.runId}.jsonl` };
-  };
-  const previous = process.env.SPECLEVEL_EXEC_SESSION;
-  t.after(() => {
-    if (previous === undefined) {
-      delete process.env.SPECLEVEL_EXEC_SESSION;
-    } else {
-      process.env.SPECLEVEL_EXEC_SESSION = previous;
-    }
-  });
-
-  const flagged = await exec(['start', SLUG, '--worker-session', 'ses_author'], root, { runExecution: fakeEngine });
-  assert.equal(flagged.code, 0);
-  assert.equal(calls[0].workerSession, 'ses_author');
-  assert.equal(calls[0].workerSessionSource, 'cli');
-
-  process.env.SPECLEVEL_EXEC_SESSION = 'ses_env';
-  const fromEnv = await exec(['start', SLUG], root, { runExecution: fakeEngine });
-  assert.equal(fromEnv.code, 0);
-  assert.equal(calls[1].workerSession, 'ses_env');
-  assert.equal(calls[1].workerSessionSource, 'env');
-
-  const flagWins = await exec(['start', SLUG, '--worker-session=ses_flag'], root, { runExecution: fakeEngine });
-  assert.equal(flagWins.code, 0);
-  assert.equal(calls[2].workerSession, 'ses_flag');
-  assert.equal(calls[2].workerSessionSource, 'cli');
-
-  delete process.env.SPECLEVEL_EXEC_SESSION;
-  const none = await exec(['start', SLUG], root, { runExecution: fakeEngine });
-  assert.equal(none.code, 0);
-  assert.equal('workerSession' in calls[3], false);
-  assert.equal('workerSessionSource' in calls[3], false);
 });
 
 test('resume uses the previous run id unless given, and refuses when there is neither', async (t) => {
@@ -457,7 +418,6 @@ test('usage, missing spec and configuration errors exit 2', async (t) => {
     [['start', SLUG, '--scope', 'wave:0'], /invalid --scope/],
     [['start', SLUG, '--reopen', 'a,b'], /invalid --reopen/],
     [['start', SLUG, '--scope'], /missing value for '--scope'/],
-    [['start', SLUG, '--worker-session'], /missing value for '--worker-session'/],
     [['start', SLUG, 'extra'], /unexpected argument/],
   ];
   for (const [args, pattern] of cases) {

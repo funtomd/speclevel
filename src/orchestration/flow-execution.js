@@ -11,6 +11,8 @@ import { parseBrief } from '../checker/brief.js';
 import { primaryArtifact } from '../checker/discover.js';
 import { closeCheckFindings } from '../checker/index.js';
 import { buildTaskBundle } from '../commands/context.js';
+import { listProjectFiles } from '../execution/file-scan.js';
+import { isTestFile as isTestFilePath } from '../execution/test-integrity.js';
 import { readPlan } from '../commands/next.js';
 import { renderBundle, selectCommands } from '../context.js';
 import { isValid as isValidEvidenceRecord } from '../evidence.js';
@@ -614,6 +616,15 @@ export async function runExecutionEngine(options = {}) {
     const grillText = readGrillText();
     const specGuide = readSpecGuide();
     const forbiddenPaths = [`${specDirRel}/`, '.speclevel/', '.git/'];
+    const baselineTestFiles = (() => {
+      try {
+        return listProjectFiles({
+          projectRoot: rootAbs, maxFiles: 5000, filter: (rel) => isTestFilePath(rel),
+        });
+      } catch {
+        return declared.filter(isTestFilePath);
+      }
+    })();
 
     let attempt = 0;
     let workerSession = null;
@@ -635,6 +646,7 @@ export async function runExecutionEngine(options = {}) {
         verify: task.verify ?? '',
         forbiddenPaths,
         specGuide,
+        baselineTestFiles,
       });
       if (typeof feedback === 'string' && feedback !== '') {
         prompt = `${prompt}\n## Previous attempt findings\n\n${feedback}\n`;

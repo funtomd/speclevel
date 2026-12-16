@@ -77,7 +77,6 @@ function parseArgs(argv) {
   let file;
   let section;
   let indexFlag;
-  let workerSession;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
   const valueOf = (token, index, flag) => {
     if (token === flag) {
@@ -127,10 +126,6 @@ function parseArgs(argv) {
       const { value, step } = valueOf(token, idx, '--section');
       section = value;
       idx += step - 1;
-    } else if (token === '--worker-session' || token.startsWith('--worker-session=')) {
-      const { value, step } = valueOf(token, idx, '--worker-session');
-      workerSession = value;
-      idx += step - 1;
     } else if (token === '--index') {
       indexFlag = true;
     } else if (token.startsWith('-') && token !== '-') {
@@ -159,7 +154,6 @@ function parseArgs(argv) {
   for (const [flag, value] of [
     ['--scope', scope], ['--run-id', runId], ['--reopen', reopen], ['--orchestration', orchestration],
     ['--specs-dir', specsDir], ['--task', task], ['--stage', stage], ['--file', file], ['--section', section],
-    ['--worker-session', workerSession],
   ]) {
     if (value !== undefined && value === '') {
       throw usage(`missing value for '${flag}'`);
@@ -177,7 +171,6 @@ function parseArgs(argv) {
     stage,
     file,
     section,
-    workerSession,
     index: indexFlag === true,
   };
 }
@@ -513,12 +506,6 @@ export async function run(name, argv, globals = {}) {
   }
   const scope = parseScope(parsed.scope);
   const reopen = parseReopen(parsed.reopen);
-  const envSession = typeof process.env.SPECLEVEL_EXEC_SESSION === 'string'
-    && process.env.SPECLEVEL_EXEC_SESSION.trim() !== ''
-    ? process.env.SPECLEVEL_EXEC_SESSION.trim()
-    : null;
-  const workerSession = parsed.workerSession !== undefined ? parsed.workerSession.trim() : envSession;
-  const workerSessionSource = parsed.workerSession !== undefined ? 'cli' : (envSession !== null ? 'env' : undefined);
   const runExecution = typeof deps.runExecution === 'function' ? deps.runExecution : defaultRunExecution;
   const cli = typeof deps.cli === 'function' ? deps.cli : createCliPort(projectRoot, parsed.specsDir);
   const result = await runExecution({
@@ -540,8 +527,6 @@ export async function run(name, argv, globals = {}) {
     now: typeof deps.now === 'function' ? deps.now : undefined,
     projectRoot,
     orchestrationPath: parsed.orchestration,
-    ...(workerSession !== undefined && workerSession !== null ? { workerSession } : {}),
-    ...(workerSessionSource !== undefined ? { workerSessionSource } : {}),
   });
   const outcome = result?.outcome ?? 'failed';
   const state = result?.state ?? outcome;

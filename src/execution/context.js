@@ -10,6 +10,10 @@ import path from 'node:path';
 import { parseBrief } from '../checker/brief.js';
 import { parseRequirements } from '../checker/intent.js';
 import { criteriaMapFrom } from '../checker/proofs.js';
+import {
+  approvedWorkerGuide, compactWorkerExcerpt, implementationRoleText, implementationSliceText,
+  workerSearchTokens,
+} from './implementation-context.js';
 import { parseTasks } from '../markers.js';
 
 export const TOKEN_ESTIMATE_DIVISOR = 4;
@@ -116,8 +120,22 @@ export function plannedGraphSlice(graph, taskNumbers = null) {
       risk: entry.risk !== null && typeof entry.risk === 'object' ? entry.risk : null,
     };
   }
+  const provenance = graph.provenance !== null && typeof graph.provenance === 'object' ? graph.provenance : {};
+  const indexInfo = provenance.index !== null && typeof provenance.index === 'object'
+    ? provenance.index
+    : (graph.index !== null && typeof graph.index === 'object' ? graph.index : null);
   return {
     version: graph.version ?? 1,
+    advisory: true,
+    source: provenance.source ?? 'spec+static-scan',
+    index: indexInfo === null
+      ? { present: false, kind: 'none', indexCommit: null, fresh: false }
+      : {
+        present: indexInfo.present === true,
+        kind: indexInfo.kind ?? 'none',
+        indexCommit: indexInfo.indexCommit ?? null,
+        fresh: indexInfo.fresh === true,
+      },
     wholeSpec: graph.wholeSpec ?? null,
     tasks,
   };
@@ -1267,7 +1285,8 @@ function finalizeBrief(blocks, index, selected) {
 
 export function buildTaskBrief(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
-  const guide = input.guide !== null && typeof input.guide === 'object' ? input.guide : {};
+  const rawGuide = input.guide !== null && typeof input.guide === 'object' ? input.guide : {};
+  const guide = approvedWorkerGuide(rawGuide);
   const task = input.task !== null && typeof input.task === 'object' ? input.task : {};
   const slug = input.slug ?? null;
   const taskNumber = task.number !== undefined && task.number !== null ? String(task.number) : null;
@@ -1285,15 +1304,23 @@ export function buildTaskBrief(options = {}) {
   const index = input.index !== undefined && input.index !== null ? input.index : specIndexFromGuide(guide);
 
   const requirementHits = extractRequirementHits({ guide, refs });
-  const contractExcerpts = extractContractExcerpts({ guide, task: { ...task, refs, writeSet } });
+  const rawContractExcerpts = extractContractExcerpts({ guide, task: { ...task, refs, writeSet } });
+  const tokens = workerSearchTokens({ writeSet, task, symbols: task.symbols });
+  const contractExcerpts = rawContractExcerpts.map((entry) => ({
+    path: entry.path,
+    excerpt: compactWorkerExcerpt(entry.path, entry.excerpt, tokens, 1500),
+  }));
   const architecture = extractArchitectureParts({ guide, writeSet });
   const notes = extractGrillReviewNotes({ guide, task: { ...task, refs, writeSet } });
 
-  const architectureBody = architecture.sections.length === 0
+  const rawArchitectureBody = architecture.sections.length === 0
     ? 'No architecture section mentions the declared write set.'
     : architecture.sections
       .map((entry) => (entry.heading === '' ? entry.text : `### ${entry.heading}\n\n${entry.text}`))
       .join('\n\n');
+  const architectureBody = rawArchitectureBody.length > 2500
+    ? `${rawArchitectureBody.slice(0, 2500)}\n[architecture excerpt truncated; read architecture.md for the full section]`
+    : rawArchitectureBody;
 
   const grillLines = [];
   if (notes.grill.length === 0) {
@@ -1305,7 +1332,19 @@ export function buildTaskBrief(options = {}) {
   grillLines.push('', notes.review === '' ? 'No matching APPROVED review round.' : `Last matching APPROVED review round:\n\n${notes.review}`);
 
   const blocks = [
+    blockOf('implementation-role', 'Implementation role', implementationRoleText({
+      taskNumber,
+      writeSet,
+      baselineTestFiles: input.baselineTestFiles,
+    })),
     blockOf('task-block', 'Task block (verbatim from tasks.md)', taskBlockText(task, input.tasksText)),
+    blockOf('implementation-slice', 'Implementation slice (advisory)', implementationSliceText({
+      guide: rawGuide,
+      task: { ...task, number: taskNumber },
+      writeSet,
+      baselineTestFiles: input.baselineTestFiles,
+      graph: input.graph ?? null,
+    })),
     blockOf('requirements', 'Referenced requirements', renderRequirements(requirementHits, refs)),
     blockOf('contracts', 'Relevant contracts', renderContracts(guide, contractExcerpts)),
     blockOf('architecture', 'Architecture touching the write set', architectureBody),
@@ -1431,8 +1470,9 @@ function renderCheckpointSummary(summary) {
 
 export function selectWorkerSessionContext(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
-  const mode = ['init', 'incremental', 'retry', 'handoff'].includes(input.mode) ? input.mode : 'init';
-  const guide = input.guide !== null && typeof input.guide === 'object' && !Array.isArray(input.guide) ? input.guide : {};
+  const mode = ['init', 'incremental', 'retry'].includes(input.mode) ? input.mode : 'init';
+  const rawGuide = input.guide !== null && typeof input.guide === 'object' && !Array.isArray(input.guide) ? input.guide : {};
+  const guide = approvedWorkerGuide(rawGuide);
   const task = input.task !== null && typeof input.task === 'object' ? input.task : {};
   const slug = input.slug ?? null;
   const taskNumber = task.number !== undefined && task.number !== null
@@ -1453,6 +1493,22 @@ export function selectWorkerSessionContext(options = {}) {
   const forbidden = Array.isArray(input.forbiddenPaths) ? input.forbiddenPaths.map(String) : [];
   const attempt = Number.isInteger(input.attempt) && input.attempt > 0 ? input.attempt : 1;
   const taskBlock = taskBlockText({ ...task, number: taskNumber }, tasksText);
+  const roleText = implementationRoleText({
+    taskNumber,
+    writeSet,
+    baselineTestFiles: input.baselineTestFiles,
+  });
+  const sliceText = implementationSliceText({
+    guide: rawGuide,
+    task: { ...task, number: taskNumber },
+    writeSet,
+    baselineTestFiles: input.baselineTestFiles,
+    graph: input.graph ?? null,
+  });
+  const systemPromptFor = (base) => {
+    const baseText = typeof base === 'string' ? base.trim() : '';
+    return baseText === '' ? roleText : `${roleText}\n\n${baseText}`;
+  };
   const addBriefBytes = (packet, blocks) => ({
     ...packet,
     sizes: {
@@ -1476,7 +1532,7 @@ export function selectWorkerSessionContext(options = {}) {
       ].join('\n')),
     ];
     const packet = buildContextPacket({
-      role: 'worker', systemPrompt: '', guide: {}, graph: null, extraBlocks: blocks, slug, omitSystem: true,
+      role: 'worker', systemPrompt: roleText, guide: {}, graph: null, extraBlocks: blocks, slug,
     });
     return {
       ...addBriefBytes(packet, blocks),
@@ -1500,6 +1556,7 @@ export function selectWorkerSessionContext(options = {}) {
       `Attempt: ${attempt}`,
       ...testLineRuleLines(writeSet),
     ].join('\n')),
+    blockOf('implementation-slice', 'Implementation slice (advisory)', sliceText),
     blockOf('task-delta', 'Delta since previous task', renderWorkerDelta(input.delta)),
     blockOf('result-contract-reminder', 'Worker result JSON reminder', resultContractReminder()),
   ];
@@ -1507,30 +1564,9 @@ export function selectWorkerSessionContext(options = {}) {
     incrementalBlocks.push(blockOf('previous-findings', 'Previous findings', input.feedback.trim()));
   }
 
-  if (mode === 'handoff') {
-    const phaseBlock = blockOf('phase-switch', 'Execution phase handoff', [
-      'Execution phase; edit only task write-set; never edit spec files; implement and test.',
-      `Task: ${taskNumber ?? '?'} ${task.title ?? ''}`.trim(),
-      `Target files (declared write set): ${writeSet.length > 0 ? writeSet.join(', ') : '(none)'}`,
-      `Verify command: ${verify === '' ? '(none)' : verify}`,
-      `Forbidden paths: ${forbidden.length > 0 ? forbidden.join(', ') : '(none specified)'}`,
-      'This session resumes from authoring: do not re-read the full specification guide; the task block, criteria references, write set and delta below are the increment for this turn.',
-      'Commit the change before reporting one JSON object per the worker result contract; do not self-review, merge or call orca-orch.',
-    ].join('\n'));
-    const handoffBlocks = [phaseBlock, ...incrementalBlocks];
-    const packet = buildContextPacket({
-      role: 'worker', systemPrompt: '', guide: {}, graph: null, extraBlocks: handoffBlocks, slug, omitSystem: true,
-    });
-    return {
-      ...addBriefBytes(packet, handoffBlocks),
-      mode,
-      selected: { role: 'worker', task: taskNumber, mode, refs, writeSet },
-    };
-  }
-
   if (mode === 'incremental') {
     const packet = buildContextPacket({
-      role: 'worker', systemPrompt: '', guide: {}, graph: null, extraBlocks: incrementalBlocks, slug, omitSystem: true,
+      role: 'worker', systemPrompt: roleText, guide: {}, graph: null, extraBlocks: incrementalBlocks, slug,
     });
     return {
       ...addBriefBytes(packet, incrementalBlocks),
@@ -1551,7 +1587,7 @@ export function selectWorkerSessionContext(options = {}) {
   initExtras.push(...incrementalBlocks);
   const packet = buildContextPacket({
     role: 'worker',
-    systemPrompt: typeof input.systemPrompt === 'string' ? input.systemPrompt : '',
+    systemPrompt: systemPromptFor(input.systemPrompt),
     guide,
     graph: graphSlice,
     extraBlocks: initExtras,

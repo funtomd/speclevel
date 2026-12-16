@@ -1,6 +1,10 @@
 // Pure prompt renderers for the `flow` command's four roles. Text in, prompt
 // text out: no filesystem, no process, no printing (contracts/flow.md Prompts).
 
+import {
+  approvedWorkerGuide, implementationRoleText, implementationSliceText,
+} from '../execution/implementation-context.js';
+
 function asText(value) {
   return value === null || value === undefined ? '' : String(value);
 }
@@ -154,19 +158,33 @@ export function workerPrompt(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
   const {
     spec, task, attempt, base, bundle, grillText, lastApprovedRound, writeSet, verify, forbiddenPaths, specGuide,
+    baselineTestFiles, implementationSlice,
   } = input;
   const verifyText = lines(verify).join('\n');
   const bundleText = typeof bundle === 'string' || bundle === undefined || bundle === null
     ? asText(bundle)
     : JSON.stringify(bundle, null, 2);
+  const approvedGuide = approvedWorkerGuide(specGuide);
+  const hasGuide = Object.keys(approvedGuide).length > 0;
+  const declared = Array.isArray(writeSet) ? writeSet.map(String) : [];
+  const slice = typeof implementationSlice === 'string'
+    ? implementationSlice
+    : implementationSliceText({
+      guide: specGuide,
+      task: { number: task },
+      writeSet: declared,
+      baselineTestFiles,
+    });
   return joinBlocks([
     '## Worker prompt',
+    implementationRoleText({ taskNumber: task, writeSet: declared, baselineTestFiles }),
     `- Spec: ${asText(spec)}\n- Task: ${asText(task)}\n- Attempt: ${asText(attempt)}\n- Claim base: ${asText(base)}`,
-    specGuideBlock(specGuide),
-    block('Task bundle', bundleText),
-    block('Grill decisions', grillText),
-    block('Last approved round', lastApprovedRound),
-    listBlock('Declared write set', writeSet),
+    specGuideBlock(approvedGuide),
+    hasGuide ? '' : block('Task bundle', bundleText),
+    hasGuide ? '' : block('Grill decisions', grillText),
+    hasGuide ? '' : block('Last approved round', lastApprovedRound),
+    block('Implementation slice', slice),
+    listBlock('Declared write set', declared),
     block('Verify command', verifyText),
     listBlock('Forbidden paths', forbiddenPaths),
     '## Rules\n\nCommit your changes on the claim base, write the result JSON, and never call `done`.',

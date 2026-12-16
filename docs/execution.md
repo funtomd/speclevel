@@ -7,7 +7,7 @@ MCP wrapper over the same CLI: every guard and preflight stays in the core CLI.
 ## CLI subcommands
 
 ```text
-speclevel exec start <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>] [--worker-session <id>]
+speclevel exec start <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>]
 speclevel exec status <spec>
 speclevel exec resume <spec> [--run-id <id>] [--reopen <n>[,<n>...]] [--scope ...]
 speclevel exec cancel <spec> [--run-id <id>]
@@ -23,16 +23,6 @@ speclevel exec context <spec> [--task <n>] [--stage <name>] [--file <rel>] [--se
 - **Reopen**: `--reopen <n>[,<n>...]` returns those done/claimed tasks to open before resuming
   (used to reopen done tasks after a `CHANGES REQUESTED` review).
 - **Cancel**: moves an active run to `cancelled` and releases its lock.
-- **Worker-session handoff** (`start --worker-session <id>`, or `SPECLEVEL_EXEC_SESSION`; the flag
-  wins): the first worker turn resumes that existing session with a small `phase-switch` block
-  plus the incremental task brief — no full specification guide resend — and says explicitly that
-  this is the execution phase, to edit only the task write-set, never edit spec files, implement
-  and test. The returned session id must equal the requested id; a different or missing id, a
-  non-zero exit or a failed resume falls back once to a fresh worker with the full init guide and
-  logs `handoff: fallback` (event `handoff`, reason `handoff-fallback`), and the status records
-  `handoff: {source, requestedSession, outcome, session, reason}`. A new session id is never
-  accepted as the handoff itself. Spec or graph changes mid-run reset the session to a fresh init
-  guide exactly as for a normal shared session.
 - **Fix-tasks**: turns the durable `findings.json` of a `CHANGES REQUESTED` review into proposed
   task blocks written to `.speclevel/exec/<spec>/fix-tasks-<runId>.md`; it does not edit `tasks.md`.
 - **Context** (read-only): fetches the spec artifact index (`--index`, or bare) or one task
@@ -56,13 +46,13 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
 
 - **Run log**: `.speclevel/runs/<runId>.jsonl`, append-only, one JSON object per line, each
   carrying `schemaVersion: 1` and a timestamp. Events: `exec_started`, `context_packet`,
-  `turn_started`, `turn_result`, `worker_session`, `handoff`, `phase_timing`, `session_reset`,
+  `turn_started`, `turn_result`, `worker_session`, `phase_timing`, `session_reset`,
   `validation_failed`, `guard`, `task_done`, `wave_finished`, `final_review_started`,
   `final_review_recorded`, `exec_paused`, `exec_finished`, `refused`, `status_updated`.
 - **Status JSON**: `.speclevel/exec/<spec>/status.json`, written atomically (temp + rename),
   `schemaVersion: 1`, with `spec`, `runId`, `scope`, `state`, `phase`, `wave`, `task`, `role`,
   timings, guard receipts, graph metadata, sizes, `finalReview`, `reason`, `lastEvent`, and
-  `verifyCache`/`handoff` when present.
+  `verifyCache` when present.
 - **Phase timing**: status carries `timingsMs.total` and `timingsMs.byPhase` elapsed milliseconds
   for `preflight`, `baseline`, `graph`, `claim`, `taskTurns` (worker role turns), `guards`
   (base/after verify, test-integrity, task-done), `review` (focused/final reviewer turns),
@@ -85,12 +75,18 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
   file completely (added files and whole-file hunks) and kept only for files the diff does not
   cover or when the diff is truncated. Test summary counts/exits, criteria checklist and guard
   receipts stay in the packet.
-- Worker and focused-reviewer prompts receive a **minimal task brief** built by script (task
-  block, referenced criteria, relevant contracts, architecture pieces touching the write set,
-  grill/review notes, verify command, planned edit graph, artifact index and on-demand `context`
-  instructions) — not the full specification. Risky tasks get one focused acceptance check or
-  focused reviewer over the judged scope only. The **final review** receives the full
-  specification, the changed-files graph, the whole-spec diff and test/verify results.
+- **Implementation-only worker packet**: the fresh worker gets an explicit implementation role
+  block (`You are the implementation worker. Implement only task N.`), the declared write set,
+  the immutable baseline test file list derived from tracked test files/write set, the approved
+  specification guide once (drafts, failed review rounds and process artifacts excluded), the
+  graph slice marked advisory with index commit/freshness when available, the task brief (task
+  block, criteria, write set, verify command, result grammar) and a compact implementation slice
+  of target files/symbols, exact contract signatures, callers/consumers, relevant tests and
+  generated/ignored dirs — large contract/file bodies are sliced, not pasted. The flow worker
+  prompt omits its duplicate task bundle, grill and last-approved-round blocks when the guide
+  already carries them. Risky tasks get one focused reviewer over the judged scope only. The
+  **final review** receives the full specification, the changed-files graph, the whole-spec diff
+  and test/verify results.
 - **Final review lifecycle**: `APPROVED` closes the spec to `done`. `CHANGES REQUESTED` leaves it
   in `changes-requested`, writes a durable `implementation-review.md` plus `findings.json`; run
   `speclevel exec fix-tasks <spec>` to render fix-task proposals, or `resume --reopen <n>` /
@@ -125,10 +121,8 @@ The built-in adapter is the documented lean default role command for `speclevel 
 reviewer roles (and can be used for every `speclevel flow` role, including the `author` role where
 flow uses role commands), because it launches OpenCode with a sanitized environment, `--standalone`
 and the minimal config above (restricted `speclevel-worker` agent, no skills/web/subagents, and the
-no-tool `speclevel-reviewer`). It resumes an existing OpenCode session through `--session` /
-`SPECLEVEL_SESSION`, which is what a `--worker-session` handoff uses. Use it as the role command
-and resume command in `.speclevel/orchestration.json` (give the path to the installed package's
-asset, for example
+no-tool `speclevel-reviewer`). Use it as the role command and resume command in
+`.speclevel/orchestration.json` (give the path to the installed package's asset, for example
 `node_modules/speclevel/assets/adapters/opencode-exec.mjs`, or the repository's
 `assets/adapters/opencode-exec.mjs` while developing speclevel itself):
 

@@ -121,7 +121,8 @@ function rolePrompt(roleName, role) {
     return [
       '# Role: worker',
       '',
-      'You implement exactly one specification task.',
+      'You are the implementation worker. Implement only the assigned task.',
+      'Do not write or edit spec artifacts (intent/brief, architecture, contracts, tasks, grill, review).',
       'Duties: read the task context, make the smallest correct change inside the task scope, run the task verification,',
       'commit the change, and report the result JSON below.',
       'Each referenced acceptance criterion needs a real test that exercises it, not only that tests exist; the report names the tests and proofs.',

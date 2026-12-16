@@ -14,7 +14,6 @@ export const EXEC_EVENTS = Object.freeze([
   'turn_started',
   'turn_result',
   'worker_session',
-  'handoff',
   'phase_timing',
   'session_reset',
   'validation_failed',
