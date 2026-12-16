@@ -546,7 +546,9 @@ test('full-spec run: two tasks, guards, closing, one fresh final review, approve
     const recorded = events.filter((event) => event.event === 'final_review_recorded');
     assert.equal(recorded.length, 1);
     assert.equal(recorded[0].verdict, 'APPROVED');
+    assert.equal(recorded[0].blockers, 0);
     assert.equal(recorded[0].artifact, `specs/${SLUG}/implementation-review.md`);
+    assert.equal(status.finalReview.blockers, 0);
     assert.deepEqual(exitEvents(events).map((event) => event.outcome), ['done']);
     assert.equal(guardEvents(events, 'focused-review').length, 0);
   });
@@ -596,9 +598,12 @@ test('final review CHANGES REQUESTED: no close, findings artifact, no auto-fix',
     assert.equal(status.state, 'changes-requested');
     assert.equal(status.finalReview.verdict, 'CHANGES REQUESTED');
     assert.equal(status.finalReview.findings, findingsFile);
+    assert.equal(status.finalReview.blockers, 1, 'the blocker count is recorded from the findings');
 
     const events = readEvents(spec.root);
-    assert.equal(events.filter((event) => event.event === 'final_review_recorded').length, 1);
+    const recordedReview = events.filter((event) => event.event === 'final_review_recorded');
+    assert.equal(recordedReview.length, 1);
+    assert.equal(recordedReview[0].blockers, 1);
     const finished = exitEvents(events);
     assert.equal(finished.length, 1);
     assert.equal(finished[0].outcome, 'changes-requested');

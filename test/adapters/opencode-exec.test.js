@@ -21,6 +21,7 @@ import {
   turnLogOf,
   writeMinimalConfig,
 } from '../../assets/adapters/opencode-exec.mjs';
+import { validateRoleResult } from '../../src/orchestration/flow-roles.js';
 
 function scriptedSpawn({ stdout = '', stderr = '', code = 0, signal = null, error = null, onSpawn = null } = {}) {
   const calls = [];
@@ -294,6 +295,10 @@ test('runAdapter resumes via SPECLEVEL_SESSION and routes reviewer roles to the 
     const written = JSON.parse(readFileSync(resultFile, 'utf8'));
     assert.equal(written.verdict, 'APPROVED');
     assert.equal(written.session, 'ses_resumed_1');
+    assert.deepEqual(written.findings, []);
+    assert.deepEqual(written.testsReviewed, []);
+    assert.equal(Object.hasOwn(written, 'blockers'), false, 'the adapter writes the V4 reviewer shape unchanged');
+    assert.equal(validateRoleResult('reviewer', written).ok, true, 'the written reviewer result validates without blockers');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

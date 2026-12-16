@@ -1305,6 +1305,7 @@ export async function runExecution(options = {}) {
 
       const verdict = reviewedResult.verdict;
       const findings = Array.isArray(reviewedResult.findings) ? reviewedResult.findings : [];
+      const blockerCount = findings.filter((entry) => entry.severity === 'blocker').length;
       const artifact = writeReviewArtifact({
         specDirAbs,
         runId,
@@ -1325,7 +1326,7 @@ export async function runExecution(options = {}) {
         event: 'final_review_recorded',
         verdict,
         reviewer: reviewedResult.reviewer,
-        blockers: findings.filter((entry) => entry.severity === 'blocker').length,
+        blockers: blockerCount,
         findings: findings.length,
         artifact: artifactRel,
         promptBytes: finalPacket.sizes.promptBytes,
@@ -1349,6 +1350,7 @@ export async function runExecution(options = {}) {
           artifact: artifactRel,
           reviewer: reviewedResult.reviewer,
           reviewedCommit: head,
+          blockers: blockerCount,
         };
         status = eventsLib.updateStatus(status, {
           state: 'done',
@@ -1385,6 +1387,7 @@ export async function runExecution(options = {}) {
         findings: findingsPath,
         reviewer: reviewedResult.reviewer,
         reviewedCommit: head,
+        blockers: blockerCount,
       };
       status = eventsLib.updateStatus(status, {
         state: 'changes-requested',
