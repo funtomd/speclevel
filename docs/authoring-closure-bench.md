@@ -56,3 +56,22 @@ The pre-registered placeholder row above is kept verbatim so the pre-registratio
 | acceptance threshold | the hard threshold is NOT met: Round 1 returned 6 blockers, while the pre-registered threshold is `APPROVED` in the first review round with zero blockers. Round 2 approved with 0 blockers after one author revision, but the threshold stays NOT met until the follow-up fix from the closure audit analysis is applied and measured on a fresh specification |
 
 Comparison with the recorded baselines: `flow-harness` needed 3 rounds with 6, 5, 0 blockers (11 blockers in total); `bench-history` needed 2 rounds with 6, 0 blockers (6 blockers in total). Every Round 1 blocker was a review blocker that is authoring defect of the closure audit and was closed by one author revision before Round 2 approved with 0 blockers; the measurement threshold is nevertheless NOT met, and the follow-up fix comes from the closure audit analysis.
+
+## Second fresh specification record
+
+The second fresh specification is pre-registered against the same fields and the same hard
+acceptance threshold as the `bench-history` baseline above. Before measurement this record carries
+`outcome: pending`; the conductor replaces `pending` with `met` or `not met` and fills the measured
+values after the post-merge measurement.
+
+| field | value |
+| --- | --- |
+| review rounds | pending |
+| blockers | pending |
+| wall-clock minutes | pending |
+| token cost | pending |
+| finding class | pending |
+| acceptance threshold | the first review round is `APPROVED` with zero blockers |
+| outcome | pending |
+
+outcome: pending
