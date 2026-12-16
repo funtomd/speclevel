@@ -120,6 +120,7 @@ test('resolveSettings picks model and agent from argv, role env and defaults', (
   });
   assert.equal(worker.model, DEFAULT_MODEL);
   assert.equal(worker.agent, DEFAULT_WORKER_AGENT);
+  assert.equal(worker.agent, 'speclevel-worker');
   assert.equal(worker.session, null);
 
   const reviewer = resolveSettings({
@@ -128,6 +129,7 @@ test('resolveSettings picks model and agent from argv, role env and defaults', (
   });
   assert.equal(reviewer.reviewer, true);
   assert.equal(reviewer.agent, DEFAULT_REVIEWER_AGENT);
+  assert.equal(reviewer.agent, 'speclevel-reviewer');
 
   const positional = resolveSettings({
     argv: ['model-x', 'agent-y'],
@@ -186,14 +188,29 @@ test('buildOpencodeArgs uses standalone json run and only adds --session on resu
   );
 });
 
-test('writeMinimalConfig defines the no-tool reviewer agent', () => {
+test('writeMinimalConfig defines the restricted worker and the no-tool reviewer agents', () => {
   const dir = scratch();
   try {
     writeMinimalConfig(path.join(dir, 'cfg'));
     const config = JSON.parse(readFileSync(path.join(dir, 'cfg', 'opencode.json'), 'utf8'));
+    const worker = config.agents['speclevel-worker'];
+    assert.equal(worker.mode, 'primary');
+    assert.deepEqual(worker.permissions, [
+      { action: 'read', resource: '*', effect: 'allow' },
+      { action: 'glob', resource: '*', effect: 'allow' },
+      { action: 'grep', resource: '*', effect: 'allow' },
+      { action: 'edit', resource: '*', effect: 'allow' },
+      { action: 'shell', resource: '*', effect: 'allow' },
+      { action: 'skill', resource: '*', effect: 'deny' },
+      { action: 'webfetch', resource: '*', effect: 'deny' },
+      { action: 'websearch', resource: '*', effect: 'deny' },
+      { action: 'subagent', resource: '*', effect: 'deny' },
+    ]);
     const reviewer = config.agents['speclevel-reviewer'];
     assert.equal(reviewer.mode, 'primary');
     assert.deepEqual(reviewer.permissions, [{ action: '*', resource: '*', effect: 'deny' }]);
+    assert.equal(DEFAULT_WORKER_AGENT, 'speclevel-worker');
+    assert.equal(DEFAULT_REVIEWER_AGENT, 'speclevel-reviewer');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

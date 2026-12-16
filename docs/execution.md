@@ -75,8 +75,10 @@ with the prompt passed over stdin. The final JSON object in the assistant's text
 the session.
 
 The child environment removes every Orca-injected `OPENCODE*` variable and sets
-`OPENCODE_CONFIG_DIR` to a minimal temporary config directory (defining the no-tool
-`speclevel-reviewer` agent whose permissions deny every action) and
+`OPENCODE_CONFIG_DIR` to a minimal temporary config directory defining two agents:
+`speclevel-worker` (mode `primary`, permissions allowing only `read`, `glob`, `grep`, `edit` and
+`shell`, denying `skill`, `webfetch`, `websearch` and `subagent`) and the no-tool
+`speclevel-reviewer` agent (mode `primary`, permissions denying every action). It also sets
 `OPENCODE_CONFIG_CONTENT='{}'`. `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` and the OpenCode
 data directory are untouched, so provider credentials and session storage keep working. The adapter
 takes optional arguments `node assets/adapters/opencode-exec.mjs [model] [agent]` plus flags
@@ -84,7 +86,7 @@ takes optional arguments `node assets/adapters/opencode-exec.mjs [model] [agent]
 fallbacks are `SPECLEVEL_<ROLE>_MODEL`, `SPECLEVEL_<ROLE>_AGENT`, `SPECLEVEL_ROLE_MODEL`,
 `SPECLEVEL_ROLE_AGENT`, `SPECLEVEL_REVIEWER_AGENT` and `OPENCODE_BIN`. Reviewer roles
 (`reviewer`, `focused-reviewer`, `final-reviewer`) default to the no-tool `speclevel-reviewer`
-agent; every other role defaults to `build`.
+agent; every other role defaults to the restricted `speclevel-worker` agent.
 
 Use the adapter as the role command and resume command in `.speclevel/orchestration.json` (give the
 path to the installed package's asset, for example
@@ -96,10 +98,10 @@ path to the installed package's asset, for example
   "roles": {
     "worker": {
       "runner": "command",
-      "command": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "build"],
-      "resumeCommand": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "build", "--session", "{session}"],
+      "command": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-worker"],
+      "resumeCommand": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-worker", "--session", "{session}"],
       "model": "opencode-go/deepseek-v4.1-flash",
-      "agent": "build"
+      "agent": "speclevel-worker"
     },
     "reviewer": {
       "runner": "command",
@@ -115,11 +117,14 @@ path to the installed package's asset, for example
 
 Measured with OpenCode 2.4.1 and `opencode-go/deepseek-v4.1-flash` on a trivial `Reply OK` prompt:
 the inherited Orca environment used 48,812 input tokens plus 1,152 cache-read tokens (49,964 total
-prompt tokens); the adapter's sanitized environment and minimal config used 14,306 input tokens
-plus 2,688 cache-read tokens (16,994 total) for the worker role, and 1,099 input tokens plus 256
-cache-read tokens (1,355 total) for the no-tool reviewer role. Session resume across separate
-processes returned the same session id and preserved the conversation, and provider auth/model
-resolution stayed intact.
+prompt tokens). The adapter's sanitized environment with the default `build` agent used 14,399
+input tokens plus 2,560 cache-read tokens (16,959 total) in a fresh probe (the earlier build probe
+measured 14,306 + 2,688); the restricted `speclevel-worker` agent used 4,347 input tokens plus
+2,560 cache-read tokens (6,907 total), and a repeat probe measured 4,402 + 2,560. A tool probe in a
+temporary directory confirmed `speclevel-worker` can still read a file, edit it with the edit tool
+and run a shell command. The no-tool reviewer role used 1,099 input tokens plus 256 cache-read
+tokens (1,355 total). Session resume across separate processes returned the same session id and
+preserved the conversation, and provider auth/model resolution stayed intact.
 
 ## MCP wrapper (`speclevel-mcp`)
 

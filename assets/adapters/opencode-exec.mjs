@@ -9,10 +9,11 @@
 //
 // It spawns `opencode run --standalone --format json --auto --model <model> --agent <agent>
 // [--session <id>]` with a sanitized environment: every Orca-injected OPENCODE* variable is removed
-// and OPENCODE_CONFIG_DIR points at a minimal config directory that defines the no-tool reviewer
-// agent (`speclevel-reviewer`). HOME/USERPROFILE and the OpenCode data directory stay untouched, so
-// provider auth and session storage keep working. The prompt is passed over stdin; the last JSON
-// object in the final assistant text is written to SPECLEVEL_RESULT with the OpenCode session id.
+// and OPENCODE_CONFIG_DIR points at a minimal config directory that defines the restricted worker
+// agent (`speclevel-worker`) and the no-tool reviewer agent (`speclevel-reviewer`).
+// HOME/USERPROFILE and the OpenCode data directory stay untouched, so provider auth and session
+// storage keep working. The prompt is passed over stdin; the last JSON object in the final assistant
+// text is written to SPECLEVEL_RESULT with the OpenCode session id.
 //
 // Usage:
 //   node assets/adapters/opencode-exec.mjs [model] [agent]
@@ -21,7 +22,7 @@
 //
 // Model/agent precedence: CLI value, positional value, SPECLEVEL_<ROLE>_MODEL/AGENT,
 // SPECLEVEL_ROLE_MODEL/AGENT, default. Reviewer roles default to the no-tool `speclevel-reviewer`
-// agent; other roles default to `build`.
+// agent; other roles default to the restricted `speclevel-worker` agent.
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import {
@@ -32,12 +33,27 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_MODEL = 'opencode-go/deepseek-v4.1-flash';
-export const DEFAULT_WORKER_AGENT = 'build';
+export const DEFAULT_WORKER_AGENT = 'speclevel-worker';
 export const DEFAULT_REVIEWER_AGENT = 'speclevel-reviewer';
 
 export const MINIMAL_CONFIG = Object.freeze({
   $schema: 'https://opencode.ai/config.json',
   agents: {
+    'speclevel-worker': {
+      mode: 'primary',
+      description: 'Worker with only file reading, search, edit and shell tools enabled; no skills, web or subagents.',
+      permissions: [
+        { action: 'read', resource: '*', effect: 'allow' },
+        { action: 'glob', resource: '*', effect: 'allow' },
+        { action: 'grep', resource: '*', effect: 'allow' },
+        { action: 'edit', resource: '*', effect: 'allow' },
+        { action: 'shell', resource: '*', effect: 'allow' },
+        { action: 'skill', resource: '*', effect: 'deny' },
+        { action: 'webfetch', resource: '*', effect: 'deny' },
+        { action: 'websearch', resource: '*', effect: 'deny' },
+        { action: 'subagent', resource: '*', effect: 'deny' },
+      ],
+    },
     'speclevel-reviewer': {
       mode: 'primary',
       description: 'Read-only reviewer with every tool denied so the final review packet is one no-tool call.',
