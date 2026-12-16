@@ -345,6 +345,65 @@ test('crossCheckWorkerResult validates missing fields defensively', () => {
   assert.ok(errorCodes(check).includes('missing-field'));
 });
 
+test('reviewer finding requirement: empty or whitespace-only is dropped; non-empty stays bounded', () => {
+  for (const value of ['', '   ', '\t\n ']) {
+    const validation = validateRoleResult('reviewer', reviewerResult({
+      verdict: 'APPROVED',
+      findings: [{
+        id: 'F1', severity: 'minor', file: 'src/a.js', line: 3, message: 'rename helper', requirement: value,
+      }],
+    }));
+    assert.equal(validation.ok, true, JSON.stringify(validation.errors));
+    assert.equal(validation.result.verdict, 'APPROVED');
+    assert.equal(validation.result.findings.length, 1);
+    assert.equal('requirement' in validation.result.findings[0], false);
+  }
+
+  const kept = validateRoleResult('reviewer', reviewerResult({
+    verdict: 'CHANGES REQUESTED',
+    findings: [{
+      id: 'F1', severity: 'major', file: 'src/a.js', line: 3, message: 'missing branch', requirement: '1.2',
+    }],
+  }));
+  assert.equal(kept.ok, true, JSON.stringify(kept.errors));
+  assert.equal(kept.result.findings[0].requirement, '1.2');
+
+  const tooLong = validateRoleResult('reviewer', reviewerResult({
+    verdict: 'CHANGES REQUESTED',
+    findings: [{
+      id: 'F1', severity: 'minor', file: '', line: 0, message: 'x', requirement: 'r'.repeat(81),
+    }],
+  }));
+  assert.equal(tooLong.ok, false);
+  assert.ok(errorCodes(tooLong).includes('max-length'));
+  assert.ok(tooLong.errors.some((error) => error.field === 'findings[0].requirement'));
+
+  const wrongType = validateRoleResult('reviewer', reviewerResult({
+    verdict: 'CHANGES REQUESTED',
+    findings: [{
+      id: 'F1', severity: 'minor', file: '', line: 0, message: 'x', requirement: 42,
+    }],
+  }));
+  assert.equal(wrongType.ok, false);
+  assert.ok(errorCodes(wrongType).includes('wrong-type'));
+
+  const missingMessage = validateRoleResult('reviewer', reviewerResult({
+    verdict: 'APPROVED',
+    findings: [{ id: 'F1', severity: 'minor', file: 'src/a.js', line: 1, requirement: '' }],
+  }));
+  assert.equal(missingMessage.ok, false);
+  assert.ok(errorCodes(missingMessage).includes('missing-field'));
+
+  const approvedBlocker = validateRoleResult('reviewer', reviewerResult({
+    verdict: 'APPROVED',
+    findings: [{
+      id: 'F1', severity: 'blocker', file: 'src/a.js', line: 1, message: 'broken', requirement: '  ',
+    }],
+  }));
+  assert.equal(approvedBlocker.ok, false);
+  assert.ok(errorCodes(approvedBlocker).includes('constraint'));
+});
+
 test('criteria validation: shape, limits, uniqueness and non-empty mapping', () => {
   const valid = validateRoleResult('worker', workerResult({
     criteria: [{

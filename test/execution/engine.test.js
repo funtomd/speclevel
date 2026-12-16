@@ -1806,6 +1806,31 @@ const SINGLE_TASK = [
   '',
 ].join('\n');
 
+test('final review accepts APPROVED with a minor finding and blank optional requirement', async () => {
+  await withSpec({ tasks: SINGLE_TASK }, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'] }),
+      reviewerTurn({
+        verdict: 'APPROVED',
+        findings: [{
+          id: 'F1', severity: 'minor', file: 'src/a.js', line: 1, message: 'rename helper', requirement: '',
+        }],
+      }),
+    ]);
+    const { result } = await runEngine(spec, { cli, git, runRole, runCommand: makeRunCommand([]) });
+    assert.equal(result.outcome, 'done');
+    assert.equal(result.state, 'done');
+    const status = readStatus({ projectRoot: spec.root, spec: SLUG });
+    assert.equal(status.finalReview.verdict, 'APPROVED');
+    assert.equal(status.finalReview.blockers, 0);
+    const events = readEvents(spec.root);
+    assert.equal(events.some((event) => event.event === 'validation_failed' && event.role === 'reviewer'), false);
+    assert.equal(guardEvents(events, 'final-review')[0].ok, true);
+  });
+});
+
 test('closing verify reuses the last task after-verify receipt when argv, cwd, HEAD and tree match', async () => {
   await withSpec({ tasks: SINGLE_TASK_SAME_VERIFY }, async (spec) => {
     const git = makeGit();

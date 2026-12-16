@@ -98,7 +98,8 @@ const REVIEWER_CONTRACT = [
   '- summary: string 1..1000 chars',
   '- findings: array (max 100) of { id: string 1..40 chars, severity: closed enum ["blocker","major","minor"],',
   '  file: string 0..300 chars (may be "" for a general finding), line: integer >= 0,',
-  '  message: string 1..1000 chars, requirement: optional string 1..80 chars }; id, severity, file, line and message are required',
+  '  message: string 1..1000 chars, requirement: optional criterion id string 1..80 chars }; id, severity, file, line and message are required;',
+  '  omit requirement when the finding is not tied to a criterion id, and never send an empty string',
   '- testsReviewed: string[] (max 30, each 1..300 chars; may be empty)',
   'Consistency: APPROVED requires zero findings with severity "blocker"; CHANGES REQUESTED requires at least one finding.',
   'Optional fields:',
@@ -163,6 +164,7 @@ function rolePrompt(roleName, role) {
       ? ['Read the supplied packet only. Do not call filesystem, shell, search, network or browser tools and do not explore the repository; every changed file, criterion and check you must judge is included in the packet.']
       : []),
     'Test adequacy: verify each referenced criterion has a real behavioural test asserting the outcome, covering edge, precedence, atomicity, ordering and UI-flow rows; missing coverage is a non-blocker unless a referenced criterion has no test or its tests are false-green or tautological (then a blocker).',
+    'Omit finding.requirement when a finding is not tied to a criterion id; never send an empty string.',
     'You never modify files, run destructive commands or merge.',
     '',
     INJECTION_BOUNDARY,
@@ -621,8 +623,11 @@ function validateReviewer(raw, errors, unknown) {
           if (message !== null) finding.message = message;
         }
         if (hasKey(entry, 'requirement')) {
-          const requirement = checkString(entry.requirement, `${base}.requirement`, { min: 1, max: 80 }, errors);
-          if (requirement !== null) finding.requirement = requirement;
+          const rawRequirement = entry.requirement;
+          if (!(typeof rawRequirement === 'string' && rawRequirement.trim() === '')) {
+            const requirement = checkString(rawRequirement, `${base}.requirement`, { min: 1, max: 80 }, errors);
+            if (requirement !== null) finding.requirement = requirement;
+          }
         }
         findingsClean.push(finding);
       });

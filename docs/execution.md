@@ -101,7 +101,9 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
   behavioural test with edge, precedence, atomicity, ordering and UI-flow coverage; missing
   coverage is reported as a non-blocker unless a referenced criterion has no test or its tests are
   false-green or tautological (then a blocker). The `CHANGES REQUESTED` consistency rules are
-  unchanged.
+  unchanged. A finding's optional `requirement` is omitted when the finding is not tied to a
+  criterion id; an empty or whitespace-only `requirement` is dropped as absent, while non-empty
+  values remain bounded to 80 characters.
 - **Final review lifecycle**: `APPROVED` closes the spec to `done`. `CHANGES REQUESTED` leaves it
   in `changes-requested`, writes a durable `implementation-review.md` plus `findings.json`; run
   `speclevel exec fix-tasks <spec>` to render fix-task proposals, or `resume --reopen <n>` /
