@@ -26,7 +26,7 @@ import { parseTaskBlock, parseTasks, planStateOf } from '../markers.js';
 import { createTree } from '../tree.js';
 import { version } from '../version.js';
 import { read as readEvidenceFile } from '../evidence.js';
-import { laneFacts } from '../lanes.js';
+import { laneFacts, planPathsOf } from '../lanes.js';
 import { FRAME, parseLane, resolveLane } from '../schema.js';
 
 import { checkGraph, parseGraph } from './graph.js';
@@ -978,10 +978,12 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
   // grammar's owner, so the lane checker and the merge gate match one set of
   // words (an empty list on the heavy lane).
   const words = lane === 'light' ? briefWords(discovered.brief) : [];
+  const planPaths = planPathsOf(discovered.tasks);
   const facts = laneFacts({
     contracts: present.contracts,
     words,
     evidence: evidenceFacts(port, specDir, reader),
+    ...(planPaths === null ? {} : { plan: { paths: planPaths } }),
   });
   const unit = String(specDir).split('/').pop() || String(specDir);
   const started = startedOf(primary.text);

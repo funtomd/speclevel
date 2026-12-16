@@ -1,0 +1,11 @@
+{
+  "only": "kind",
+  "codes": [
+    "KIND_UNDERSTATED"
+  ],
+  "lines": {
+    "KIND_UNDERSTATED": [
+      null
+    ]
+  }
+}

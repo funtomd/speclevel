@@ -162,6 +162,56 @@ function compareFindings(a, b) {
   return 0;
 }
 
+// The `path#symbol` anchor of a source cell: the file and the symbol/token expected inside it.
+// Facts are anchored by file and symbol instead of a line number so a later edit that shifts the
+// line does not invalidate the fact.
+function anchorTarget(source) {
+  if (/^(?:cmd|grill|unknown):/i.test(source)) {
+    return null;
+  }
+  const match = /^(.*)#([^#\s]+)$/.exec(source);
+  if (match === null) {
+    return null;
+  }
+  const path = stripTicks(match[1]);
+  const symbol = stripTicks(match[2]);
+  return path === '' || symbol === '' ? null : { path, symbol };
+}
+
+function anchorProblem(anchor, tree) {
+  if (anchor === null) {
+    return null;
+  }
+  if (!canRead(tree)) {
+    return `no tree port is available to verify ${anchor.path}#${anchor.symbol}`;
+  }
+  let exists = false;
+  try {
+    exists = tree.exists(anchor.path);
+  } catch {
+    exists = false;
+  }
+  if (!exists) {
+    return `the cited file ${anchor.path} does not exist`;
+  }
+  if (typeof tree.isDir === 'function' && tree.isDir(anchor.path)) {
+    return `the cited path ${anchor.path} is a directory`;
+  }
+  let content = null;
+  try {
+    content = tree.read(anchor.path);
+  } catch {
+    content = null;
+  }
+  if (typeof content !== 'string') {
+    return `the cited file ${anchor.path} is unreadable`;
+  }
+  if (!content.includes(anchor.symbol)) {
+    return `the cited symbol "${anchor.symbol}" does not appear in ${anchor.path}`;
+  }
+  return null;
+}
+
 function resolutionProblem(source, tree, questionsById) {
   if (source === '') {
     return 'the source cell is empty';
@@ -187,9 +237,13 @@ function resolutionProblem(source, tree, questionsById) {
   if (/^unknown:/i.test(source)) {
     return source.slice(8).trim() === '' ? 'the unknown source carries no reason' : null;
   }
+  const anchor = anchorTarget(source);
+  if (anchor !== null) {
+    return anchorProblem(anchor, tree);
+  }
   const match = /^(.*):(\d+)$/.exec(source);
   if (match === null) {
-    return `the source "${source}" matches none of the four shapes`;
+    return `the source "${source}" matches none of the supported source shapes`;
   }
   const path = stripTicks(match[1]);
   const line = Number.parseInt(stripTicks(match[2]), 10);
@@ -274,7 +328,9 @@ function factTokensOf(fact) {
 }
 
 function citationSupportFindings(row, source, tree, file) {
-  const target = pathLineTarget(source);
+  const lineTarget = pathLineTarget(source);
+  const anchor = lineTarget === null ? anchorTarget(source) : null;
+  const target = lineTarget ?? anchor;
   if (target === null || !canRead(tree)) {
     return [];
   }
@@ -287,23 +343,30 @@ function citationSupportFindings(row, source, tree, file) {
   if (typeof content !== 'string') {
     return [];
   }
-  const lines = content.split(/\r?\n/);
-  if (target.line > lines.length) {
-    return [];
+  let lineText = null;
+  if (lineTarget !== null) {
+    const lines = content.split(/\r?\n/);
+    if (target.line > lines.length) {
+      return [];
+    }
+    lineText = stripCr(lines[target.line - 1]);
   }
-  const lineText = stripCr(lines[target.line - 1]);
   const findings = [];
   for (const token of factTokensOf(row.fact)) {
     // A code edit can shift the line while the cited token stays in the same file: accept a
     // token found anywhere in the cited file, and flag only one absent from the file.
-    if (!lineText.includes(token) && !content.includes(token)) {
-      findings.push(makeFinding(
-        'FACT_CITATION_UNSUPPORTED',
-        file,
-        row.line,
-        `the fact names \`${token}\` which does not appear in the cited file ${target.path} (cited line ${target.line})`,
-      ));
+    if ((lineText !== null && lineText.includes(token)) || content.includes(token)) {
+      continue;
     }
+    const where = lineTarget !== null
+      ? `(cited line ${target.line})`
+      : `(anchor ${anchor.symbol})`;
+    findings.push(makeFinding(
+      'FACT_CITATION_UNSUPPORTED',
+      file,
+      row.line,
+      `the fact names \`${token}\` which does not appear in the cited file ${target.path} ${where}`,
+    ));
   }
   return findings;
 }
