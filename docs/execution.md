@@ -80,13 +80,28 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
   the immutable baseline test file list derived from tracked test files/write set, the approved
   specification guide once (drafts, failed review rounds and process artifacts excluded), the
   graph slice marked advisory with index commit/freshness when available, the task brief (task
-  block, criteria, write set, verify command, result grammar) and a compact implementation slice
-  of target files/symbols, exact contract signatures, callers/consumers, relevant tests and
-  generated/ignored dirs — large contract/file bodies are sliced, not pasted. The flow worker
+  block, referenced criteria including referenced edge-matrix rows, write set, verify command,
+  result grammar) and a compact implementation slice of target files/symbols, exact contract
+  signatures, callers/consumers, relevant tests and generated/ignored dirs — large contract/file
+  bodies are sliced, not pasted. The worker prompt and task brief require mapping every referenced
+  criterion and behaviour row (including edge, precedence, atomicity, ordering and UI-flow rows)
+  to a real behavioural test asserting the outcome, with negative cases and state-after-failure
+  assertions; tautologies, snapshots and internal-only assertions do not count. The flow worker
   prompt omits its duplicate task bundle, grill and last-approved-round blocks when the guide
   already carries them. Risky tasks get one focused reviewer over the judged scope only. The
   **final review** receives the full specification, the changed-files graph, the whole-spec diff
-  and test/verify results.
+  and test/verify results (including the per-criterion test/check mapping).
+- **Worker criteria mapping and cross-check**: the worker result JSON carries a required compact
+  `criteria: [{ id, tests, checks }]` array (ids, test names and checks as bounded strings; at
+  least one of `tests` or `checks` non-empty, unique ids). Validation is deterministic shape
+  checking; the engine cross-check refuses a result missing an entry for any referenced criterion
+  id from the task refs (`missing-criteria-entry`). It never grades by test count or requires a
+  fixed number of tests, and unknown fields are dropped as before.
+- **Reviewer test adequacy**: every reviewer prompt verifies each referenced criterion has a real
+  behavioural test with edge, precedence, atomicity, ordering and UI-flow coverage; missing
+  coverage is reported as a non-blocker unless a referenced criterion has no test or its tests are
+  false-green or tautological (then a blocker). The `CHANGES REQUESTED` consistency rules are
+  unchanged.
 - **Final review lifecycle**: `APPROVED` closes the spec to `done`. `CHANGES REQUESTED` leaves it
   in `changes-requested`, writes a durable `implementation-review.md` plus `findings.json`; run
   `speclevel exec fix-tasks <spec>` to render fix-task proposals, or `resume --reopen <n>` /

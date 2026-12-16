@@ -262,6 +262,7 @@ function workerTurn(git, overrides = {}) {
       },
       symbols: [],
       tests: overrides.tests ?? [{ command: 'node --test test/a.test.js', exit: 0, ran: 1, passed: 1 }],
+      criteria: overrides.criteria ?? [],
       deps: [],
       refs: { requirements: [], contracts: [] },
       ...(overrides.result ?? {}),
@@ -1230,6 +1231,7 @@ test('real git repo: default probe records an added file and completes a task', 
         files: { added: ['src/a.js'], changed: [], deleted: [] },
         symbols: [],
         tests: [{ command: 'node --test test/a.test.js', exit: 0, ran: 1, passed: 1 }],
+        criteria: [],
         deps: [],
         refs: { requirements: [], contracts: [] },
         session: 'ses_real',
@@ -1944,6 +1946,53 @@ test('closing verify/check and final review run concurrently on frozen HEAD and 
     const events = readEvents(spec.root);
     assert.equal(guardEvents(events, 'closing-verify')[0].ok, true);
     assert.equal(guardEvents(events, 'final-review')[0].ok, true);
+  });
+});
+
+test('worker criteria cross-check: missing referenced criterion entry blocks, complete mapping passes to review', async () => {
+  const LINKED_TASK = [
+    '## Tasks',
+    '',
+    '- [ ] 1. Build first',
+    '  - Files: `src/a.js`',
+    '  - _Requirements: 1.1_',
+    '  - _Verify: `node --test test/a.test.js`',
+    '',
+  ].join('\n');
+
+  await withSpec({ tasks: LINKED_TASK }, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'], criteria: [] }),
+    ]);
+    const { result } = await runEngine(spec, { cli, git, runRole, runCommand: makeRunCommand([]) });
+    assert.equal(result.outcome, 'blocked');
+    assert.equal(runRole.calls.length, 1);
+    const guards = guardEvents(readEvents(spec.root), 'worker');
+    assert.equal(guards.length, 1);
+    assert.equal(checkOf(guards[0], 'result-valid').ok, false);
+  });
+
+  await withSpec({ tasks: LINKED_TASK }, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([
+      workerTurn(git, {
+        task: '1',
+        commit: COMMIT,
+        changed: ['src/a.js'],
+        criteria: [{ id: '1.1', tests: ['widget builds first'], checks: ['node --test test/a.test.js'] }],
+      }),
+      reviewerTurn({ verdict: 'APPROVED' }),
+    ]);
+    const { result } = await runEngine(spec, { cli, git, runRole, runCommand: makeRunCommand([]) });
+    assert.equal(result.outcome, 'done');
+    assert.equal(guardEvents(readEvents(spec.root), 'worker')[0].ok, true);
+    const finalPrompt = runRole.calls[1].promptText;
+    assert.match(finalPrompt, /<<<UNTRUSTED_DATA tests-and-checks>>>/);
+    assert.match(finalPrompt, /"id": "1\.1"/);
+    assert.match(finalPrompt, /widget builds first/);
   });
 });
 

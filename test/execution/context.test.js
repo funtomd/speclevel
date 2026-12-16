@@ -446,7 +446,10 @@ test('buildTaskBrief includes only referenced acceptance criteria and requires a
   assert.match(bodies.requirements, /Requirement 1: First behaviour/);
   assert.match(bodies.requirements, /CRITERION-ONE/);
   assert.match(bodies.requirements, /CRITERION-TWO/);
-  assert.match(bodies.requirements, /real test that exercises it/);
+  assert.match(bodies.requirements, /real behavioural test that asserts the outcome/);
+  assert.match(bodies.requirements, /including edge, precedence, atomicity, ordering and UI-flow rows/);
+  assert.match(bodies.requirements, /negative cases and state-after-failure assertions/);
+  assert.match(bodies.requirements, /not tautologies, snapshots or internal-only assertions/);
   assert.match(bodies.requirements, /not proof/);
   assert.equal(bodies.requirements.includes('CRITERION-THREE'), false);
   assert.equal(bodies.requirements.includes('OTHER-REQUIREMENT'), false);
@@ -460,6 +463,57 @@ test('buildTaskBrief includes only referenced acceptance criteria and requires a
   assert.equal(bare.sections.length, 1);
   assert.match(bare.sections[0].text, /OTHER-REQUIREMENT/);
   assert.equal(bare.sections.some((entry) => entry.text.includes('CRITERION-ONE')), false);
+});
+
+test('referenced requirements include edge-matrix rows only for referenced requirements', () => {
+  const intent = [
+    '# Intent',
+    '',
+    '### Requirement 1: Toggle a row',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN toggled THEN print the row (check: cmd: npm test).',
+    '',
+    '#### Edge Matrix',
+    '',
+    '| operation | empty | exhausted | position | repeat | interleave | failure |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+    '| toggle(id) | n/a | n/a | toggles the middle row (check: checks/toggle.txt > middle) | toggling twice restores (check: checks/toggle.txt > twice) | n/a | refused id leaves row unchanged (observable: row state) |',
+    '',
+    '### Requirement 2: Other',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN other runs THEN THE SYSTEM SHALL do other.',
+    '',
+  ].join('\n');
+  const tasksText = [
+    '# Tasks',
+    '',
+    '- [ ] 1. Toggle',
+    '  - Files: `src/a.js`',
+    '  - _Requirements: 1.1_',
+    '  - _Verify: `node --test test/a.test.js`',
+    '',
+  ].join('\n');
+  const guide = { 'intent.md': intent, 'tasks.md': tasksText };
+  const item = parseTasks(tasksText).items.get('1');
+  const brief = buildTaskBrief({
+    guide,
+    slug: 'demo',
+    task: { ...item, number: '1' },
+    tasksText,
+    refs: item.refs,
+    writeSet: ['src/a.js'],
+    verify: 'node --test test/a.test.js',
+  });
+  const requirements = brief.blocks.find((block) => block.id === 'requirements').body;
+  assert.match(requirements, /toggles the middle row/);
+  assert.match(requirements, /toggling twice restores/);
+  assert.match(requirements, /refused id leaves row unchanged/);
+  assert.equal(requirements.includes('OTHER'), false);
+  assert.equal(requirements.includes('WHEN other runs'), false);
 });
 
 test('buildReviewScopeBrief and buildStageBrief carry only their scope plus index and context access', () => {
@@ -629,6 +683,10 @@ test('worker context packet: explicit implementation role, baseline list, dedup,
   assert.match(prompt, /Treat baseline tests as immutable: do not modify existing baseline test lines; add new tests in a new file or append at the end\./);
   assert.match(prompt, /Run the verify command, commit, return the result JSON; never call done\./);
   assert.match(prompt, /Baseline test files: test\/big\.test\.js, test\/unrelated\.test\.js/);
+  assert.match(prompt, /Referenced criteria: 1\.1/);
+  assert.match(prompt, /Map each referenced criterion to at least one real behavioural test asserting the outcome/);
+  assert.match(prompt, /criteria needs one entry per referenced criterion id with its test name\(s\)\/check\(s\)/);
+  assert.match(prompt, /criteria \[\{id, tests, checks\}\]/);
   // Full approved guide exactly once; no duplicate bundle/grill/last-round blocks.
   assert.equal(prompt.split('<<<UNTRUSTED_DATA spec-guide>>>').length - 1, 1);
   assert.equal(prompt.split('GRILL-UNIQUE-NOTE').length - 1, 1);

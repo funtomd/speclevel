@@ -860,13 +860,33 @@ function extractStructuredRequirementHits(guide, selection) {
         chosen.push({ line: lineIndex + 1, text: line.trim() });
       }
       if (chosen.length === 0) continue;
-      for (const entry of chosen) {
+      const edgeRows = [];
+      for (let h = index + 1; h < headings.length; h += 1) {
+        if (headings[h].line - 1 >= reqEnd) break;
+        if (!/^Edge\s+Matrix$/i.test(headings[h].title)) continue;
+        let edgeEnd = reqEnd;
+        for (let after = h + 1; after < headings.length; after += 1) {
+          if (headings[after].line - 1 >= reqEnd) break;
+          if (headings[after].level <= headings[h].level) {
+            edgeEnd = headings[after].line - 1;
+            break;
+          }
+        }
+        for (let lineIndex = headings[h].line; lineIndex < edgeEnd; lineIndex += 1) {
+          const line = lines[lineIndex];
+          if (line.trim().startsWith('|')) {
+            edgeRows.push({ line: lineIndex + 1, text: line.trim() });
+          }
+        }
+      }
+      const entries = [...chosen, ...edgeRows];
+      for (const entry of entries) {
         hits.push({ file, line: entry.line, text: entry.text });
       }
       sections.push({
         file,
         heading: headings[index].title,
-        text: chosen.map((entry) => entry.text).join('\n'),
+        text: entries.map((entry) => entry.text).join('\n'),
       });
     }
   }
@@ -1154,7 +1174,7 @@ function renderContextAccess(slug, taskNumber) {
   ].join('\n');
 }
 
-const REAL_TEST_EXPECTATION = 'Every referenced acceptance criterion must be proven by a real test that exercises it; a test merely existing or a test count is not proof.';
+const REAL_TEST_EXPECTATION = 'Map every referenced criterion and behaviour row (including edge, precedence, atomicity, ordering and UI-flow rows) to at least one real behavioural test that asserts the outcome; tests must exercise real behaviour, not tautologies, snapshots or internal-only assertions; include negative cases and state-after-failure assertions; implement the precedence, atomic and ordering behaviour described, then test it. A test merely existing or a test count is not proof.';
 
 function renderRequirements(hitResult, refs) {
   const sections = Array.isArray(hitResult?.sections) ? hitResult.sections : [];
@@ -1389,8 +1409,10 @@ function resultContractReminder() {
     'Report ONE JSON object for the worker result with these fields:',
     'task (string number), commit (7-40 hex sha of the committed change), status "done", summary, purpose,',
     'files {added, changed, deleted}, symbols [{name, file, kind}],',
-    'tests [{command, exit, ran, passed}], deps, refs {requirements, contracts}.',
-    'Edit only the declared write set; commit before reporting; each referenced criterion needs a real test.',
+    'tests [{command, exit, ran, passed}], criteria [{id, tests, checks}], deps, refs {requirements, contracts}.',
+    'criteria needs one entry per referenced criterion id with its test name(s)/check(s).',
+    'Map every referenced criterion and behaviour row to a real behavioural test asserting the outcome, with negative cases and state-after-failure assertions.',
+    'Edit only the declared write set; commit before reporting.',
     'Do not edit existing baseline test lines; add new tests in a new test file or append at the end of an existing test file inside the declared write set.',
     'Never call done, release, merge or orca-orch.',
   ].join('\n');
@@ -1546,6 +1568,7 @@ export function selectWorkerSessionContext(options = {}) {
     blockOf('criteria-refs', 'Referenced criteria ids', [
       `Task: ${taskNumber ?? '?'} ${task.title ?? ''}`.trim(),
       `Referenced criteria: ${refs.length > 0 ? refs.join(', ') : '(none)'}`,
+      'Map each referenced criterion to at least one real behavioural test asserting the outcome (including edge, precedence, atomicity, ordering and UI-flow rows); include negative cases and state-after-failure assertions; report each id with its tests/checks in the result criteria.',
     ].join('\n')),
     blockOf('write-set-and-verify', 'Write set and verify command', [
       `Task: ${taskNumber ?? '?'} ${task.title ?? ''}`.trim(),

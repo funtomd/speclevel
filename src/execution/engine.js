@@ -1053,6 +1053,7 @@ export async function runExecution(options = {}) {
       }
       const testsAndChecks = (() => {
         const tests = [];
+        const criteria = [];
         for (const entry of status.taskResults ?? []) {
           for (const test of Array.isArray(entry.result?.tests) ? entry.result.tests : []) {
             tests.push({
@@ -1063,10 +1064,19 @@ export async function runExecution(options = {}) {
               passed: Number.isInteger(test.passed) ? test.passed : null,
             });
           }
+          for (const criterion of Array.isArray(entry.result?.criteria) ? entry.result.criteria : []) {
+            criteria.push({
+              task: String(entry.task),
+              id: criterion.id,
+              tests: Array.isArray(criterion.tests) ? criterion.tests : [],
+              checks: Array.isArray(criterion.checks) ? criterion.checks : [],
+            });
+          }
         }
         const sum = (field) => tests.reduce((total, test) => total + (Number.isInteger(test[field]) ? test[field] : 0), 0);
         return {
           tests,
+          criteria,
           totals: {
             commands: tests.length,
             failed: tests.filter((test) => test.exit !== 0).length,
@@ -2111,6 +2121,7 @@ export async function runExecution(options = {}) {
           headCommit: headAfter,
           baseCommit: claimBase,
           changedPaths: changed,
+          referencedCriteria: Array.isArray(task.refs) ? task.refs.map(String) : [],
           ...(added !== undefined ? { added, changed: changedList, deleted } : {}),
         });
 
