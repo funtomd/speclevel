@@ -67,14 +67,14 @@ test('table row, profile and help expose the exec verb', () => {
   assert.equal(row.module, './commands/exec.js');
   assert.equal(row.skill, null);
   assert.deepEqual(row.exit, [0, 1, 2]);
-  assert.deepEqual(row.flags, ['--scope', '--run-id', '--reopen', '--orchestration', '--specs-dir']);
-  assert.match(row.usage, /^exec <start\|status\|resume\|cancel\|fix-tasks> <spec>/);
+  assert.deepEqual(row.flags, ['--scope', '--run-id', '--reopen', '--task', '--stage', '--file', '--section', '--index', '--orchestration', '--specs-dir']);
+  assert.match(row.usage, /^exec <start\|status\|resume\|cancel\|fix-tasks\|context> <spec>/);
   const expanded = JSON.parse(readFileSync(new URL('../../assets/profiles/expanded.json', import.meta.url), 'utf8'));
   assert.ok(expanded.verbs.includes('exec'));
   const defaultProfile = JSON.parse(readFileSync(new URL('../../assets/profiles/default.json', import.meta.url), 'utf8'));
   assert.equal(defaultProfile.verbs.includes('exec'), false);
   const help = verbHelp(row);
-  assert.match(help, /speclevel exec <start\|status\|resume\|cancel\|fix-tasks> <spec>/);
+  assert.match(help, /speclevel exec <start\|status\|resume\|cancel\|fix-tasks\|context> <spec>/);
   for (const flag of row.flags) {
     assert.ok(help.includes(flag), `help omits ${flag}`);
   }
@@ -302,6 +302,109 @@ test('fix-tasks writes the proposed task artifact from findings.json', async (t)
   assert.equal(text.code, 0);
   assert.match(text.io.out, /\.speclevel\/exec\/demo\/fix-tasks-run-11\.md/);
   assert.match(text.io.out, /- \[ \] 4\. \[fix\] missing check/);
+});
+
+test('context subcommand: index, file, section, task and stage read-only queries', async (t) => {
+  const root = project(t);
+  write(root, `specs/${SLUG}/architecture.md`, '# Architecture\n\n## Build first\n\nsrc/a.js builds.\n');
+  write(root, `specs/${SLUG}/notes.txt`, 'not markdown\n');
+  write(root, `specs/${SLUG}/.env`, 'SECRET=1\n');
+
+  const indexJson = await exec(['context', SLUG, '--index'], root, { json: true });
+  assert.equal(indexJson.code, 0, indexJson.error?.message);
+  const parsedIndex = JSON.parse(indexJson.io.out);
+  assert.equal(parsedIndex.event, 'result');
+  assert.equal(parsedIndex.command, 'exec');
+  assert.equal(parsedIndex.subcommand, 'context');
+  assert.equal(parsedIndex.spec, SLUG);
+  assert.deepEqual(parsedIndex.files.map((entry) => entry.path), ['architecture.md', 'intent.md', 'tasks.md']);
+
+  const indexText = await exec(['context', SLUG, '--index'], root);
+  assert.equal(indexText.code, 0);
+  assert.match(indexText.io.out, /tasks\.md — headings: Tasks/);
+
+  const fileText = await exec(['context', SLUG, '--file', 'intent.md'], root);
+  assert.equal(fileText.code, 0);
+  assert.match(fileText.io.out, /^---\nstatus: in-progress/);
+
+  const fileJson = await exec(['context', SLUG, '--file', 'intent.md'], root, { json: true });
+  const parsedFile = JSON.parse(fileJson.io.out);
+  assert.equal(parsedFile.file, 'intent.md');
+  assert.match(parsedFile.text, /# Intent/);
+
+  const sectionWithFile = await exec(['context', SLUG, '--file', 'architecture.md', '--section', 'Build first'], root, { json: true });
+  assert.equal(sectionWithFile.code, 0, sectionWithFile.error?.message);
+  const parsedSection = JSON.parse(sectionWithFile.io.out);
+  assert.equal(parsedSection.file, 'architecture.md');
+  assert.equal(parsedSection.heading, 'Build first');
+  assert.match(parsedSection.text, /src\/a\.js builds/);
+
+  const sectionAll = await exec(['context', SLUG, '--section', 'Build first'], root, { json: true });
+  assert.equal(sectionAll.code, 0);
+  const parsedAll = JSON.parse(sectionAll.io.out);
+  assert.equal(parsedAll.matches.length, 1);
+  assert.equal(parsedAll.matches[0].file, 'architecture.md');
+
+  const taskText = await exec(['context', SLUG, '--task', '1'], root);
+  assert.equal(taskText.code, 0);
+  assert.match(taskText.io.out, /## Task block \(verbatim from tasks\.md\)/);
+  assert.match(taskText.io.out, /- \[ \] 1\. Build first/);
+  assert.match(taskText.io.out, /speclevel exec context demo --task 1/);
+
+  const taskJson = await exec(['context', SLUG, '--task', '1'], root, { json: true });
+  assert.equal(taskJson.code, 0);
+  const parsedTask = JSON.parse(taskJson.io.out);
+  assert.equal(parsedTask.task.number, '1');
+  assert.ok(Array.isArray(parsedTask.blocks) && parsedTask.blocks.length > 0);
+  assert.ok(parsedTask.sizes.briefBytes > 0);
+  assert.ok(parsedTask.estimatedTokens > 0);
+  assert.ok(Array.isArray(parsedTask.index.files));
+
+  const stageJson = await exec(['context', SLUG, '--stage', 'authoring'], root, { json: true });
+  assert.equal(stageJson.code, 0);
+  const parsedStage = JSON.parse(stageJson.io.out);
+  assert.equal(parsedStage.stage, 'authoring');
+  assert.equal(parsedStage.blocks.some((block) => block.id === 'stage-scope'), true);
+
+  // Read-only: no run lock, no status file, no event log was written.
+  assert.equal(existsSync(path.join(root, '.speclevel', 'exec')), false);
+  assert.equal(existsSync(path.join(root, '.speclevel', 'runs')), false);
+
+  // Works without an orchestration configuration and without a run.
+  const bare = mkdtempSync(path.join(tmpdir(), 'speclevel-exec-ctx-bare-'));
+  t.after(() => rmSync(bare, { recursive: true, force: true }));
+  write(bare, `specs/${SLUG}/intent.md`, '# Intent\n\nPlain.\n');
+  write(bare, `specs/${SLUG}/tasks.md`, '## Tasks\n\n- [ ] 1. Build first\n');
+  const bareContext = await exec(['context', SLUG, '--task', '1'], bare, { json: true });
+  assert.equal(bareContext.code, 0, bareContext.error?.message);
+  assert.equal(JSON.parse(bareContext.io.out).subcommand, 'context');
+});
+
+test('context subcommand errors exit 2 with stable codes', async (t) => {
+  const root = project(t);
+  write(root, `specs/${SLUG}/notes.txt`, 'not markdown\n');
+  write(root, `specs/${SLUG}/.env`, 'SECRET=1\n');
+
+  const cases = [
+    [['context', SLUG, '--file', '../secret.md'], 'E_CONTEXT_PATH_NOT_ALLOWED'],
+    [['context', SLUG, '--file', 'notes.txt'], 'E_CONTEXT_PATH_NOT_ALLOWED'],
+    [['context', SLUG, '--file', '.env'], 'E_CONTEXT_PATH_NOT_ALLOWED'],
+    [['context', SLUG, '--file', '/etc/passwd'], 'E_CONTEXT_PATH_NOT_ALLOWED'],
+    [['context', SLUG, '--file', 'intent.md', '--section', 'missing'], 'E_CONTEXT_SECTION_NOT_FOUND'],
+    [['context', SLUG, '--section', 'missing'], 'E_CONTEXT_SECTION_NOT_FOUND'],
+    [['context', SLUG, '--task', '9'], 'E_CONTEXT_TASK'],
+  ];
+  for (const [args, code] of cases) {
+    const result = await exec(args, root);
+    assert.equal(result.code, 2, `${args.join(' ')}: ${result.error?.message}`);
+    assert.equal(result.error?.code, code, args.join(' '));
+  }
+  const missingSpec = await exec(['context', 'ghost', '--index'], root);
+  assert.equal(missingSpec.code, 2);
+  assert.equal(missingSpec.error?.code, 'E_SPEC_NOT_FOUND');
+  const usageCase = await exec(['context', SLUG, '--task'], root);
+  assert.equal(usageCase.code, 2);
+  assert.equal(usageCase.error?.code, 'E_USAGE');
 });
 
 test('usage, missing spec and configuration errors exit 2', async (t) => {

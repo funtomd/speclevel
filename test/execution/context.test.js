@@ -7,12 +7,23 @@ import test from 'node:test';
 import {
   TOKEN_ESTIMATE_DIVISOR,
   buildContextPacket,
+  buildReviewScopeBrief,
+  buildSpecIndex,
+  buildStageBrief,
+  buildTaskBrief,
   delimitedDataBlock,
   escapeDelimiters,
   estimateTokens,
+  extractArchitectureParts,
+  extractContractExcerpts,
+  extractGrillReviewNotes,
+  extractRequirementHits,
   readSpecGuide,
+  resolveContextQuery,
+  selectContextForRole,
   specGuideBlock,
 } from '../../src/execution/context.js';
+import { parseTasks } from '../../src/markers.js';
 
 const SPEC_FILES = {
   'intent.md': '# Intent\n\nPurpose of the spec.\n',
@@ -185,6 +196,354 @@ test('extra blocks are rendered with delimited ids and invalid ids throw', () =>
   assert.ok(packet.prompt.includes('## Git diff\n\n<<<UNTRUSTED_DATA git-diff>>>\ndiff --git a/x b/x\n<<<END_UNTRUSTED_DATA git-diff>>>'));
   assert.throws(() => buildContextPacket({ extraBlocks: [{ id: 'bad id!', body: 'x' }] }));
   assert.throws(() => buildContextPacket({ extraBlocks: [{ id: '', body: 'x' }] }));
+});
+
+const MINIMAL_FILES = {
+  'intent.md': '# Intent\n\n## 1. Builder\n\nBuild the widget.\n\n## 2. Unrelated\n\nUNRELATED-REQ-TEXT\n',
+  'tasks.md': [
+    '# Tasks',
+    '',
+    '- [ ] 1. Build widget',
+    '  - Files: `src/widget.js`',
+    '  - _Requirements: 1',
+    '  - _Verify: `node --test test/widget.test.js`',
+    '',
+    '- [ ] 2. Other work',
+    '  - Files: `src/other.js`',
+    '',
+  ].join('\n'),
+  'contracts/widget.md': '# Widget contract\n\n## createWidget\n\nReturns a widget.\n\n## unrelatedPart\n\nOTHER-CONTRACT-TEXT\n',
+  'contracts/other.md': '# Other contract\n\nOTHER-CONTRACT-BODY\n',
+  'architecture.md': '# Architecture\n\n## Widget module\n\nsrc/widget.js renders the widget.\n\n## Storage\n\nSQLite storage.\n',
+  'grill.md': '# Grill\n\n- Q: widget size?\n  A: 1 small widget\n- Q: storage?\n  A: sqlite\n',
+  'review.md': '# Review\n\n## Run 1 — 2026-12-15 — CHANGES REQUESTED\n\n- 1 missing test\n\n## Run 2 — 2026-12-16 — APPROVED\n\n- 1 widget approved for src/widget.js\n',
+  'notes.txt': 'not a markdown spec artifact\n',
+  '.env': 'SECRET=1\n',
+};
+
+function minimalTask(root, number = '1') {
+  const tasksText = MINIMAL_FILES['tasks.md'];
+  const item = parseTasks(tasksText).items.get(number);
+  return { item, tasksText };
+}
+
+test('buildSpecIndex lists sorted md artifacts with bytes and headings; excludes non-md and sensitive paths', () => {
+  withSpec((root) => {
+    const index = buildSpecIndex({ specDirAbs: root });
+    assert.deepEqual(index.files.map((entry) => entry.path), [
+      'architecture.md', 'contracts/other.md', 'contracts/widget.md', 'grill.md', 'intent.md', 'review.md', 'tasks.md',
+    ]);
+    for (const entry of index.files) {
+      assert.ok(entry.bytes > 0, entry.path);
+      assert.ok(Array.isArray(entry.headings));
+    }
+    const intent = index.files.find((entry) => entry.path === 'intent.md');
+    assert.deepEqual(intent.headings, ['Intent', '1. Builder', '2. Unrelated']);
+    assert.equal(index.files.some((entry) => entry.path === 'notes.txt' || entry.path === '.env'), false);
+  }, MINIMAL_FILES);
+  assert.deepEqual(buildSpecIndex({}), { files: [] });
+});
+
+test('extractRequirementHits selects matching refs and enclosing sections deterministically', () => {
+  const guide = MINIMAL_FILES;
+  const hit = extractRequirementHits({ guide, refs: ['1'] });
+  assert.ok(hit.hits.length >= 1);
+  assert.equal(hit.hits.every((entry) => entry.text.includes('1')), true);
+  const section = hit.sections.find((entry) => entry.file === 'intent.md' && entry.heading === '1. Builder');
+  assert.ok(section !== undefined, 'the enclosing section for ref 1 is returned');
+  assert.match(section.text, /Build the widget\./);
+  assert.equal(section.text.includes('UNRELATED-REQ-TEXT'), false);
+  assert.deepEqual(extractRequirementHits({ guide, refs: [] }), { hits: [], sections: [] });
+  const none = extractRequirementHits({ guide, refs: ['ZZ9'] });
+  assert.deepEqual(none, { hits: [], sections: [] });
+
+  // Tokens like R1, AC2, C3 and REQ-1 match at token boundaries, case-sensitively.
+  const tokenGuide = {
+    'intent.md': '# Intent\n\n## R1 Alpha\n\nAlpha body.\n\n## AC2 Beta\n\nBeta body.\n\n## C3 Gamma\n\nGamma body.\n\n## REQ-1 Delta\n\nDelta body.\n\n## R10 Other\n\nOTHER R10 BODY.\n',
+  };
+  const all = extractRequirementHits({ guide: tokenGuide, refs: ['R1', 'AC2', 'C3', 'REQ-1'] });
+  assert.deepEqual(all.sections.map((entry) => entry.heading), ['R1 Alpha', 'AC2 Beta', 'C3 Gamma', 'REQ-1 Delta']);
+  assert.equal(all.sections.some((entry) => entry.text.includes('OTHER R10 BODY')), false);
+  const lower = extractRequirementHits({ guide: tokenGuide, refs: ['r1'] });
+  assert.deepEqual(lower, { hits: [], sections: [] });
+});
+
+test('extractContractExcerpts selects whole relevant contracts and skips unrelated ones', () => {
+  const task = { number: '1', title: 'Build widget', refs: ['1'], writeSet: ['src/widget.js'] };
+  const excerpts = extractContractExcerpts({ guide: MINIMAL_FILES, task });
+  assert.deepEqual(excerpts.map((entry) => entry.path), ['contracts/widget.md']);
+  assert.match(excerpts[0].excerpt, /Returns a widget\./);
+  assert.match(excerpts[0].excerpt, /OTHER-CONTRACT-TEXT/);
+
+  const byPath = extractContractExcerpts({
+    guide: MINIMAL_FILES,
+    task: { number: '2', title: 'Other work', writeSet: [], deps: ['contracts/other.md'] },
+  });
+  assert.deepEqual(byPath.map((entry) => entry.path), ['contracts/other.md']);
+
+  const none = extractContractExcerpts({
+    guide: MINIMAL_FILES,
+    task: { number: '3', title: 'Unrelated work', writeSet: ['src/unrelated.js'] },
+  });
+  assert.deepEqual(none, []);
+});
+
+test('extractArchitectureParts returns only sections mentioning the declared write set', () => {
+  const parts = extractArchitectureParts({ guide: MINIMAL_FILES, writeSet: ['src/widget.js'] });
+  assert.deepEqual(parts.sections.map((entry) => entry.heading), ['Widget module']);
+  assert.match(parts.sections[0].text, /src\/widget\.js renders the widget/);
+  assert.equal(parts.sections.some((entry) => entry.text.includes('SQLite storage')), false);
+  const none = extractArchitectureParts({ guide: MINIMAL_FILES, writeSet: ['src/missing.js'] });
+  assert.deepEqual(none.sections, []);
+  const noHeadings = extractArchitectureParts({
+    guide: { 'architecture.md': 'Plain paragraph mentioning src/widget.js.\n\nUnrelated paragraph.\n' },
+    writeSet: ['src/widget.js'],
+  });
+  assert.equal(noHeadings.sections.length, 1);
+  assert.match(noHeadings.sections[0].text, /Plain paragraph mentioning src\/widget\.js/);
+});
+
+test('extractGrillReviewNotes filters grill notes and keeps only a matching last APPROVED round', () => {
+  const task = { number: '1', title: 'Build widget', refs: ['1'], writeSet: ['src/widget.js'] };
+  const notes = extractGrillReviewNotes({ guide: MINIMAL_FILES, task });
+  assert.ok(notes.grill.some((entry) => entry.includes('widget size')));
+  assert.equal(notes.grill.some((entry) => entry.includes('storage')), false);
+  assert.match(notes.review, /## Run 2 — 2026-12-16 — APPROVED/);
+  assert.match(notes.review, /widget approved/);
+  assert.equal(notes.review.includes('CHANGES REQUESTED'), false);
+
+  const unrelated = extractGrillReviewNotes({
+    guide: MINIMAL_FILES,
+    task: { number: '2', title: 'Nothing here', refs: [], writeSet: [] },
+  });
+  assert.deepEqual(unrelated, { grill: [], review: '' });
+});
+
+test('buildTaskBrief builds the minimal brief without unrelated spec text', () => {
+  const { item, tasksText } = minimalTask('/does/not/exist');
+  const graph = {
+    tasks: { 1: { title: 'Build widget', writeSet: ['src/widget.js'], risk: { level: 'normal', reasons: [] } } },
+    wholeSpec: { writeSet: ['src/widget.js'], sharedFiles: [], verify: ['node --test test/widget.test.js'] },
+  };
+  const brief = buildTaskBrief({
+    guide: MINIMAL_FILES,
+    graph,
+    graphForTask: graph.tasks[1],
+    slug: 'demo',
+    task: { ...item, number: '1' },
+    tasksText,
+    refs: item.refs,
+    writeSet: ['src/widget.js'],
+    verify: 'node --test test/widget.test.js',
+    forbiddenPaths: ['specs/demo/', '.speclevel/', '.git/'],
+    attempt: 1,
+    base: 'a'.repeat(40),
+    feedback: 'previous finding',
+  });
+  assert.deepEqual(brief.blocks.map((block) => block.id), [
+    'task-block', 'requirements', 'contracts', 'architecture', 'grill-review',
+    'write-set-and-verify', 'planned-edit-graph', 'spec-index', 'context-access', 'previous-findings',
+  ]);
+  const bodies = Object.fromEntries(brief.blocks.map((block) => [block.id, block.body]));
+  assert.match(bodies['task-block'], /- \[ \] 1\. Build widget\n {2}- Files: `src\/widget\.js`/);
+  assert.match(bodies.requirements, /Build the widget\./);
+  assert.match(bodies.requirements, /Referenced refs: 1/);
+  assert.match(bodies.contracts, /Returns a widget\./);
+  assert.match(bodies.contracts, /- contracts\/widget\.md/);
+  assert.match(bodies.contracts, /- contracts\/other\.md/);
+  assert.match(bodies.architecture, /src\/widget\.js renders the widget/);
+  assert.match(bodies['grill-review'], /widget size/);
+  assert.match(bodies['grill-review'], /Run 2 — 2026-12-16 — APPROVED/);
+  assert.match(bodies['write-set-and-verify'], /Declared write set: src\/widget\.js/);
+  assert.match(bodies['write-set-and-verify'], /Verify command: node --test test\/widget\.test\.js/);
+  assert.match(bodies['write-set-and-verify'], /Forbidden paths: specs\/demo\/, \.speclevel\/, \.git\//);
+  assert.match(bodies['planned-edit-graph'], /"sharedFiles": \[\]/);
+  assert.match(bodies['spec-index'], /- intent\.md \(\d+ bytes\) — headings: Intent; 1\. Builder; 2\. Unrelated/);
+  assert.match(bodies['context-access'], /speclevel exec context demo --task 1/);
+  assert.match(bodies['previous-findings'], /previous finding/);
+  assert.equal(JSON.stringify(brief).includes('UNRELATED-REQ-TEXT'), false);
+  assert.equal(JSON.stringify(brief).includes('OTHER-CONTRACT-BODY'), false);
+  assert.equal(JSON.stringify(brief).includes('SQLite storage'), false);
+  assert.equal(brief.index.files.some((entry) => entry.path === 'intent.md'), true);
+  assert.ok(brief.sizes.briefBytes > 0);
+  assert.ok(brief.sizes.indexBytes > 0);
+  assert.ok(brief.estimatedTokens > 0);
+  assert.equal(brief.selected.contracts.includes('contracts/widget.md'), true);
+});
+
+test('buildReviewScopeBrief and buildStageBrief carry only their scope plus index and context access', () => {
+  const { item, tasksText } = minimalTask('/does/not/exist');
+  const scope = buildReviewScopeBrief({
+    guide: MINIMAL_FILES,
+    slug: 'demo',
+    task: { ...item, number: '1', writeSet: ['src/widget.js'] },
+    tasksText,
+    refs: item.refs,
+    writeSet: ['src/widget.js'],
+    verify: item.verify,
+    diff: 'diff --git a/src/widget.js b/src/widget.js',
+    workerResult: { task: '1', commit: 'abc1234' },
+    verifyReceipt: { ok: true, exit: 0 },
+  });
+  assert.deepEqual(scope.blocks.map((block) => block.id), [
+    'task-block', 'requirements', 'contracts', 'write-set', 'task-diff', 'worker-result',
+    'verify-receipt', 'spec-index', 'context-access',
+  ]);
+  assert.equal(JSON.stringify(scope).includes('UNRELATED-REQ-TEXT'), false);
+
+  const stage = buildStageBrief({
+    guide: MINIMAL_FILES,
+    slug: 'demo',
+    stage: 'authoring',
+    description: 'Write the intent',
+    artifactPaths: ['intent.md'],
+    existingFiles: ['intent.md'],
+  });
+  assert.deepEqual(stage.blocks.map((block) => block.id), ['stage-scope', 'spec-index', 'context-access']);
+  const body = stage.blocks[0].body;
+  assert.match(body, /Stage: authoring/);
+  assert.match(body, /Description: Write the intent/);
+  assert.match(body, /Artifact paths: intent\.md/);
+  assert.match(body, /- intent\.md/);
+});
+
+test('selectContextForRole: worker, focused-reviewer and author omit the full spec guide; final-reviewer keeps it once', () => {
+  const { item, tasksText } = minimalTask('/does/not/exist');
+  const guide = MINIMAL_FILES;
+  const worker = selectContextForRole({
+    role: 'worker',
+    slug: 'demo',
+    guide,
+    task: { ...item, number: '1' },
+    tasksText,
+    refs: item.refs,
+    writeSet: ['src/widget.js'],
+    verify: item.verify,
+    systemPrompt: 'SYSTEM-WORKER',
+  });
+  assert.equal(worker.prompt.includes('## Specification guide'), false);
+  assert.equal(worker.guideFileCount, 0);
+  assert.equal(worker.prompt.includes('UNRELATED-REQ-TEXT'), false);
+  assert.match(worker.prompt, /<<<UNTRUSTED_DATA task-block>>>/);
+  assert.ok(worker.prompt.startsWith('# SYSTEM PROMPT (trusted)\n\nSYSTEM-WORKER'));
+  assert.ok(worker.sizes.briefBytes > 0);
+
+  const focused = selectContextForRole({
+    role: 'focused-reviewer',
+    slug: 'demo',
+    guide,
+    task: { ...item, number: '1', writeSet: ['src/widget.js'] },
+    tasksText,
+    refs: item.refs,
+    writeSet: ['src/widget.js'],
+    verify: item.verify,
+    diff: 'diff --git a/src/widget.js b/src/widget.js',
+    workerResult: { task: '1' },
+    verifyReceipt: { ok: true },
+    systemPrompt: 'SYSTEM-FOCUS',
+  });
+  assert.equal(focused.prompt.includes('## Specification guide'), false);
+  assert.equal(focused.guideFileCount, 0);
+  assert.match(focused.prompt, /<<<UNTRUSTED_DATA task-diff>>>/);
+
+  const author = selectContextForRole({
+    role: 'author',
+    slug: 'demo',
+    guide,
+    stage: 'authoring',
+    description: 'Write the intent',
+    artifactPaths: ['intent.md'],
+    existingFiles: ['intent.md'],
+    systemPrompt: 'SYSTEM-AUTHOR',
+  });
+  assert.equal(author.prompt.includes('## Specification guide'), false);
+  assert.equal(author.guideFileCount, 0);
+  assert.match(author.prompt, /<<<UNTRUSTED_DATA stage-scope>>>/);
+
+  const final = selectContextForRole({
+    role: 'final-reviewer',
+    slug: 'demo',
+    guide,
+    graph: { files: {} },
+    diff: 'diff --git a/src/widget.js b/src/widget.js',
+    testsAndChecks: { check: { exitCode: 0 } },
+    systemPrompt: 'SYSTEM-FINAL',
+  });
+  assert.equal(final.prompt.split('## Specification guide').length - 1, 1);
+  assert.equal(final.prompt.split('UNRELATED-REQ-TEXT').length - 1, 1);
+  assert.equal(final.prompt.includes('<<<UNTRUSTED_DATA spec-guide>>>'), true);
+  for (const id of ['spec-guide', 'planned-graph', 'implementation-diff', 'tests-and-checks', 'spec-index', 'context-access']) {
+    assert.match(final.prompt, new RegExp(`<<<UNTRUSTED_DATA ${id}>>>`), `final misses ${id}`);
+  }
+  assert.equal(final.guideFileCount, Object.keys(guide).length);
+  assert.ok(final.prompt.startsWith('# SYSTEM PROMPT (trusted)\n\nSYSTEM-FINAL'));
+});
+
+test('resolveContextQuery: index, file whitelist, section lookup, task and stage queries', () => {
+  withSpec((root) => {
+    const indexQuery = resolveContextQuery({ specDirAbs: root, index: true });
+    assert.equal(indexQuery.ok, true);
+    assert.equal(indexQuery.data.files.some((entry) => entry.path === 'intent.md'), true);
+
+    const fallback = resolveContextQuery({ specDirAbs: root });
+    assert.equal(fallback.ok, true);
+    assert.equal(fallback.data.files.some((entry) => entry.path === 'tasks.md'), true);
+
+    const file = resolveContextQuery({ specDirAbs: root, file: 'intent.md' });
+    assert.equal(file.ok, true);
+    assert.equal(file.data.file, 'intent.md');
+    assert.match(file.data.text, /Build the widget\./);
+    assert.match(file.data.text, /UNRELATED-REQ-TEXT/, 'whole file without truncation');
+
+    for (const bad of ['../secret.md', '/etc/passwd', 'notes.txt', '.env', 'contracts/../intent.md', '..\\x.md', '']) {
+      const result = resolveContextQuery({ specDirAbs: root, file: bad });
+      assert.equal(result.ok, false, `must reject ${JSON.stringify(bad)}`);
+      assert.equal(result.error, 'path-not-allowed');
+    }
+
+    const sectionWithFile = resolveContextQuery({ specDirAbs: root, file: 'intent.md', section: '1. builder' });
+    assert.equal(sectionWithFile.ok, true);
+    assert.equal(sectionWithFile.data.heading, '1. Builder');
+    assert.match(sectionWithFile.data.text, /Build the widget\./);
+    assert.equal(sectionWithFile.data.text.includes('UNRELATED-REQ-TEXT'), false);
+
+    const sectionStarts = resolveContextQuery({ specDirAbs: root, file: 'intent.md', section: '1.' });
+    assert.equal(sectionStarts.ok, true);
+    assert.equal(sectionStarts.data.heading, '1. Builder');
+
+    const missingSection = resolveContextQuery({ specDirAbs: root, file: 'intent.md', section: 'nope' });
+    assert.equal(missingSection.ok, false);
+    assert.equal(missingSection.error, 'section-not-found');
+
+    const allFilesSection = resolveContextQuery({ specDirAbs: root, section: 'Widget module' });
+    assert.equal(allFilesSection.ok, true);
+    assert.equal(allFilesSection.data.matches.length, 1);
+    assert.equal(allFilesSection.data.matches[0].file, 'architecture.md');
+    assert.match(allFilesSection.data.matches[0].text, /src\/widget\.js renders the widget/);
+
+    const missingAll = resolveContextQuery({ specDirAbs: root, section: 'missing heading' });
+    assert.equal(missingAll.ok, false);
+    assert.equal(missingAll.error, 'section-not-found');
+
+    const taskQuery = resolveContextQuery({ specDirAbs: root, task: '1' });
+    assert.equal(taskQuery.ok, true);
+    assert.equal(taskQuery.data.task.number, '1');
+    assert.deepEqual(taskQuery.data.task.refs, ['1']);
+    const taskBodies = taskQuery.data.blocks.map((block) => block.body).join('\n');
+    assert.match(taskBodies, /- \[ \] 1\. Build widget/);
+    assert.match(taskBodies, /Build the widget\./);
+    assert.match(taskBodies, /Returns a widget\./);
+    assert.equal(taskBodies.includes('UNRELATED-REQ-TEXT'), false);
+    assert.ok(taskQuery.data.estimatedTokens > 0);
+
+    const missingTask = resolveContextQuery({ specDirAbs: root, task: '9' });
+    assert.equal(missingTask.ok, false);
+    assert.equal(missingTask.error, 'task-not-found');
+
+    const stageQuery = resolveContextQuery({ specDirAbs: root, stage: 'authoring' });
+    assert.equal(stageQuery.ok, true);
+    assert.deepEqual(stageQuery.data.blocks.map((block) => block.id), ['stage-scope', 'spec-index', 'context-access']);
+  }, MINIMAL_FILES);
 });
 
 test('no silent truncation for large content over 100KB', () => {

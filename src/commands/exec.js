@@ -15,12 +15,13 @@ import { createRunId } from '../orchestration/flow-events.js';
 import {
   createExecEventLog, readStatus, writeStatus, updateStatus,
 } from '../execution/events.js';
+import { resolveContextQuery } from '../execution/context.js';
 import { runExecution as defaultRunExecution } from '../execution/engine.js';
 import { renderFixTasksArtifact } from '../execution/review.js';
 import { NAME_PATTERN } from './new.js';
 
 const CLI_PATH = fileURLToPath(new URL('../../bin/speclevel.js', import.meta.url));
-const SUBCOMMANDS = Object.freeze(['start', 'status', 'resume', 'cancel', 'fix-tasks']);
+const SUBCOMMANDS = Object.freeze(['start', 'status', 'resume', 'cancel', 'fix-tasks', 'context']);
 
 function usage(description) {
   return new CliError('E_USAGE', description);
@@ -71,6 +72,11 @@ function parseArgs(argv) {
   let reopen;
   let orchestration;
   let specsDir;
+  let task;
+  let stage;
+  let file;
+  let section;
+  let indexFlag;
   const tokens = Array.isArray(argv) ? argv.map(String) : [];
   const valueOf = (token, index, flag) => {
     if (token === flag) {
@@ -82,28 +88,46 @@ function parseArgs(argv) {
     }
     return { value: token.slice(flag.length + 1), step: 1 };
   };
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index];
+  for (let idx = 0; idx < tokens.length; idx += 1) {
+    const token = tokens[idx];
     if (token === '--scope' || token.startsWith('--scope=')) {
-      const { value, step } = valueOf(token, index, '--scope');
+      const { value, step } = valueOf(token, idx, '--scope');
       scope = value;
-      index += step - 1;
+      idx += step - 1;
     } else if (token === '--run-id' || token.startsWith('--run-id=')) {
-      const { value, step } = valueOf(token, index, '--run-id');
+      const { value, step } = valueOf(token, idx, '--run-id');
       runId = value;
-      index += step - 1;
+      idx += step - 1;
     } else if (token === '--reopen' || token.startsWith('--reopen=')) {
-      const { value, step } = valueOf(token, index, '--reopen');
+      const { value, step } = valueOf(token, idx, '--reopen');
       reopen = value;
-      index += step - 1;
+      idx += step - 1;
     } else if (token === '--orchestration' || token.startsWith('--orchestration=')) {
-      const { value, step } = valueOf(token, index, '--orchestration');
+      const { value, step } = valueOf(token, idx, '--orchestration');
       orchestration = value;
-      index += step - 1;
+      idx += step - 1;
     } else if (token === '--specs-dir' || token.startsWith('--specs-dir=')) {
-      const { value, step } = valueOf(token, index, '--specs-dir');
+      const { value, step } = valueOf(token, idx, '--specs-dir');
       specsDir = value;
-      index += step - 1;
+      idx += step - 1;
+    } else if (token === '--task' || token.startsWith('--task=')) {
+      const { value, step } = valueOf(token, idx, '--task');
+      task = value;
+      idx += step - 1;
+    } else if (token === '--stage' || token.startsWith('--stage=')) {
+      const { value, step } = valueOf(token, idx, '--stage');
+      stage = value;
+      idx += step - 1;
+    } else if (token === '--file' || token.startsWith('--file=')) {
+      const { value, step } = valueOf(token, idx, '--file');
+      file = value;
+      idx += step - 1;
+    } else if (token === '--section' || token.startsWith('--section=')) {
+      const { value, step } = valueOf(token, idx, '--section');
+      section = value;
+      idx += step - 1;
+    } else if (token === '--index') {
+      indexFlag = true;
     } else if (token.startsWith('-') && token !== '-') {
       throw usage(`unknown flag '${token}'`);
     } else {
@@ -127,7 +151,10 @@ function parseArgs(argv) {
   if (!NAME_PATTERN.test(slug)) {
     throw usage(`'${slug}' must match ${NAME_PATTERN.source}`);
   }
-  for (const [flag, value] of [['--scope', scope], ['--run-id', runId], ['--reopen', reopen], ['--orchestration', orchestration], ['--specs-dir', specsDir]]) {
+  for (const [flag, value] of [
+    ['--scope', scope], ['--run-id', runId], ['--reopen', reopen], ['--orchestration', orchestration],
+    ['--specs-dir', specsDir], ['--task', task], ['--stage', stage], ['--file', file], ['--section', section],
+  ]) {
     if (value !== undefined && value === '') {
       throw usage(`missing value for '${flag}'`);
     }
@@ -140,6 +167,11 @@ function parseArgs(argv) {
     reopen,
     orchestration,
     specsDir,
+    task,
+    stage,
+    file,
+    section,
+    index: indexFlag === true,
   };
 }
 
@@ -282,6 +314,70 @@ export async function run(name, argv, globals = {}) {
   const specDirAbs = path.resolve(projectRoot, specsDir, slug);
   if (!existsSync(specDirAbs)) {
     throw new CliError('E_SPEC_NOT_FOUND', `no specification directory matches '${slug}'`);
+  }
+
+  if (parsed.subcommand === 'context') {
+    const resolved = resolveContextQuery({
+      specDirAbs,
+      slug,
+      task: parsed.task,
+      stage: parsed.stage,
+      file: parsed.file,
+      section: parsed.section,
+      index: parsed.index,
+    });
+    if (!resolved.ok) {
+      if (resolved.error === 'path-not-allowed') {
+        throw new CliError('E_CONTEXT_PATH_NOT_ALLOWED', `context path not allowed: ${String(parsed.file ?? '')}`);
+      }
+      if (resolved.error === 'section-not-found') {
+        throw new CliError('E_CONTEXT_SECTION_NOT_FOUND', `context section not found: ${String(parsed.section ?? '')}`);
+      }
+      if (resolved.error === 'task-not-found') {
+        throw new CliError('E_CONTEXT_TASK', `context task not found: ${String(parsed.task ?? '')}`);
+      }
+      throw new CliError('E_CONTEXT_TASK', `context query failed: ${String(resolved.error ?? 'unknown')}`);
+    }
+    const data = resolved.data ?? {};
+    if (json) {
+      out(`${JSON.stringify({
+        event: 'result',
+        command: 'exec',
+        subcommand: 'context',
+        spec: slug,
+        ...data,
+      })}\n`);
+      return EXIT_OK;
+    }
+    const formatIndex = (indexData) => {
+      const files = Array.isArray(indexData?.files) ? indexData.files : [];
+      return files
+        .map((entry) => {
+          const headings = Array.isArray(entry.headings) && entry.headings.length > 0
+            ? ` — headings: ${entry.headings.join('; ')}`
+            : '';
+          return `${entry.path}${headings}\n`;
+        })
+        .join('');
+    };
+    const formatBlocks = (blocks) => (Array.isArray(blocks)
+      ? `${blocks.map((block) => `## ${block.title ?? block.id}\n\n${block.body}`).join('\n\n')}\n`
+      : '');
+    if (parsed.index === true) {
+      out(formatIndex(data));
+    } else if (parsed.file !== undefined && parsed.section !== undefined) {
+      out(`### ${data.file} — ${data.heading}\n\n${data.text}\n`);
+    } else if (parsed.file !== undefined) {
+      out(String(data.text ?? ''));
+    } else if (parsed.section !== undefined) {
+      const matches = Array.isArray(data.matches) ? data.matches : [];
+      out(`${matches.map((entry) => `### ${entry.file} — ${entry.heading}\n\n${entry.text}`).join('\n\n')}\n`);
+    } else if (parsed.task !== undefined || parsed.stage !== undefined) {
+      out(formatBlocks(data.blocks));
+    } else {
+      out(formatIndex(data));
+    }
+    return EXIT_OK;
   }
 
   const orchestration = readOrchestrationConfig(projectRoot, parsed.orchestration);

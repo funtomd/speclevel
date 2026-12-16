@@ -286,7 +286,7 @@ speclevel update
 speclevel retro demo
 speclevel run billing
 speclevel flow <spec> [--source <text>|--source-file <path>|--source -] [--kind <lane>] [--branch <branch>] [--orchestration <path>] [--specs-dir <path>]
-speclevel exec <start|status|resume|cancel|fix-tasks> <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>] [--reopen <tasks>] [--orchestration <path>] [--specs-dir <path>]
+speclevel exec <start|status|resume|cancel|fix-tasks|context> <spec> [--scope spec|wave:<n>|task:<n>[,<n>...]] [--run-id <id>] [--reopen <tasks>] [--task <n>] [--stage <name>] [--file <rel>] [--section <heading>] [--index] [--orchestration <path>] [--specs-dir <path>]
 ```
 
 A bare `speclevel` prints the usage and one summary line per specification and decides nothing. An

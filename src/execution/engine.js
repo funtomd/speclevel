@@ -23,11 +23,11 @@ import { runRoleTurn } from '../orchestration/flow-roles.js';
 import { roleValues, runCommand as defaultRunCommand } from '../orchestration/runner.js';
 import * as defaultGuards from '../orchestration/guards.js';
 import * as contracts from './contracts.js';
-import { buildContextPacket, readSpecGuide } from './context.js';
+import { readSpecGuide, selectContextForRole } from './context.js';
 import * as eventsLib from './events.js';
 import { buildChangedFilesGraph, buildPlannedGraph } from './graph.js';
 import {
-  buildFinalReviewPacket, buildFocusedReviewPacket, writeFindings, writeReviewArtifact,
+  writeFindings, writeReviewArtifact,
 } from './review.js';
 import {
   compareTestIntegrity, readBaseline, scanTestFiles, writeBaseline,
@@ -584,6 +584,7 @@ export async function runExecution(options = {}) {
         promptBytes: (base.promptBytes ?? 0) + packet.sizes.promptBytes,
         guideBytes: (base.guideBytes ?? 0) + packet.sizes.guideBytes,
         graphBytes: (base.graphBytes ?? 0) + packet.sizes.graphBytes,
+        briefBytes: (base.briefBytes ?? 0) + (packet.sizes.briefBytes ?? 0),
         estimatedTokens: (base.estimatedTokens ?? 0) + packet.estimatedTokens.prompt,
       };
     };
@@ -811,7 +812,8 @@ export async function runExecution(options = {}) {
         check: { exitCode: checkResult.exitCode, critical: facts.critical, warn: facts.warn },
         testIntegrity: { ok: integrityFinal?.ok === true, checks: integrityFinal?.checks ?? [] },
       };
-      const finalPacket = buildFinalReviewPacket({
+      const finalPacket = selectContextForRole({
+        role: 'final-reviewer',
         specDirAbs,
         slug,
         systemPrompt: contracts.roleSystemPrompt('final-reviewer'),
@@ -825,9 +827,13 @@ export async function runExecution(options = {}) {
         role: 'final-reviewer',
         guideBytes: finalPacket.sizes.guideBytes,
         graphBytes: finalPacket.sizes.graphBytes,
+        briefBytes: finalPacket.sizes.briefBytes ?? 0,
+        indexBytes: finalPacket.sizes.indexBytes ?? 0,
         promptBytes: finalPacket.sizes.promptBytes,
         estimatedTokens: finalPacket.estimatedTokens.prompt,
         guideFileCount: finalPacket.guideFileCount,
+        selected: finalPacket.selected ?? null,
+        contextAccess: `speclevel exec context ${slug} --task <n>`,
         graphProvenance: 'changed-files',
       });
       accumulateSizes(finalPacket);
@@ -1255,41 +1261,53 @@ export async function runExecution(options = {}) {
           });
           return await block('worker:session-continuity', 'task');
         }
-        const instructionLines = [
-          `Specification: ${slug}`,
-          `Task: ${taskNumber} — ${task.title}`,
-          `Attempt: ${attempt}`,
-          `Claim base commit: ${claimBase}`,
-          `Declared write set: ${declared.length > 0 ? declared.join(', ') : '(none)'}`,
-          `Verify command: ${verifyArgv.join(' ')}`,
-          `Forbidden paths: ${forbiddenPaths.join(', ')}`,
-        ];
+        const instructionLines = [];
         if (resumeAttempt) {
           instructionLines.push('Resume note: continue in the same session and address the previous findings before committing.');
         }
-        const extraBlocks = [{ id: 'task-instructions', body: instructionLines.join('\n') }];
         if (typeof feedback === 'string' && feedback !== '') {
-          extraBlocks.push({ id: 'previous-findings', body: feedback });
+          instructionLines.push(feedback);
         }
+        const workerFeedback = instructionLines.join('\n');
         const guide = readSpecGuide({ specDirAbs });
-        const packet = buildContextPacket({
+        const tasksTextNow = readTextIfExists(path.join(specDirAbs, 'tasks.md'));
+        const packet = selectContextForRole({
           role: 'worker',
+          specDirAbs,
+          slug,
           systemPrompt: contracts.roleSystemPrompt('worker'),
           guide,
           graph: plannedGraph,
-          extraBlocks,
-          slug,
+          task: {
+            number: taskNumber,
+            title: task.title,
+            refs: task.refs,
+            block: task.block,
+          },
+          tasksText: tasksTextNow,
+          refs: task.refs,
+          writeSet: declared,
+          verify: verifyArgv.join(' '),
+          forbiddenPaths,
+          attempt,
+          base: claimBase,
+          feedback: workerFeedback,
+          graphForTask: plannedGraph?.tasks?.[taskNumber] ?? null,
         });
         log.append({
           event: 'context_packet',
           role: 'worker',
           task: taskNumber,
           attempt,
-          guideBytes: packet.sizes.guideBytes,
-          graphBytes: packet.sizes.graphBytes,
+          briefBytes: packet.sizes.briefBytes ?? 0,
+          indexBytes: packet.sizes.indexBytes ?? 0,
+          guideBytes: packet.sizes.guideBytes ?? 0,
+          graphBytes: packet.sizes.graphBytes ?? 0,
           promptBytes: packet.sizes.promptBytes,
           estimatedTokens: packet.estimatedTokens.prompt,
-          guideFileCount: packet.guideFileCount,
+          guideFileCount: 0,
+          selected: packet.selected ?? null,
+          contextAccess: `speclevel exec context ${slug} --task ${taskNumber}`,
           graphProvenance: plannedGraph?.provenance ?? null,
         });
         accumulateSizes(packet);
@@ -1526,11 +1544,6 @@ export async function runExecution(options = {}) {
         const riskInfo = plannedGraph?.tasks?.[taskNumber]?.risk ?? null;
         const riskLevel = riskInfo?.level === 'risky' ? 'risky' : 'normal';
         if (riskLevel === 'risky') {
-          const changedTasks = [
-            ...(Array.isArray(status.taskResults) ? status.taskResults : []),
-            { task: taskNumber, result: sanitized },
-          ];
-          const changedGraph = buildChangedFilesGraph({ taskResults: changedTasks });
           const diffText = typeof git.diff === 'function'
             ? String((await git.diff(claimBase, commitResolved)) ?? '')
             : '';
@@ -1544,16 +1557,20 @@ export async function runExecution(options = {}) {
             verify: verifyArgv.join(' '),
           };
           const focusInstructions = `Focused review for risky task ${taskNumber} (${task.title}).`;
-          const reviewPacket = buildFocusedReviewPacket({
+          const reviewPacket = selectContextForRole({
+            role: 'focused-reviewer',
             specDirAbs,
             slug,
             systemPrompt: contracts.roleSystemPrompt('focused-reviewer'),
             guide: readSpecGuide({ specDirAbs }),
-            graph: changedGraph,
             task: focusTask,
+            tasksText: readTextIfExists(path.join(specDirAbs, 'tasks.md')),
+            refs: task.refs,
+            writeSet: focusTask.writeSet,
+            verify: focusTask.verify,
             taskInstructions: focusInstructions,
-            resultSummary: sanitized,
             diff: diffText,
+            workerResult: sanitized,
             verifyReceipt: afterReceipt,
           });
           log.append({
@@ -1561,11 +1578,15 @@ export async function runExecution(options = {}) {
             role: 'focused-reviewer',
             task: taskNumber,
             attempt,
-            guideBytes: reviewPacket.sizes.guideBytes,
-            graphBytes: reviewPacket.sizes.graphBytes,
+            briefBytes: reviewPacket.sizes.briefBytes ?? 0,
+            indexBytes: reviewPacket.sizes.indexBytes ?? 0,
+            guideBytes: reviewPacket.sizes.guideBytes ?? 0,
+            graphBytes: reviewPacket.sizes.graphBytes ?? 0,
             promptBytes: reviewPacket.sizes.promptBytes,
             estimatedTokens: reviewPacket.estimatedTokens.prompt,
-            guideFileCount: reviewPacket.guideFileCount,
+            guideFileCount: 0,
+            selected: reviewPacket.selected ?? null,
+            contextAccess: `speclevel exec context ${slug} --task ${taskNumber}`,
             graphProvenance: 'changed-files',
           });
           accumulateSizes(reviewPacket);

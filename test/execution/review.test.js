@@ -57,12 +57,17 @@ test('final review packet carries system prompt, guide, changed graph, diff and 
   assert.ok(packet.sizes.promptBytes > 0);
 });
 
-test('focused review packet has task focus, diff, worker result and verify receipt without duplicating the guide', () => {
+test('focused review packet is the minimal judged scope: task block, criteria, contracts, diff, result, receipt, index', () => {
   const packet = buildFocusedReviewPacket({
     specDirAbs: '/does/not/exist',
     slug: 'demo',
     systemPrompt: 'SYSTEM-FOCUS',
-    guide: { 'tasks.md': 'GUIDE-MARKER twice check' },
+    guide: {
+      'tasks.md': '- [x] 3. Public handler\n  - Files: `src/api/handler.js`\n  - _Requirements: 1\n',
+      'intent.md': '# Intent\n\n## 1. Handler\n\nHandler requirement text.\n\n## 9. Unrelated\n\nUNRELATED-GUIDE-TEXT\n',
+      'contracts/handler.md': '# Handler contract\n\nHandler contract body.\n',
+      'contracts/other.md': '# Other contract\n\nUNRELATED-CONTRACT-TEXT\n',
+    },
     graph: { changed: true },
     task: {
       number: '3',
@@ -70,6 +75,8 @@ test('focused review packet has task focus, diff, worker result and verify recei
       risk: { level: 'risky', reasons: ['path-rule:**/api/**'] },
       writeSet: ['src/api/handler.js'],
       verify: 'node --test test/a.test.js',
+      refs: ['1'],
+      block: { start: 1, end: 3 },
     },
     taskInstructions: 'FOCUS-INSTRUCTIONS',
     resultSummary: { task: '3', commit: 'abc1234' },
@@ -77,13 +84,25 @@ test('focused review packet has task focus, diff, worker result and verify recei
     verifyReceipt: { ok: true, exit: 0 },
   });
   assert.equal(packet.role, 'focused-reviewer');
-  assert.equal(packet.prompt.split('GUIDE-MARKER').length - 1, 1);
-  for (const id of ['focused-task', 'task-diff', 'worker-result', 'verify-receipt', 'spec-guide', 'planned-graph']) {
+  assert.equal(packet.prompt.includes('GUIDE-MARKER'), false);
+  assert.equal(packet.prompt.includes('## Specification guide'), false);
+  assert.equal(packet.prompt.includes('<<<UNTRUSTED_DATA spec-guide>>>'), false);
+  assert.equal(packet.prompt.includes('UNRELATED-GUIDE-TEXT'), false);
+  assert.equal(packet.prompt.includes('UNRELATED-CONTRACT-TEXT'), false);
+  for (const id of [
+    'task-block', 'requirements', 'contracts', 'write-set', 'task-diff', 'worker-result',
+    'verify-receipt', 'spec-index', 'context-access',
+  ]) {
     assert.match(packet.prompt, new RegExp(`<<<UNTRUSTED_DATA ${id}>>>`), `missing block ${id}`);
   }
+  assert.equal(packet.prompt.includes('<<<UNTRUSTED_DATA planned-graph>>>'), false);
   assert.match(packet.prompt, /FOCUS-INSTRUCTIONS/);
   assert.match(packet.prompt, /path-rule:\*\*\/api\/\*\*/);
   assert.match(packet.prompt, /src\/api\/handler\.js/);
+  assert.match(packet.prompt, /Handler requirement text/);
+  assert.match(packet.prompt, /Handler contract body/);
+  assert.match(packet.prompt, /diff --git a\/src\/api\/handler\.js/);
+  assert.match(packet.prompt, /speclevel exec context demo --task 3/);
 });
 
 test('review artifact is durable and append-only with the documented shape', () => {

@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { buildContextPacket, readSpecGuide } from './context.js';
+import { buildContextPacket, readSpecGuide, selectContextForRole } from './context.js';
 import { writeAtomic } from '../fs-utils.js';
 
 function normalizeFindings(findings) {
@@ -77,18 +77,24 @@ export function buildFocusedReviewPacket({
   const guideValue = guide !== undefined && guide !== null
     ? guide
     : (typeof specDirAbs === 'string' ? readSpecGuide({ specDirAbs }) : {});
-  return buildContextPacket({
+  const taskValue = task !== null && typeof task === 'object'
+    ? task
+    : { title: focusedTaskText(task, taskInstructions) };
+  return selectContextForRole({
     role: 'focused-reviewer',
+    specDirAbs,
+    slug,
     systemPrompt,
     guide: guideValue,
-    graph,
-    extraBlocks: [
-      { id: 'focused-task', body: focusedTaskText(task, taskInstructions) },
-      { id: 'task-diff', body: String(diff ?? '') },
-      { id: 'worker-result', body: JSON.stringify(resultSummary ?? null, null, 2) },
-      { id: 'verify-receipt', body: JSON.stringify(verifyReceipt ?? null, null, 2) },
-    ],
-    slug,
+    task: taskValue,
+    tasksText: guideValue['tasks.md'],
+    refs: taskValue.refs,
+    writeSet: taskValue.writeSet,
+    verify: taskValue.verify,
+    taskInstructions,
+    diff,
+    workerResult: resultSummary,
+    verifyReceipt,
   });
 }
 
