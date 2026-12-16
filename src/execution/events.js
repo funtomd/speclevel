@@ -13,6 +13,8 @@ export const EXEC_EVENTS = Object.freeze([
   'context_packet',
   'turn_started',
   'turn_result',
+  'worker_session',
+  'session_reset',
   'validation_failed',
   'guard',
   'task_done',

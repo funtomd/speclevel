@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { buildContextPacket, readSpecGuide, selectContextForRole } from './context.js';
+import { readSpecGuide, selectContextForRole } from './context.js';
 import { writeAtomic } from '../fs-utils.js';
 
 function normalizeFindings(findings) {
@@ -25,20 +25,31 @@ function normalizeFindings(findings) {
 
 export function buildFinalReviewPacket({
   specDirAbs, slug, systemPrompt, guide, graph, diff, testsAndChecks,
+  changedPaths, ignorePaths, changedFileContents, criteriaChecklist, guardResults,
+  maxDiffBytes, maxContentBytes, maxPerFileBytes, maxChangedFiles, maxTestsBytes,
 } = {}) {
   const guideValue = guide !== undefined && guide !== null
     ? guide
     : (typeof specDirAbs === 'string' ? readSpecGuide({ specDirAbs }) : {});
-  return buildContextPacket({
+  return selectContextForRole({
     role: 'final-reviewer',
+    specDirAbs,
+    slug,
     systemPrompt,
     guide: guideValue,
     graph,
-    extraBlocks: [
-      { id: 'implementation-diff', body: String(diff ?? '') },
-      { id: 'tests-and-checks', body: JSON.stringify(testsAndChecks ?? null, null, 2) },
-    ],
-    slug,
+    diff,
+    testsAndChecks,
+    changedPaths,
+    ignorePaths,
+    changedFileContents,
+    criteriaChecklist,
+    guardResults,
+    maxDiffBytes,
+    maxContentBytes,
+    maxPerFileBytes,
+    maxChangedFiles,
+    maxTestsBytes,
   });
 }
 

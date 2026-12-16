@@ -8,12 +8,13 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
-import { parseBrief } from '../checker/brief.js';
+import { briefWords, parseBrief } from '../checker/brief.js';
 import { primaryArtifact } from '../checker/discover.js';
 import { readPlan } from '../commands/next.js';
 import { selectCommands } from '../context.js';
 import { isValid as isValidEvidenceRecord } from '../evidence.js';
 import { parseFrontmatter } from '../frontmatter.js';
+import { laneFacts, laneVerdict } from '../lanes.js';
 import {
   changedBetween, countCommitsBetween, dirtyPaths, isAncestor as gitIsAncestor, resolveRef as gitResolveRef,
 } from '../git.js';
@@ -23,7 +24,10 @@ import { runRoleTurn } from '../orchestration/flow-roles.js';
 import { roleValues, runCommand as defaultRunCommand } from '../orchestration/runner.js';
 import * as defaultGuards from '../orchestration/guards.js';
 import * as contracts from './contracts.js';
-import { readSpecGuide, selectContextForRole } from './context.js';
+import {
+  criteriaChecklistForGuide, graphDigest, guideDigest, plannedGraphSlice,
+  readSpecGuide, selectContextForRole, selectWorkerSessionContext,
+} from './context.js';
 import * as eventsLib from './events.js';
 import { buildChangedFilesGraph, buildPlannedGraph } from './graph.js';
 import {
@@ -86,7 +90,7 @@ function payloadOf(result) {
   }
 }
 
-function checkFacts(result) {
+function checkReport(result) {
   const payload = payloadOf(result);
   const report = payload !== null && typeof payload === 'object'
     ? (payload.report !== null && typeof payload.report === 'object' ? payload.report : payload)
@@ -94,11 +98,40 @@ function checkFacts(result) {
   const summary = report !== null && report.summary !== null && typeof report.summary === 'object'
     ? report.summary
     : {};
+  const findings = [];
+  if (report !== null && Array.isArray(report.checked)) {
+    for (const entry of report.checked) {
+      if (entry !== null && typeof entry === 'object' && Array.isArray(entry.findings)) {
+        for (const finding of entry.findings) {
+          if (finding !== null && typeof finding === 'object') {
+            findings.push(finding);
+          }
+        }
+      }
+    }
+  }
+  if (report !== null && Array.isArray(report.global)) {
+    for (const finding of report.global) {
+      if (finding !== null && typeof finding === 'object') {
+        findings.push(finding);
+      }
+    }
+  }
+  const criticalFindings = findings.filter((finding) => finding.severity === 'critical');
   return {
     critical: Number.isInteger(summary.critical) ? summary.critical : null,
     warn: Number.isInteger(summary.warn) ? summary.warn : null,
+    findings,
+    criticalFindings,
+    hasFindings: findings.length > 0,
   };
 }
+
+function checkFacts(result) {
+  const report = checkReport(result);
+  return { critical: report.critical, warn: report.warn };
+}
+
 
 function normalizeRun(result) {
   const r = result !== null && typeof result === 'object' ? result : {};
@@ -507,12 +540,24 @@ export async function runExecution(options = {}) {
       status = eventsLib.newStatus({
         spec: slug, runId, scope: resolvedScope, state: 'running', phase: 'preflight', now: now(),
       });
+      const attachable = previous !== null && previous.state === 'awaiting-next-wave'
+        && previous.worker !== null && typeof previous.worker === 'object'
+        && typeof previous.worker.session === 'string' && previous.worker.session !== '';
       status = {
         ...status,
         owner,
         startCommit: typeof headAtStart === 'string' ? headAtStart : null,
         startedAt: status.startedAt,
         taskResults: [],
+        worker: attachable ? previous.worker : null,
+        workerSession: attachable
+          ? (typeof previous.workerSession === 'string' && previous.workerSession !== ''
+            ? previous.workerSession
+            : previous.worker.session)
+          : null,
+        checkpoint: attachable && previous.checkpoint !== null && typeof previous.checkpoint === 'object'
+          ? previous.checkpoint
+          : null,
       };
       if (typeof opts.branch === 'string' && opts.branch !== '') {
         status.branch = opts.branch;
@@ -534,6 +579,9 @@ export async function runExecution(options = {}) {
           ? previous.sizes
           : { promptBytes: 0, guideBytes: 0, graphBytes: 0, estimatedTokens: 0 },
         timingsMs: previous.timingsMs !== null && typeof previous.timingsMs === 'object' ? previous.timingsMs : { total: 0, byPhase: {} },
+        worker: previous.worker !== null && typeof previous.worker === 'object' ? previous.worker : null,
+        workerSession: typeof previous.workerSession === 'string' && previous.workerSession !== '' ? previous.workerSession : null,
+        checkpoint: previous.checkpoint !== null && typeof previous.checkpoint === 'object' ? previous.checkpoint : null,
       };
     }
     writeStatusNow();
@@ -669,6 +717,136 @@ export async function runExecution(options = {}) {
     status.graph = { ...(status.graph ?? {}), planned: summarizePlanned(plannedGraph) };
     writeStatusNow();
 
+    // Preflight lane check: a light declaration whose planned scope fires a lane trigger
+    // (breadth over its tasks' write sets, contracts, or brief words) is refused at start,
+    // rather than newly blocking the closing check after every task has run.
+    const laneArtifacts = {
+      brief: existsSync(path.join(specDirAbs, 'brief.md')) ? readTextIfExists(path.join(specDirAbs, 'brief.md')) : undefined,
+      intent: existsSync(path.join(specDirAbs, 'intent.md')) ? readTextIfExists(path.join(specDirAbs, 'intent.md')) : undefined,
+    };
+    const lanePrimary = primaryArtifact(laneArtifacts);
+    const laneFrontmatter = typeof lanePrimary.text === 'string' ? parseFrontmatter(lanePrimary.text) : { ok: false, fields: {} };
+    const laneKind = laneFrontmatter.ok && typeof laneFrontmatter.fields.kind === 'string'
+      ? laneFrontmatter.fields.kind.trim()
+      : null;
+    if (laneKind === 'light') {
+      let contractCount = 0;
+      const contractsDir = path.join(specDirAbs, 'contracts');
+      if (existsSync(contractsDir)) {
+        try {
+          contractCount = readdirSync(contractsDir, { withFileTypes: true })
+            .filter((entry) => entry.isFile() && entry.name.endsWith('.md')).length;
+        } catch {
+          contractCount = 0;
+        }
+      }
+      const plannedPaths = new Set();
+      for (const number of tasksAtEntry.order) {
+        const item = tasksAtEntry.items.get(number);
+        if (item === undefined || item.manual === true) {
+          continue;
+        }
+        for (const entry of guardsLib.declaredWriteSet(item)) {
+          plannedPaths.add(entry);
+        }
+      }
+      const laneFactsValue = laneFacts({
+        contracts: contractCount,
+        words: briefWords(laneArtifacts.brief ?? ''),
+        diff: { paths: [...plannedPaths].sort(), deletions: [] },
+      });
+      const laneVerdictValue = laneVerdict(laneKind, laneFactsValue);
+      const laneCheckList = [{
+        id: 'kind-not-understated',
+        ok: laneVerdictValue.understated !== true,
+        reason: laneVerdictValue.understated
+          ? `light declared while triggers fired: ${laneVerdictValue.triggers.map((trigger) => trigger.id).join(', ')}`
+          : null,
+      }];
+      const laneGuard = logGuard({
+        step: 'kind-preflight',
+        guard: makeReceipt(laneCheckList),
+        details: {
+          kind: laneKind,
+          triggers: laneVerdictValue.triggers.map((trigger) => trigger.id),
+          plannedPaths: plannedPaths.size,
+        },
+      });
+      if (!laneGuard.ok) {
+        return await block(`kind-understated:${laneVerdictValue.triggers.map((trigger) => trigger.id).join(',')}`, 'preflight');
+      }
+    } else {
+      logGuard({
+        step: 'kind-preflight',
+        guard: makeReceipt([{ id: 'kind-not-understated', ok: true }]),
+        details: { kind: laneKind ?? 'heavy' },
+      });
+    }
+
+    const persistedWorker = status.worker !== null && typeof status.worker === 'object' ? status.worker : {};
+    let workerSession = typeof persistedWorker.session === 'string' && persistedWorker.session !== ''
+      ? persistedWorker.session
+      : (typeof status.workerSession === 'string' && status.workerSession !== '' ? status.workerSession : null);
+    let workerSpecHash = typeof persistedWorker.specHash === 'string' ? persistedWorker.specHash : null;
+    let workerGraphHash = typeof persistedWorker.graphHash === 'string' ? persistedWorker.graphHash : null;
+    let workerInitializedAt = typeof persistedWorker.initializedAt === 'string' ? persistedWorker.initializedAt : null;
+    let workerSessionUsedHere = false;
+    const scopeTaskNumbers = resolvedScope.tasks.slice();
+    const carriedCheckpoint = status.checkpoint !== null && typeof status.checkpoint === 'object'
+      ? status.checkpoint
+      : null;
+    const carriedCompleted = Array.isArray(carriedCheckpoint?.completed) ? carriedCheckpoint.completed : [];
+
+    const persistWorkerState = (extra = {}) => {
+      const results = Array.isArray(status.taskResults) ? status.taskResults : [];
+      const lastEntry = results.length > 0 ? results[results.length - 1] : null;
+      const currentTasks = parseTasks(readTextIfExists(path.join(specDirAbs, 'tasks.md')));
+      const remaining = currentTasks.order
+        .map(String)
+        .filter((number) => {
+          const item = currentTasks.items.get(number);
+          return item !== undefined && item.manual !== true && item.marker !== 'x';
+        });
+      const completedByTask = new Map();
+      for (const entry of carriedCompleted) {
+        if (entry !== null && typeof entry === 'object' && entry.task !== undefined) {
+          completedByTask.set(String(entry.task), {
+            task: String(entry.task),
+            commit: typeof entry.commit === 'string' ? entry.commit : null,
+            summary: typeof entry.summary === 'string' ? entry.summary : '',
+          });
+        }
+      }
+      for (const entry of results) {
+        completedByTask.set(String(entry.task), {
+          task: String(entry.task),
+          commit: typeof entry.result?.commit === 'string' ? entry.result.commit : null,
+          summary: typeof entry.result?.summary === 'string' ? entry.result.summary : '',
+        });
+      }
+      status.worker = {
+        session: workerSession,
+        specHash: workerSpecHash,
+        graphHash: workerGraphHash,
+        initializedAt: workerInitializedAt,
+        updatedAt: now(),
+      };
+      status.workerSession = workerSession;
+      status.checkpoint = {
+        session: workerSession,
+        specHash: workerSpecHash,
+        graphHash: workerGraphHash,
+        completed: [...completedByTask.values()],
+        remaining,
+        lastTask: extra.lastTask ?? status.task ?? null,
+        lastCommit: extra.lastCommit
+          ?? (lastEntry !== null && typeof lastEntry.result?.commit === 'string' ? lastEntry.result.commit : null)
+          ?? (typeof carriedCheckpoint?.lastCommit === 'string' ? carriedCheckpoint.lastCommit : null),
+        updatedAt: now(),
+      };
+      writeStatusNow();
+    };
+
     const isResumableOwner = (task) => task !== undefined
       && task.marker === '~'
       && typeof task.owner === 'string' && task.owner === status.owner;
@@ -750,16 +928,39 @@ export async function runExecution(options = {}) {
       };
 
       const checkResult = await callCli(['check', slug, '--json']);
-      const facts = checkFacts(checkResult);
+      const facts = checkReport(checkResult);
+      // Closing check: KIND_UNDERSTATED is a lane declaration property checked at preflight
+      // (planned scope) and at authoring; a light spec that passed preflight must not newly
+      // block closing on a trigger the implementation evidence introduced.
+      const ignoredKind = facts.criticalFindings.filter((finding) => finding.code === 'KIND_UNDERSTATED');
+      const blockingCritical = facts.criticalFindings.filter((finding) => finding.code !== 'KIND_UNDERSTATED');
+      const ignoredCount = facts.hasFindings ? ignoredKind.length : 0;
+      const effectiveCritical = facts.hasFindings
+        ? blockingCritical.length
+        : (facts.critical ?? 0);
+      const exitExplainedByIgnored = facts.hasFindings
+        && checkResult.exitCode !== 0
+        && blockingCritical.length === 0
+        && ignoredKind.length > 0
+        && (facts.critical === null || facts.critical <= ignoredKind.length);
+      const checkExitOk = checkResult.exitCode === 0 || exitExplainedByIgnored;
       const checkChecks = [
-        { id: 'check-exit-zero', ok: checkResult.exitCode === 0 },
-        { id: 'critical-zero', ok: facts.critical === 0 },
+        { id: 'check-exit-zero', ok: checkExitOk },
+        { id: 'critical-zero', ok: effectiveCritical === 0 },
         guardsLib.warningsPolicy(facts.warn, warnPolicy),
       ];
       const checkGuard = logGuard({
         step: 'closing-check',
         guard: makeReceipt(checkChecks),
-        details: { exit: checkResult.exitCode, critical: facts.critical, warnings: facts.warn },
+        details: {
+          exit: checkResult.exitCode,
+          critical: effectiveCritical,
+          warnings: facts.warn,
+          ignoredKindUnderstated: ignoredCount,
+          ...(ignoredCount > 0
+            ? { ignoredFindings: ignoredKind.map((finding) => ({ code: finding.code, file: finding.file, line: finding.line })) }
+            : {}),
+        },
       });
       if (!checkGuard.ok) {
         return await block(reasonFor('closing-check', checkChecks), 'closing');
@@ -777,18 +978,6 @@ export async function runExecution(options = {}) {
         timingsMs: { total: Date.now() - startedMs },
       }, now());
       writeStatusNow();
-      log.append({
-        event: 'final_review_started',
-        head,
-        diffBase: status.startCommit,
-        tasks: doneNumbers,
-        changedGraph: {
-          files: Object.keys(status.graph?.changed?.files ?? {}).length,
-          tasks: (status.graph?.changed?.tasks ?? []).length,
-          totals: status.graph?.changed?.totals ?? null,
-        },
-        sizes: status.sizes,
-      });
       status.lastEvent = 'final_review_started';
 
       const guideFinal = readSpecGuide({ specDirAbs });
@@ -800,18 +989,109 @@ export async function runExecution(options = {}) {
       } catch {
         integrityFinal = null;
       }
-      const testsAndChecks = {
-        taskTests: (status.taskResults ?? []).map((entry) => ({
-          task: entry.task,
-          tests: Array.isArray(entry.result?.tests) ? entry.result.tests : [],
+      const testsAndChecks = (() => {
+        const tests = [];
+        for (const entry of status.taskResults ?? []) {
+          for (const test of Array.isArray(entry.result?.tests) ? entry.result.tests : []) {
+            tests.push({
+              task: String(entry.task),
+              command: test.command,
+              exit: test.exit,
+              ran: Number.isInteger(test.ran) ? test.ran : null,
+              passed: Number.isInteger(test.passed) ? test.passed : null,
+            });
+          }
+        }
+        const sum = (field) => tests.reduce((total, test) => total + (Number.isInteger(test[field]) ? test[field] : 0), 0);
+        return {
+          tests,
+          totals: {
+            commands: tests.length,
+            failed: tests.filter((test) => test.exit !== 0).length,
+            ran: sum('ran'),
+            passed: sum('passed'),
+          },
+          verifyReceipts: (status.guards ?? [])
+            .filter((entry) => entry.step === 'base-verify' || entry.step === 'after-verify')
+            .map((entry) => ({
+              step: entry.step,
+              task: entry.task,
+              ok: entry.ok === true,
+              failed: (Array.isArray(entry.checks) ? entry.checks : []).filter((check) => check.ok !== true).map((check) => check.id),
+            })),
+          closingVerify: {
+            ok: closingReceipt.ok === true,
+            exit: closingReceipt.exit,
+            argv: closingReceipt.argv,
+          },
+          check: {
+            exitCode: checkResult.exitCode,
+            critical: effectiveCritical,
+            warn: facts.warn,
+            ignoredKindUnderstated: ignoredCount,
+          },
+          testIntegrity: {
+            ok: integrityFinal?.ok === true,
+            checks: (integrityFinal?.checks ?? []).map((check) => ({
+              id: check.id, ok: check.ok === true, detail: check.detail,
+            })),
+          },
+        };
+      })();
+      const guardResults = {
+        allOk: (status.guards ?? []).every((entry) => entry.ok === true),
+        steps: (status.guards ?? []).map((entry) => ({
+          step: entry.step,
+          task: entry.task ?? null,
+          ok: entry.ok === true,
+          failed: (Array.isArray(entry.checks) ? entry.checks : [])
+            .filter((check) => check.ok !== true)
+            .map((check) => check.id),
         })),
-        verifyReceipts: (status.guards ?? [])
-          .filter((entry) => entry.step === 'base-verify' || entry.step === 'after-verify')
-          .map((entry) => ({ step: entry.step, task: entry.task, ok: entry.ok, checks: entry.checks })),
-        closingVerify: closingReceipt,
-        check: { exitCode: checkResult.exitCode, critical: facts.critical, warn: facts.warn },
-        testIntegrity: { ok: integrityFinal?.ok === true, checks: integrityFinal?.checks ?? [] },
       };
+      const changedGraph = status.graph?.changed ?? null;
+      const changedFiles = new Set();
+      if (changedGraph !== null && typeof changedGraph.files === 'object') {
+        for (const rel of Object.keys(changedGraph.files)) {
+          changedFiles.add(String(rel));
+        }
+      }
+      for (const entry of status.taskResults ?? []) {
+        const files = entry.result?.files;
+        for (const group of ['added', 'changed', 'deleted']) {
+          for (const rel of Array.isArray(files?.[group]) ? files[group] : []) {
+            changedFiles.add(String(rel));
+          }
+        }
+      }
+      const changedFilesList = [...changedFiles].sort();
+      const changedFileContents = {};
+      for (const rel of changedFilesList) {
+        const lower = rel.toLowerCase();
+        if (lower.startsWith(`${specDirRel.toLowerCase()}/`) || lower.startsWith('.speclevel/')
+          || lower.includes('.git/') || lower === configRel.toLowerCase()) {
+          continue;
+        }
+        if (/\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|tgz|7z|rar|woff2?|ttf|otf|mp3|mp4|wav|ogg|webm|wasm)$/i.test(lower)) {
+          continue;
+        }
+        const full = path.join(rootAbs, ...rel.split('/'));
+        if (!existsSync(full)) {
+          continue;
+        }
+        try {
+          const text = readFileSync(full, 'utf8');
+          if (!text.includes('\u0000')) {
+            changedFileContents[rel] = text;
+          }
+        } catch {
+          // unreadable file omitted from the packet
+        }
+      }
+      const criteriaChecklist = criteriaChecklistForGuide({
+        guide: guideFinal,
+        tasksText: readTextIfExists(path.join(specDirAbs, 'tasks.md')),
+      });
       const finalPacket = selectContextForRole({
         role: 'final-reviewer',
         specDirAbs,
@@ -820,7 +1100,12 @@ export async function runExecution(options = {}) {
         guide: guideFinal,
         graph: status.graph?.changed ?? null,
         diff: diffFinal,
+        changedPaths: changedFilesList,
+        ignorePaths: [specDirRel, '.speclevel', '.git', configRel],
+        changedFileContents,
         testsAndChecks,
+        criteriaChecklist,
+        guardResults,
       });
       log.append({
         event: 'context_packet',
@@ -832,11 +1117,33 @@ export async function runExecution(options = {}) {
         promptBytes: finalPacket.sizes.promptBytes,
         estimatedTokens: finalPacket.estimatedTokens.prompt,
         guideFileCount: finalPacket.guideFileCount,
+        guideBlocks: finalPacket.sizes.guideBlocks ?? 1,
+        diffBytes: finalPacket.sizes.diffBytes ?? 0,
+        changedFileBytes: finalPacket.sizes.changedFileBytes ?? 0,
+        reviewPacketBytes: finalPacket.sizes.reviewPacketBytes ?? finalPacket.sizes.promptBytes,
+        truncated: finalPacket.selected?.truncated === true,
         selected: finalPacket.selected ?? null,
         contextAccess: `speclevel exec context ${slug} --task <n>`,
         graphProvenance: 'changed-files',
       });
       accumulateSizes(finalPacket);
+      log.append({
+        event: 'final_review_started',
+        head,
+        diffBase: status.startCommit,
+        tasks: doneNumbers,
+        changedGraph: {
+          files: Object.keys(status.graph?.changed?.files ?? {}).length,
+          tasks: (status.graph?.changed?.tasks ?? []).length,
+          totals: status.graph?.changed?.totals ?? null,
+        },
+        sizes: status.sizes,
+        promptBytes: finalPacket.sizes.promptBytes,
+        estimatedTokens: finalPacket.estimatedTokens.prompt,
+        guideBlocks: finalPacket.sizes.guideBlocks ?? 1,
+        diffBytes: finalPacket.sizes.diffBytes ?? 0,
+        changedFileBytes: finalPacket.sizes.changedFileBytes ?? 0,
+      });
 
       let reviewSession = null;
       let reviewedResult = null;
@@ -957,6 +1264,9 @@ export async function runExecution(options = {}) {
         blockers: findings.filter((entry) => entry.severity === 'blocker').length,
         findings: findings.length,
         artifact: artifactRel,
+        promptBytes: finalPacket.sizes.promptBytes,
+        estimatedTokens: finalPacket.estimatedTokens.prompt,
+        guideBlocks: finalPacket.sizes.guideBlocks ?? 1,
       });
 
       if (verdict === 'APPROVED') {
@@ -1246,66 +1556,144 @@ export async function runExecution(options = {}) {
 
       const forbiddenPaths = [`${specDirRel}/`, '.speclevel/', '.git/'];
       let attempt = 0;
-      let workerSession = null;
       let feedback = null;
       let afterReceipt = null;
       let lastIntegrity = null;
+      let reattachFallbackUsed = false;
 
       while (attempt < maxAttempts) {
         attempt += 1;
-        const resumeAttempt = attempt > 1;
-        if (resumeAttempt && (typeof workerSession !== 'string' || workerSession === '')) {
+        const guideNow = readSpecGuide({ specDirAbs });
+        const currentSpecHash = guideDigest(guideNow);
+        const graphSliceNow = plannedGraphSlice(plannedGraph, null);
+        const currentGraphHash = graphDigest(graphSliceNow);
+        const tasksTextNow = readTextIfExists(path.join(specDirAbs, 'tasks.md'));
+
+        // Abort/reopen the persistent session with a fresh guide when the specification text or
+        // planned graph changes mid-run (bookkeeping markers are normalized out of the digest).
+        if (workerSession !== null
+          && ((workerSpecHash !== null && workerSpecHash !== currentSpecHash)
+            || (workerGraphHash !== null && workerGraphHash !== currentGraphHash))) {
+          const resetReason = workerSpecHash !== null && workerSpecHash !== currentSpecHash
+            ? 'spec-changed'
+            : 'graph-changed';
+          log.append({
+            event: 'session_reset',
+            spec: slug,
+            task: taskNumber,
+            reason: resetReason,
+            session: workerSession,
+            specHash: workerSpecHash ?? undefined,
+            graphHash: workerGraphHash ?? undefined,
+            currentSpecHash,
+            currentGraphHash,
+          });
+          workerSession = null;
+          workerSpecHash = null;
+          workerGraphHash = null;
+          workerInitializedAt = null;
+          workerSessionUsedHere = false;
+          reattachFallbackUsed = false;
+          persistWorkerState({ lastTask: taskNumber });
+        }
+
+        const hadSession = typeof workerSession === 'string' && workerSession !== '';
+        const resumeAttempt = hadSession;
+        if (attempt > 1 && !hadSession) {
           const checks = [{ id: 'session-continuity', ok: false }, { id: 'turn-exit', ok: false }];
           logGuard({
             step: 'worker', role: 'worker', task: taskNumber, guard: makeReceipt(checks), session: null, durationMs: 0, details: { attempt },
           });
           return await block('worker:session-continuity', 'task');
         }
-        const instructionLines = [];
-        if (resumeAttempt) {
-          instructionLines.push('Resume note: continue in the same session and address the previous findings before committing.');
-        }
-        if (typeof feedback === 'string' && feedback !== '') {
-          instructionLines.push(feedback);
-        }
-        const workerFeedback = instructionLines.join('\n');
-        const guide = readSpecGuide({ specDirAbs });
-        const tasksTextNow = readTextIfExists(path.join(specDirAbs, 'tasks.md'));
-        const packet = selectContextForRole({
-          role: 'worker',
-          specDirAbs,
+        const previousEntry = Array.isArray(status.taskResults) && status.taskResults.length > 0
+          ? status.taskResults[status.taskResults.length - 1]
+          : null;
+        const taskDelta = previousEntry === null || previousEntry === undefined ? null : {
+          previousTask: String(previousEntry.task),
+          previousCommit: typeof previousEntry.result?.commit === 'string' ? previousEntry.result.commit : null,
+          files: previousEntry.result?.files ?? { added: [], changed: [], deleted: [] },
+          symbols: Array.isArray(previousEntry.result?.symbols) ? previousEntry.result.symbols : [],
+        };
+        const commonWorkerOptions = {
           slug,
-          systemPrompt: contracts.roleSystemPrompt('worker'),
-          guide,
-          graph: plannedGraph,
-          task: {
-            number: taskNumber,
-            title: task.title,
-            refs: task.refs,
-            block: task.block,
-          },
+          guide: guideNow,
+          task: { number: taskNumber, title: task.title, refs: task.refs, block: task.block },
           tasksText: tasksTextNow,
           refs: task.refs,
           writeSet: declared,
           verify: verifyArgv.join(' '),
           forbiddenPaths,
           attempt,
-          base: claimBase,
-          feedback: workerFeedback,
-          graphForTask: plannedGraph?.tasks?.[taskNumber] ?? null,
-        });
+          feedback,
+          delta: taskDelta,
+        };
+        let packet;
+        if (hadSession && attempt > 1) {
+          // Retry within a task: resume the same session with only findings/failing lines.
+          packet = selectWorkerSessionContext({ ...commonWorkerOptions, mode: 'retry' });
+        } else if (hadSession) {
+          // Next task in the same long-lived session: incremental brief only.
+          packet = selectWorkerSessionContext({ ...commonWorkerOptions, mode: 'incremental' });
+        } else {
+          const priorResults = Array.isArray(status.taskResults) ? status.taskResults : [];
+          const checkpointSummary = mode === 'resume' || priorResults.length > 0 || carriedCompleted.length > 0
+            ? (() => {
+              const completedByTask = new Map();
+              for (const entry of carriedCompleted) {
+                if (entry !== null && typeof entry === 'object' && entry.task !== undefined) {
+                  completedByTask.set(String(entry.task), {
+                    task: String(entry.task),
+                    commit: typeof entry.commit === 'string' ? entry.commit : null,
+                    summary: typeof entry.summary === 'string' ? entry.summary : '',
+                  });
+                }
+              }
+              for (const entry of priorResults) {
+                completedByTask.set(String(entry.task), {
+                  task: String(entry.task),
+                  commit: typeof entry.result?.commit === 'string' ? entry.result.commit : null,
+                  summary: typeof entry.result?.summary === 'string' ? entry.result.summary : '',
+                });
+              }
+              const doneNumbers = new Set([...completedByTask.keys()]);
+              const remainingTasks = parseTasks(tasksTextNow);
+              return {
+                completed: [...completedByTask.values()],
+                remaining: remainingTasks.order.map(String).filter((number) => {
+                  const item = remainingTasks.items.get(number);
+                  return !doneNumbers.has(number) && item !== undefined && item.manual !== true && item.marker !== 'x';
+                }),
+                lastCommit: status.checkpoint?.lastCommit ?? carriedCheckpoint?.lastCommit ?? null,
+                note: 'Fresh persistent session: the complete specification guide, planned graph slice and task list are supplied once; continue from this checkpoint and the remaining tasks.',
+              };
+            })()
+            : null;
+          packet = selectWorkerSessionContext({
+            ...commonWorkerOptions,
+            mode: 'init',
+            systemPrompt: contracts.roleSystemPrompt('worker'),
+            graph: plannedGraph,
+            graphSlice: graphSliceNow,
+            scopeNumbers: scopeTaskNumbers,
+            checkpointSummary,
+          });
+        }
         log.append({
           event: 'context_packet',
           role: 'worker',
           task: taskNumber,
           attempt,
+          mode: packet.mode,
+          session: hadSession ? workerSession : null,
           briefBytes: packet.sizes.briefBytes ?? 0,
           indexBytes: packet.sizes.indexBytes ?? 0,
           guideBytes: packet.sizes.guideBytes ?? 0,
           graphBytes: packet.sizes.graphBytes ?? 0,
           promptBytes: packet.sizes.promptBytes,
           estimatedTokens: packet.estimatedTokens.prompt,
-          guideFileCount: 0,
+          guideFileCount: packet.mode === 'init' ? Object.keys(guideNow).length : 0,
+          guideBlocks: packet.prompt.split('<<<UNTRUSTED_DATA spec-guide>>>').length - 1,
           selected: packet.selected ?? null,
           contextAccess: `speclevel exec context ${slug} --task ${taskNumber}`,
           graphProvenance: plannedGraph?.provenance ?? null,
@@ -1314,7 +1702,12 @@ export async function runExecution(options = {}) {
 
         const beforeSnapshot = snapshotSpecDir(guardsLib, specDirAbs);
         log.append({
-          event: 'turn_started', role: 'worker', task: taskNumber, attempt, session: resumeAttempt ? workerSession : undefined,
+          event: 'turn_started',
+          role: 'worker',
+          task: taskNumber,
+          attempt,
+          session: hadSession ? workerSession : undefined,
+          mode: packet.mode,
         });
         const turn = await runRole({
           projectRoot: rootAbs,
@@ -1328,8 +1721,44 @@ export async function runExecution(options = {}) {
           resume: resumeAttempt,
           session: resumeAttempt ? workerSession : undefined,
         });
+        // A persisted session that is no longer alive answers without a usable session/result:
+        // start one fresh session once with the guide + checkpoint summary + remaining tasks.
+        if (hadSession && !workerSessionUsedHere && !reattachFallbackUsed
+          && turn !== null && turn !== undefined
+          && (typeof turn.session !== 'string' || turn.session === '')
+          && (turn.result === null || turn.result === undefined || turn.exit !== 0)) {
+          reattachFallbackUsed = true;
+          log.append({
+            event: 'session_reset',
+            spec: slug,
+            task: taskNumber,
+            reason: 'session-unavailable',
+            session: workerSession,
+          });
+          workerSession = null;
+          workerSpecHash = null;
+          workerGraphHash = null;
+          workerInitializedAt = null;
+          persistWorkerState({ lastTask: taskNumber });
+          attempt -= 1;
+          continue;
+        }
         if (turn !== null && turn !== undefined && typeof turn.session === 'string' && turn.session !== '') {
           workerSession = turn.session;
+          workerSessionUsedHere = true;
+          workerSpecHash = currentSpecHash;
+          workerGraphHash = currentGraphHash;
+          if (workerInitializedAt === null) {
+            workerInitializedAt = now();
+          }
+          log.append({
+            event: 'worker_session',
+            spec: slug,
+            task: taskNumber,
+            session: workerSession,
+            mode: packet.mode,
+          });
+          persistWorkerState({ lastTask: taskNumber });
         }
         log.append({
           event: 'turn_result',
@@ -1737,6 +2166,7 @@ export async function runExecution(options = {}) {
         status.reason = null;
         status.timingsMs = { ...(status.timingsMs ?? {}), total: Date.now() - startedMs };
         status.lastEvent = 'task_done';
+        persistWorkerState({ lastTask: taskNumber, lastCommit: commitResolved ?? null });
         writeStatusNow();
         break;
       }

@@ -286,6 +286,10 @@ function resolutionProblem(source, tree, questionsById) {
 
 // The `path:line` target of a source cell, or null when the source is one of the other three
 // shapes. The path and line are unquoted the same way `resolutionProblem` reads them.
+function normalizeCitablePath(value) {
+  return asText(value).trim().replace(/^`+|`+$/g, '').replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
 function pathLineTarget(source) {
   if (/^(?:cmd|grill|unknown):/i.test(source)) {
     return null;
@@ -385,6 +389,13 @@ export function checkFacts(options = {}) {
   const tree = input.tree ?? null;
   const questions = parseQuestions(asText(input.grill));
   const questionsById = new Map(questions.map((question) => [question.id, question]));
+  // Files the specification's own tasks (or execution evidence) change are edited after the
+  // authoring baseline: a Fact Register token the implementation renamed is expected drift, not a
+  // critical citation defect at close. Validation is anchored by file/symbol/token, not the line.
+  const modifiedInput = input.modifiedPaths instanceof Set
+    ? [...input.modifiedPaths]
+    : (Array.isArray(input.modifiedPaths) ? input.modifiedPaths : []);
+  const modifiedPaths = new Set(modifiedInput.map(normalizeCitablePath).filter((entry) => entry !== ''));
   const findings = [];
 
   for (const row of factRowsOf(text)) {
@@ -398,6 +409,10 @@ export function checkFacts(options = {}) {
       continue;
     }
     const source = stripTicks(row.source);
+    const shapedTarget = pathLineTarget(source) ?? anchorTarget(source);
+    if (shapedTarget !== null && modifiedPaths.has(normalizeCitablePath(shapedTarget.path))) {
+      continue;
+    }
     const problem = resolutionProblem(source, tree, questionsById);
     if (problem !== null) {
       findings.push(makeFinding('FACT_CITATION_UNRESOLVED', file, row.line, problem));

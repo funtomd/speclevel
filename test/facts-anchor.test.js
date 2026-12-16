@@ -85,6 +85,29 @@ test('a fact token absent from the anchored file is FACT_CITATION_UNSUPPORTED', 
   assert.match(findings[0].message, /src\/guards\.js/);
 });
 
+test('a symbol anchor in a file the tasks edited is skipped at closing; an untouched file still reports', () => {
+  const rows = [
+    '| the implementation renamed `newSymbol` after authoring | `src/app.html#newSymbol` |',
+    '| an untouched file names `OtherThing` | `src/other.js#OtherThing` |',
+  ];
+  const tree = createMemoryTree({
+    'src/app.html': 'export function orderedItems() { return []; }\n',
+    'src/other.js': 'export const unrelated = 1;\n',
+  });
+  const findings = checkFacts({
+    text: register(rows),
+    file: 'intent.md',
+    tree,
+    grill: GRILL,
+    modifiedPaths: ['src/app.html'],
+  });
+  assert.deepEqual(findings.map((finding) => finding.code), ['FACT_CITATION_UNRESOLVED']);
+  assert.match(findings[0].message, /OtherThing/);
+
+  const strict = checkFacts({ text: register(rows), file: 'intent.md', tree, grill: GRILL });
+  assert.equal(strict.filter((finding) => finding.code === 'FACT_CITATION_UNRESOLVED').length, 2);
+});
+
 test('an anchor naming a missing file is FACT_CITATION_UNRESOLVED and no section reports nothing', () => {
   const missing = findingsFor([
     '| the guard list lives in `src/other.js` | `src/other.js#GUARD_STEPS` |',
