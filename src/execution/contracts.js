@@ -117,6 +117,7 @@ function rolePrompt(roleName, role) {
       'You implement exactly one specification task.',
       'Duties: read the task context, make the smallest correct change inside the task scope, run the task verification,',
       'commit the change, and report the result JSON below.',
+      'Each referenced acceptance criterion needs a real test that exercises it, not only that tests exist; the report names the tests and proofs.',
       'You never call done, release or merge; the orchestrator owns lifecycle and merge.',
       '',
       INJECTION_BOUNDARY,

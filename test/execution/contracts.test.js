@@ -74,6 +74,8 @@ test('system prompts contain contract, injection boundary and a valid example fo
     const validation = validateRoleResult(role, example);
     assert.equal(validation.ok, true, `${role} example validates: ${JSON.stringify(validation.errors)}`);
   }
+  assert.match(roleSystemPrompt('worker'), /Each referenced acceptance criterion needs a real test that exercises it/);
+  assert.match(roleSystemPrompt('worker'), /the report names the tests and proofs/);
 });
 
 test('unknown role throws', () => {

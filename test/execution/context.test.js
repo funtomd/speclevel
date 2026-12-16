@@ -371,6 +371,67 @@ test('buildTaskBrief builds the minimal brief without unrelated spec text', () =
   assert.equal(brief.selected.contracts.includes('contracts/widget.md'), true);
 });
 
+test('buildTaskBrief includes only referenced acceptance criteria and requires a real test per criterion', () => {
+  const intent = [
+    '# Intent',
+    '',
+    '### Requirement 1: First behaviour',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN CRITERION-ONE runs THEN THE SYSTEM SHALL do one (check: `test/a.test.js`).',
+    '2. WHEN CRITERION-TWO runs THEN THE SYSTEM SHALL do two (check: `test/b.test.js`).',
+    '3. WHEN CRITERION-THREE runs THEN THE SYSTEM SHALL do three (check: `test/c.test.js`).',
+    '',
+    '### Requirement 2: Second behaviour',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN OTHER-REQUIREMENT runs THEN THE SYSTEM SHALL do other.',
+    '',
+  ].join('\n');
+  const tasksText = [
+    '# Tasks',
+    '',
+    '- [ ] 1. Build first',
+    '  - Files: `src/a.js`',
+    '  - _Requirements: 1.1, 1.2_',
+    '  - _Verify: `node --test test/a.test.js`',
+    '',
+  ].join('\n');
+  const guide = { 'intent.md': intent, 'tasks.md': tasksText };
+  const item = parseTasks(tasksText).items.get('1');
+  assert.deepEqual(item.refs, ['1.1', '1.2']);
+  const brief = buildTaskBrief({
+    guide,
+    slug: 'demo',
+    task: { ...item, number: '1' },
+    tasksText,
+    refs: item.refs,
+    writeSet: ['src/a.js'],
+    verify: 'node --test test/a.test.js',
+  });
+  const bodies = Object.fromEntries(brief.blocks.map((block) => [block.id, block.body]));
+  assert.match(bodies.requirements, /Referenced refs: 1\.1, 1\.2/);
+  assert.match(bodies.requirements, /Requirement 1: First behaviour/);
+  assert.match(bodies.requirements, /CRITERION-ONE/);
+  assert.match(bodies.requirements, /CRITERION-TWO/);
+  assert.match(bodies.requirements, /real test that exercises it/);
+  assert.match(bodies.requirements, /not proof/);
+  assert.equal(bodies.requirements.includes('CRITERION-THREE'), false);
+  assert.equal(bodies.requirements.includes('OTHER-REQUIREMENT'), false);
+  assert.equal(JSON.stringify(brief).includes('CRITERION-THREE'), false);
+  assert.equal(JSON.stringify(brief).includes('OTHER-REQUIREMENT'), false);
+  assert.match(bodies['write-set-and-verify'], /Declared write set: src\/a\.js/);
+  assert.match(bodies['write-set-and-verify'], /Verify command: node --test test\/a\.test\.js/);
+  assert.equal(brief.selected.requirementHits, 2);
+
+  const bare = extractRequirementHits({ guide, refs: ['2'] });
+  assert.equal(bare.sections.length, 1);
+  assert.match(bare.sections[0].text, /OTHER-REQUIREMENT/);
+  assert.equal(bare.sections.some((entry) => entry.text.includes('CRITERION-ONE')), false);
+});
+
 test('buildReviewScopeBrief and buildStageBrief carry only their scope plus index and context access', () => {
   const { item, tasksText } = minimalTask('/does/not/exist');
   const scope = buildReviewScopeBrief({

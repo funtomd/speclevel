@@ -389,15 +389,120 @@ function matchesPathTerms(textLower, terms) {
 // ---------------------------------------------------------------------------
 // Requirement / contract / architecture / grill-review selectors
 
-export function extractRequirementHits({ guide, refs } = {}) {
-  const tokens = normalizeRefs(refs);
+// A numbered `Requirement N` block carries its acceptance criteria as markdown numbered
+// items (`1. ...`), so a task ref `N.M` names criterion M under requirement N even though
+// the text itself never spells `N.M`. Structured refs select only the named criteria;
+// non-numeric refs (R1, AC2) and numeric refs with no `Requirement N` heading keep the
+// token-boundary scan below.
+function parseRequirementSelection(refs) {
+  const selection = new Map();
+  for (const ref of refs) {
+    const match = /^(\d+)(?:\.(\d+)[a-z]?)?$/i.exec(String(ref).trim());
+    if (match === null) continue;
+    if (match[2] === undefined) {
+      selection.set(match[1], null);
+      continue;
+    }
+    const known = selection.get(match[1]);
+    if (known === null) continue;
+    if (known === undefined) {
+      selection.set(match[1], new Set([match[2]]));
+    } else {
+      known.add(match[2]);
+    }
+  }
+  return selection;
+}
+
+function extractStructuredRequirementHits(guide, selection) {
   const hits = [];
   const sections = [];
-  const seenSections = new Set();
+  const resolved = new Set();
+  if (selection.size === 0) {
+    return { hits, sections, resolved };
+  }
+  for (const [file, rawText] of guideEntries(guide)) {
+    const lines = splitLines(rawText);
+    const headings = headingList(lines);
+    for (let index = 0; index < headings.length; index += 1) {
+      const label = /^Requirement\s+(\d+)\b/i.exec(headings[index].title);
+      if (label === null || !selection.has(label[1])) {
+        continue;
+      }
+      const major = label[1];
+      resolved.add(major);
+      let reqEnd = lines.length;
+      for (let next = index + 1; next < headings.length; next += 1) {
+        if (headings[next].level <= headings[index].level) {
+          reqEnd = headings[next].line - 1;
+          break;
+        }
+      }
+      let start = headings[index].line;
+      let end = reqEnd;
+      for (let next = index + 1; next < headings.length; next += 1) {
+        if (headings[next].line - 1 >= reqEnd) break;
+        if (/^Acceptance Criteria$/i.test(headings[next].title)) {
+          start = headings[next].line;
+          end = reqEnd;
+          for (let after = next + 1; after < headings.length; after += 1) {
+            if (headings[after].line - 1 >= reqEnd) break;
+            if (headings[after].level <= headings[next].level) {
+              end = headings[after].line - 1;
+              break;
+            }
+          }
+          break;
+        }
+      }
+      const wanted = selection.get(major);
+      const chosen = [];
+      for (let lineIndex = start; lineIndex < end; lineIndex += 1) {
+        const line = lines[lineIndex];
+        const numbered = /^\s*(\d+)\.\s+\S/.exec(line);
+        let minor = null;
+        if (numbered !== null) {
+          minor = numbered[1];
+        } else {
+          const explicit = /^\s*(\d+)\.(\d+)[a-z]?(?:\s+|$)/i.exec(line);
+          if (explicit !== null && explicit[1] === major) minor = explicit[2];
+        }
+        if (minor === null) continue;
+        if (wanted !== null && !wanted.has(minor)) continue;
+        chosen.push({ line: lineIndex + 1, text: line.trim() });
+      }
+      if (chosen.length === 0) continue;
+      for (const entry of chosen) {
+        hits.push({ file, line: entry.line, text: entry.text });
+      }
+      sections.push({
+        file,
+        heading: headings[index].title,
+        text: chosen.map((entry) => entry.text).join('\n'),
+      });
+    }
+  }
+  return { hits, sections, resolved };
+}
+
+export function extractRequirementHits({ guide, refs } = {}) {
+  const tokens = normalizeRefs(refs);
   if (tokens.length === 0) {
+    return { hits: [], sections: [] };
+  }
+  const selection = parseRequirementSelection(tokens);
+  const structured = extractStructuredRequirementHits(guide, selection);
+  const hits = structured.hits;
+  const sections = structured.sections;
+  const seenSections = new Set();
+  const remaining = tokens.filter((token) => {
+    const match = /^(\d+)(?:\.(\d+)[a-z]?)?$/i.exec(String(token).trim());
+    return match === null || !structured.resolved.has(match[1]);
+  });
+  const patterns = remaining.map((token) => tokenRegex(token, ''));
+  if (patterns.length === 0) {
     return { hits, sections };
   }
-  const patterns = tokens.map((token) => tokenRegex(token, ''));
   for (const [file, rawText] of guideEntries(guide)) {
     const lines = splitLines(rawText);
     const headings = headingList(lines);
@@ -661,16 +766,18 @@ function renderContextAccess(slug, taskNumber) {
   ].join('\n');
 }
 
+const REAL_TEST_EXPECTATION = 'Every referenced acceptance criterion must be proven by a real test that exercises it; a test merely existing or a test count is not proof.';
+
 function renderRequirements(hitResult, refs) {
   const sections = Array.isArray(hitResult?.sections) ? hitResult.sections : [];
   if (sections.length === 0) {
-    return `Referenced refs: ${refs.length > 0 ? refs.join(', ') : '(none)'}\nno referenced requirement text located`;
+    return `Referenced refs: ${refs.length > 0 ? refs.join(', ') : '(none)'}\nno referenced requirement text located\n${REAL_TEST_EXPECTATION}`;
   }
   const parts = sections.map((entry) => {
     const where = entry.heading === '' ? entry.file : `${entry.file} — ${entry.heading}`;
     return `### ${where}\n\n${entry.text}`;
   });
-  return `Referenced refs: ${refs.join(', ')}\n\n${parts.join('\n\n')}`;
+  return `Referenced refs: ${refs.join(', ')}\n${REAL_TEST_EXPECTATION}\n\n${parts.join('\n\n')}`;
 }
 
 function renderContracts(guide, excerpts) {
