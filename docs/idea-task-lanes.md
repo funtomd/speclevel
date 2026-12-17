@@ -4,6 +4,15 @@ This is the second wish for speclevel, after the first specification laid the fr
 edition is [`idea-task-lanes.ru.md`](idea-task-lanes.ru.md); both describe the same wish. The
 specification written from this wish is a planning artefact kept outside the repository.
 
+> **Status note (2026-12-17).** This is the original wish and stays as written; the shipped V12
+> behaviour supersedes the two points it describes differently. Free text is routed by the agent's
+> general decision table (defect -> `fix`, bounded change -> `task`, new behaviour/contract/wide
+> change -> `spec`, state/review/continue/close/check -> their verb) with the one-line
+> confirmation `verb slug - ok? (or name another verb)`, while `speclevel resolve` is the
+> deterministic helper and a typed `speclevel <verb> <arg>` asks nothing. The verb surface has
+> grown beyond the list below with `finalize`, `run`, `flow` and `exec`; the current closed table
+> is `speclevel --help`.
+
 ## What it asks for
 
 The library must serve different kinds of work, not only large specifications. A small Jira-sized fix

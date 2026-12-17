@@ -93,6 +93,15 @@ Both paths run with the same model `opencode-go/deepseek-v4.1-flash` and agent `
 three flow cells are `flow-feature`, `flow-light` and `flow-bugfix`; the measured record is written
 to `docs/flow-bench-results.md` under `## re-measurement record` after the fixes are merged.
 
+## Status note (2026-12-17)
+
+This protocol and the two measurements it points at (baseline on master `6723b80`, re-measurement
+on master `b73dddd`) pre-date the V12 branch snapshot (`funtomd/v8-runtime` at `a585232`). The
+numbers stand as measured on those named commits. The V8–V12 authoring rules (advisory warnings,
+one targeted quality pass, proof parity), the complete-guide worker prompt changes and V12
+free-text agent routing are not part of that measurement, and no re-measurement on `a585232`
+exists yet.
+
 ## Sources
 
 - `specs/flow-harness/intent.md` (Requirement 6.1 and 6.3, criterion 5.4, the grilling decision on

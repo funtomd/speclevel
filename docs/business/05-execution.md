@@ -145,7 +145,22 @@ to `tasks.md` (and, on the light lane, the brief) and the one evidence file; eve
 left exactly as it was, committed by nobody, and the only uncommitted thing a committing claim refuses is
 another claim's pending marker, which that commit would carry along (`E_DIRTY`).
 
-## 5.5 The light lane's differences
+## 5.5 Tests in the implementation task
+
+Tests live in the implementation task, not in a second task of their own: a small coherent feature
+(at most five files across two modules) is one task whose `Files:` and `Outputs:` list the app and
+test files with `_Tests: yes`; a separate test-only task appears only when tests cover an
+independently delivered behaviour. The worker inspects existing tests first and reuses an existing
+render/TestBed/DOM or harness helper, never duplicating an equivalent; it appends focused tests at
+the end of the existing test file (a new file only when clearly needed), leaves baseline test
+lines untouched, keeps the diff compact and proportional to the change (cut setup duplication,
+keep assertions), and asserts normalized/trimmed text or DOM structure where markup may pad
+whitespace. Bugfix tests are proportionate and helper-based: the repro that fails pre-fix,
+boundary variants, duplicate/independent items (removing one duplicate leaves the other), blank or
+rejected input leaving state unchanged, id preserved and repeated toggles or counters; a UI-flow
+bug ticks or removes the duplicate through the rendered DOM, not only store calls.
+
+## 5.6 The light lane's differences
 
 - `claim`, `done` and `release` may omit the task number: `claim` takes the first open, eligible,
   non-manual block in wave order, and `done` or `release` the first block this owner claimed.
@@ -155,3 +170,17 @@ another claim's pending marker, which that commit would carry along (`E_DIRTY`).
 - Every move also rewrites the brief's `State:` line to the plan's derived state (`open`, `claimed`,
   `done`), in the same commit as the marker. The state line is never written on its own.
 - The evidence record, the scoping of the commit and the three markers are exactly the heavy lane's.
+
+## 5.7 From the manual path to the autonomous modes
+
+This chapter describes the manual agent path: an agent session follows the `speclevel-execute`
+skill and calls `plan`, `claim`, `context`, `done` and `release` itself. The other execution modes
+reuse the same verbs and guards without changing the manual path: `speclevel run` drives ready
+tasks through configured runner adapters ([10-orchestration.md](10-orchestration.md)),
+`speclevel exec` runs a bounded scope with deterministic guards, test-integrity baselines, worker
+criteria mapping, a focused reviewer for risky tasks and one fresh final review
+([../execution.md](../execution.md)), and `speclevel flow` scripts the cycle on guard receipts
+([11-flow.md](11-flow.md)). In both `exec` and `flow` every task starts with a fresh specialised
+implementer session carrying the full approved specification guide and the task's implementation
+slice; no authoring session is handed over to a worker. Close is the same five-check `close` in
+every mode, including proof parity, and `flow` never calls `ship`.

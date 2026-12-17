@@ -16,13 +16,21 @@ procedure; a subset is a narrowing tool for one finding, never a step of the loo
 ```mermaid
 flowchart TD
   N["new spec --kind heavy, --kind light or --kind bug"] --> S["Verb opens the lane's skill: speclevel-author for spec, speclevel-light for task and fix"]
-  S --> B["Write every block"]
+  S --> B["Write every block once from the blocks.txt scaffold"]
   B --> ALL["One whole-specification check: check --all"]
   ALL --> CR{"Critical findings?"}
-  CR -->|"yes"| F["Fix in the block that owns the finding"]
+  CR -->|"yes"| F["One fix turn in the block that owns the finding"]
   F --> ALL
-  CR -->|"no, warnings recorded"| GR["finalize: records warn count, moves to approved"]
+  CR -->|"no: ordinary warnings and info are advisory"| GR["finalize: records the warn count, the APPROVED text round, stages and approval; proof parity refuses unresolved proofs"]
+  CR -->|"only the three quality-critical warnings"| Q["ONE targeted fix pass on the owning cells; one more check; no second pass"]
+  Q --> GR
 ```
+
+Proof parity: unresolved proof findings are never accepted at any gate. `PROOF_REF_UNRESOLVED`,
+`INTENT_CHECK_FILE_MISSING` and `INTENT_CHECK_TEST_MISSING` are critical in the authoring check;
+`INTENT_CHECK_UNNAMED` warns at the authoring check; all four block `finalize` and are critical
+at `close` and `check --gate`, so the same content passes or fails alike in check, finalize,
+close and the merge gate.
 
 Fill `blocks.txt` ONCE in a single write directly from the scaffold; NEVER run word-count commands
 and NEVER edit blocks just to trim length (the word guidance is advisory; `check` does not enforce
@@ -342,7 +350,8 @@ speclevel finalize demo --agreed-by speclevel-review --reviewer speclevel-review
 ```
 
 `finalize` refuses a status other than `draft` or `grilled`, refuses a red tree (the same full
-`check --all` `start` runs, with no critical finding allowed), and then records the round the same
+`check --all` `start` runs, with no critical finding allowed and the closing-critical proof codes
+blocking too), and then records the round the same
 way `record` and `review --scope` do: one real `## Round N — <date> — <reviewer>` block in
 `review.md` with `kind: text`, the reviewer and the check line, then one human round per
 human-required stage (`human:requirements` by default, every stage under `stages: walk`), the

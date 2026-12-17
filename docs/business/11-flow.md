@@ -61,7 +61,9 @@ tree. The child writes its result JSON to the path in
 
 Session topology is fixed: one `author` session carries every stage of one invocation and every text
 review fix of that invocation; every reviewer round starts a fresh reviewer session; every task
-starts with a fresh worker session. A retry after a failed guard returns to the same role session by
+starts with a fresh specialised implementer session that receives the complete approved
+specification guide and the task's implementation slice (never an authoring session handoff). A
+retry after a failed guard returns to the same role session by
 spawning the role's `resumeCommand` with `{session}` replaced by the `session` id from the role's
 previous result and `SPECLEVEL_SESSION` set to it; a resume turn never inherits a session across
 invocations. When a retry is required and the previous result carried no `session`, or no
@@ -107,7 +109,20 @@ is not a crash retry: it is a real review result and feeds the author fix below.
 loop follows the same rule on the same round number and blocks with `task-review:turn-exit` after
 exhaustion.
 
-### Bounded author fix
+### Authoring quality warnings, proof parity and the bounded author fix
+
+The stage and review prompts carry the complete specification guide for the writer, worker and
+task reviewer, so the worker prompt omits its duplicate bundle, grill and last-approved-round
+blocks when the guide already carries them. The authoring guard treats ordinary warnings and info
+as advisory: an exit-0 check that carries only those passes and the run moves on. The three
+quality-critical warnings (`CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`,
+`EDGE_MATRIX_UNSTATED`) are ordinary warnings, never closing-critical, and the flow grants them
+exactly ONE targeted fix pass - editing only the owning cells, sections or criteria - before
+finalizing even if warnings remain, with no second quality pass. The closing-critical proof codes
+(`PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`,
+`INTENT_CHECK_UNNAMED`) are never an accepted authoring state: the check guard stays failed until
+they resolve, matching `finalize`, `close` and the merge gate (proof parity). `flow.warnings`
+stays `record` by default and blocks only under `block`.
 
 When a review round comes back not approved, the script first runs the full check `check --all`
 before the fix prompt and then builds the author fix prompt from the full round text, the blockers,

@@ -2,6 +2,66 @@
 
 Notable changes to speclevel, newest first. Versions follow `package.json`.
 
+## Unreleased (V12 branch snapshot) - 2026-12-17
+
+Not yet merged to `master`; the published npm package remains `0.4.0`. Branch `funtomd/v8-runtime`
+at `a585232`.
+
+### Routing (V12)
+- Free-text intent routing by the agent: the entry skill applies a general decision table in any
+  language (defect/bugfix/repair -> `fix`, bounded change inside an existing contract -> `task`,
+  new behaviour/contract/wide change -> `spec`, state/review/continue/close/check -> their verb),
+  derives a slug, prints `verb slug - ok? (or name another verb)` and creates nothing before the
+  one answer. A typed `speclevel <verb> <argument>` and its slash command stay exact and ask
+  nothing.
+- `speclevel resolve` remains the deterministic helper and explanation tool; the phrase table adds
+  Russian defect words (`баг`, `ошибка`, `исправь`, `почини`, `фикс` and forms) to its keyword
+  rows.
+
+### Authoring and proof parity (V8–V11)
+- `finalize <spec> --agreed-by <id> --reviewer <name> --notes <text>` records one clean
+  autonomous round: the `APPROVED` text round with its warn count, the stage fields and the
+  approval fields in one call, over a green tree; a closing-critical proof finding blocks it.
+- Proof parity: `PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING`,
+  `INTENT_CHECK_TEST_MISSING` and `INTENT_CHECK_UNNAMED` are judged alike by the authoring check,
+  `finalize`, `close` and `check --gate` (wrapped check values are unwrapped; a closing-critical
+  warning is never accepted as a finalizable warning).
+- Advisory warnings: an exit-0 check with ordinary warnings or info goes straight to `finalize`;
+  the three quality-critical warnings (`CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`,
+  `EDGE_MATRIX_UNSTATED`) allow exactly ONE targeted fix pass and one more check before
+  finalizing even if warnings remain; a critical reopens one fix turn. The flow applies the same
+  rule and exposes `flow.warnings` (`record` default, or `block`).
+- Authoring quality: compact edge/acceptance matrix with general behaviour categories, real
+  boundary rows, evidence-bearing Constitution Check, one row per source sentence, contract
+  `Criterion` column hint; the light UI/DOM + data-model contract (state-to-view mapping, format
+  invariant, empty vs all-done vs zero items, blank submit, last-item transition) and
+  proportionate helper-based tests reusing existing render/TestBed/DOM helpers; bugfix DOM-flow
+  guidance; one-write/no-trim advisory word guidance.
+- `new` writes a fill-ready `blocks.txt` scaffold for the lane; `author --file` writes every
+  artifact from it; `new --kind bug` scaffolds `type: bug` with `## Diagnosis`.
+
+### Execution and flow (0.4.0+)
+- `speclevel flow <slug>` scripted cycle: author, reviewer and worker roles, stage walk, human
+  gate pause, guard receipts before every transition, a fresh reviewer per round and a fresh
+  worker per task, ending at `close` and never calling `ship`.
+- `speclevel exec` autonomous bounded-scope execution: fresh specialised implementer per task
+  with the full approved specification guide and implementation slice, deterministic guards,
+  baseline test-integrity comparison, worker criteria mapping cross-check, focused reviewer for
+  risky tasks and one fresh final review; `speclevel-mcp` wraps the same commands.
+- Closing verify cache and concurrent closing verify/check with the final review, phase timings,
+  trimmed final-review packet, implementation-only worker packet (the authoring-session handoff
+  was dropped), and git ls-files based baseline and graph scans.
+
+### Docs and tests
+- README rewritten as a front door for V12: branch/npm status, 5-minute path, honest V11
+  comparison with provenance and limitations, how-to flows per lane, guards, execution modes and
+  the top-findings troubleshooting table.
+- Business graphs and prose (docs/business/01–11 and the index), docs/execution.md, glossary and
+  the flow/closure bench notes updated to the V12 state; historical bench notes carry a dated
+  status note.
+- `test/readme.test.js` rewritten for the new README and the V12 facts; `test/docs.test.js`
+  extended with the branch status, V11 citation and no-stale-comparison checks.
+
 ## 0.4.0 - 2026-12-15
 
 The deterministic orchestration core, resolvable proof references and zero first-pass fix rounds.

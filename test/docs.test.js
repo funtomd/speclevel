@@ -251,3 +251,42 @@ test('the changed diagrams reflect the code they describe', () => {
     assert.ok(gates.includes(code), `07 merge-gate diagram omits ${code}`);
   }
 });
+
+test('the V12 docs state the branch status, the V11 comparison and the V12 flow facts', () => {
+  const read = (file) => normalizeEol(readFileSync(path.join(ROOT, file), 'utf8'));
+  const readme = read('README.md');
+  const flat = readme.replace(/\s+/g, ' ');
+  for (const fact of [
+    'funtomd/v8-runtime',
+    'a585232',
+    '245a491',
+    'speclevel@0.4.0',
+    'not yet merged',
+    'RESULTS-comparative-v11.md',
+    'RESULTS-blind-v11-vs-spec-kit-split.md',
+    'not the fair comparison',
+  ]) {
+    assert.ok(flat.includes(fact), `README omits V12/V11 fact "${fact}"`);
+  }
+  for (const stale of ['$0.1975', 'zero/boost', 'OpenSpec 2.4.0 (v3r run)', '18 811 / 47', '17 (8 firsts)']) {
+    assert.ok(!readme.includes(stale), `README still carries stale comparison fact "${stale}"`);
+  }
+  assert.ok(
+    !readme.split('\n').some((line) => line.startsWith('|') && line.includes('OpenSpec')),
+    'README keeps OpenSpec out of the numeric comparison tables',
+  );
+  const routing = read('docs/business/01-user-and-routing.md');
+  assert.match(routing, /create nothing yet/i, '01 routing diagram keeps the create-nothing confirmation rule');
+  const overview = read('docs/business/README.md');
+  assert.match(overview, /quality-critical warnings/i, 'the business overview names the one targeted quality pass');
+  assert.match(overview, /proof parity/i, 'the business overview names proof parity');
+  const orchestration = read('docs/business/10-orchestration.md');
+  assert.match(orchestration, /fresh specialised implementer/i, '10-orchestration names the fresh specialised implementer');
+  const flow = read('docs/business/11-flow.md');
+  assert.match(flow, /targeted fix pass/i, '11-flow names the ONE targeted fix pass');
+  assert.match(flow, /never an authoring\s+session handoff/i, '11-flow states there is no authoring session handoff');
+  const execution = read('docs/execution.md');
+  assert.match(execution, /No execution mode hands an authoring session to a worker/, 'docs/execution.md states the no-handoff rule');
+  const glossary = read('glossary.md');
+  assert.match(glossary, /proof parity/, 'glossary names proof parity');
+});

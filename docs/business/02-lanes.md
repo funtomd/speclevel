@@ -24,7 +24,9 @@ flowchart TD
 The lane decides where the lifecycle frontmatter lives: `intent.md` for heavy, a `brief.md` whose
 `kind` is `light` for light. Every reader resolves that one rule through
 `primaryArtifact()` in `src/checker/discover.js`, so `list`, `show`, `review`, `check`, `start`,
-`close` and `ship` cannot disagree about which file carries the status.
+`close` and `ship` cannot disagree about which file carries the status. `new` also writes a
+fill-ready `blocks.txt` scaffold for the lane; the author fills that one file in one write and
+`author --file` writes every artifact from it.
 
 ## 2.2 A light declaration is checked against measured facts
 
@@ -170,6 +172,14 @@ critical findings by default (`--fail-on critical`), so the missing observed out
 warning and the command still exits 0.
 
 The plan's `_BlockedBy:` line is part of the task-block grammar, introduced with `blocked-frontier`: `plan` reads it into `blockedBy` and `check` reports `BLOCK_MALFORMED` and the `TASK_BLOCKED_BY_*` findings on a bad value.
+
+A light brief that touches UI states an explicit UI/DOM + data-model contract in `## Behaviour`
+(element, placement, classes and attributes such as `aria-live`, state-to-view mapping, a
+count/remaining text format invariant, empty vs all-done vs zero items, blank submit, the
+last-item transition and unchanged existing behaviour). Tests live in the implementation task
+and reuse existing helpers; bugfix tests are proportionate and helper-based, and a UI-flow bug is
+exercised through the rendered DOM. The full rules are in
+[03-authoring.md](03-authoring.md) §3.2a.
 
 A brief, its plan and its closing round are worked end to end in
 [`examples/todo-cli/specs/fix-order/`](../../examples/todo-cli/specs/fix-order/).

@@ -4,6 +4,13 @@ The original wish for this product was written in Russian, as the owner dictated
 edition is kept at [`idea.ru.md`](idea.ru.md); both describe the same wish and the specification was
 written from it. This file exists so the repository stays readable in English.
 
+> **Status note (2026-12-17).** This is the original wish and stays as written; where it describes
+> an earlier plan, the shipped V12 behaviour supersedes it. Execution is no longer limited to a
+> harness-neutral interface with no binding: `speclevel run`, `speclevel exec` and `speclevel flow`
+> drive workers through configured runner roles (see README and `docs/business/10-orchestration.md`,
+> `docs/execution.md`, `docs/business/11-flow.md`). Free text is routed by the agent's general
+> decision table with a one-line confirmation, and `speclevel resolve` is the deterministic helper.
+
 ## What it asks for
 
 A public tool for people who build software with AI coding agents. It turns a wish into a

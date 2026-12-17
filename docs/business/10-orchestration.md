@@ -1,4 +1,22 @@
-# 10. Orchestration (`speclevel run`)
+# 10. Orchestration (`speclevel run`) and the execution modes
+
+The library has one task loop and three ways to drive it. The manual agent path is described in
+[05-execution.md](05-execution.md): an agent session follows the installed skills and calls the
+verbs itself. The other two autonomous modes reuse the same verbs, guards and `close`:
+
+```mermaid
+flowchart TD
+  S["Approved specification with a ready task"] --> M{"Who drives the task loop?"}
+  M -->|"your agent and its skills"| MAN["Manual agent path: plan, claim --next prints the bundle, work, verify, done; go loads speclevel-execute"]
+  M -->|"speclevel run"| RUN["Sequential runner: configured roles from .speclevel/orchestration.json; manual or command argv; concurrency 1; claim and done own markers and commits"]
+  M -->|"speclevel exec"| EXE["Autonomous exec: bounded scope spec, wave or task; fresh specialised implementer per task with full approved specification guide and implementation slice; write-set, verify, test-integrity and criteria-mapping guards; focused reviewer for risky tasks; one fresh final review"]
+  M -->|"speclevel flow"| FLW["Scripted flow: author, reviewer and worker roles; stage walk and human gate pause; guard receipt before every transition; fresh reviewer per round and fresh worker per task; closes and never calls ship"]
+  MAN --> C["Same close: every task done, evidence per task, check with proof parity 0 critical, APPROVED closing round; close writes the round if absent"]
+  RUN --> C
+  EXE --> C
+  FLW --> C
+  C --> D["done; ship records the merged commit"]
+```
 
 `speclevel run <spec>` drives the ready tasks of one specification through a configured runner
 adapter. It is a thin sequential loop around the deterministic core: it never calls a model itself,
@@ -157,6 +175,18 @@ The external contract for a custom scheduler is the existing plan/next surface: 
 returns the single ready task; `speclevel claim <spec> <task> --owner <id> --json` and `speclevel done
 <spec> <task> --owner <id> --json` are the two state moves. A custom orchestrator uses them in that
 order and never edits `tasks.md` itself.
+
+## Relation to `exec` and `flow`
+
+`run` is the thin single-role runner (one worker role, sequential, no model call of its own).
+`speclevel exec` adds a bounded scope, a fresh specialised implementer per task carrying the full
+approved specification guide and implementation slice, deterministic guards (write set, base/after
+verify, test-integrity baseline, criteria mapping), a focused reviewer for risky tasks and one
+fresh final review; its reference is [../execution.md](../execution.md). `speclevel flow` adds the
+scripted authoring stages, the human gate pause, per-round reviewers and guard receipts; its
+reference is [11-flow.md](11-flow.md). None of them hands an authoring session over to a worker:
+each task starts with a fresh implementer session. The manual path through the skills and the
+individual verbs is unchanged.
 
 ## Safety rules
 

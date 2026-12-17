@@ -4,6 +4,21 @@
 a minimal per-role context brief and one final implementation review. `speclevel-mcp` is a thin
 MCP wrapper over the same CLI: every guard and preflight stays in the core CLI.
 
+## Where `exec` sits among the execution modes
+
+The library has one task loop and four drivers; all end at the same `close`:
+
+| Driver | What drives the loop | Reference |
+| --- | --- | --- |
+| manual agent path | your agent follows the installed skills and calls `plan`, `claim --next`, `context`, `done`, `release` | [business/05-execution.md](business/05-execution.md) |
+| `speclevel run` | sequential adapter dispatch over `.speclevel/orchestration.json` roles (`manual` or `command`) | [business/10-orchestration.md](business/10-orchestration.md) |
+| `speclevel exec` | this document: bounded scope, fresh specialised implementer per task with the full approved specification guide and implementation slice, deterministic guards, focused reviewer for risky tasks, one fresh final review | this file |
+| `speclevel flow` | scripted author/reviewer/worker roles on guard receipts; ends at `close` and never calls `ship` | [business/11-flow.md](business/11-flow.md) |
+
+No execution mode hands an authoring session to a worker: `exec` and `flow` start each task with a
+fresh implementer session and give it the complete approved specification guide plus the
+implementation slice for the task. The manual path is unchanged.
+
 ## CLI subcommands
 
 ```text
@@ -86,9 +101,14 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
   bodies are sliced, not pasted. The worker prompt and task brief require mapping every referenced
   criterion and behaviour row (including edge, precedence, atomicity, ordering and UI-flow rows)
   to a real behavioural test asserting the outcome, with negative cases and state-after-failure
-  assertions; tautologies, snapshots and internal-only assertions do not count. The flow worker
-  prompt omits its duplicate task bundle, grill and last-approved-round blocks when the guide
-  already carries them. Risky tasks get one focused reviewer over the judged scope only. The
+  assertions; tautologies, snapshots and internal-only assertions do not count. The worker prompt
+  also carries the V11 test-hygiene rules: inspect existing tests and helpers first and reuse an
+  existing render/TestBed/DOM harness helper (never duplicate an equivalent), append focused tests
+  at the end of the existing test file (a new file only when clearly needed), keep the diff compact
+  and proportional to the behaviour change, assert normalized/trimmed text or DOM structure, and
+  for a UI-flow bug tick or remove the duplicate through the rendered DOM, not only store calls.
+  The flow worker prompt omits its duplicate task bundle, grill and last-approved-round blocks when
+  the guide already carries them. Risky tasks get one focused reviewer over the judged scope only. The
   **final review** receives the full specification, the changed-files graph, the whole-spec diff
   and test/verify results (including the per-criterion test/check mapping).
 - **Worker criteria mapping and cross-check**: the worker result JSON carries a required compact
@@ -100,8 +120,10 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
 - **Reviewer test adequacy**: every reviewer prompt verifies each referenced criterion has a real
   behavioural test with edge, precedence, atomicity, ordering and UI-flow coverage; missing
   coverage is reported as a non-blocker unless a referenced criterion has no test or its tests are
-  false-green or tautological (then a blocker). The `CHANGES REQUESTED` consistency rules are
-  unchanged. A finding's optional `requirement` is omitted when the finding is not tied to a
+  false-green or tautological (then a blocker). Reviewer prompts also flag duplicate
+  render/TestBed/DOM harness or helper setup when an existing equivalent exists, and tests that
+  miss exercising the UI at the layer where the bug or feature manifests. The `CHANGES REQUESTED`
+  consistency rules are unchanged. A finding's optional `requirement` is omitted when the finding is not tied to a
   criterion id; an empty or whitespace-only `requirement` is dropped as absent, while non-empty
   values remain bounded to 80 characters.
 - **Final review lifecycle**: `APPROVED` closes the spec to `done`. `CHANGES REQUESTED` leaves it

@@ -29,7 +29,11 @@ flowchart TD
 A manual task is closed by a person editing its marker: no verb may claim, complete or release a
 `[M]` task, and `close` still requires `[x]` on every block. The closing review must name its
 reviewer (`kind: close`) and carry an `APPROVED` verdict; a closing round without a reviewer, or
-with `CHANGES REQUESTED` or `BLOCKED`, proves nothing and does not count.
+with `CHANGES REQUESTED` or `BLOCKED`, proves nothing and does not count. The check in the third
+step is the same full check the authoring loop and the merge gate use: proof parity holds through
+close, so `PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING` and
+`INTENT_CHECK_UNNAMED` are critical here regardless of `evidence: optional`, exactly as they
+block `finalize` and fail `check --gate`.
 
 The order matters: nobody is asked to commission a review of a specification that still has open
 tasks. A specification with no closing round at all gets the round written by `close` itself - kind
