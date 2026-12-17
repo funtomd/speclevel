@@ -472,6 +472,113 @@ test('warning-only full check records warnings under record and runs no fix turn
   assert.ok(guards[0].checks.some((check) => check.id === 'warnings-policy' && check.ok));
 });
 
+test('hybrid warnings: ordinary warning and info findings finalize immediately with no fix turn', async (t) => {
+  const fx = grilled(t, 3, {
+    cli: (args) => {
+      if (args[0] === 'check' && !args.includes('--stage')) {
+        return {
+          exitCode: 0,
+          json: {
+            report: {
+              summary: { critical: 0, warn: 1, info: 1 },
+              checked: [{
+                spec: 'specs/demo',
+                findings: [
+                  { severity: 'warn', code: 'BOUNDARY_UNSTATED', file: 'brief.md', line: 4, message: 'ordinary warning' },
+                  { severity: 'info', code: 'KIND_ABSENT', file: 'brief.md', line: 1, message: 'info only' },
+                ],
+              }],
+              global: [],
+            },
+          },
+          stdout: '',
+          stderr: '',
+        };
+      }
+      return undefined;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'continue');
+  assert.equal(fx.roleCalls.filter((call) => call.roleName === 'author').length, 0, 'no fix turn for ordinary warnings');
+  const guards = fx.events().filter((entry) => entry.event === 'guard' && entry.step === 'check-all');
+  assert.equal(guards.length, 1);
+  assert.equal(guards[0].ok, true);
+});
+
+test('hybrid warnings: a quality-critical warning runs exactly one targeted fix turn then finalizes even with warnings left', async (t) => {
+  const finding = {
+    severity: 'warn',
+    code: 'EDGE_MATRIX_UNSTATED',
+    file: 'intent.md',
+    line: 12,
+    message: 'requirement 1 mutates state and carries no edge matrix',
+  };
+  let fullChecks = 0;
+  const fx = grilled(t, 3, {
+    cli: (args) => {
+      if (args[0] === 'check' && !args.includes('--stage')) {
+        fullChecks += 1;
+        return {
+          exitCode: 0,
+          json: {
+            report: {
+              summary: { critical: 0, warn: 1, info: 0 },
+              checked: [{ spec: 'specs/demo', findings: [finding] }],
+              global: [],
+            },
+          },
+          stdout: '',
+          stderr: '',
+        };
+      }
+      return undefined;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'continue');
+  const authors = fx.roleCalls.filter((call) => call.roleName === 'author');
+  assert.equal(authors.length, 1, 'exactly one targeted fix turn');
+  assert.match(authors[0].promptText, /Author stage prompt: check-all-quality/);
+  assert.match(authors[0].promptText, /Targeted fix/);
+  assert.match(authors[0].promptText, /EDGE_MATRIX_UNSTATED/);
+  assert.match(authors[0].promptText, /owning cells, sections or criteria/);
+  assert.equal(authors[0].promptText.includes('Fix every finding of the full specification check'), false);
+  assert.equal(fullChecks, 2, 'exactly one more check after the targeted fix');
+  const guards = fx.events().filter((entry) => entry.event === 'guard' && entry.step === 'check-all');
+  assert.equal(guards.length, 2);
+  assert.equal(guards.every((entry) => entry.ok === true), true);
+});
+
+test('hybrid warnings: a critical after the targeted quality pass falls back to the existing critical fix turn', async (t) => {
+  const quality = { severity: 'warn', code: 'SOURCE_CLAUSE_UNCOVERED', file: 'intent.md', line: 6, message: 'source sentence uncovered' };
+  const critical = { severity: 'critical', code: 'INTENT_NO_AC', file: 'intent.md', line: 8, message: 'missing criteria' };
+  let fullChecks = 0;
+  const fx = grilled(t, 3, {
+    cli: (args) => {
+      if (args[0] === 'check' && !args.includes('--stage')) {
+        fullChecks += 1;
+        if (fullChecks === 1) {
+          return { exitCode: 0, json: { report: { summary: { critical: 0, warn: 1, info: 0 }, checked: [{ spec: 'specs/demo', findings: [quality] }], global: [] } }, stdout: '', stderr: '' };
+        }
+        if (fullChecks === 2) {
+          return { exitCode: 1, json: { report: { summary: { critical: 1, warn: 0, info: 0 }, checked: [{ spec: 'specs/demo', findings: [critical] }], global: [] } }, stdout: '', stderr: '' };
+        }
+        return { exitCode: 0, stdout: '1 specs, 0 critical, 0 warn, 0 info\n', stderr: '' };
+      }
+      return undefined;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'continue');
+  const authors = fx.roleCalls.filter((call) => call.roleName === 'author');
+  assert.equal(authors.length, 2);
+  assert.match(authors[0].promptText, /Author stage prompt: check-all-quality/);
+  assert.match(authors[1].promptText, /Author stage prompt: check-all$/m);
+  assert.match(authors[1].promptText, /INTENT_NO_AC/);
+  assert.equal(fullChecks, 3);
+});
+
 test('critical full check failure reopens exactly one fix turn and then continues', async (t) => {
   let fullChecks = 0;
   const fx = grilled(t, 2, {

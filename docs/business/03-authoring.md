@@ -25,10 +25,15 @@ flowchart TD
 ```
 
 A `check --all` that exits 0 with warnings or info is a successful authoring pass: call `finalize`
-immediately and never rewrite blocks or re-run author/check for warnings. Only a non-zero exit
-(critical) reopens exactly one fix turn. The warn count is recorded visibly by `finalize` (round
-line, stdout and JSON) and by the flow, never hidden; the flow's `warnings` policy stays `record` by
-default and blocks only when a project sets `flow.warnings: block`.
+immediately. Ordinary warnings and info never rewrite blocks or re-run author/check for warnings.
+Only the three quality-critical warnings - `CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`
+and `EDGE_MATRIX_UNSTATED`, each an ordinary warning that never becomes closing-critical - allow
+exactly ONE targeted fix pass: edit only the owning cells, sections or criteria the findings name
+(never rewrite whole artifacts), run one more check, then finalize even if warnings remain (no
+second fix pass). Only a non-zero exit (critical) reopens exactly one fix turn. The warn count is
+recorded visibly by `finalize` (round line, stdout and JSON) and by the flow, never hidden; the
+flow's `warnings` policy stays `record` by default and blocks only when a project sets
+`flow.warnings: block`.
 
 | Lane | The artifact set | The one check |
 | --- | --- | --- |
@@ -115,6 +120,30 @@ it limits. In the light lane an answer that edits no line of the brief stops the
 at least three answered questions, which is why `status <spec> grilled` refuses a heavy log that has
 none (`R_GRILL`). A `**Change.**` line names the requirement, criterion or contract line it changed,
 otherwise `GRILL_CHANGE_UNLINKED`.
+
+## 3.2a Behavior categories, light UI contract and scaffold hints
+
+The first-pass scaffold carries the hints that keep authoring free of quality warnings: `## Source
+Clauses` emits one row per source sentence with its criterion linkage (never one collapsed row);
+the contract `## Errors` table carries the `Criterion` column pre-hinted so every error code names
+its covering criterion id; the edge matrix shows cells with `(observable: ...)` or `(check: ...)`
+proofs; and `finalize` records the warn count. Blocks stay within their caps (heavy at or below
+4096 bytes, light and bug at or below 2560 bytes).
+
+The acceptance matrix uses general behavior categories, never benchmark-specific names:
+multi-step mutation ordering & independence (one item's mutation does not change siblings, fields
+or order; repeated toggles; all-done/remaining transitions; set-to-same-value no-op);
+atomicity/state preservation on rejected or invalid input; returned id/text preserved; and the UI
+contract when UI is affected (element/class/text/order/aria-live updates per state). Each applicable
+row maps to a named test or observable. A failed-operation/atomicity row appears only when the
+behaviour has a real rejection or failure path; whitespace rejection is a validation or blank-submit
+row, never filler; no dubious rows. In the light lane `## Behaviour` states the explicit
+DOM/placement/attribute contract when UI is affected, and boundaries distinguish all-done/empty vs
+items.length==0, the last-item transition and blank submit, keeping all-done, last-item, blank and
+empty coverage without unrelated pre-existing-behavior assertions widening the diff. Bugfix tests
+cover the reported repro, duplicate/independent items, rejected/blank input leaving state unchanged,
+and repeated toggles or counters. Tests are a modest addition (+5-8 feature-equivalent cases; light
+and bugfix suites keep >=20/17), assert behavior not count, and leave baseline lines untouched.
 
 ## 3.3 Blocks are appended by the tool, not typed into place
 
@@ -361,6 +390,7 @@ into the criterion or contract, and no rule is invented.
 
 The authoring pass itself is one session: fill the scaffolded block file once, run `check --all`
 once, fix only the critical findings it names in the owning block (exit 0 with warnings or info is
-already a pass: call `finalize` immediately, never rewrite blocks or re-run author/check for
-warnings; only a critical reopens exactly one fix turn), then record the clean round and the stage
-bookkeeping with one `finalize` call and stop.
+already a pass: call `finalize` immediately; ordinary warnings never rewrite blocks or re-run
+author/check for warnings; the three quality-critical warnings allow exactly ONE targeted fix pass
+and one more check, then finalize even if warnings remain; only a critical reopens exactly one fix
+turn), then record the clean round and the stage bookkeeping with one `finalize` call and stop.

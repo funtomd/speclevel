@@ -57,7 +57,7 @@ One line: what this builds, for whom, and what exists once it ships.
 
 ## Source Clauses
 
-<!-- In the heavy lane each answer is a criterion id (`1.1`, `2.1`, `2.2`), never a bare requirement number (`1`, `2`); an out of scope quote and a grill answer keep their forms. -->
+<!-- In the heavy lane each answer is a criterion id (`1.1`, `2.1`, `2.2`), never a bare requirement number (`1`, `2`); an out of scope quote and a grill answer keep their forms. `new` writes one row per source sentence (never one collapsed row) so every sentence is answered; the contract `## Errors` table's `Criterion` column names the covering criterion id for every error code; edge-matrix cells carry `(observable: ...)` or `(check: ...)` proofs. Behavior categories: ordering and independence (one item's mutation does not change siblings, fields or order; repeated toggles; all-done/remaining transitions; set-to-same-value no-op); atomicity/state preservation on rejected or invalid input; returned id/text preserved; UI contract when UI is affected (element/class/text/order/aria-live updates per state); each row maps to a named test or observable. -->
 
 | clause | answer |
 | --- | --- |

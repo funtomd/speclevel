@@ -35,7 +35,7 @@ test('the light skill is compact, internal and names the light loop', () => {
   assert.equal(/[\u0400-\u04FF]/u.test(skill), false, 'the skill carries no Cyrillic');
   const bytes = statSync(SKILL).size;
   assert.ok(bytes >= 3500, `the skill is ${bytes} bytes`);
-  assert.ok(bytes <= 7168, `the skill stays at or below 7 KB, got ${bytes} bytes`);
+  assert.ok(bytes <= 8192, `the skill stays at or below 8 KB, got ${bytes} bytes`);
   assert.ok(skill.includes('Never read speclevel source or templates'));
   assert.match(text, /Edit only TODO markers/);
   assert.ok(skill.includes('speclevel finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"'));

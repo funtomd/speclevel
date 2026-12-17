@@ -1,8 +1,9 @@
-// V9 warning-advisory contract: a check --all that exits 0 with warnings or info is a successful
-// authoring pass. The author finalizes immediately, records the warn count, and never rewrites
-// blocks or re-runs author/check for warnings; only a non-zero exit (critical) reopens one fix
-// turn. The warning-only fixture also proves close-phase check does not promote the three V8
-// authoring warnings into closing criticals.
+// V10 hybrid warning contract: ordinary warnings/info stay advisory (exit 0 finalizes immediately,
+// no rewrite or re-check), while the three quality-critical warnings (CONTRACT_ERROR_NO_CRITERION,
+// SOURCE_CLAUSE_UNCOVERED, EDGE_MATRIX_UNSTATED - all ordinary warnings, never closing-critical)
+// allow exactly ONE targeted fix pass, one more check, then finalize even if warnings remain and
+// never a second quality fix pass. A critical still reopens one fix turn. The warning-only fixture
+// also proves close-phase check does not promote the three warnings into closing criticals.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { assertCheckIsGreen } from '../src/commands/check.js';
+import { QUALITY_WARNING_CODES } from '../src/orchestration/flow-authoring.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = path.join(ROOT, 'bin', 'speclevel.js');
@@ -85,7 +87,13 @@ function warningBlocks() {
   return mutated;
 }
 
-test('warning-only heavy pass finalizes once, records the warn count, and stays green in the close phase', () => {
+test('quality-critical warnings are exactly the three advisory warnings and stay non-critical at close', () => {
+  assert.deepEqual([...QUALITY_WARNING_CODES].sort(), [
+    'CONTRACT_ERROR_NO_CRITERION',
+    'EDGE_MATRIX_UNSTATED',
+    'SOURCE_CLAUSE_UNCOVERED',
+  ]);
+
   const dir = project();
   try {
     const created = cli(dir, ['new', 'demo', '--source', 'Keep the query string across a redirect. Preserve host.']);
@@ -99,9 +107,13 @@ test('warning-only heavy pass finalizes once, records the warn count, and stays 
     const report = reportOf(checked);
     assert.equal(report.summary.critical, 0, 'the warning-only first check has 0 critical');
     assert.ok(report.summary.warn >= 3, `the first check records its warnings, got ${report.summary.warn}`);
-    const codes = report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code));
-    for (const code of ['EDGE_MATRIX_UNSTATED', 'SOURCE_CLAUSE_UNCOVERED', 'CONTRACT_ERROR_NO_CRITERION']) {
+    const findings = report.checked.flatMap((entry) => entry.findings);
+    const codes = findings.map((finding) => finding.code);
+    for (const code of QUALITY_WARNING_CODES) {
       assert.ok(codes.includes(code), `the warning-only fixture carries ${code}`);
+      const finding = findings.find((entry) => entry.code === code);
+      assert.equal(finding.severity, 'warn', `${code} is an ordinary warning`);
+      assert.notEqual(finding.severity, 'critical', `${code} is never closing-critical`);
     }
 
     // No rewrite and no second author/check: finalize is the next call and records the warn count.
@@ -129,16 +141,23 @@ test('warning-only heavy pass finalizes once, records the warn count, and stays 
     });
     assert.equal(close.critical, 0, 'close-phase check reports no critical');
     assert.ok(close.warn >= 3, 'close-phase check still records the warnings');
+    assert.equal(close.ignored.length, 0, 'the three warnings are not promoted to closing criticals');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('author and light skills plus the authoring doc state the warning-advisory and deletion wording', () => {
+test('author and light skills plus the authoring doc state the hybrid warning rule and deletion wording', () => {
   for (const [lane, relative] of [['heavy', AUTHOR_SKILL], ['light', LIGHT_SKILL]]) {
     const text = readSkill(relative).replace(/\s+/g, ' ');
     assert.match(text, /Exit 0 with warnings/i, `${lane} skill states the exit-0 warning rule`);
-    assert.match(text, /never rewrite blocks or re-run author\/check for warnings/, `${lane} skill forbids warning rewrites`);
+    assert.match(text, /never rewrite blocks or re-run author\/check for warnings/, `${lane} skill forbids ordinary-warning rewrites`);
+    assert.match(text, /quality-critical/i, `${lane} skill names the quality-critical warning class`);
+    for (const code of QUALITY_WARNING_CODES) {
+      assert.ok(text.includes(code), `${lane} skill names ${code}`);
+    }
+    assert.match(text, /ONE targeted fix pass/i, `${lane} skill allows one targeted fix pass`);
+    assert.match(text, /no second fix pass/i, `${lane} skill forbids a second quality fix pass`);
     assert.match(text, /reopens ONE fix turn/, `${lane} skill limits a critical to ONE fix turn`);
     assert.match(text, /warn count/i, `${lane} skill records the warn count`);
     assert.match(text, /proof \(observable\/check\)/, `${lane} skill names the Proof/Observable column`);
@@ -173,6 +192,10 @@ test('author and light skills plus the authoring doc state the warning-advisory 
     'deletion trigger keywords',
     'becomes empty / returns to zero / after the last item',
     'at or below 2200 words',
+    'quality-critical warnings',
+    'ONE targeted fix pass',
+    'finalize even if warnings remain',
+    'no second fix pass',
   ]) {
     assert.ok(doc.includes(phrase), `the authoring doc states "${phrase}"`);
   }

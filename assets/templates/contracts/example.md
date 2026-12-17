@@ -35,6 +35,7 @@ Name who calls this operation, why it is public, and what stays private behind i
 | --- | --- | --- |
 | validation precedence | empty value is refused before parsing | (check: 1.1) |
 | invalid input | padded value is trimmed before parsing | (observable: trimmed value) |
+| ordering and independence | one value's change leaves siblings and order unchanged | (observable: unchanged value) |
 
 ## Errors
 
