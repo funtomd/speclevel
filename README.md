@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/funtomd/speclevel/actions/workflows/ci.yml"><img src="https://github.com/funtomd/speclevel/actions/workflows/ci.yml/badge.svg?branch=funtomd/v8-runtime" alt="CI"></a>
+  <a href="https://github.com/funtomd/speclevel/actions/workflows/ci.yml"><img src="https://github.com/funtomd/speclevel/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
   <a href="https://www.npmjs.com/package/speclevel"><img src="https://img.shields.io/npm/v/speclevel" alt="npm"></a>
   <a href="https://www.npmjs.com/package/speclevel"><img src="https://img.shields.io/node/v/speclevel" alt="node"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
@@ -16,38 +16,18 @@
 
 <p align="center">Spec-driven development for AI coding agents: a small checked specification, a deterministic CLI, and three ways to execute it — the manual agent path, autonomous <code>exec</code>, and scripted <code>flow</code>.</p>
 
-> **Branch status — V12 snapshot, not yet released.** This README documents the code on branch
-> `funtomd/v8-runtime` at commit `a585232` (17 Dec 2026). It is not yet merged to `master`
-> (`245a491`), and npm `speclevel@0.4.0` (tag `v0.4.0`, 15 Dec 2026) lags the branch: npm 0.4.0 has
-> no `finalize`, `exec` or `flow`, no V8–V12 authoring rules and no V12 free-text agent routing.
-
 ## Start here
 
 The quick path: install, set up the project, ask your coding agent in plain words.
 
 ```sh
-npm i -g speclevel    # published 0.4.0 — lacks V12 routing, finalize, exec and flow
+npm i -g speclevel    # 0.5.0
 npx speclevel init
 ```
 
 (`npx speclevel init` is the no-install first command.)
 
-To try the V12 branch snapshot this README describes, use the checkout separately from npm:
-
-```sh
-git clone --branch funtomd/v8-runtime https://github.com/funtomd/speclevel.git
-cd speclevel
-git checkout a585232
-npm link
-```
-
-`npm link` puts the checkout's `speclevel` on PATH; the skills call the binary by that name. In a project directory run `speclevel init`:
-
-```sh
-speclevel init
-```
-
-`init` detects the agent conventions (opencode, Claude Code, codex) and writes the workspace (`.speclevel/config.json`, `principles.md`, lane and profile data) plus the integration: eight skills per detected agent (`speclevel`, `speclevel-format`, `speclevel-author`, `speclevel-light`, `speclevel-grill`, `speclevel-execute`, `speclevel-review`, `explore-spec`), the `speclevel-review` subagent, `/speclevel`, `/speclevel-review` and one `speclevel-<verb>` slash command per verb where the convention has a command directory (opencode and Claude Code; codex uses `$speclevel` and the skills instead). The gate command isolates the review in a child session: opencode holds that isolation in the agent field, Claude Code in the command's own text, and codex, which lists no command directory, in neither, so its review starts in a new session by hand. Options: `--agent <convention>`, `--templates`, `--force`, `--dry-run` (`--dry-run` lists every planned file as `plan: created <path>`).
+In a project directory run `speclevel init`; it detects the agent conventions (opencode, Claude Code, codex) and writes the workspace (`.speclevel/config.json`, `principles.md`, lane and profile data) plus the integration: eight skills per detected agent (`speclevel`, `speclevel-format`, `speclevel-author`, `speclevel-light`, `speclevel-grill`, `speclevel-execute`, `speclevel-review`, `explore-spec`), the `speclevel-review` subagent, `/speclevel`, `/speclevel-review` and one `speclevel-<verb>` slash command per verb where the convention has a command directory (opencode and Claude Code; codex uses `$speclevel` and the skills instead). The gate command isolates the review in a child session: opencode holds that isolation in the agent field, Claude Code in the command's own text, and codex, which lists no command directory, in neither, so its review starts in a new session by hand. Options: `--agent <convention>`, `--templates`, `--force`, `--dry-run` (`--dry-run` lists every planned file as `plan: created <path>`).
 
 Then talk to the agent in plain words, in any language:
 

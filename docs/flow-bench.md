@@ -96,11 +96,11 @@ to `docs/flow-bench-results.md` under `## re-measurement record` after the fixes
 ## Status note (2026-12-17)
 
 This protocol and the two measurements it points at (baseline on master `6723b80`, re-measurement
-on master `b73dddd`) pre-date the V12 branch snapshot (`funtomd/v8-runtime` at `a585232`). The
-numbers stand as measured on those named commits. The V8–V12 authoring rules (advisory warnings,
-one targeted quality pass, proof parity), the complete-guide worker prompt changes and V12
-free-text agent routing are not part of that measurement, and no re-measurement on `a585232`
-exists yet.
+on master `b73dddd`, dated 2026-12-17) pre-date the V12 changes snapshot at `a585232`, which is
+included in 0.5.0. The numbers stand as measured on those named commits. The V8–V12 authoring
+rules (advisory warnings, one targeted quality pass, proof parity), the complete-guide worker
+prompt changes and V12 free-text agent routing are not part of that measurement, and no
+re-measurement was run on `a585232` or for the 0.5.0 tag.
 
 ## Sources
 

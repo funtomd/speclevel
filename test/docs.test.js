@@ -252,23 +252,22 @@ test('the changed diagrams reflect the code they describe', () => {
   }
 });
 
-test('the V12 docs state the branch status, the qualitative comparison and the V12 flow facts', () => {
+test('the V12 docs state the released 0.5.0 state, the qualitative comparison and the V12 flow facts', () => {
   const read = (file) => normalizeEol(readFileSync(path.join(ROOT, file), 'utf8'));
   const readme = read('README.md');
   const flat = readme.replace(/\s+/g, ' ');
   for (const fact of [
-    'funtomd/v8-runtime',
-    'a585232',
-    '245a491',
-    'speclevel@0.4.0',
-    'not yet merged',
+    '0.5.0',
     'How the approaches differ (qualitative; not a benchmark result)',
     'established approaches',
     'RESULTS-*.md',
   ]) {
-    assert.ok(flat.includes(fact), `README omits V12/V14 fact "${fact}"`);
+    assert.ok(flat.includes(fact), `README omits released/V14 fact "${fact}"`);
   }
-  for (const stale of ['$0.1975', 'zero/boost', 'OpenSpec 2.4.0 (v3r run)', '18 811 / 47', '17 (8 firsts)', '208,689', '331,504', '37.05', '63/63', '77 tests']) {
+  for (const bench of ['docs/flow-bench.md', 'docs/flow-bench-results.md', 'docs/authoring-closure-bench.md']) {
+    assert.ok(readme.includes(`(${bench})`), `README omits the bench document link ${bench}`);
+  }
+  for (const stale of ['$0.1975', 'zero/boost', 'OpenSpec 2.4.0 (v3r run)', '18 811 / 47', '17 (8 firsts)', '208,689', '331,504', '37.05', '63/63', '77 tests', 'Branch status', 'not yet merged', 'funtomd/v8-runtime', 'a585232', '245a491', 'speclevel@0.4.0']) {
     assert.ok(!readme.includes(stale), `README still carries benchmark/stale comparison fact "${stale}"`);
   }
   assert.ok(

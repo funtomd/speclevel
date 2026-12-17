@@ -86,5 +86,5 @@ post-merge measurement.
 outcome: not met
 
 Note (2026-12-17): both recorded measurements above were taken on 2026-12-15/16 on their named
-feature branches and pre-date the V12 snapshot `a585232`; they are the closure measurements of
-those branches and were not re-measured on the V12 branch.
+feature branches and pre-date the V12 changes snapshot `a585232`, which is included in 0.5.0;
+they are the closure measurements of those branches and were not re-measured for 0.5.0.

@@ -1,6 +1,6 @@
 // The README is a contract with the reader: its sections in a fixed order, no unqualified
-// adjective, every documented command a form the shipped table actually names, a branch banner
-// that says what the npm package does not have, a qualitative comparison that carries no benchmark
+// adjective, every documented command a form the shipped table actually names, a released 0.5.0
+// install path with no branch banner, a qualitative comparison that carries no benchmark
 // figures or ranking promises, and badges that point at a workflow, a package and a license that exist.
 //
 // The command check imports `helpText()` from `src/cli.js` on purpose: the test reads the table
@@ -234,17 +234,17 @@ cases("npx appears in a fenced block only as the one-off init (+2)", {
     assert.ok(start.includes('ok? (or name another verb)'), 'Start here omits the one confirmation line');
     assert.match(flat(start), /creates nothing before the answer/i, 'Start here omits the create-nothing rule');
   },
-  "the branch checkout is shown separately from npm and pins a585232": () => {
+  "the README states the released 0.5.0 path with no branch banner": () => {
     const start = section('Start here');
-    assert.match(start, /git clone --branch funtomd\/v8-runtime https:\/\/github\.com\/funtomd\/speclevel\.git/);
-    assert.match(start, /git checkout a585232/);
+    assert.equal(PACKAGE.version, '0.5.0', `package.json is at ${PACKAGE.version}, expected 0.5.0`);
+    assert.ok(start.includes('0.5.0'), 'Start here does not name the released 0.5.0');
     const banner = README.slice(0, README.indexOf('## Start here'));
-    assert.match(banner, /Branch status/, 'the branch banner is not near the top');
-    assert.match(flat(banner), /not yet merged to `master`/);
-    assert.ok(banner.includes('(`245a491`)'), 'the branch banner does not name master 245a491');
-    assert.match(banner, /npm `speclevel@0\.4\.0`/);
-    assert.match(flat(banner), /no `finalize`, `exec` or `flow`/);
-    assert.ok(!/benchmark numbers? (below|above)/i.test(flat(banner)), 'the banner still promises benchmark numbers');
+    assert.ok(!/Branch status/i.test(banner), 'the README still carries a branch-status banner');
+    assert.ok(!/not yet merged/i.test(flat(README)), 'the README still says the branch is not yet merged');
+    assert.ok(!README.includes('funtomd/v8-runtime'), 'the README still names the release branch');
+    assert.ok(!README.includes('a585232'), 'the README still pins a branch commit');
+    assert.ok(!start.includes('git clone'), 'Start here still tells the reader to clone a branch');
+    assert.ok(!README.includes('npm link'), 'README still offers npm link as an install path');
   },
 });
 
@@ -286,7 +286,7 @@ cases("the hook is enabled with the documented command (+2)", {
     const workflowUrl = `https://github.com/${slug}/actions/workflows/ci.yml`;
     assert.ok(existsSync(new URL('.github/workflows/ci.yml', REPO_ROOT)), 'the CI workflow file is missing');
     assert.match(WORKFLOW, /^name: CI$/m, 'the workflow behind the CI badge is not named "CI"');
-    assert.ok(README.includes(`${workflowUrl}/badge.svg`), 'the CI badge image is not the workflow badge');
+    assert.ok(README.includes(`${workflowUrl}/badge.svg?branch=master`), 'the CI badge is not on master');
     assert.ok(README.includes(`href="${workflowUrl}"`), 'the CI badge does not link to the workflow');
     assert.ok(README.includes(`https://img.shields.io/npm/v/${PACKAGE.name}`), 'the npm version badge is missing');
     assert.ok(README.includes(`https://img.shields.io/node/v/${PACKAGE.name}`), 'the node version badge is missing');
