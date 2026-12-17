@@ -345,15 +345,18 @@ concrete check, a command or an observable. A concrete check must name an
 existing file whose text contains the fragment, except a path an open task declares in `Outputs:`,
 which waits for that task; a `(bound: <path>::<symbol>)` for a declared output is valid while that
 file does not exist yet, and once it exists the module's exports are checked; `cmd:` and `observable:`
-are terminal forms. An unknown criterion id, a
-cycle, a missing file or a missing fragment is `PROOF_REF_UNRESOLVED`, a warn while authoring and a
-critical in `close` and `check --gate` regardless of `evidence: optional`; the direct criterion codes
-(`INTENT_CHECK_UNNAMED`, `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`) escalate the same
-way. The primary artifact
+are terminal forms. Write a concrete check as
+`(check: path/to/file.test.ts > test name)`, never wrapping the whole check value in backticks;
+the parser trims and strips matching backticks or quotes around the whole value and the file
+token. An unknown criterion id, a
+cycle, a missing file or a missing fragment is `PROOF_REF_UNRESOLVED`, critical in every phase
+(authoring `check`, `finalize`, `close` and `check --gate`) regardless of `evidence: optional`;
+`INTENT_CHECK_FILE_MISSING` and `INTENT_CHECK_TEST_MISSING` are critical the same way, and the legacy
+file-only check form `INTENT_CHECK_UNNAMED` warns while authoring but `finalize` blocks it. The primary artifact
 declares how strictly a test is judged, as `evidence: required` or `evidence: optional` in its
 frontmatter, and an absent field reads as `optional`, so a specification written before the mode
-existed keeps passing. Under `optional` a test file or fragment a criterion names but does not yet
-hold is a warning, because a task may write it later; under `required` it is a critical. `_Tests:` and the
+existed keeps passing. The mode decides whether `_Tests:` and the `## Testing` and `## Seams`
+sections are required; it never softens a proof finding. `_Tests:` and the
 `## Testing` and `## Seams` sections are required only under `required`. `architecture.md` holds the
 components, the data model, the error model and the CLI surface, and the testing strategy when the
 mode requires it. In `architecture.md` the `## Contracts` section names each file as
@@ -684,9 +687,9 @@ declared lane, the facts behind it and the triggers that fired, and exits 0 what
 `--strict` is the adoption switch: it makes any warning fail the run, whatever `--fail-on` says. The
 report keeps each finding's own level, so a CI log still shows which lines are warnings. Under `--gate`
 every finding already fails the run, so `--strict` adds nothing there. A specification that leaves
-`evidence` absent runs in the default `optional` mode, where a test file or fragment a criterion
-names but does not yet hold is a warning; `--strict` fails on it, so a project that wants the old
-strictness has that one switch for the whole run. A project that wants the
+`evidence` absent runs in the default `optional` mode, where `_Tests:` and the `## Testing` and `## Seams` sections are optional while
+proof findings stay critical in every phase (`INTENT_CHECK_UNNAMED` warns at authoring check and
+blocks finalize); `--strict` still fails on any ordinary warning. A project that wants the
 guarantees the checkers describe runs `speclevel check specs --strict` in CI.
 
 ## Migrating to 0.3
@@ -702,9 +705,9 @@ check.
 A project on the heavy lane also answers every sentence of its `source:` request in a
 `## Source Clauses` table and gives every requirement whose acceptance criteria mutate state an edge
 matrix. `SOURCE_CLAUSE_UNCOVERED`, `EDGE_MATRIX_UNSTATED` and `CONTRACT_ERROR_NO_CRITERION` are
-warnings; `--strict` makes them fail the run. `PROOF_REF_UNRESOLVED` is a warning while authoring
-and a critical in `close` and `check --gate`; the direct criterion codes that name a missing file,
-test fragment or unnamed check escalate the same way. The `intent.md` template ships both tables as
+warnings; `--strict` makes them fail the run. `PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING` and `INTENT_CHECK_TEST_MISSING` are critical in
+every phase — authoring `check`, `finalize`, `close` and `check --gate` — and `INTENT_CHECK_UNNAMED`
+warns while authoring but blocks finalize. The `intent.md` template ships both tables as
 live skeletons.
 
 ## Exit codes

@@ -302,11 +302,12 @@ function sourceClauseRows(source) {
 // placeholders and the deterministic command.
 function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
   const lane = kind === 'heavy' ? 'heavy' : 'light';
-  const title = '<title>';
+  const title = 't';
   const header = [
-    `# Fill every TODO placeholder below:`,
-    `# ${lane === 'heavy' ? 'heavy' : kind === 'bug' ? 'bug' : 'light'} · verify: ${verify} · source: ${source ?? 'TODO source'}`,
-    '# warn: ordinary exit 0 = finalize (no rewrite/re-check); quality warn = ONE targeted fix pass then finalize; critical = ONE fix turn; finalize logs warns.',
+    kind === 'bug' ? '# Fill TODO below:' : `# Fill every TODO placeholder below:`,
+    `# ${lane === 'heavy' ? 'heavy' : kind === 'bug' ? 'bug' : 'light'}· verify: ${verify}· source: ${source ?? 'TODO source'}`,
+    '# warn: ordinary exit 0 = finalize (no rewrite/re-check); quality warn = ONE targeted fix pass; critical = ONE fix turn; finalize logs warns.',
+    '(check: path/to/file.test.ts > test name); no backticks around the whole check value.',
     lane === 'heavy'
       ? '# <=2200 words; no source path or file:line in ## Behaviour/## Acceptance or requirement prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.'
       : '# <=600 words; no source path or file:line in ## Behaviour/## Acceptance prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.',
@@ -477,14 +478,14 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
         '',
         `- Command: \`${verify}\` TODO failing test or entry point`,
         '- Exit: 1',
-        '- Observed: TODO file:line',
+        '- Observed: file:line',
         '',
       ]
       : [];
     const acceptance = kind === 'bug'
       ? [
-        '1. TODO bug -> TODO corrected (check: `TODO file` > TODO name).',
-        '2. TODO duplicate input -> TODO corrected (observable: TODO).',
+        '1. TODO bug -> TODO corrected (check: TODO file > TODO name)',
+        '2. TODO duplicate input -> TODO corrected (check: 2).',
       ]
       : [
         '1. TODO trigger -> TODO observable result (check: `TODO file` > TODO name).',
@@ -495,7 +496,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
         '| category | concrete assertion/test | proof (observable/check) |',
         '| --- | --- | --- |',
         '| reported reproduction | TODO repro | (check: 1) |',
-        '| boundary variants | TODO boundary; duplicate/independent | (check: 2) |',
+        '| boundary variants | TODO boundary;duplicate/independent | (check: 2) |',
         '| invalid input | TODO invalid; rejected/blank input leaves state unchanged | (observable: TODO) |',
         '| repeated or ordered transitions | TODO order; repeated toggles/counters | (observable: TODO) |',
       ]
@@ -535,7 +536,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '## Out of Scope',
       '',
-      '- TODO oos',
+      '- x',
       '',
       '## Verification',
       '',
@@ -548,7 +549,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '- [ ] 1. TODO title',
       '  - Files: `TODO src file`, `TODO file`',
       '  - Outputs: `TODO src file`, `TODO file`',
-      '  - Inputs: none',
+      '  - Inputs:',
       '  - TODO result; covers acceptance matrix.',
       '  - _Type: backend_',
       '  - _Requirements: 1, 2_',

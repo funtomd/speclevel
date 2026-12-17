@@ -30,6 +30,15 @@ export const QUALITY_WARNING_CODES = Object.freeze([
   'EDGE_MATRIX_UNSTATED',
 ]);
 
+// Closing-critical proof findings are never an accepted authoring state: close and the merge gate
+// treat them as critical, so the flow fails the check guard until they resolve.
+export const CLOSING_PROOF_CODES = Object.freeze([
+  'PROOF_REF_UNRESOLVED',
+  'INTENT_CHECK_FILE_MISSING',
+  'INTENT_CHECK_TEST_MISSING',
+  'INTENT_CHECK_UNNAMED',
+]);
+
 const PRIMARY_FILES = ['intent.md', 'requirements.md', 'brief.md'];
 const ARTIFACT_FILES = {
   intent: 'intent.md',
@@ -194,6 +203,25 @@ function qualityWarningsOf(report) {
 
 function qualityWarningsText(entries) {
   return entries.map(({ finding, spec }) => formatFinding(finding, spec)).join('\n');
+}
+
+function closingProofFindingsOf(report) {
+  const found = [];
+  if (report === null || typeof report !== 'object') {
+    return found;
+  }
+  const collect = (findings) => {
+    for (const finding of Array.isArray(findings) ? findings : []) {
+      if (finding !== null && typeof finding === 'object' && CLOSING_PROOF_CODES.includes(finding.code)) {
+        found.push(finding);
+      }
+    }
+  };
+  for (const entry of Array.isArray(report.checked) ? report.checked : []) {
+    collect(entry?.findings);
+  }
+  collect(report.global);
+  return found;
 }
 
 function findingsText(report, result) {
@@ -658,9 +686,11 @@ export async function runAuthoringEngine(options = {}) {
     const criticalValue = criticalOfReport(report);
     const critical = criticalValue === null ? -1 : criticalValue;
     const warnings = report !== null ? Number(report.summary?.warn ?? 0) : -1;
+    const closingProofs = closingProofFindingsOf(report);
     const checks = [
       { id: 'check-exit-zero', ok: result?.exitCode === 0 },
       { id: 'critical-zero', ok: criticalValue === 0 },
+      { id: 'closing-proof-zero', ok: closingProofs.length === 0 },
       guards.warningsPolicy(warnings, warningsSetting),
     ];
     const guard = guards.receipt(checks);
@@ -671,7 +701,7 @@ export async function runAuthoringEngine(options = {}) {
       guard,
       session: authorSession ?? undefined,
       durationMs,
-      details: { attempt, exit: result?.exitCode ?? null, critical, warnings },
+      details: { attempt, exit: result?.exitCode ?? null, critical, warnings, closingProofs: closingProofs.length },
     });
     return {
       result,

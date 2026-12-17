@@ -228,6 +228,9 @@ export async function run(name, argv, globals = {}) {
     slug,
     command: 'finalize',
     code: 'E_FINALIZE_CHECK',
+    // A closing-critical proof warning must not be accepted as a finalizable warning: finalize
+    // refuses unresolved proof references that `close` would later reject.
+    blockProofs: true,
     // `all: true` validates a draft too: without it the check skips a non-`--all` draft and would
     // record an approval over a red tree.
     data: {

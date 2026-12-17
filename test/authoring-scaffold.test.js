@@ -11,6 +11,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { assertCheckIsGreen } from '../src/commands/check.js';
+
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = path.join(ROOT, 'bin', 'speclevel.js');
 const TICK = String.fromCharCode(96);
@@ -512,12 +514,13 @@ test('scaffold headers carry the warning-advisory rule, proof/observable matrix 
       assert.equal(cli(dir, args).status, 0);
       const blocks = readFileSync(path.join(dir, 'specs', 'demo', 'blocks.txt'), 'utf8');
       for (const phrase of [
-        '# Fill every TODO placeholder below:',
+        kind === 'bug' ? '# Fill TODO below:' : '# Fill every TODO placeholder below:',
         'ordinary exit 0 = finalize',
         'no rewrite/re-check',
-        'quality warn = ONE targeted fix pass then finalize',
+        'quality warn = ONE targeted fix pass',
         'ONE fix turn',
         'finalize logs warns',
+        '(check: path/to/file.test.ts > test name); no backticks around the whole check value.',
         'every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed',
         '| category | concrete assertion/test | proof (observable/check) |',
         '(observable: TODO)',
@@ -763,6 +766,92 @@ for (const kind of ['heavy', 'light', 'bug']) {
     }
   });
 }
+
+test('proof failures are blocking/critical and finalize refuses unresolved proof codes', () => {
+  for (const [replacement, code, severity, checkExit] of [
+    ['(check: test/missing.test.js > keeps query)', 'INTENT_CHECK_FILE_MISSING', 'critical', 1],
+    ['(check: 9.9)', 'PROOF_REF_UNRESOLVED', 'critical', 1],
+    ['(check: test/link.test.js)', 'INTENT_CHECK_UNNAMED', 'warn', 0],
+  ]) {
+    const dir = project();
+    try {
+      assert.equal(cli(dir, ['new', 'demo', '--source', 'Keep the query string across a redirect.']).status, 0);
+      const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
+      writeFileSync(blocksPath, fillBlocks(readFileSync(blocksPath, 'utf8')));
+      assert.equal(cli(dir, ['author', 'demo', '--file', 'specs/demo/blocks.txt']).status, 0);
+      const intentPath = path.join(dir, 'specs', 'demo', 'intent.md');
+      const original = readFileSync(intentPath, 'utf8');
+      let mutated = original.replace('(check: `test/link.test.js` > keeps query)', replacement);
+      if (code === 'INTENT_CHECK_UNNAMED') {
+        mutated = mutated.replace('| (check: 1.1) |', '| n/a |');
+      }
+      assert.notEqual(mutated, original, 'the fixture mutates a criterion proof');
+      writeFileSync(intentPath, mutated);
+
+      const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+      assert.equal(checked.status, checkExit, `${code} check exit`);
+      const report = reportOf(checked);
+      if (severity === 'critical') {
+        assert.ok(report.summary.critical >= 1, `${code} is critical at authoring check`);
+      } else {
+        assert.equal(report.summary.critical, 0, `${code} stays an authoring warning`);
+      }
+      const finding = report.checked.flatMap((entry) => entry.findings)
+        .find((entry) => entry.code === code);
+      assert.ok(finding, `${code} is reported`);
+      assert.equal(finding.severity, severity, `${code} severity`);
+
+      const before = readFileSync(intentPath, 'utf8');
+      const refused = cli(dir, ['finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'speclevel-review', '--notes', 'not green']);
+      assert.equal(refused.status, 1, `${code} blocks finalize`);
+      assert.match(refused.stderr, /E_FINALIZE_CHECK/);
+      assert.ok(refused.stderr.includes(code), 'finalize names the blocking proof code');
+      assert.match(refused.stderr, /blocking proof finding|critical finding/);
+      assert.equal(readFileSync(intentPath, 'utf8'), before, 'finalize leaves the tree untouched');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a spec that passes check and finalize proof validation also passes closing-check on the same content', () => {
+  const dir = project();
+  try {
+    assert.equal(cli(dir, ['new', 'demo', '--source', 'Keep the query string across a redirect.']).status, 0);
+    const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
+    writeFileSync(blocksPath, fillBlocks(readFileSync(blocksPath, 'utf8')));
+    assert.equal(cli(dir, ['author', 'demo', '--file', 'specs/demo/blocks.txt']).status, 0);
+    const intentPath = path.join(dir, 'specs', 'demo', 'intent.md');
+    const original = readFileSync(intentPath, 'utf8');
+    const wrapped = original.replace('(check: `test/link.test.js` > keeps query)', '(check: `test/link.test.js > keeps query`)');
+    assert.notEqual(wrapped, original, 'the fixture uses the whole-wrapped check form');
+    writeFileSync(intentPath, wrapped);
+
+    const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+    assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+    const report = reportOf(checked);
+    assert.equal(report.summary.critical, 0);
+    assert.equal(report.summary.warn, 0, JSON.stringify(report.checked.flatMap((entry) => entry.findings)));
+
+    const finalized = cli(dir, ['finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'speclevel-review', '--notes', 'proof parity']);
+    assert.equal(finalized.status, 0, finalized.stderr);
+    const close = assertCheckIsGreen({
+      rootDir: dir,
+      specsDir: 'specs',
+      spec: { relative: 'specs/demo' },
+      slug: 'demo',
+      command: 'close',
+      code: 'E_CLOSE_CHECK',
+      phase: 'close',
+    });
+    assert.equal(close.critical, 0, 'closing-check accepts the same content');
+    const checkedAgain = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+    assert.equal(checkedAgain.status, 0);
+    assert.equal(reportOf(checkedAgain).summary.critical, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('new --kind light preflights the source words and refuses a heavy trigger before writing', () => {
   const dir = project();

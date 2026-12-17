@@ -550,6 +550,45 @@ test('hybrid warnings: a quality-critical warning runs exactly one targeted fix 
   assert.equal(guards.every((entry) => entry.ok === true), true);
 });
 
+test('hybrid warnings: a closing-critical proof warning is never a green check and opens the critical fix turn', async (t) => {
+  const proof = {
+    severity: 'warn',
+    code: 'PROOF_REF_UNRESOLVED',
+    file: 'intent.md',
+    line: 10,
+    message: 'acceptance criterion references criterion 9.9, which does not resolve',
+  };
+  let fullChecks = 0;
+  const fx = grilled(t, 3, {
+    cli: (args) => {
+      if (args[0] === 'check' && !args.includes('--stage')) {
+        fullChecks += 1;
+        if (fullChecks === 1) {
+          return {
+            exitCode: 0,
+            json: { report: { summary: { critical: 0, warn: 1, info: 0 }, checked: [{ spec: 'specs/demo', findings: [proof] }], global: [] } },
+            stdout: '',
+            stderr: '',
+          };
+        }
+        return { exitCode: 0, stdout: '1 specs, 0 critical, 0 warn, 0 info\n', stderr: '' };
+      }
+      return undefined;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'continue');
+  const authors = fx.roleCalls.filter((call) => call.roleName === 'author');
+  assert.equal(authors.length, 1, 'a proof warning reopens the existing critical fix turn');
+  assert.match(authors[0].promptText, /Author stage prompt: check-all$/m);
+  assert.match(authors[0].promptText, /PROOF_REF_UNRESOLVED/);
+  const guards = fx.events().filter((entry) => entry.event === 'guard' && entry.step === 'check-all');
+  assert.equal(guards.length, 2);
+  assert.equal(guards[0].ok, false);
+  assert.equal(guards[0].checks.find((check) => check.id === 'closing-proof-zero').ok, false);
+  assert.equal(guards[1].ok, true);
+});
+
 test('hybrid warnings: a critical after the targeted quality pass falls back to the existing critical fix turn', async (t) => {
   const quality = { severity: 'warn', code: 'SOURCE_CLAUSE_UNCOVERED', file: 'intent.md', line: 6, message: 'source sentence uncovered' };
   const critical = { severity: 'critical', code: 'INTENT_NO_AC', file: 'intent.md', line: 8, message: 'missing criteria' };

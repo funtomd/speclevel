@@ -478,7 +478,14 @@ function globalOfSpec(globals, relative) {
  * KIND_UNDERSTATED finding is returned to the caller for its output and never blocks the close.
  * Returns `{ ignored }`, the non-blocking critical findings of the close phase (empty elsewhere).
  */
-export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, code, data, phase }) {
+const BLOCKING_PROOF_CODES = Object.freeze(new Set([
+  'PROOF_REF_UNRESOLVED',
+  'INTENT_CHECK_FILE_MISSING',
+  'INTENT_CHECK_TEST_MISSING',
+  'INTENT_CHECK_UNNAMED',
+]));
+
+export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, code, data, phase, blockProofs = false }) {
   const { report } = checkTree({
     rootDir,
     specsDir,
@@ -499,7 +506,12 @@ export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, cod
   ];
   const split = phase === 'close'
     ? closeCheckFindings(findings)
-    : { blocking: findings.filter((finding) => finding.severity === 'critical'), ignored: [] };
+    : {
+      blocking: findings.filter((finding) =>
+        finding.severity === 'critical'
+        || (blockProofs && BLOCKING_PROOF_CODES.has(finding.code))),
+      ignored: [],
+    };
   if (split.blocking.length === 0) {
     return {
       ignored: split.ignored,
@@ -512,9 +524,10 @@ export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, cod
   const where = first.line === null || first.line === undefined
     ? String(first.file)
     : `${first.file}:${first.line}`;
+  const label = first.severity === 'critical' ? 'critical finding' : 'blocking proof finding';
   throw new CliError(
     code,
-    `${command} ${slug}: check reports a critical finding: ${where} ${first.code}: ${first.message}`
+    `${command} ${slug}: check reports a ${label}: ${where} ${first.code}: ${first.message}`
       + ` · run: speclevel check ${spec.relative}`,
     EXIT_FINDINGS,
   );
