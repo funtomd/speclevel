@@ -1,6 +1,7 @@
-// Text-only proof of the authoring-closure rules in the author, grill and light skills and the intent
-// template: fact lookup with a cited fallback, the Fact Register, no invention, grill decisions as
-// facts, the pre-review closure audit, the unchanged review gate and the light-lane form of the rules.
+// Text-only proof of the closure rules in the compact author, grill and light skills and the intent
+// template: fact lookup with a cited fallback, the opt-in symbol-anchored Fact Register, no
+// invention, grill decisions copied into the normative artifact, one check --all and the unchanged
+// read-only review gate.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,105 +36,72 @@ test('fact lookup: an indexing tool when available, otherwise cited file:line re
     assert.match(text, /file:line/, `${name} names the direct file:line fallback`);
     assert.match(text, /\btests\b/, `${name} names tests as a fallback source`);
     assert.match(text, /CLI help/, `${name} names CLI help as a fallback source`);
-    assert.match(text, /when (such a tool or index )?(is )?available/, `${name} states the tool is used when available`);
+    assert.match(text, /when one is available|when one is\s+available/, `${name} states the tool is used when available`);
+    assert.match(text, /citing the source|cite the source|with the source cited/, `${name} requires a citation`);
   }
-  assert.match(flatAuthor, /when no index or tool is present, use the fallback of direct file:line reads, tests or CLI help, and cite the source/);
-  assert.match(flatGrill, /Code facts are looked up before they are asked/i);
 });
 
-test('Fact Register: the two-column table and its four source shapes', () => {
+test('Fact Register: opt-in, off by default, anchored by file and symbol or token', () => {
   for (const [name, text] of [['author', flatAuthor], ['template', flatTemplate]]) {
-    assert.ok(text.includes('`## Fact Register`') || text.includes('## Fact Register'), `${name} names the heading`);
+    assert.ok(text.includes('## Fact Register'), `${name} names the heading`);
     assert.ok(text.includes('| fact | source |'), `${name} names the two-column header`);
-    for (const shape of ['path:line', 'cmd: <command>', 'grill: Q<n>', 'unknown: <reason>']) {
-      assert.ok(text.includes(shape), `${name} names the source shape ${shape}`);
-    }
+    assert.match(text, /opt-in/i, `${name} says the section is opt-in`);
+    assert.match(text, /off by default|not by line number|symbol\/token|symbol or token/, `${name} anchors facts by symbol`);
   }
+  assert.match(flatAuthor, /off by default for ordinary feature specs/);
+  assert.match(flatAuthor, /high-risk or contract-heavy spec/);
+  assert.ok(flatAuthor.includes('path#<symbol>'));
+  assert.ok(flatAuthor.includes('src/cli.js#parseArgs'));
+  assert.ok(flatAuthor.includes('cmd: <command>') && flatAuthor.includes('grill: Q<n>') && flatAuthor.includes('unknown: <reason>'));
+  assert.ok(flatTemplate.includes('src/cli.js#parseArgs'));
+  assert.match(flatTemplate, /off by default for ordinary features and light briefs/);
+  assert.match(flatTemplate, /not by line number/);
+  assert.match(flatTemplate, /path#<symbol>/);
+  assert.match(flatAuthor, /legacy\s+`path:line` still resolves/);
 });
 
 test('no invention: checked facts with citations, unknown or asked, never guessed', () => {
   for (const [name, text] of [['author', flatAuthor], ['grill', flatGrill], ['light', flatLight]]) {
-    assert.match(text, /every claim is a checked fact with a citation/i, `${name} requires a checked citation`);
+    assert.match(text, /checked fact with a citation/i, `${name} requires a checked citation`);
     assert.match(text, /nothing is invented/i, `${name} forbids invention`);
     assert.match(text, /never\s+guess(ed)?/, `${name} forbids guessing`);
   }
-  assert.match(flatAuthor, /asked of the owner or marked unknown with a reason/);
-  assert.match(flatGrill, /asked of the owner or marked unknown with a reason/);
-  assert.match(flatLight, /Ask the owner or write an inline `unknown` note in the brief/);
+  assert.match(flatAuthor, /ask the owner or mark it `unknown` with a reason/);
+  assert.match(flatLight, /ask the owner or write an inline `unknown` note in the brief/);
 });
 
 test('grill decisions as facts: the answer lives in the criterion or contract, not only the log', () => {
-  assert.match(flatGrill, /new-behaviour answer is copied into the criterion or contract it changes as well as into the log/);
+  assert.match(flatGrill, /answer is copied into the criterion or contract it changes as well as into the log/);
   assert.match(flatGrill, /never only in `grill\.md`/);
-  assert.match(flatAuthor, /A grill decision lives in the criterion or contract it changes as well as in `grill\.md`, never only in the log/);
-  assert.match(flatAuthor, /audit finding that a decision is missing from the normative artifact is fixed/);
+  assert.match(flatAuthor, /A grill decision lives in the criterion or contract it changes, never only in `grill\.md`/);
 });
 
-test('closure audit: closed sets, no-op conflict, ownership, citations and stale references before review', () => {
+test('one check and the independent read-only review gate stay in the compact skills', () => {
   for (const [name, text] of [['author', flatAuthor], ['light', flatLight]]) {
-    assert.match(text, /closure audit/i, `${name} names the closure audit`);
-    if (name === 'author') {
-      for (const word of ['guards', 'check ids', 'events', 'statuses']) {
-        assert.ok(text.includes(word), `the author audit names ${word}`);
-      }
-    }
-    assert.match(text, /closed-set cross references between contracts and code/i);
-    assert.match(text, /no-op promise against a side.?effecting? statement|no-op promise against a side effect/i);
-    assert.match(text, /ownership of (every )?new parsers?, fields? or entit(y|ies)/i);
-    assert.match(text, /citations/);
-    assert.match(text, /stale references after edits/);
-    assert.match(text, /`check --all`/);
+    assert.match(text, /check --all/, `${name} names the one whole-specification check`);
+    assert.match(text, /independent read-only protective gate|review <slug>` opens the read-only text gate/i, `${name} keeps the review gate`);
+    assert.match(text, /fix only the critical findings|fix only the critical findings it reports/i, `${name} fixes only named criticals`);
   }
-  assert.match(flatAuthor, /After every block and before `review`, run a pre-review closure audit/);
-  assert.match(flatAuthor, /fixed in the block that owns it/);
+  assert.match(flatAuthor, /never\s+self-approves/);
+  assert.match(flatLight, /in the block that owns each one/);
 });
 
-test('second closure audit: six additional pre-review audit questions in the author skill', () => {
-  assert.match(flatAuthor, /A second closure audit asks six further questions before review is called/);
-  assert.match(flatAuthor, /read each Fact Register `path:line` citation and verify the cited line says what the fact claims/i);
-  assert.match(flatAuthor, /check every JSON key set names all keys and binds to its owning object or array/i);
-  assert.match(flatAuthor, /check every input placeholder states its resolution rule/i);
-  assert.match(flatAuthor, /check every CLI behaviour claim cites the deciding code or test line/i);
-  assert.match(flatAuthor, /check every new verb-table row names its neighbour position and every row field/i);
-  assert.match(flatAuthor, /check task requirement references and acceptance criteria cover each other both ways/i);
-});
-
-test('resolution and key sets: open input resolution rules and JSON key sets are grilled decisions', () => {
-  assert.match(flatGrill, /When the source leaves an input resolution rule or an exact JSON key set open/);
-  assert.match(flatGrill, /the grill asks it and records it as a decision before the text is written/);
-  assert.match(flatGrill, /the answer is copied into the criterion or contract/);
-  assert.match(flatGrill, /no rule is invented by the author/);
-});
-
-test('review unchanged: the second closure audit keeps review as the independent protective gate', () => {
+test('review skill records the Fact Register as opt-in and keeps its read-only clauses', () => {
   assert.ok(review.includes('## The four read-only clauses'), 'the review read-only clauses remain');
   assert.match(review, /The skill edits no specification file; it may only append to `review\.md`/);
-  assert.match(flatAuthor, /`review` remains an independent read-only protective gate/);
-  assert.match(flatAuthor, /the author never self-approves, never waives a finding/);
-  assert.match(flatAuthor, /adds no second review step or review loop/);
-  assert.match(flatAuthor, /An open finding is fixed in the block that owns it, and `check --all` is run again/);
+  assert.match(review, /Fact Register` is opt-in and absent by default/);
+  assert.match(review, /symbol or token rather than by line number/);
+  assert.ok(review.includes('APPROVED') && review.includes('CHANGES REQUESTED') && review.includes('BLOCKED'));
 });
 
-test('review unchanged: the independent read-only protective gate and its verdict grammar', () => {
-  assert.ok(review.includes('## The four read-only clauses'), 'the review read-only clauses remain');
-  assert.match(review, /may not edit any artifact/i, 'the review never edits an artifact');
-  assert.match(review, /The skill edits no specification file; it may only append to `review\.md`/);
-  assert.match(review, /`APPROVED`/, 'the review verdict grammar keeps APPROVED');
-  assert.match(review, /`CHANGES REQUESTED`/, 'the review verdict grammar keeps CHANGES REQUESTED');
-  assert.match(review, /`BLOCKED`/, 'the review verdict grammar keeps BLOCKED');
-  assert.match(review, /`EDIT_REFUSED`/, 'the review refusal stays in its grammar');
-  assert.match(flatAuthor, /`review` remains an independent read-only protective gate/);
-  assert.match(flatAuthor, /the author never self-approves, never waives a finding/);
-  assert.match(flatAuthor, /adds no second review step or review loop/);
-});
-
-test('light lane facts: the rules apply to a brief without a heavy artifact or required section', () => {
+test('light lane facts: no heavy artifact or required section, Fact Register opt-in only', () => {
   assert.match(flatLight, /inline `unknown` note in the brief/);
-  assert.match(flatLight, /no `## Fact Register` section, no heavy artifact or new required section/);
+  assert.match(flatLight, /no heavy artifact or new required section/);
+  assert.match(flatLight, /`## Fact Register` section is opt-in and off by default for light briefs/);
+  assert.match(flatLight, /never by line number/);
   assert.equal(light.includes('## Architecture'), false);
   assert.equal(light.includes('## Contracts'), false);
   assert.equal(light.includes('## Design'), false);
   assert.match(flatLight, /`review` stays an independent read-only protective gate/);
-  assert.match(flatAuthor, /adds no second review step or review loop/);
   assert.equal(/^## .*(second review|review loop)/im.test(author), false, 'the author adds no second review loop heading');
 });

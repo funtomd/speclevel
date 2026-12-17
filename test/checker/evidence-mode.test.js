@@ -172,17 +172,16 @@ cases("the frontmatter reader defaults an absent mode to optional and reports an
     ['INTENT_AC_UNTESTABLE', 'critical', lineOf(empty, '1. WHEN')],
   ]);
 },
-  "optional: a check whose file or fragment is not there yet is a warning, required keeps it critical": () => {
+  "a check whose file or fragment is missing is critical in both optional and required modes": () => {
   for (const [text, code] of [
     [MISSING_FILE, 'INTENT_CHECK_FILE_MISSING'],
     [MISSING_FRAGMENT, 'INTENT_CHECK_TEST_MISSING'],
   ]) {
-    assert.deepEqual(pairs(checkIntent({ text, tree: TREE, evidence: 'optional' }), code), [
-      [code, 'warn', lineOf(text, '1. WHEN')],
-    ]);
-    assert.deepEqual(pairs(checkIntent({ text, tree: TREE, evidence: 'required' }), code), [
-      [code, 'critical', lineOf(text, '1. WHEN')],
-    ]);
+    for (const mode of ['optional', 'required']) {
+      assert.deepEqual(pairs(checkIntent({ text, tree: TREE, evidence: mode }), code), [
+        [code, 'critical', lineOf(text, '1. WHEN')],
+      ], mode);
+    }
   }
 },
 });
@@ -246,13 +245,13 @@ cases("the light lane takes any proof too, and a brief item with none is critica
     [['BRIEF_AC_UNTESTABLE', 'critical']],
   );
 },
-  "the pipeline reads the mode from intent.md: absent is optional, required keeps the critical": () => {
+  "the pipeline reads the mode from intent.md: a missing check proof is critical in either mode": () => {
   const absent = checkArtifact({
     'specs/demo/intent.md': MISSING_FILE,
     'test/demo.test.js': '',
   }, 'intent');
   assert.deepEqual(pairs(absent, 'INTENT_CHECK_FILE_MISSING'), [
-    ['INTENT_CHECK_FILE_MISSING', 'warn', lineOf(MISSING_FILE, '1. WHEN')],
+    ['INTENT_CHECK_FILE_MISSING', 'critical', lineOf(MISSING_FILE, '1. WHEN')],
   ]);
 
   const requiredText = withField(MISSING_FILE, 'evidence: required');
@@ -309,7 +308,7 @@ cases("an unknown mode is a finding on the primary artifact, and the run falls b
     [['intent.md', lineOf(unknownText, 'evidence: sometimes')]],
   );
   assert.deepEqual(pairs(heavy, 'INTENT_CHECK_FILE_MISSING'), [
-    ['INTENT_CHECK_FILE_MISSING', 'warn', lineOf(unknownText, '1. WHEN')],
+    ['INTENT_CHECK_FILE_MISSING', 'critical', lineOf(unknownText, '1. WHEN')],
   ]);
 
   const light = checkArtifact({
@@ -321,10 +320,13 @@ cases("an unknown mode is a finding on the primary artifact, and the run falls b
     'the light lane reads brief.md as its primary artifact',
   );
 },
-  "--strict fails on the warning the optional mode produces": async () => {
+  "--strict fails on an ordinary warning while the default mode passes it": async () => {
+  const warningText = INTENT.replace('## Scope\n\nOne visible behaviour.\n\n', '');
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-evidence-'));
   mkdirSync(path.join(dir, 'specs', 'demo'), { recursive: true });
-  writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), MISSING_FILE);
+  writeFileSync(path.join(dir, 'specs', 'demo', 'intent.md'), warningText);
+  mkdirSync(path.join(dir, 'test'), { recursive: true });
+  writeFileSync(path.join(dir, 'test', 'demo.test.js'), "test('the answer', () => {});\n");
 
   const check = async (flags) => {
     const lines = [];
@@ -343,7 +345,7 @@ cases("an unknown mode is a finding on the primary artifact, and the run falls b
     assert.equal(relaxed.report.summary.critical, 0);
     assert.deepEqual(
       relaxed.report.checked[0].findings.map((finding) => [finding.code, finding.severity]),
-      [['INTENT_CHECK_FILE_MISSING', 'warn']],
+      [['INTENT_NO_SCOPE', 'warn']],
     );
 
     const strict = await check(['--strict']);

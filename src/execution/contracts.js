@@ -10,17 +10,18 @@ const ROLE_ALIASES = Object.freeze({
 
 export const ROLE_SCHEMAS = Object.freeze({
   worker: Object.freeze({
-    fields: Object.freeze(['task', 'commit', 'status', 'summary', 'purpose', 'files', 'symbols', 'tests', 'deps', 'refs', 'session']),
+    fields: Object.freeze(['task', 'commit', 'status', 'summary', 'purpose', 'files', 'symbols', 'tests', 'criteria', 'deps', 'refs', 'session']),
   }),
   reviewer: Object.freeze({
     fields: Object.freeze(['verdict', 'reviewer', 'summary', 'findings', 'testsReviewed', 'session']),
   }),
 });
 
-const WORKER_KEYS = new Set(['task', 'commit', 'status', 'summary', 'purpose', 'files', 'symbols', 'tests', 'deps', 'refs', 'session']);
+const WORKER_KEYS = new Set(['task', 'commit', 'status', 'summary', 'purpose', 'files', 'symbols', 'tests', 'criteria', 'deps', 'refs', 'session']);
 const WORKER_FILES_KEYS = new Set(['added', 'changed', 'deleted']);
 const WORKER_SYMBOL_KEYS = new Set(['name', 'file', 'kind']);
 const WORKER_TEST_KEYS = new Set(['command', 'exit', 'ran', 'passed']);
+const WORKER_CRITERIA_KEYS = new Set(['id', 'tests', 'checks']);
 const WORKER_REFS_KEYS = new Set(['requirements', 'contracts']);
 const REVIEWER_KEYS = new Set(['verdict', 'reviewer', 'summary', 'findings', 'testsReviewed', 'session']);
 const REVIEWER_FINDING_KEYS = new Set(['id', 'severity', 'file', 'line', 'message', 'requirement']);
@@ -45,6 +46,9 @@ const WORKER_EXAMPLE = {
   ],
   tests: [
     { command: 'node --test test/feature.test.js', exit: 0, ran: 3, passed: 3 },
+  ],
+  criteria: [
+    { id: 'R1', tests: ['feature returns the expected result'], checks: ['node --test test/feature.test.js'] },
   ],
   deps: [],
   refs: {
@@ -77,6 +81,7 @@ const WORKER_CONTRACT = [
   '  each path is 1..300 chars, repo-relative posix (no backslash, no leading slash, no ".." segment)',
   '- symbols: array (max 50) of { name: string 1..120 chars, file: path, kind: closed enum ["function","class","method","const","type","export","other"] }',
   '- tests: array (max 30) of { command: string 1..300 chars, exit: integer (must be 0), ran: integer >= 0, passed: integer >= 0 (passed <= ran) }',
+  '- criteria: array (max 50) of { id: string 1..120 chars, tests: string[] (max 20, each 1..300 chars), checks: string[] (max 20, each 1..300 chars) }; one entry per referenced criterion id with its test name(s) and/or check(s); ids are unique and at least one of tests or checks is non-empty',
   '- deps: string[] (max 50, each 1..300 chars)',
   '- refs: object { requirements: string[] (max 50, each 1..80 chars), contracts: string[] (max 50, each 1..200 chars) }',
   'Optional fields:',
@@ -93,11 +98,19 @@ const REVIEWER_CONTRACT = [
   '- summary: string 1..1000 chars',
   '- findings: array (max 100) of { id: string 1..40 chars, severity: closed enum ["blocker","major","minor"],',
   '  file: string 0..300 chars (may be "" for a general finding), line: integer >= 0,',
-  '  message: string 1..1000 chars, requirement: optional string 1..80 chars }; id, severity, file, line and message are required',
+  '  message: string 1..1000 chars, requirement: optional criterion id string 1..80 chars }; id, severity, file, line and message are required;',
+  '  omit requirement when the finding is not tied to a criterion id, and never send an empty string',
   '- testsReviewed: string[] (max 30, each 1..300 chars; may be empty)',
   'Consistency: APPROVED requires zero findings with severity "blocker"; CHANGES REQUESTED requires at least one finding.',
   'Optional fields:',
   '- session: non-empty string 1..200 chars',
+].join('\n');
+
+const TEST_LINE_RULE = [
+  '## Test-line rule',
+  '',
+  'Do not edit existing baseline test lines in any file; add new tests in a new test file or append at the end of an existing test file inside the declared write set.',
+  'The baseline-test-lines-preserved guard stays strict and fails on any changed or deleted existing test line.',
 ].join('\n');
 
 const INJECTION_BOUNDARY = [
@@ -114,11 +127,19 @@ function rolePrompt(roleName, role) {
     return [
       '# Role: worker',
       '',
-      'You implement exactly one specification task.',
+      'You are the implementation worker. Implement only the assigned task.',
+      'Do not write or edit spec artifacts (intent/brief, architecture, contracts, tasks, grill, review).',
       'Duties: read the task context, make the smallest correct change inside the task scope, run the task verification,',
       'commit the change, and report the result JSON below.',
-      'Each referenced acceptance criterion needs a real test that exercises it, not only that tests exist; the report names the tests and proofs.',
+      'Map every referenced acceptance criterion and behaviour row the specification states (including edge, precedence, atomicity, ordering and UI-flow rows) to at least one behavioural test asserting the outcome.',
+      'Tests must exercise real behaviour, not tautologies, snapshots or internal-only assertions; include negative cases and state-after-failure assertions.',
+      'Inspect existing tests and helpers first; reuse an existing render/TestBed/DOM harness helper, never duplicate an equivalent; append focused tests at the end of the existing test file or add a new file only when clearly needed.',
+      'Keep the test diff compact and roughly proportional to the behaviour change (cut setup duplication, keep assertions; no arbitrary hard line cap that cuts coverage); assert normalized/trimmed text or DOM structure where markup may pad whitespace, matching the stated text-format invariant.',
+      'For a bugfix, prove the reported repro fails pre-fix, cover duplicate/independent items (removing one duplicate leaves the other), id preserved, blank/rejected input leaving state unchanged, and repeated toggles/counters; when the bug is a UI-flow bug, tick/remove the duplicate through the rendered DOM, not only store calls.',
+      'Implement the precedence, atomic and ordering behaviour described, then test it; the report names each criterion, test and check in criteria.',
       'You never call done, release or merge; the orchestrator owns lifecycle and merge.',
+      '',
+      TEST_LINE_RULE,
       '',
       INJECTION_BOUNDARY,
       '',
@@ -142,6 +163,12 @@ function rolePrompt(roleName, role) {
       : roleName === 'final-reviewer'
         ? 'Final review: judge the whole merged implementation, its changed-files graph, diff and tests.'
         : 'Review the delivered change with full independence from the author.',
+    ...(roleName === 'final-reviewer'
+      ? ['Read the supplied packet only. Do not call filesystem, shell, search, network or browser tools and do not explore the repository; every changed file, criterion and check you must judge is included in the packet.']
+      : []),
+    'Test adequacy: verify each referenced criterion has a real behavioural test asserting the outcome, covering edge, precedence, atomicity, ordering and UI-flow rows; missing coverage is a non-blocker unless a referenced criterion has no test or its tests are false-green or tautological (then a blocker).',
+    'Test hygiene and proportionality: flag duplicate render/TestBed/DOM harness or helper setup when an existing equivalent exists, and flag tests that miss exercising the UI at the layer where the bug or feature manifests; keep test diffs compact and proportional to the behaviour change (cut setup duplication, keep assertions) and assert normalized/trimmed text or DOM structure where markup may pad whitespace, consistent with the stated text-format invariant.',
+    'Omit finding.requirement when a finding is not tied to a criterion id; never send an empty string.',
     'You never modify files, run destructive commands or merge.',
     '',
     INJECTION_BOUNDARY,
@@ -453,6 +480,57 @@ function validateWorker(raw, errors, unknown) {
     }
   }
 
+  if (requireField(raw, 'criteria', 'criteria', errors)) {
+    if (!Array.isArray(raw.criteria)) {
+      addError(errors, 'wrong-type', 'criteria', 'must be an array');
+    } else if (raw.criteria.length > 50) {
+      addError(errors, 'max-items', 'criteria', 'must have at most 50 items');
+    } else {
+      const criteriaClean = [];
+      const seenIds = new Set();
+      raw.criteria.forEach((entry, index) => {
+        const base = `criteria[${index}]`;
+        if (!isPlainObject(entry)) {
+          addError(errors, 'wrong-type', base, 'must be an object');
+          return;
+        }
+        collectUnknown(entry, base, WORKER_CRITERIA_KEYS, unknown);
+        const criterion = {};
+        if (requireField(entry, 'id', `${base}.id`, errors)) {
+          const id = checkString(entry.id, `${base}.id`, { min: 1, max: 120 }, errors);
+          if (id !== null) {
+            if (seenIds.has(id)) {
+              addError(errors, 'duplicate-id', `${base}.id`, `duplicate criterion id ${id}`);
+            }
+            seenIds.add(id);
+            criterion.id = id;
+          }
+        }
+        let testsCount = null;
+        if (requireField(entry, 'tests', `${base}.tests`, errors)) {
+          const tests = checkStringArray(entry.tests, `${base}.tests`, { maxItems: 20, maxLength: 300 }, errors);
+          if (tests !== null) {
+            criterion.tests = tests;
+            testsCount = tests.length;
+          }
+        }
+        let checksCount = null;
+        if (requireField(entry, 'checks', `${base}.checks`, errors)) {
+          const checks = checkStringArray(entry.checks, `${base}.checks`, { maxItems: 20, maxLength: 300 }, errors);
+          if (checks !== null) {
+            criterion.checks = checks;
+            checksCount = checks.length;
+          }
+        }
+        if (testsCount !== null && checksCount !== null && testsCount + checksCount === 0) {
+          addError(errors, 'constraint', base, 'at least one of tests or checks must be non-empty');
+        }
+        criteriaClean.push(criterion);
+      });
+      clean.criteria = criteriaClean;
+    }
+  }
+
   if (requireField(raw, 'deps', 'deps', errors)) {
     const deps = checkStringArray(raw.deps, 'deps', { maxItems: 50, maxLength: 300 }, errors);
     if (deps !== null) clean.deps = deps;
@@ -549,8 +627,11 @@ function validateReviewer(raw, errors, unknown) {
           if (message !== null) finding.message = message;
         }
         if (hasKey(entry, 'requirement')) {
-          const requirement = checkString(entry.requirement, `${base}.requirement`, { min: 1, max: 80 }, errors);
-          if (requirement !== null) finding.requirement = requirement;
+          const rawRequirement = entry.requirement;
+          if (!(typeof rawRequirement === 'string' && rawRequirement.trim() === '')) {
+            const requirement = checkString(rawRequirement, `${base}.requirement`, { min: 1, max: 80 }, errors);
+            if (requirement !== null) finding.requirement = requirement;
+          }
         }
         findingsClean.push(finding);
       });
@@ -779,6 +860,19 @@ export function crossCheckWorkerResult(result, facts) {
           `files.${category}`,
           `missing: ${missing.join(', ')}; extra: ${extra.join(', ')}`,
         );
+      }
+    }
+  }
+
+  if (Array.isArray(info.referencedCriteria)) {
+    const referenced = [...new Set(
+      info.referencedCriteria.map((entry) => String(entry ?? '').trim()).filter((entry) => entry !== ''),
+    )].sort();
+    if (referenced.length > 0) {
+      const present = new Set(clean.criteria.map((entry) => entry.id));
+      const missing = referenced.filter((id) => !present.has(id));
+      if (missing.length > 0) {
+        addError(errors, 'missing-criteria-entry', 'criteria', `missing criteria entries for: ${missing.join(', ')}`);
       }
     }
   }

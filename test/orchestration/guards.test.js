@@ -326,6 +326,36 @@ test('validateReviewerResult rejects invalid shapes', () => {
   assert.equal(validateReviewerResult({ ...valid, reviewer: ' ' }), false);
   assert.equal(validateReviewerResult({ ...valid, summary: '' }), false);
   assert.equal(validateReviewerResult(undefined), false);
+
+  const v4Approved = { verdict: 'APPROVED', reviewer: 'rev-1', summary: 'ok', findings: [], testsReviewed: [] };
+  const v4Changes = {
+    verdict: 'CHANGES REQUESTED',
+    reviewer: 'rev-1',
+    summary: 'one blocker',
+    findings: [{ id: 'F1', severity: 'blocker', file: 'src/a.js', line: 1, message: 'bad' }],
+    testsReviewed: [],
+  };
+  assert.equal(validateReviewerResult(v4Approved), true);
+  assert.equal(validateReviewerResult(v4Changes), true);
+  assert.equal(validateReviewerResult({
+    ...v4Approved,
+    findings: [{ id: 'F1', severity: 'blocker', file: 'src/a.js', line: 1, message: 'bad' }],
+  }), false, 'APPROVED with a blocker finding is rejected');
+  assert.equal(validateReviewerResult({ ...v4Changes, findings: [] }), false, 'CHANGES REQUESTED with no finding is rejected');
+  assert.equal(validateReviewerResult({ ...v4Changes, findings: 'nope' }), false);
+});
+
+test('reviewResultMatch derives blockers from findings when the result has no blockers field', () => {
+  const round = { agent: 'rev-1', reviewer: 'rev-1', verdict: 'CHANGES REQUESTED', blockers: 1 };
+  const result = {
+    verdict: 'CHANGES REQUESTED',
+    reviewer: 'rev-1',
+    summary: 'one blocker',
+    findings: [{ id: 'F1', severity: 'blocker', file: 'src/a.js', line: 1, message: 'bad' }],
+    testsReviewed: [],
+  };
+  assert.equal(reviewResultMatch(round, result).ok, true);
+  assert.equal(reviewResultMatch({ ...round, blockers: 0 }, result).ok, false);
 });
 
 test('review-round-appended rejects a missing, wrongly numbered or wrong-kind round', () => {

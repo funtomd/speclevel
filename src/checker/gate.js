@@ -19,7 +19,7 @@
 // list a test injects), the frontmatter through `tree.read`, and nothing here
 // imports a filesystem module or spawns a process.
 
-import { laneFacts, laneVerdict } from '../lanes.js';
+import { laneFacts, laneVerdict, planPathsOf } from '../lanes.js';
 import { makeFinding } from '../findings.js';
 import { parseFrontmatter } from '../frontmatter.js';
 
@@ -101,7 +101,17 @@ export function measureFacts({ tree, dir, evidence, diff, files } = {}) {
   // the brief grammar's own tokenizer (`brief.js`) and never `## Out of Scope`,
   // where a boundary is the opposite of a trigger.
   const words = primary.file === BRIEF_FILE ? briefWords(primary.text) : null;
-  const facts = laneFacts({ contracts, words, evidence, diff });
+  // The plan's declared write set is visible before any task runs, so breadth
+  // (more than five paths) is caught while the lane is being chosen rather than
+  // only when evidence records exist at close.
+  const planPaths = typeof source.tasks === 'string' ? planPathsOf(source.tasks) : null;
+  const facts = laneFacts({
+    contracts,
+    words,
+    evidence,
+    diff,
+    ...(planPaths === null ? {} : { plan: { paths: planPaths } }),
+  });
   return { primary, facts };
 }
 

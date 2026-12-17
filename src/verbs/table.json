@@ -27,7 +27,7 @@
       "exit": [0, 1, 2],
       "usage": "new <spec> [--specs-dir <path>] [--kind <lane>] [--source <text>|--source-file <path>|--source -] [--walk] [--force]",
       "summary": "Create specs/<spec>/ from the templates",
-      "help": "`--source-file <path>` reads the request from a file and `--source -` reads it from stdin; one line, non-empty.",
+      "help": "`--source-file <path>` reads the request from a file and `--source -` reads it from stdin; one line, non-empty. `--kind` is heavy, light or bug (bug writes the light brief already typed type: bug with ## Diagnosis).",
       "flags": ["--specs-dir", "--force", "--kind", "--source", "--source-file", "--walk"],
       "module": "./commands/new.js",
       "door": null
@@ -185,6 +185,22 @@
       "help": "A clean `check --stage <name> <spec>` records the stage at `agent` in the same call; `--note` (or `--reason`) is the human's one-line reason.",
       "flags": ["--agent", "--human", "--reopen", "--note", "--reason", "--specs-dir"],
       "module": "./commands/stage.js",
+      "door": null
+    },
+    {
+      "verb": "finalize",
+      "command": "finalize",
+      "aliases": [],
+      "argument": "slug, `--agreed-by`, `--reviewer`, `--notes`",
+      "preconditions": "the status is `draft` or `grilled`, the grill is green, and `check --all` reports no critical finding",
+      "artifact": "one APPROVED text round in review.md, the stage fields, and the approved frontmatter",
+      "skill": null,
+      "exit": [0, 1, 2],
+      "usage": "finalize <spec> --agreed-by <id> --reviewer <name> --notes <text> [--specs-dir <path>]",
+      "summary": "Record the clean review round, stage bookkeeping and approval in one call",
+      "help": "One clean autonomous round: appends the APPROVED text round to review.md, writes the stage fields (agent, or human where the stage requires a human) and records the approval fields through the same recorder as `record` and `review --scope`.",
+      "flags": ["--agreed-by", "--reviewer", "--notes", "--specs-dir"],
+      "module": "./commands/finalize.js",
       "door": null
     },
     {

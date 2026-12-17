@@ -24,7 +24,9 @@ flowchart TD
 The lane decides where the lifecycle frontmatter lives: `intent.md` for heavy, a `brief.md` whose
 `kind` is `light` for light. Every reader resolves that one rule through
 `primaryArtifact()` in `src/checker/discover.js`, so `list`, `show`, `review`, `check`, `start`,
-`close` and `ship` cannot disagree about which file carries the status.
+`close` and `ship` cannot disagree about which file carries the status. `new` also writes a
+fill-ready `blocks.txt` scaffold for the lane; the author fills that one file in one write and
+`author --file` writes every artifact from it.
 
 ## 2.2 A light declaration is checked against measured facts
 
@@ -86,11 +88,11 @@ flowchart TD
 ```
 
 `task` and `fix` share the heavy-trigger door and open `speclevel-light`: a fresh slug opens the
-skill, which creates no directory (the pair is created first with `new <slug> --kind light`). For a
-bug, the brief frontmatter line `type: change` is edited to `type: bug` before `check`, and the
-`## Diagnosis` block is added. The red-command door `R_NO_RED_COMMAND` no longer exists; a bug brief
-is still held to its `## Diagnosis` by `check` (`BRIEF_DIAGNOSIS_MISSING`) and by `claim`
-(`E_DIAGNOSIS_MISSING`). `raise --kind heavy` is
+skill, which creates no directory (the pair is created first with `new <slug> --kind light`, or
+`new <slug> --kind bug` for a defect). `new --kind bug` is the light-lane scaffold already typed
+`type: bug` with the `## Diagnosis` block (`- Command:`, `- Exit:`, `- Observed:`), so no
+post-scaffold frontmatter edit is needed. `check` holds a bug brief to its `## Diagnosis`
+(`BRIEF_DIAGNOSIS_MISSING`) and `claim` refuses it (`E_DIAGNOSIS_MISSING`). `raise --kind heavy` is
 always allowed and scaffolds the full heavy artifact set from the shared lane table (`intent.md`,
 `architecture.md`, `tasks.md`, `grill.md` and `contracts/`), preserving files that already exist.
 `raise --kind light` requires `brief.md` and is refused while the specification's facts fire a heavy
@@ -170,6 +172,14 @@ critical findings by default (`--fail-on critical`), so the missing observed out
 warning and the command still exits 0.
 
 The plan's `_BlockedBy:` line is part of the task-block grammar, introduced with `blocked-frontier`: `plan` reads it into `blockedBy` and `check` reports `BLOCK_MALFORMED` and the `TASK_BLOCKED_BY_*` findings on a bad value.
+
+A light brief that touches UI states an explicit UI/DOM + data-model contract in `## Behaviour`
+(element, placement, classes and attributes such as `aria-live`, state-to-view mapping, a
+count/remaining text format invariant, empty vs all-done vs zero items, blank submit, the
+last-item transition and unchanged existing behaviour). Tests live in the implementation task
+and reuse existing helpers; bugfix tests are proportionate and helper-based, and a UI-flow bug is
+exercised through the rendered DOM. The full rules are in
+[03-authoring.md](03-authoring.md) §3.2a.
 
 A brief, its plan and its closing round are worked end to end in
 [`examples/todo-cli/specs/fix-order/`](../../examples/todo-cli/specs/fix-order/).

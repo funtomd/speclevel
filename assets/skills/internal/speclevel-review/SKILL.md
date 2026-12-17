@@ -14,7 +14,9 @@ It is an internal reference, reached only through the `review` verb and never an
 loads it by name, and the verb is the only door. A review a person did not ask for through the verb is
 a review of nothing the lifecycle records. Where the harness carries no command directory, the review
 still starts in a new session as the reviewing agent, and the `/speclevel-review` command name is given
-for a person who has one.
+for a person who has one. The heavy lane's `## Fact Register` is opt-in and absent by default: a
+specification without that heading is normal and expects no fact finding, and when it is present each
+fact is anchored by file and symbol or token rather than by line number.
 
 **A review that edits what it reviews is not a review.** The skill may not edit any artifact:
 `intent.md`, `architecture.md`, `tasks.md`, `grill.md`, every file under `contracts/`, and every
@@ -415,3 +417,18 @@ Three questions the pass answers in the round, each a blocker when its answer fa
   repeated literal is a blocker.
 - **Repeated row controls.** A repeated row control needs a unique accessible name (`Priority for
   <text>`), not the same `aria-label` on every row; a duplicated `aria-label` is a blocker.
+
+### Test hygiene and proportionality
+
+The pass answers these test questions in the round as findings, citing `file:line`:
+flag duplicate render/TestBed/DOM harness or helper setup when an existing equivalent exists;
+flag tests that miss exercising the UI at the layer where the bug or feature manifests, and
+UI-flow bug tests that never tick or remove the duplicate through the rendered DOM while asserting
+only store calls; flag raw exact-text assertions where markup may pad whitespace instead of
+normalized/trimmed text or DOM structure consistent with the stated text-format invariant. The diff
+should reuse existing helpers, append focused tests at the end of an existing test file (a new file
+only when clearly needed), never edit baseline test lines, and keep the test diff compact and
+roughly proportional to the behaviour change (cut setup duplication, keep assertions; no arbitrary
+hard line cap that cuts coverage). Bugfix tests cover the repro failing pre-fix, duplicate or
+independent items (removing one duplicate leaves the other), blank or rejected input leaving state
+unchanged, id preserved, and repeated toggles or counters.

@@ -18,8 +18,29 @@ export function stripTicks(value) {
     : text;
 }
 
+// A proof value is often copied from Markdown: trim it and strip matching surrounding backticks
+// or quotes, repeatedly, so a whole wrapped check (`file > test`) and a wrapped file token
+// (`file` > test) both resolve to the clean path and fragment.
+function unwrapProofValue(value) {
+  let text = String(value ?? '').trim();
+  while (text.length >= 2) {
+    const first = text[0];
+    const last = text[text.length - 1];
+    if (
+      first === last
+      && (first === '`' || first === "'" || first === '"')
+      && !text.slice(1, -1).includes(first)
+    ) {
+      text = text.slice(1, -1).trim();
+    } else {
+      break;
+    }
+  }
+  return text;
+}
+
 function normalizeProofFile(raw) {
-  return resolvePath(stripTicks(raw)).path;
+  return resolvePath(unwrapProofValue(raw)).path;
 }
 
 /**
@@ -31,24 +52,23 @@ export function parseCheckTarget(value) {
   if (value === null || value === undefined) {
     return null;
   }
-  const text = typeof value === 'string' ? value : String(value);
-  const trimmed = stripTicks(text);
-  if (CRITERION_ID.test(trimmed)) {
-    return { criterion: trimmed, file: null, test: null };
+  const text = unwrapProofValue(value);
+  if (CRITERION_ID.test(text)) {
+    return { criterion: text, file: null, test: null };
   }
-  const criteria = trimmed.split(',').map((part) => stripTicks(part));
+  const criteria = text.split(',').map((part) => unwrapProofValue(part));
   if (criteria.length > 1 && criteria.every((part) => CRITERION_ID.test(part))) {
     return { criteria, file: null, test: null };
   }
-  if (/^cmd:/i.test(trimmed)) {
-    return { command: trimmed.slice(4).trim(), file: null, test: null };
+  if (/^cmd:/i.test(text)) {
+    return { command: text.slice(4).trim(), file: null, test: null };
   }
   const at = text.search(CHECK_SEPARATOR);
   if (at === -1) {
     return { file: normalizeProofFile(text), test: null };
   }
   const file = normalizeProofFile(text.slice(0, at));
-  const test = stripTicks(text.slice(at + 2));
+  const test = unwrapProofValue(text.slice(at + 2));
   return { file, test: test === '' ? null : test };
 }
 
@@ -74,8 +94,10 @@ export function proofTokensIn(text) {
   return tokens;
 }
 
-export function proofSeverity(phase) {
-  return phase === 'close' || phase === 'gate' ? 'critical' : 'warn';
+// Unresolved proof references are critical in every phase: an authoring check or finalize can
+// never accept a specification that close or the merge gate would reject for the same proof.
+export function proofSeverity() {
+  return 'critical';
 }
 
 export function proofFinding(file, line, message, phase = 'check') {

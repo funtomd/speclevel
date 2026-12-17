@@ -150,28 +150,28 @@ function blockRows() {
 // submits: a state, a numbered criterion with its check, and a failing command in the diagnosis.
 function filledBrief(text) {
   const answers = [
-    ['# Brief: NEEDS CLARIFICATION', '# Brief: keep the query string across a redirect'],
-    ['Questions: NEEDS CLARIFICATION', 'Questions: none \u2014 the change is two lines of a command and the owner\u2019s table settled both.'],
+    ['# Brief: TODO', '# Brief: keep the query string across a redirect'],
+    ['Questions: TODO', 'Questions: none \u2014 the change is two lines of a command and the owner\u2019s table settled both.'],
     [
-      '## Behaviour\n\nNEEDS CLARIFICATION',
+      '## Behaviour\n\nTODO',
       '## Behaviour\n\nA request to a moved page keeps its query string, so a filtered list stays filtered after the redirect.',
     ],
     [
-      '1. NEEDS CLARIFICATION',
+      '1. TODO',
       '1. WHEN a request carrying a query string reaches a redirected page THE REDIRECT SHALL carry the same query string (check: test/example.test.js).',
     ],
     [
-      '2. NEEDS CLARIFICATION',
+      '2. TODO',
       '2. WHEN the target page already carries the same parameter THEN THE REDIRECT SHALL keep the request value once (check: test/example.test.js).',
     ],
-    ['- NEEDS CLARIFICATION', '- Redirects between hosts.'],
+    ['- TODO', '- Redirects between hosts.'],
     [
-      '```bash\nNEEDS CLARIFICATION\n```',
+      '```bash\nTODO\n```',
       '```bash\nnpm test\nnode bin/speclevel.js check specs --fail-on=critical\n```',
     ],
-    ['- Command: NEEDS CLARIFICATION', '- Command: `npm test -- test/example.test.js`'],
-    ['- Exit: NEEDS CLARIFICATION', '- Exit: 1'],
-    ['- Observed: NEEDS CLARIFICATION', '- Observed: `not ok 1 - a redirect keeps the query string`'],
+    ['- Command: TODO', '- Command: `npm test -- test/example.test.js`'],
+    ['- Exit: TODO', '- Exit: 1'],
+    ['- Observed: TODO', '- Observed: `not ok 1 - a redirect keeps the query string`'],
   ];
   let filled = text;
   for (const [marker, answer] of answers) {
@@ -197,7 +197,7 @@ cases("the light lane declares a template and a skeleton for every new kind (+2)
     assert.match(text, new RegExp(`^${field}:`, 'm'), `the frontmatter carries ${field}`);
   }
 
-  assert.match(text, /^# Brief: NEEDS CLARIFICATION$/m, 'the title is a placeholder');
+  assert.match(text, /^# Brief: TODO$/m, 'the title is a placeholder');
   assert.match(
     text,
     /^State: open$/m,
@@ -205,7 +205,7 @@ cases("the light lane declares a template and a skeleton for every new kind (+2)
   );
   assert.match(
     text,
-    /^State: open\nQuestions: NEEDS CLARIFICATION$/m,
+    /^State: open\nQuestions: TODO$/m,
     'the marked no-questions line sits immediately after the state line',
   );
 
@@ -397,8 +397,15 @@ cases("the shipped templates avoid the first-draft fix-round pitfalls (+5)", {
     const answers = section.split('\n').filter((line) => /^- \d+\./.test(line));
     assert.deepEqual(
       answers,
-      ['- 1. pass', '- 2. pass', '- 3. pass', '- 4. pass', '- 5. pass', '- 6. pass'],
-      'the shipped six rules start as pass',
+      [
+        '- 1. pass: TODO evidence or N/A with reason',
+        '- 2. pass: TODO evidence or N/A with reason',
+        '- 3. pass: TODO evidence or N/A with reason',
+        '- 4. pass: TODO evidence or N/A with reason',
+        '- 5. pass: TODO evidence or N/A with reason',
+        '- 6. pass: TODO evidence or N/A with reason',
+      ],
+      'the shipped six rules start as evidence placeholders, never bare pass',
     );
     assert.match(section, /answer every rule in `principles\.md` with `pass` or `waived: <reason>`/i);
     assert.match(section, /custom register still requires its own ids/i);

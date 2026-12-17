@@ -6,11 +6,11 @@ invocation: internal
 
 # The speclevel format
 
-The format reference: it states what a specification is made of, how its task markers read, how its
-waves are ordered and which commands carry the work. It is an internal reference, reached only through
-a verb - `spec`, `task`, `fix` or `new` - and it is never an entry: a person never loads it by name, it
-resolves no request, and it asks no question. The verb names it and the author reads it, and the text is
-the same for every lane.
+The authoring skills carry the compact checklist; load this format reference only when a `check`
+finding names one of its rules or an authoring question needs a grammar detail the checklist leaves
+out. It is an internal reference, reached only through a verb - `spec`, `task`, `fix`, `new` or
+`check` - and it is never an entry: a person never loads it by name, it resolves no request, and it
+asks no question. The text is the same for every lane.
 
 `speclevel` is one binary with no runtime dependencies: it validates a specification against its own
 contracts and drives task execution from the command line. It never calls a model; the semantic review
@@ -37,18 +37,23 @@ task actually did - owner, claim commit, done time and touched files - and is wr
 
 ## Artifact grammar
 
-The templates carry headings and placeholders only; this grammar lives here once and is never copied into an artifact.
+`new` scaffolds each artifact with exact headings, tables and TODO markers, and writes a
+`specs/<name>/blocks.txt` holding every `@@` block in lane order; the author edits TODO markers there
+and runs one `author --file`. The authoring skills carry the block grammar and worked examples; this
+grammar lives here once and is loaded only when a `check` finding names a rule.
 
 - **Frontmatter.** `kind` is `heavy` (the suite led by `intent.md`) or `light` (the brief in `brief.md`, which carries no intent). `status` moves forward only: `draft`, `grilled`, `approved`, `in-progress`, `shipped`, `archived`; `verdict`, `reviewed` and `blockers` are written by a review round and `updated` changes on every transition.
 - **Evidence mode.** `evidence: optional` (also the absent default) still requires a proof on every criterion but lets a named test be written by a later task. `evidence: required` makes a missing test, every task's `_Tests:` line and the `## Testing` and `## Seams` sections hard requirements.
 - **Source.** `source:` carries the request verbatim. Every clause of it is answered in `## Source Clauses` by a criterion id (`1.1`), an `out of scope: "<quote>"` whose words appear in the clause and in `## Out of Scope`, or `grill: Q<n>`.
-- **Criteria.** One fact, one artifact: a criterion and its proof `(check: <file> > <test name fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)` live only in `intent.md` (or the brief's `## Acceptance`); architecture refers to requirement numbers and never restates a criterion. A user-visible string that depends on a value is named once, as the value's name.
-- **Edge matrix.** Every requirement whose criteria mutate state carries `| operation | empty | exhausted | position | repeat | interleave | failure |`, one row per operation. A cell is `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference `(check: <criterion id>)` or `(observable: <text>)`; the full path and test citation lives once, on the criterion.
-- **Boundaries.** Every requirement that consumes or refuses an input carries `| input | normalize | refusals (in order) | after |`. `normalize` is `exact: <values>`, `trim`, `trim+lower`, `number` or `none`; `after` is `resets`, `keeps`, `navigates` or `unchanged`, optionally with its target; refusals name codes from the owning contract's `## Errors` table in that table's order. A light brief carries the same table under `## Boundaries` (an older brief keeping it under `## Acceptance` is still accepted).
-- **Contracts.** A contract carries the interface signature, an errors table (`| Code | Condition | Exit |`; exit `0` success, `1` a check found a problem, `2` input or environment wrong) and only what the caller may rely on; it repeats no criterion.
+- **Criteria.** One fact, one artifact: a criterion and its proof `(check: <file> > <test name fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)` live only in `intent.md` (or the brief's `## Acceptance`); architecture refers to requirement numbers and never restates a criterion. Write a concrete check as `(check: path/to/file.test.ts > test name)`, never wrapping the whole check value in backticks; the parser trims whitespace and strips matching surrounding backticks or quotes around the whole value and around the file token. A user-visible string that depends on a value is named once, as the value's name.
+- **Edge matrix.** Every requirement whose criteria mutate state carries `| operation | empty | exhausted | position | repeat | interleave | failure |`, one row per operation. A cell is `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference `(check: <criterion id>)` or `(observable: <text>)`; every non-N/A cell carries `(observable: ...)` or `(check: ...)`; `n/a` allowed; the full path and test citation lives once, on the criterion.
+- **Acceptance matrix.** One `## Acceptance Matrix` (`| category | concrete assertion/test | proof (observable/check) |`) appears ONCE in a contract or brief behaviour, referenced from the task, never duplicated. Each row names one concrete observable assertion/test; keep applicable categories: validation precedence, invalid inputs (empty, blank, whitespace, case, padding, wrong type), failed operation (state unchanged), ordering (stable across add, toggle, becomes empty / returns to zero / after the last item, all-done, remaining), and UI flow only when UI is touched (never a UI row in a non-UI spec). Deletion triggers (`delete`/`remove`/`purge`/`truncate`/`destroy`/`unlink`/`wipe` + object) fire `KIND_UNDERSTATED` in the light lane even for UI transitions: describe a UI transition as becomes empty / returns to zero / after the last item; deleting persisted data belongs to the heavy lane.
+- **Boundaries.** Every requirement that consumes or refuses an input carries `| input | normalize | refusals (in order) | after |`. Rows are real behavioral rows (normalize, refusal, after-state), never filler none/none. `normalize` is `exact: <values>`, `trim`, `trim+lower`, `number` or `none`; `after` is exactly `unchanged`, `unchanged <target>`, `resets <target>`, `keeps <target>`, `navigates <target>` or `defaults to <value>` with NO colon after the keyword (e.g. `| blank submit | none | none | unchanged p.empty |`); refusals name codes from the owning contract's `## Errors` table in that table's order. A light brief carries the same table under `## Boundaries` (an older brief keeping it under `## Acceptance` is still accepted). Never write a source path or `file:line` in `## Behaviour` or `## Acceptance` prose (`PROSE_PATH` critical): cite source facts only in `## Verification`, `## Diagnosis`, `(check: ...)` declarations or task `Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines, and name files or elements in prose.
+- **Contracts.** A contract carries the interface signature, an errors table (`| Code | Condition | Order | Exit | Criterion |`; exit `0` success, `1` a check found a problem, `2` input or environment wrong; every error row names the criterion id that covers it) and only what the caller may rely on; it repeats no criterion.
 - **Architecture.** `## Components`, `## Data Model`, `## Error Model`, `## Verification` (command, what it proves, when), `## Seams` (one `none — <reason>` line when the work writes no tests), `## Data Impact` and `## Testing`; `## CLI Surface` is optional and deleted when the project has no command line.
 - **Grill.** One block per question: `### Q<N>. <text>`, then `**Recommended.**`, `**Answer.**` and `**Change.**`, one short line each; a heavy log holds at least three answered questions.
 - **Non-Goals.** The heading stays because the checker requires it; write one line `- none` when nothing is deliberately excluded instead of inventing a non-goal.
+- **Constitution Check.** Each answered principle carries one-line evidence after `pass:` (or `waived: <reason>` / N/A with reason), never a bare number or bare `pass`; the scaffold demonstrates evidence lines.
 
 ## Task markers
 

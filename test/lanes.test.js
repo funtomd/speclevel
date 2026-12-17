@@ -3,7 +3,7 @@ import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { laneTable, laneFacts, laneVerdict } from '../src/lanes.js';
+import { laneTable, laneFacts, laneVerdict, planPathsOf } from '../src/lanes.js';
 
 const CONTRACT = new URL('../specs/light-lane/contracts/lanes.md', import.meta.url);
 
@@ -223,6 +223,42 @@ cases("the deletion path rule reads a remove-action path as a name while a stron
       { id: 'deletion', fact: 'src/old.js', source: 'diff' },
     ]);
   },
+});
+
+cases("the declared write set is a plan fact: six paths fire breadth before any evidence exists (+2)", {
+  "the declared write set is a plan fact: six paths fire breadth before any evidence exists": () => {
+  const plan = laneFacts({ plan: { paths: ['src/a.js', 'src/b.js', 'src/c.js', 'src/d.js', 'src/e.js', 'src/f.js'] } });
+  assert.deepEqual(plan.measured, ['plan']);
+  const verdict = laneVerdict('light', plan);
+  assert.equal(verdict.understated, true);
+  assert.deepEqual(verdict.triggers, [{ id: 'breadth', fact: '6 paths', source: 'plan' }]);
+
+  const five = laneVerdict('light', laneFacts({ plan: { paths: ['a', 'b', 'c', 'd', 'e'] } }));
+  assert.equal(five.understated, false);
+},
+  "evidence and diff override the plan as the path source": () => {
+  const facts = laneFacts({
+    plan: { paths: ['src/a.js', 'src/b.js'] },
+    evidence: { paths: ['src/a.js'] },
+    diff: { paths: ['src/b.js'] },
+  });
+  assert.equal(facts.sources.paths['src/a.js'], 'evidence');
+  assert.equal(facts.sources.paths['src/b.js'], 'diff');
+  assert.deepEqual(facts.measured, ['diff', 'evidence', 'plan']);
+},
+  "planPathsOf reads Files, Outputs and Modifies, deduplicates and skips Inputs": () => {
+  const text = [
+    '- [ ] 1. One task',
+    '  - Files: `src/a.js`',
+    '  - Outputs: `src/a.js`, `src/b.js`',
+    '  - Inputs: `test/fixture.js`',
+    '  - Modifies: `src/c.js`',
+    '',
+  ].join('\n');
+  assert.deepEqual(planPathsOf(text), ['src/a.js', 'src/b.js', 'src/c.js']);
+  assert.equal(planPathsOf(''), null);
+  assert.equal(planPathsOf(undefined), null);
+},
 });
 
 cases("an unmeasured source is null, absent from measured, and fires nothing (+2)", {

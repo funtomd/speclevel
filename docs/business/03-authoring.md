@@ -15,14 +15,38 @@ procedure; a subset is a narrowing tool for one finding, never a step of the loo
 
 ```mermaid
 flowchart TD
-  N["new spec --kind heavy or --kind light"] --> S["Verb opens the lane's skill: speclevel-author for spec, speclevel-light for task and fix"]
-  S --> B["Write every block"]
+  N["new spec --kind heavy, --kind light or --kind bug"] --> S["Verb opens the lane's skill: speclevel-author for spec, speclevel-light for task and fix"]
+  S --> B["Write every block once from the blocks.txt scaffold"]
   B --> ALL["One whole-specification check: check --all"]
   ALL --> CR{"Critical findings?"}
-  CR -->|"yes"| F["Fix in the block that owns the finding"]
+  CR -->|"yes"| F["One fix turn in the block that owns the finding"]
   F --> ALL
-  CR -->|"no"| GR["review spec: moves draft to grilled under the grill lock"]
+  CR -->|"no: ordinary warnings and info are advisory"| GR["finalize: records the warn count, the APPROVED text round, stages and approval; proof parity refuses unresolved proofs"]
+  CR -->|"only the three quality-critical warnings"| Q["ONE targeted fix pass on the owning cells; one more check; no second pass"]
+  Q --> GR
 ```
+
+Proof parity: unresolved proof findings are never accepted at any gate. `PROOF_REF_UNRESOLVED`,
+`INTENT_CHECK_FILE_MISSING` and `INTENT_CHECK_TEST_MISSING` are critical in the authoring check;
+`INTENT_CHECK_UNNAMED` warns at the authoring check; all four block `finalize` and are critical
+at `close` and `check --gate`, so the same content passes or fails alike in check, finalize,
+close and the merge gate.
+
+Fill `blocks.txt` ONCE in a single write directly from the scaffold; NEVER run word-count commands
+and NEVER edit blocks just to trim length (the word guidance is advisory; `check` does not enforce
+it). Write terse on the first draft; do not deliberate over wording or re-audit every rule; go
+straight to author -> check -> finalize.
+
+A `check --all` that exits 0 with warnings or info is a successful authoring pass: call `finalize`
+immediately. Ordinary warnings and info never rewrite blocks or re-run author/check for warnings.
+Only the three quality-critical warnings - `CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`
+and `EDGE_MATRIX_UNSTATED`, each an ordinary warning that never becomes closing-critical - allow
+exactly ONE targeted fix pass: edit only the owning cells, sections or criteria the findings name
+(never rewrite whole artifacts), run one more check, then finalize even if warnings remain (no
+second fix pass). Only a non-zero exit (critical) reopens exactly one fix turn. The warn count is
+recorded visibly by `finalize` (round line, stdout and JSON) and by the flow, never hidden; the
+flow's `warnings` policy stays `record` by default and blocks only when a project sets
+`flow.warnings: block`.
 
 | Lane | The artifact set | The one check |
 | --- | --- | --- |
@@ -40,11 +64,29 @@ artifact is read as UTF-8 with a leading BOM stripped, so a BOM-led file parses 
 
 A light brief carries `## Boundaries` as a first-class section: one four-column table,
 `| input | normalize | refusals (in order) | after |`, for every input that may be refused (an older
-brief that keeps the table under `## Acceptance` still passes). The `after` column keeps the
-canonical words `resets`, `keeps`, `navigates` and `unchanged` (optionally with their target) and
-also accepts the equivalent `defaults to <value>` / `defaults <value>`. The brief's other sections
-are `## Behaviour`, `## Acceptance`, `## Out of Scope`, `## Verification` and, for a bug,
-`## Diagnosis`.
+brief that keeps the table under `## Acceptance` still passes). Rows are real behavioral rows
+(normalize, refusal, after-state), never filler none/none; input and refusals carry concrete values,
+and the `normalize` column is exactly `none`, `trim`, `trim+lower`, `number` or `exact: <values>`.
+The `after` column is exactly `unchanged`, `unchanged <target>`, `resets <target>`,
+`keeps <target>`, `navigates <target>` or `defaults to <value>` (also `defaults <value>`), with no
+colon after the keyword (`unchanged: ...` fires `BOUNDARY_UNSTATED`). One compact
+`## Acceptance Matrix` (`| category | concrete assertion/test | proof (observable/check) |`) records
+validation precedence (which rule wins on conflict), invalid inputs (empty, blank, whitespace, case,
+padding, wrong type), failed-operation state unchanged, ordering stability across add, toggle,
+becomes empty / returns to zero / after the last item, all-done and remaining transitions (cover
+all-done vs items.length, the last-item transition, blank submit and the empty state), and UI flow
+when UI is touched (never a UI row in a non-UI spec). It appears ONCE in a contract or the brief
+behaviour, referenced from the task and never duplicated; every row names one concrete observable
+assertion/test, replacing duplicated prose or filler rather than adding bulk. Every non-N/A matrix
+or edge cell carries `(observable: ...)` or `(check: ...)`; `n/a` allowed. In the light lane deletion
+trigger keywords (`delete`, `remove`, `purge`, `truncate`, `destroy`, `unlink`, `wipe` plus a data
+object) fire `KIND_UNDERSTATED` even for UI transitions: describe a UI state transition as becomes
+empty / returns to zero / after the last item, and use the heavy lane when deleting persisted data
+is genuinely in scope. The brief's other sections are `## Behaviour`, `## Acceptance`,
+`## Out of Scope`, `## Verification` and, for a bug, `## Diagnosis`. A bug scaffold and its skill
+require the reported reproduction, boundary variants (trim, blank, duplicates), invalid-input state
+unchanged, repeated or ordered transitions, and UI flow when affected, as general categories; its
+`## Diagnosis` fields and boundaries table are valid on the first check and need no format loop.
 
 `--only=<artifact>` accepts the fourteen artifact ids (`intent`, `architecture`, `contracts`,
 `tasks`, `graph`, `grill`, `principles`, `amendments`, `deviations`, `brief`, `kind`, `prose`,
@@ -92,6 +134,46 @@ at least three answered questions, which is why `status <spec> grilled` refuses 
 none (`R_GRILL`). A `**Change.**` line names the requirement, criterion or contract line it changed,
 otherwise `GRILL_CHANGE_UNLINKED`.
 
+## 3.2a Behavior categories, light UI contract and scaffold hints
+
+The first-pass scaffold carries the hints that keep authoring free of quality warnings: `## Source
+Clauses` emits one row per source sentence with its criterion linkage (never one collapsed row);
+the contract `## Errors` table carries the `Criterion` column pre-hinted so every error code names
+its covering criterion id; the edge matrix shows cells with `(observable: ...)` or `(check: ...)`
+proofs; and `finalize` records the warn count. Blocks stay within their caps (heavy at or below
+4096 bytes, light and bug at or below 2560 bytes).
+
+The acceptance matrix uses general behavior categories, never benchmark-specific names:
+multi-step mutation ordering & independence (one item's mutation does not change siblings, fields
+or order; repeated toggles; all-done/remaining transitions; set-to-same-value no-op);
+atomicity/state preservation on rejected or invalid input; returned id/text preserved; and the UI
+contract when UI is affected (element/class/text/order/aria-live updates per state). Each applicable
+row maps to a named test or observable. A failed-operation/atomicity row appears only when the
+behaviour has a real rejection or failure path; whitespace rejection is a validation or blank-submit
+row, never filler; no dubious rows. In the light lane `## Behaviour` states the explicit
+DOM/placement/attribute contract when UI is affected, and boundaries distinguish all-done/empty vs
+items.length==0, the last-item transition and blank submit, keeping all-done, last-item, blank and
+empty coverage without unrelated pre-existing-behavior assertions widening the diff. When UI is
+affected, `## Behaviour` states a compact explicit UI/DOM contract plus a data-model contract derived
+from actual behaviour: element/placement/classes/attributes (for example `aria-live`), a
+state-to-view mapping (what renders in each state), a count/remaining text formatting invariant
+(exact text/format, or a normalized/trimmed comparison), view-state/rounding edge rules, an explicit
+distinction between empty, all-done and zero items (`items.length==0`), blank/whitespace submit, the
+last-item transition, and unchanged existing behaviour. Bugfix tests are proportionate and
+helper-based: cover the reported repro that fails pre-fix, boundary variants, duplicate/independent
+items, removing one duplicate leaves the other, rejected/blank input leaving state unchanged, id
+preserved, and repeated toggles or counters; when the bug is a UI-flow bug, tick/remove the duplicate
+through the rendered DOM, not only store calls. Tests are a modest addition (+5-8 feature-equivalent
+cases; light and bugfix suites keep >=20/17), assert behavior not count, and leave baseline lines
+untouched. Inspect existing tests and helpers first and reuse an existing render/TestBed/DOM harness
+helper; never duplicate an equivalent; append focused tests at the end of the existing test file
+(add a new file only when clearly needed); keep the test diff compact and roughly proportional to the
+behaviour change (no arbitrary hard line cap that cuts coverage: cut setup duplication, keep
+assertions); assert normalized/trimmed text or DOM structure where markup may pad whitespace,
+consistent with the stated text-format invariant. The reviewer flags duplicate helper/harness setup
+when an existing equivalent exists, and tests that miss exercising the UI at the layer where the bug
+or feature manifests.
+
 ## 3.3 Blocks are appended by the tool, not typed into place
 
 `add <spec> <kind>` appends one skeleton of the chosen kind and owns its number; every decision stays a
@@ -116,35 +198,48 @@ carriers and nowhere else; a path copied into behaviour prose
 is `PROSE_PATH` at critical. A slash token is path-shaped only when its last segment carries a known
 extension, it contains a backslash, it starts with `./`, `../` or `~/`, it has three or more segments,
 or the tree holds that path; a two-word pair such as `disabled/enabled` is prose (write
-`enabled or disabled`). Numbered acceptance items under `## Acceptance` (light brief) or
+`enabled or disabled`). Brief and intent body prose names files and elements and never cites a
+source path or `file:line`; source facts are cited only in `## Verification`, `## Diagnosis`,
+`(check: ...)` declarations or task `Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines. Numbered
+acceptance items under `## Acceptance` (light brief) or
 `#### Acceptance Criteria` (heavy intent) are never algorithm prose; only numbered procedure steps
 outside acceptance headings fire `ALGORITHM_IN_PROSE`.
 
 A light brief's `## Constitution Check` answers only the rules marked `(light)` — rules 1, 3 and 4 in
-the shipped register — as bare `- 1. pass`, `- 3. pass` and `- 4. pass` lines, changing a line to
-`waived: <reason>` only when that rule truly does not apply; a heavy plan answers every rule. Each
-answer is `pass` or `waived: <reason>`; the tasks template ships the six shipped rules as
-`- 1. pass` through `- 6. pass`, and a custom register requires its own rule ids.
+the shipped register — with one-line evidence after the colon (`- 1. pass: <evidence>`, `- 3. pass:
+<evidence>`, `- 4. pass: <evidence>`), changing a line to `waived: <reason>` only when that rule
+truly does not apply; a heavy plan answers every rule. Each principle carries one-line evidence or
+`N/A` with reason, never bare numbers or bare `pass`; the checker still accepts legacy `- 1. pass`
+lines, and the scaffold writes evidence placeholders for the six shipped rules (`- 1. pass:` through
+`- 6. pass:`), while a custom register requires its own rule ids.
 
 `_Tests:` is required only by a specification whose primary artifact declares `evidence: required`;
 in the default `optional` mode the line may be omitted, and when it is present it must read `yes`,
 `no` or `mvp`. The mode lives in the frontmatter of `intent.md` or `brief.md` and is absent by
 default, which reads as `optional`, so a specification written before the mode existed keeps passing.
 Every acceptance criterion still names its proof in one of three forms: `(check: <file> > <text>)`,
-`(check: cmd: <command>)` or `(observable: <text>)`. A criterion may name another criterion's proof
-as a bare id `(check: N.M)`, or as comma-separated criterion ids in one token (`(check: 2.2, 2.4)`);
-every id is followed recursively with cycle protection, and any id that does not resolve is
-`PROOF_REF_UNRESOLVED`. Edge-matrix and boundary cells accept the same forms, bare or comma-separated
-criterion ids included, and every chain must end in a concrete check, a command or an observable. A concrete check must name an existing file whose text contains
-the fragment — an escaped quote in the test title (`item\'s`) matches the unescaped fragment (`item's`)
-— except a path an open task declares in `Outputs:` (that deferral ends when the task is
-done); `cmd:` and `observable:` are terminal. An unknown criterion id, a cycle, a missing file or a
-missing fragment is `PROOF_REF_UNRESOLVED`: a warning while authoring, and a critical in `close` and
-`check --gate` regardless of `evidence`. Under `optional` a named test file or fragment that is not
-there yet is a warning, because a later task may write it; under `required` it is a critical, and
-the `## Testing` and `## Seams` sections of `architecture.md` are required too. `--strict` fails on
-any warning of either mode, so a project that wants the strict reading has one switch for the whole
-run.
+`(check: cmd: <command>)` or `(observable: <text>)`. Write a concrete check as
+`(check: path/to/file.test.ts > test name)`; never wrap the whole check value in backticks. The
+proof parser trims whitespace and strips matching surrounding backticks or quotes around the whole
+value and around the file token, so `file > test name`, `file` > test name and
+`file > test name` all resolve to the same clean path and fragment. A criterion may name another
+criterion's proof as a bare id `(check: N.M)`, or as comma-separated criterion ids in one token
+(`(check: 2.2, 2.4)`); every id is followed recursively with cycle protection, and any id that does
+not resolve is `PROOF_REF_UNRESOLVED`. Edge-matrix and boundary cells accept the same forms, bare or
+comma-separated criterion ids included, and every chain must end in a concrete check, a command or
+an observable. A concrete check must name an existing file whose text contains the fragment — an
+escaped quote in the test title (`item\'s`) matches the unescaped fragment (`item's`) — except a
+path an open task declares in `Outputs:` (that deferral ends when the task is done); `cmd:` and
+`observable:` are terminal. An unknown criterion id, a cycle, a missing file or a missing fragment is
+`PROOF_REF_UNRESOLVED`, and a missing file, missing fragment or unnamed check is
+`INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING` or `INTENT_CHECK_UNNAMED`; `PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING` and `INTENT_CHECK_TEST_MISSING` are critical in
+every phase — authoring `check`, `finalize`, `close` and `check --gate` — regardless of `evidence`;
+`INTENT_CHECK_UNNAMED` is an authoring warning that `finalize` blocks as a blocking proof finding
+and `close` and `check --gate` treat as critical, so a check or finalize can never accept a
+specification that close rejects. Under
+`optional` the `## Testing` and `## Seams` sections of `architecture.md` and the `_Tests:` task
+line are not required, while under `required` they are; `--strict` still fails on any other
+warning of either mode.
 
 The heavy lane carries two structured tables beside the criteria. Under `#### Acceptance Criteria`,
 each criterion is a markdown numbered list item (`1. WHEN ...`, `2. ...`); the checker derives its
@@ -167,13 +262,19 @@ preserved-behaviour requirements, carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
 are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference — a concrete
 `(check: ...)`, an `(observable: ...)` or a bare or comma-separated criterion id resolved recursively
-to one; an unknown id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
+to one; an unknown id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` at critical in every phase — the full test citation lives
 once, on the criterion; an edge-matrix cell cites the criterion whose test actually exercises that
 cell; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean heavy
-specification targets roughly 1800-2200 words and a light brief at most 550: cut duplication, never
-Source Clauses, the edge matrix, boundaries, criteria proofs, error tables or grill Decisions. Every
-error code a contract's `## Errors` table declares must be named by a criterion, or
-`CONTRACT_ERROR_NO_CRITERION` warns on the requirement section; every `E_` code a criterion names —
+specification stays at or below 2200 words (target 1500-2200) and a light brief at most 600: this
+word guidance is advisory and `check` does not enforce it. Fill `blocks.txt` ONCE in one single
+write directly from the scaffold; write terse on the first draft; NEVER run word-count commands and
+NEVER edit blocks just to trim length; do not deliberate over wording or re-audit every rule; go
+straight to author -> check -> finalize (or the defined warning/critical paths). Cut duplication,
+never Source Clauses, the edge matrix, acceptance matrix, boundaries, criteria proofs, error tables
+or grill Decisions; the acceptance matrix replaces duplicated prose/filler rather than adding bulk. A
+contract's `## Errors` table carries a `Criterion` column and every error row names the criterion id
+that covers it; every error code a contract's `## Errors` table declares must be named by a
+criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the requirement section; every `E_` code a criterion names —
 including an existing code named by a preservation criterion — must appear in a contract's `## Errors`
 table with its order and exit. An `E_` code appearing only inside a `(check: ...)` or
 `(observable: ...)` proof does not require a boundaries table; one in the criterion body does,
@@ -240,6 +341,28 @@ the command falls back to). `status spec approved` is the manual path for a roun
 it needs a round, an `APPROVED` verdict, zero blockers and an attestor, and `start` refuses a
 specification that is neither `approved` nor already `in-progress`.
 
+## 3.4a Finalize: one honest clean round
+
+An autonomous authoring pass ends with one call:
+
+```sh
+speclevel finalize demo --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"
+```
+
+`finalize` refuses a status other than `draft` or `grilled`, refuses a red tree (the same full
+`check --all` `start` runs, with no critical finding allowed and the closing-critical proof codes
+blocking too), and then records the round the same
+way `record` and `review --scope` do: one real `## Round N — <date> — <reviewer>` block in
+`review.md` with `kind: text`, the reviewer and the check line, then one human round per
+human-required stage (`human:requirements` by default, every stage under `stages: walk`), the
+`stage-<name>` fields (`agent`, or `human` where the stage requires a human), and the frontmatter
+fields `verdict`, `reviewed`, `blockers`, `reviewer`, `scope`, `status: approved`, `agreed_by` and
+`agreed_at`. The text round records the check line with its warn count (`0 critical · N warn`), and
+`finalize` prints it in stdout and JSON: a warning-only pass finalizes in the same call, with no
+another author or check turn. A status at or past `approved` is refused: after approval nothing is
+re-authored, re-checked or re-finalized. `review` and `stage` stay available for an independent
+gate and a manual walk.
+
 ## 3.5 What the author never does
 
 - It never runs a subset as a step of the loop; a subset only isolates one finding.
@@ -270,12 +393,17 @@ or tool is present, the fallback is direct `file:line` reads, tests or CLI help,
 carries its citation. Nothing is invented: an unchecked claim is asked of the owner or marked
 unknown, and every claim is a checked fact with a citation.
 
-A new heavy specification carries one `## Fact Register` table under that heading in `intent.md`,
-with the two-column header `| fact | source |`, where every row names one of four source shapes:
+The `## Fact Register` is opt-in: it is off by default for ordinary feature specifications and
+light briefs, and a high-risk or contract-heavy specification (public API/DTO/events, database
+schema or migrations, money, auth/permissions, concurrency, data deletion) keeps one `## Fact
+Register` table under that heading in `intent.md`. The table has the two-column header
+`| fact | source |`, and every row anchors its fact by file and symbol or token, not by line
+number, so a later edit that moves lines does not invalidate it:
 
 | shape | meaning |
 | --- | --- |
-| `path:line` | an existing repository file and a 1-based line inside it |
+| `path#<symbol>` | an existing repository file and a symbol or token expected inside it (the preferred anchor) |
+| `path:line` | an existing repository file and a 1-based line inside it (legacy; still resolves) |
 | `cmd: <command>` | a non-empty command whose observed output the author judges |
 | `grill: Q<n>` | a question in `grill.md` that exists and has a non-empty, non-placeholder answer |
 | `unknown: <reason>` | an explicitly unverified fact with a non-empty reason, never a guess |
@@ -294,10 +422,17 @@ specification, with its measurement fields and recorded baselines, is in
 [authoring-closure-bench.md](../authoring-closure-bench.md).
 
 The second-round closure audit adds six questions to the author skill's pre-review pass: verify
-each Fact Register cited line really says what the fact claims; check every JSON key set names all
-keys and binds to its owning object or array; check every input placeholder states its resolution
-rule; check every CLI behaviour claim cites the deciding code or test line; check every new
-verb-table row names its neighbour position and every row field; and check task references and
+each Fact Register cited symbol or token really says what the fact claims; check every JSON key set
+names all keys and binds to its owning object or array; check every input placeholder states its
+resolution rule; check every CLI behaviour claim cites the deciding code or test line; check every
+new verb-table row names its neighbour position and every row field; and check task references and
 acceptance criteria cover each other both ways. Where an input resolution rule or a JSON key set is
 still open, the grill round asks it and records it as a decision, the author copies that decision
 into the criterion or contract, and no rule is invented.
+
+The authoring pass itself is one session: fill the scaffolded block file once, run `check --all`
+once, fix only the critical findings it names in the owning block (exit 0 with warnings or info is
+already a pass: call `finalize` immediately; ordinary warnings never rewrite blocks or re-run
+author/check for warnings; the three quality-critical warnings allow exactly ONE targeted fix pass
+and one more check, then finalize even if warnings remain; only a critical reopens exactly one fix
+turn), then record the clean round and the stage bookkeeping with one `finalize` call and stop.

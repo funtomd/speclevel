@@ -127,6 +127,12 @@ function withPreservedFrontmatter(existing, body) {
 }
 
 const BRIEF_FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// Scaffold-only HTML guidance does not belong in the authored artifact; a body comment survives.
+const SCAFFOLD_COMMENT = /^\s*<!-- (?:Boundary:|Boundaries grammar:|Errors:|Keep:|Keep applicable|Keep rows).*-->\s*$/;
+
+function withoutScaffoldComments(body) {
+  return body.split('\n').filter((line) => !SCAFFOLD_COMMENT.test(line)).join('\n');
+}
 
 // The `State:` line of an existing brief's body, outside a fenced block, or null.
 function stateLineOf(text) {
@@ -305,7 +311,8 @@ export async function run(name, argv, globals = {}) {
   const actions = targets.map((target) => {
     const absolute = path.join(specDir, ...target.path.split('/'));
     const existing = existsSync(absolute) ? readText(absolute) : null;
-    const body = target.id === 'brief' ? withToolState(target.body, existing) : target.body;
+    const cleaned = withoutScaffoldComments(target.body);
+    const body = target.id === 'brief' ? withToolState(cleaned, existing) : cleaned;
     const rendered = withPreservedFrontmatter(existing, body);
     return { path: display(absolute, projectRoot), absolute, rendered };
   });

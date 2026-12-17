@@ -76,8 +76,29 @@ cases("new creates the four artifacts, an empty contracts directory and the slug
     assert.match(read(dir, 'specs/store-admin/grill.md'), /^# Grill: store-admin$/m);
 
     const lines = result.stdout.trimEnd().split('\n');
-    assert.equal(lines.length, ARTIFACTS.length, result.stdout);
-    assert.ok(lines.every((line) => /^created specs\/store-admin\//.test(line)), result.stdout);
+    const actions = lines.slice(0, ARTIFACTS.length + 1);
+    assert.deepEqual(
+      actions,
+      [...ARTIFACTS, 'blocks.txt'].map((relative) => `created specs/store-admin/${relative}`),
+      result.stdout,
+    );
+    assert.equal(lines[actions.length], 'next:', result.stdout);
+    assert.ok(
+      lines.some((line) => line.trim() === 'speclevel author store-admin --file specs/store-admin/blocks.txt'),
+      result.stdout,
+    );
+    assert.ok(lines.some((line) => line.trim() === 'speclevel check specs/store-admin --all'), result.stdout);
+    assert.ok(
+      lines.some((line) => line.trim()
+        === 'speclevel finalize store-admin --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"'),
+      result.stdout,
+    );
+    assert.ok(lines.some((line) => line.includes('after status approved: STOP; never run author/check/finalize/stage again')));
+    const blocks = read(dir, 'specs/store-admin/blocks.txt');
+    assert.ok(Buffer.byteLength(blocks) <= 4 * 1024, `heavy blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
+    assert.ok(blocks.includes('@@intent') && blocks.includes('@@architecture'));
+    assert.ok(blocks.includes('@@contracts/core') && blocks.includes('@@tasks') && blocks.includes('@@grill'));
+    assert.ok(blocks.includes('TODO'));
   });
 },
   "a fresh spec is clean apart from the placeholders the author must fill": () => {
@@ -335,15 +356,18 @@ cases("--json returns one result object with an action per created file (+2)", {
     const payload = JSON.parse(result.stdout);
     assert.equal(payload.event, 'result');
     assert.equal(payload.command, 'new');
-    assert.equal(payload.actions.length, ARTIFACTS.length);
+    assert.equal(payload.actions.length, ARTIFACTS.length + 1);
     assert.deepEqual(
       payload.actions.map((action) => action.status),
-      ARTIFACTS.map(() => 'created'),
+      [...ARTIFACTS, 'blocks.txt'].map(() => 'created'),
     );
     assert.equal(payload.actions[0].path, 'specs/store-admin/intent.md');
+    assert.equal(payload.actions.at(-1).path, 'specs/store-admin/blocks.txt');
     for (const action of payload.actions) {
       assert.ok(existsSync(path.join(dir, action.path)), `${action.path} is reported but absent`);
     }
+    assert.ok(payload.next.includes('speclevel author store-admin --file specs/store-admin/blocks.txt'));
+    assert.ok(payload.next.includes('speclevel check specs/store-admin --all'));
   });
 },
   "--kind light writes the brief and its plan, and no other artifact": () => {
@@ -351,13 +375,23 @@ cases("--json returns one result object with an action per created file (+2)", {
     const result = cli(dir, ['store-admin', '--kind', 'light']);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, '');
-    assert.equal(
-      result.stdout,
-      'created specs/store-admin/brief.md\ncreated specs/store-admin/tasks.md\n',
-    );
+    const outLines = result.stdout.trimEnd().split('\n');
+    assert.deepEqual(outLines.slice(0, 3), [
+      'created specs/store-admin/brief.md',
+      'created specs/store-admin/tasks.md',
+      'created specs/store-admin/blocks.txt',
+    ]);
+    assert.equal(outLines[3], 'next:');
+    assert.ok(outLines.some((line) => line.trim() === 'speclevel author store-admin --file specs/store-admin/blocks.txt'));
+    assert.ok(outLines.some((line) => line.trim() === 'speclevel check specs/store-admin --all'));
+    const lightBlocks = read(dir, 'specs/store-admin/blocks.txt');
+    assert.ok(Buffer.byteLength(lightBlocks) <= 2.5 * 1024, `light blocks.txt is ${Buffer.byteLength(lightBlocks)} bytes`);
+    assert.ok(lightBlocks.includes('TODO'));
+    assert.ok(lightBlocks.includes('@@brief') && lightBlocks.includes('@@tasks'));
+    assert.equal(lightBlocks.includes('@@intent'), false, 'the light block scaffold carries no heavy block');
 
     const brief = read(dir, 'specs/store-admin/brief.md');
-    assert.match(brief, /^# Brief: NEEDS CLARIFICATION$/m);
+    assert.match(brief, /^# Brief: TODO$/m);
     assert.match(brief, /^kind: light$/m);
     assert.match(brief, /^State: open$/m, 'the light scaffold writes the tool-owned state line open');
     assert.match(brief, new RegExp(`^updated: ${today()}$`, 'm'));
@@ -371,8 +405,12 @@ cases("--json returns one result object with an action per created file (+2)", {
     const answers = constitution.split(/\r?\n/).filter((line) => /^- \d+\./.test(line));
     assert.deepEqual(
       answers,
-      ['- 1. pass', '- 3. pass', '- 4. pass'],
-      'the light scaffold pre-answers its three light rules and no heavy-only one',
+      [
+        '- 1. pass: TODO evidence or N/A with reason',
+        '- 3. pass: TODO evidence or N/A with reason',
+        '- 4. pass: TODO evidence or N/A with reason',
+      ],
+      'the light scaffold pre-answers its three light rules with evidence placeholders and no heavy-only one',
     );
 
     for (const relative of ARTIFACTS.filter((file) => file !== 'tasks.md')) {
@@ -388,6 +426,7 @@ cases("--json returns one result object with an action per created file (+2)", {
     assert.deepEqual(machine.actions, [
       { path: 'specs/other-admin/brief.md', status: 'created' },
       { path: 'specs/other-admin/tasks.md', status: 'created' },
+      { path: 'specs/other-admin/blocks.txt', status: 'created' },
     ]);
   });
 },
@@ -402,8 +441,8 @@ cases("--json returns one result object with an action per created file (+2)", {
       assert.match(read(dir, `specs/${slug}/intent.md`), /^kind: heavy$/m);
       assert.equal(existsSync(path.join(dir, 'specs', slug, 'brief.md')), false, `${slug} wrote a brief`);
       const tasks = read(dir, `specs/${slug}/tasks.md`);
-      const answers = tasks.split(/\r?\n/).filter((line) => /^- \d+\. pass$/.test(line));
-      assert.equal(answers.length, 6, 'the heavy scaffold keeps its six rule lines answered pass');
+      const answers = tasks.split(/\r?\n/).filter((line) => /^- \d+\. pass: .+/.test(line));
+      assert.equal(answers.length, 6, 'the heavy scaffold keeps its six rule lines answered with evidence placeholders');
     }
   });
 },
@@ -438,7 +477,7 @@ cases("an unknown --kind is E_USAGE, exits 2 and builds no path (+2)", {
     assert.equal(second.status, 1);
     assert.equal(second.stdout, '');
     assert.match(second.stderr, /^E_SPEC_EXISTS: /);
-    assert.match(read(dir, 'specs/store-admin/brief.md'), /^# Brief: NEEDS CLARIFICATION$/m);
+    assert.match(read(dir, 'specs/store-admin/brief.md'), /^# Brief: TODO$/m);
   });
 },
   "a project brief template wins over the bundled one": () => {
@@ -449,6 +488,30 @@ cases("an unknown --kind is E_USAGE, exits 2 and builds no path (+2)", {
     const result = cli(dir, ['store-admin', '--kind', 'light']);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(read(dir, 'specs/store-admin/brief.md'), '# Brief: store-admin\n\n{{other}}\n');
+  });
+},
+  "--kind bug writes the light-lane bug brief with Diagnosis and a minimal bug scaffold": () => {
+  inProject((dir) => {
+    writeFileSync(path.join(dir, 'request.txt'), 'Fix the redirect losing its query string.\n');
+    const result = cli(dir, ['bugfix-admin', '--kind', 'bug', '--source-file', 'request.txt']);
+    assert.equal(result.status, 0, result.stderr);
+    const brief = read(dir, 'specs/bugfix-admin/brief.md');
+    assert.match(brief, /^kind: light$/m);
+    assert.match(brief, /^type: bug$/m);
+    assert.match(brief, /^source: Fix the redirect losing its query string\.$/m);
+    assert.match(brief, /^## Diagnosis$/m);
+    assert.match(brief, /^- Command: /m);
+    assert.match(brief, /^- Exit: /m);
+    assert.match(brief, /^- Observed: /m);
+    assert.ok(existsSync(path.join(dir, 'specs', 'bugfix-admin', 'tasks.md')));
+    assert.equal(existsSync(path.join(dir, 'specs', 'bugfix-admin', 'intent.md')), false);
+    const blocks = read(dir, 'specs/bugfix-admin/blocks.txt');
+    assert.ok(Buffer.byteLength(blocks) <= 2.5 * 1024, `bug blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
+    assert.ok(blocks.includes('@@brief') && blocks.includes('@@tasks'));
+    assert.ok(blocks.includes('bug'));
+    assert.ok(blocks.includes('Diagnosis'));
+    assert.ok(result.stdout.includes('speclevel finalize bugfix-admin --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"'));
+    assert.ok(result.stdout.includes('after status approved: STOP'));
   });
 },
 });

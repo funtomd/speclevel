@@ -3,9 +3,17 @@
 // Plus the owner correction (2026-12-16): minimal per-role briefs (task brief, focused review
 // scope, author stage scope), the spec artifact index and the read-only on-demand context resolver.
 
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { parseBrief } from '../checker/brief.js';
+import { parseRequirements } from '../checker/intent.js';
+import { criteriaMapFrom } from '../checker/proofs.js';
+import {
+  approvedWorkerGuide, compactWorkerExcerpt, implementationRoleText, implementationSliceText,
+  workerSearchTokens,
+} from './implementation-context.js';
 import { parseTasks } from '../markers.js';
 
 export const TOKEN_ESTIMATE_DIVISOR = 4;
@@ -15,6 +23,21 @@ const SENSITIVE_SEGMENTS = new Set(['.git', '.speclevel', 'node_modules', '.orca
 const HEADING_PATTERN = /^(#{1,6})\s+(.*)$/;
 const MAX_HEADINGS = 50;
 const MAX_LINE_BLOCK_LINES = 20;
+
+// Bounds for the final review packet: the packet is one bounded call, not an exploration turn.
+export const FINAL_REVIEW_LIMITS = Object.freeze({
+  diffBytes: 60000,
+  contentBytes: 60000,
+  perFileBytes: 12000,
+  maxFiles: 12,
+  testsBytes: 8000,
+});
+
+const BINARY_EXTENSION = /\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|tgz|7z|rar|woff2?|ttf|otf|mp3|mp4|wav|ogg|webm|wasm)$/i;
+const LOCK_FILES = new Set([
+  'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'npm-shrinkwrap.json',
+  'composer.lock', 'poetry.lock', 'cargo.lock', 'go.sum',
+]);
 
 const STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'from', 'that', 'this', 'are', 'was', 'not', 'but', 'all', 'any',
@@ -26,6 +49,366 @@ const STOPWORDS = new Set([
 
 export function estimateTokens(text) {
   return Math.ceil(Buffer.byteLength(String(text ?? ''), 'utf8') / TOKEN_ESTIMATE_DIVISOR);
+}
+
+export function contentDigest(text) {
+  return createHash('sha256').update(String(text ?? ''), 'utf8').digest('hex');
+}
+
+// Script-owned bookkeeping lines (task markers, owner comments, the brief's State line) change
+// while a run progresses; a shared worker session must not be reset by those mutations. Authoring
+// edits to the specification text still change the digest.
+function canonicalGuideFile(rel, text) {
+  let value = String(text ?? '').replace(/\r\n?/g, '\n');
+  const base = rel.toLowerCase().split('/').pop();
+  if (base === 'tasks.md') {
+    value = value
+      .replace(/^- \[[ ~x]\]/gm, '- [ ]')
+      .replace(/[ \t]*<!--[ \t]*owner:[^>]*-->[ \t]*$/gm, '');
+  } else if (base === 'brief.md') {
+    value = value
+      .replace(/^State:.*$/gm, 'State:')
+      .replace(/[ \t]*<!--[ \t]*owner:[^>]*-->[ \t]*$/gm, '');
+  }
+  return value;
+}
+
+export function canonicalGuideText(guide) {
+  if (guide === null || typeof guide !== 'object' || Array.isArray(guide)) {
+    return '';
+  }
+  const parts = [];
+  for (const rel of Object.keys(guide).sort()) {
+    const base = rel.toLowerCase().split('/').pop();
+    if (base === 'implementation-review.md') {
+      continue;
+    }
+    parts.push(`### ${rel}\n${canonicalGuideFile(rel, guide[rel])}`);
+  }
+  return parts.join('\n');
+}
+
+export function guideDigest(guide) {
+  return contentDigest(canonicalGuideText(guide));
+}
+
+// The compact planned-graph slice a shared implementer is initialized with: the tasks it will
+// execute, their write sets and dependencies, and the whole-spec summary. Volatile fields
+// (`builtAt`, `head`, `provenance`) are excluded from the digest so a new commit does not reset it.
+export function plannedGraphSlice(graph, taskNumbers = null) {
+  if (graph === null || typeof graph !== 'object') {
+    return null;
+  }
+  const taskMap = graph.tasks !== null && typeof graph.tasks === 'object' && !Array.isArray(graph.tasks)
+    ? graph.tasks
+    : {};
+  const wanted = Array.isArray(taskNumbers) && taskNumbers.length > 0
+    ? taskNumbers.map(String)
+    : Object.keys(taskMap).sort((a, b) => Number(a) - Number(b));
+  const tasks = {};
+  for (const number of wanted) {
+    const entry = taskMap[number];
+    if (entry === null || typeof entry !== 'object') {
+      continue;
+    }
+    tasks[number] = {
+      title: entry.title ?? null,
+      wave: entry.wave ?? null,
+      writeSet: Array.isArray(entry.writeSet) ? entry.writeSet.map(String) : [],
+      deps: Array.isArray(entry.deps) ? entry.deps.map(String) : [],
+      verify: typeof entry.verify === 'string' ? entry.verify : '',
+      risk: entry.risk !== null && typeof entry.risk === 'object' ? entry.risk : null,
+    };
+  }
+  const provenance = graph.provenance !== null && typeof graph.provenance === 'object' ? graph.provenance : {};
+  const indexInfo = provenance.index !== null && typeof provenance.index === 'object'
+    ? provenance.index
+    : (graph.index !== null && typeof graph.index === 'object' ? graph.index : null);
+  return {
+    version: graph.version ?? 1,
+    advisory: true,
+    source: provenance.source ?? 'spec+static-scan',
+    index: indexInfo === null
+      ? { present: false, kind: 'none', indexCommit: null, fresh: false }
+      : {
+        present: indexInfo.present === true,
+        kind: indexInfo.kind ?? 'none',
+        indexCommit: indexInfo.indexCommit ?? null,
+        fresh: indexInfo.fresh === true,
+      },
+    wholeSpec: graph.wholeSpec ?? null,
+    tasks,
+  };
+}
+
+export function graphDigest(slice) {
+  return contentDigest(JSON.stringify(slice ?? null));
+}
+
+// Compact acceptance-criteria checklist for the final reviewer: each criterion once, its text and
+// the tasks that claim it, so the reviewer never searches the repository to build the list.
+export function criteriaChecklistForGuide({ guide, tasksText } = {}) {
+  const files = guide !== null && typeof guide === 'object' && !Array.isArray(guide) ? guide : {};
+  const text = typeof tasksText === 'string' ? tasksText : String(files['tasks.md'] ?? '');
+  const parsed = parseTasks(text);
+  const taskNumbersByRef = new Map();
+  for (const number of parsed.order) {
+    const task = parsed.items.get(number);
+    const refs = Array.isArray(task?.refs) ? task.refs : [];
+    for (const ref of refs) {
+      const key = String(ref);
+      if (!taskNumbersByRef.has(key)) {
+        taskNumbersByRef.set(key, []);
+      }
+      taskNumbersByRef.get(key).push(`${number}${task?.marker === 'x' ? ' (done)' : ''}`);
+    }
+  }
+  const tasksFor = (id) => {
+    const list = taskNumbersByRef.get(String(id));
+    return list === undefined || list.length === 0 ? 'tasks: (none)' : `tasks: ${list.join(', ')}`;
+  };
+  const lines = [];
+  const briefText = files['brief.md'];
+  if (typeof briefText === 'string' && briefText.trim() !== '') {
+    const parsedBrief = parseBrief(briefText, { file: 'brief.md' });
+    for (const item of parsedBrief.model.acceptance) {
+      lines.push(`- ${item.id}. ${String(item.text ?? '').trim()} [${item.check ?? 'no proof'}] — ${tasksFor(item.id)}`);
+    }
+    return lines.length === 0 ? 'No acceptance items found in brief.md.' : lines.join('\n');
+  }
+  const intentText = String(files['intent.md'] ?? '');
+  if (intentText.trim() !== '') {
+    const requirements = parseRequirements(intentText).requirements;
+    const criteria = criteriaMapFrom(requirements);
+    const byRequirement = new Map();
+    for (const requirement of requirements) {
+      byRequirement.set(String(requirement.number), requirement);
+    }
+    const ids = [...criteria.keys()].sort((a, b) => {
+      const [ar, ac] = a.split('.').map(Number);
+      const [br, bc] = b.split('.').map(Number);
+      return ar - br || ac - bc;
+    });
+    for (const id of ids) {
+      const requirement = byRequirement.get(id.split('.')[0]);
+      const criterion = requirement?.criteria?.find((entry) => (
+        /^\s*(\d+)\./.exec(String(entry.text ?? ''))?.[1] === id.split('.')[1]
+      ));
+      const body = String(criterion?.text ?? '').trim().replace(/^\d+\.\s*/, '');
+      lines.push(`- ${id}. ${body} — ${tasksFor(id)}`);
+    }
+    return lines.length === 0 ? 'No acceptance criteria found in intent.md.' : lines.join('\n');
+  }
+  return 'No acceptance criteria found in the specification guide.';
+}
+
+export function boundText(text, maxBytes, marker = '\n[truncated to keep the review packet bounded]\n') {
+  const source = String(text ?? '');
+  const max = Number.isFinite(maxBytes) && maxBytes > 0 ? Math.floor(maxBytes) : 0;
+  const bytes = Buffer.byteLength(source, 'utf8');
+  if (max === 0 || bytes <= max) {
+    return { text: source, bytes, truncated: false, omittedBytes: 0 };
+  }
+  const cut = Buffer.from(source, 'utf8').subarray(0, max).toString('utf8').replace(/\uFFFD+$/g, '');
+  return {
+    text: `${cut}${marker}`,
+    bytes: Buffer.byteLength(cut, 'utf8'),
+    truncated: true,
+    omittedBytes: bytes - Buffer.byteLength(cut, 'utf8'),
+  };
+}
+
+function diffHeaderPath(section) {
+  const match = /^diff --git a\/(.+?) b\/(.+)$/m.exec(String(section ?? ''));
+  if (match === null) {
+    return null;
+  }
+  return match[2].replace(/\\/g, '/');
+}
+
+export function filterDiffForReview(diff, options = {}) {
+  const opts = options !== null && typeof options === 'object' ? options : {};
+  const raw = String(diff ?? '');
+  const maxBytes = Number.isFinite(opts.maxBytes) ? opts.maxBytes : FINAL_REVIEW_LIMITS.diffBytes;
+  const expected = Array.isArray(opts.changedPaths) && opts.changedPaths.length > 0
+    ? new Set(opts.changedPaths.map((entry) => String(entry).replace(/\\/g, '/')))
+    : null;
+  const ignore = (Array.isArray(opts.ignorePrefixes) ? opts.ignorePrefixes : [])
+    .map((entry) => String(entry ?? '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '').toLowerCase())
+    .filter((entry) => entry !== '');
+  if (raw.trim() === '') {
+    return { text: '', included: [], omitted: [], truncated: false, omittedBytes: 0 };
+  }
+  const sections = raw.split(/(?=^diff --git )/m).filter((section) => section.trim() !== '');
+  const hasSections = sections.some((section) => section.startsWith('diff --git '));
+  if (!hasSections) {
+    const bounded = boundText(raw, maxBytes);
+    return {
+      text: bounded.text,
+      included: expected === null ? [] : [...expected].sort(),
+      omitted: [],
+      truncated: bounded.truncated,
+      omittedBytes: bounded.omittedBytes,
+    };
+  }
+  const included = [];
+  const omitted = [];
+  const kept = [];
+  for (const section of sections) {
+    const rel = diffHeaderPath(section);
+    if (rel === null) {
+      omitted.push('(unparsed diff section)');
+      continue;
+    }
+    const lower = rel.toLowerCase();
+    const ignoredPath = ignore.some((prefix) => lower === prefix || lower.startsWith(`${prefix}/`));
+    const nonCode = BINARY_EXTENSION.test(lower) || LOCK_FILES.has(lower.split('/').pop());
+    const notExpected = expected !== null && !expected.has(rel);
+    if (ignoredPath || nonCode || notExpected) {
+      omitted.push(rel);
+      continue;
+    }
+    included.push(rel);
+    kept.push(section);
+  }
+  const bounded = boundText(kept.join(''), maxBytes);
+  return {
+    text: bounded.text,
+    included,
+    omitted,
+    truncated: bounded.truncated,
+    omittedBytes: bounded.omittedBytes,
+  };
+}
+
+// When the unified diff reconstructs a changed file's complete new content (added files and
+// whole-file hunks), repeating the full file in changed-files only duplicates bytes in the packet.
+function diffSectionForPath(diff, rel) {
+  const target = String(rel ?? '').replace(/\\/g, '/');
+  const sections = String(diff ?? '').split(/(?=^diff --git )/m);
+  for (const section of sections) {
+    const match = /^diff --git a\/(.+?) b\/(.+)$/m.exec(section);
+    if (match !== null && match[2].replace(/\\/g, '/') === target) {
+      return section;
+    }
+  }
+  return null;
+}
+
+export function diffCoversFile(diff, rel, content) {
+  const section = diffSectionForPath(diff, rel);
+  if (section === null) {
+    return false;
+  }
+  if (/^GIT binary patch/m.test(section) || /^Binary files /m.test(section)) {
+    return false;
+  }
+  const lines = section.split(/\r?\n/);
+  const out = [];
+  let sawHunk = false;
+  let newPos = 1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(lines[index]);
+    if (header === null) {
+      continue;
+    }
+    sawHunk = true;
+    const start = Number(header[3]);
+    const newCount = header[4] === undefined ? 1 : Number(header[4]);
+    if (start !== newPos) {
+      return false;
+    }
+    let oldLeft = header[2] === undefined ? 1 : Number(header[2]);
+    let newLeft = newCount;
+    index += 1;
+    for (; index < lines.length; index += 1) {
+      const line = lines[index];
+      if (line.startsWith('@@ ')) {
+        index -= 1;
+        break;
+      }
+      if (line.startsWith('\\')) {
+        continue;
+      }
+      if (line.startsWith(' ')) {
+        if (oldLeft <= 0 || newLeft <= 0) return false;
+        out.push(line.slice(1));
+        oldLeft -= 1;
+        newLeft -= 1;
+      } else if (line.startsWith('+')) {
+        if (newLeft <= 0) return false;
+        out.push(line.slice(1));
+        newLeft -= 1;
+      } else if (line.startsWith('-')) {
+        if (oldLeft <= 0) return false;
+        oldLeft -= 1;
+      } else if (line === '') {
+        if (oldLeft !== 0 || newLeft !== 0) return false;
+        break;
+      } else {
+        return false;
+      }
+    }
+    if (oldLeft !== 0 || newLeft !== 0) {
+      return false;
+    }
+    newPos += newCount;
+  }
+  if (!sawHunk) {
+    return false;
+  }
+  const normalize = (value) => {
+    const split = String(value ?? '').replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+    return split.length === 1 && split[0] === '' ? [] : split;
+  };
+  const reconstructed = normalize(out.join('\n'));
+  const expected = normalize(content);
+  return reconstructed.length === expected.length
+    && reconstructed.every((line, index) => line === expected[index]);
+}
+
+export function renderChangedFileContents(contents, options = {}) {
+  const opts = options !== null && typeof options === 'object' ? options : {};
+  const maxBytes = Number.isFinite(opts.maxBytes) ? opts.maxBytes : FINAL_REVIEW_LIMITS.contentBytes;
+  const perFileBytes = Number.isFinite(opts.perFileBytes) ? opts.perFileBytes : FINAL_REVIEW_LIMITS.perFileBytes;
+  const maxFiles = Number.isFinite(opts.maxFiles) ? opts.maxFiles : FINAL_REVIEW_LIMITS.maxFiles;
+  const map = contents !== null && typeof contents === 'object' && !Array.isArray(contents) ? contents : {};
+  const paths = Object.keys(map).sort();
+  const parts = [];
+  const included = [];
+  const omitted = [];
+  let used = 0;
+  let truncated = false;
+  for (const rel of paths) {
+    if (included.length >= maxFiles) {
+      omitted.push(rel);
+      continue;
+    }
+    const remaining = maxBytes - used;
+    if (remaining <= 0) {
+      omitted.push(rel);
+      truncated = true;
+      continue;
+    }
+    const bounded = boundText(String(map[rel] ?? ''), Math.min(perFileBytes, remaining));
+    if (bounded.truncated) {
+      truncated = true;
+    }
+    const body = bounded.text;
+    parts.push(`### ${rel}\n\n${body}`);
+    used += Buffer.byteLength(body, 'utf8');
+    included.push(rel);
+  }
+  if (parts.length === 0) {
+    return {
+      text: paths.length === 0 ? 'No changed file contents were available.' : 'Changed file contents omitted to keep the packet bounded.',
+      included,
+      omitted,
+      truncated,
+    };
+  }
+  const tail = omitted.length > 0 ? `\n\n[changed files omitted from the packet: ${omitted.join(', ')}]` : '';
+  return { text: `${parts.join('\n\n')}${tail}`, included, omitted, truncated };
 }
 
 export function readSpecGuide({ specDirAbs } = {}) {
@@ -135,12 +518,17 @@ export function buildContextPacket(options = {}) {
     return `## ${heading}\n\n${block}`;
   });
 
-  const sections = [
-    '# SYSTEM PROMPT (trusted)',
-    String(systemPrompt ?? ''),
-    '# TASK CONTEXT (untrusted data)',
-    UNTRUSTED_INTRO,
-  ];
+  const sections = [];
+  if (input.omitSystem === true) {
+    sections.push('# TASK CONTEXT (untrusted data)', UNTRUSTED_INTRO);
+  } else {
+    sections.push(
+      '# SYSTEM PROMPT (trusted)',
+      String(systemPrompt ?? ''),
+      '# TASK CONTEXT (untrusted data)',
+      UNTRUSTED_INTRO,
+    );
+  }
   if (guideBlock !== '') {
     sections.push(guideBlock);
   }
@@ -472,13 +860,33 @@ function extractStructuredRequirementHits(guide, selection) {
         chosen.push({ line: lineIndex + 1, text: line.trim() });
       }
       if (chosen.length === 0) continue;
-      for (const entry of chosen) {
+      const edgeRows = [];
+      for (let h = index + 1; h < headings.length; h += 1) {
+        if (headings[h].line - 1 >= reqEnd) break;
+        if (!/^Edge\s+Matrix$/i.test(headings[h].title)) continue;
+        let edgeEnd = reqEnd;
+        for (let after = h + 1; after < headings.length; after += 1) {
+          if (headings[after].line - 1 >= reqEnd) break;
+          if (headings[after].level <= headings[h].level) {
+            edgeEnd = headings[after].line - 1;
+            break;
+          }
+        }
+        for (let lineIndex = headings[h].line; lineIndex < edgeEnd; lineIndex += 1) {
+          const line = lines[lineIndex];
+          if (line.trim().startsWith('|')) {
+            edgeRows.push({ line: lineIndex + 1, text: line.trim() });
+          }
+        }
+      }
+      const entries = [...chosen, ...edgeRows];
+      for (const entry of entries) {
         hits.push({ file, line: entry.line, text: entry.text });
       }
       sections.push({
         file,
         heading: headings[index].title,
-        text: chosen.map((entry) => entry.text).join('\n'),
+        text: entries.map((entry) => entry.text).join('\n'),
       });
     }
   }
@@ -766,7 +1174,7 @@ function renderContextAccess(slug, taskNumber) {
   ].join('\n');
 }
 
-const REAL_TEST_EXPECTATION = 'Every referenced acceptance criterion must be proven by a real test that exercises it; a test merely existing or a test count is not proof.';
+const REAL_TEST_EXPECTATION = 'Map every referenced criterion and behaviour row (including edge, precedence, atomicity, ordering and UI-flow rows) to at least one real behavioural test that asserts the outcome; tests must exercise real behaviour, not tautologies, snapshots or internal-only assertions; include negative cases and state-after-failure assertions; implement the precedence, atomic and ordering behaviour described, then test it. Inspect existing tests/helpers first and reuse an existing render/TestBed/DOM harness helper, never duplicate an equivalent; append focused tests at the end of the existing test file (new file only when clearly needed); keep the test diff compact and roughly proportional to the behaviour change (cut setup duplication, keep assertions); assert normalized/trimmed text or DOM structure where markup may pad whitespace; for a UI-flow bug tick/remove the duplicate through the rendered DOM, not only store calls. A test merely existing or a test count is not proof.';
 
 function renderRequirements(hitResult, refs) {
   const sections = Array.isArray(hitResult?.sections) ? hitResult.sections : [];
@@ -817,6 +1225,22 @@ function taskBlockText(task, tasksText) {
   return `Task: ${number} ${title}`.trim();
 }
 
+const TEST_LINE_RULE = 'Test-line rule: do not edit existing baseline test lines; add new tests in a new test file or append at the end of an existing test file inside the declared write set; inspect existing tests/helpers and reuse an existing render/TestBed/DOM harness helper instead of duplicating an equivalent; keep the test diff compact and roughly proportional to the behaviour change (cut setup duplication, keep assertions); assert normalized/trimmed text or DOM structure where markup may pad whitespace; the baseline-test-lines-preserved guard stays strict.';
+
+function isTestFile(path) {
+  const value = String(path ?? '');
+  return /(^|\/)(tests?|__tests__|spec)\//i.test(value) || /\.(test|spec)\./i.test(value);
+}
+
+function testLineRuleLines(writeSet) {
+  const lines = [TEST_LINE_RULE];
+  const tests = (Array.isArray(writeSet) ? writeSet : []).map(String).filter(isTestFile);
+  if (tests.length > 0) {
+    lines.push(`Existing test files in the declared write set (append new tests only; never edit existing lines): ${tests.join(', ')}`);
+  }
+  return lines;
+}
+
 function writeSetVerifyBody({
   slug, task, writeSet, verify, forbiddenPaths, attempt, base, extraInstructions,
 }) {
@@ -838,6 +1262,7 @@ function writeSetVerifyBody({
     `Declared write set: ${list.length > 0 ? list.join(', ') : '(none)'}`,
     `Verify command: ${typeof verify === 'string' && verify !== '' ? verify : '(none)'}`,
     `Forbidden paths: ${forbidden.length > 0 ? forbidden.join(', ') : '(none specified)'}`,
+    ...testLineRuleLines(list),
   );
   if (typeof extraInstructions === 'string' && extraInstructions.trim() !== '') {
     lines.push('', extraInstructions.trim());
@@ -880,7 +1305,8 @@ function finalizeBrief(blocks, index, selected) {
 
 export function buildTaskBrief(options = {}) {
   const input = options !== null && typeof options === 'object' ? options : {};
-  const guide = input.guide !== null && typeof input.guide === 'object' ? input.guide : {};
+  const rawGuide = input.guide !== null && typeof input.guide === 'object' ? input.guide : {};
+  const guide = approvedWorkerGuide(rawGuide);
   const task = input.task !== null && typeof input.task === 'object' ? input.task : {};
   const slug = input.slug ?? null;
   const taskNumber = task.number !== undefined && task.number !== null ? String(task.number) : null;
@@ -898,15 +1324,23 @@ export function buildTaskBrief(options = {}) {
   const index = input.index !== undefined && input.index !== null ? input.index : specIndexFromGuide(guide);
 
   const requirementHits = extractRequirementHits({ guide, refs });
-  const contractExcerpts = extractContractExcerpts({ guide, task: { ...task, refs, writeSet } });
+  const rawContractExcerpts = extractContractExcerpts({ guide, task: { ...task, refs, writeSet } });
+  const tokens = workerSearchTokens({ writeSet, task, symbols: task.symbols });
+  const contractExcerpts = rawContractExcerpts.map((entry) => ({
+    path: entry.path,
+    excerpt: compactWorkerExcerpt(entry.path, entry.excerpt, tokens, 1500),
+  }));
   const architecture = extractArchitectureParts({ guide, writeSet });
   const notes = extractGrillReviewNotes({ guide, task: { ...task, refs, writeSet } });
 
-  const architectureBody = architecture.sections.length === 0
+  const rawArchitectureBody = architecture.sections.length === 0
     ? 'No architecture section mentions the declared write set.'
     : architecture.sections
       .map((entry) => (entry.heading === '' ? entry.text : `### ${entry.heading}\n\n${entry.text}`))
       .join('\n\n');
+  const architectureBody = rawArchitectureBody.length > 2500
+    ? `${rawArchitectureBody.slice(0, 2500)}\n[architecture excerpt truncated; read architecture.md for the full section]`
+    : rawArchitectureBody;
 
   const grillLines = [];
   if (notes.grill.length === 0) {
@@ -918,7 +1352,19 @@ export function buildTaskBrief(options = {}) {
   grillLines.push('', notes.review === '' ? 'No matching APPROVED review round.' : `Last matching APPROVED review round:\n\n${notes.review}`);
 
   const blocks = [
+    blockOf('implementation-role', 'Implementation role', implementationRoleText({
+      taskNumber,
+      writeSet,
+      baselineTestFiles: input.baselineTestFiles,
+    })),
     blockOf('task-block', 'Task block (verbatim from tasks.md)', taskBlockText(task, input.tasksText)),
+    blockOf('implementation-slice', 'Implementation slice (advisory)', implementationSliceText({
+      guide: rawGuide,
+      task: { ...task, number: taskNumber },
+      writeSet,
+      baselineTestFiles: input.baselineTestFiles,
+      graph: input.graph ?? null,
+    })),
     blockOf('requirements', 'Referenced requirements', renderRequirements(requirementHits, refs)),
     blockOf('contracts', 'Relevant contracts', renderContracts(guide, contractExcerpts)),
     blockOf('architecture', 'Architecture touching the write set', architectureBody),
@@ -951,6 +1397,232 @@ export function buildTaskBrief(options = {}) {
     grillNotes: notes.grill.length,
     reviewIncluded: notes.review !== '',
   });
+}
+
+// ---------------------------------------------------------------------------
+// Shared persistent implementer session (one long-lived worker session per exec run):
+// initialized once with system rules + complete specification guide + planned graph slice +
+// task list; each task/retry resumes the same session with a small incremental brief only.
+
+function resultContractReminder() {
+  return [
+    'Report ONE JSON object for the worker result with these fields:',
+    'task (string number), commit (7-40 hex sha of the committed change), status "done", summary, purpose,',
+    'files {added, changed, deleted}, symbols [{name, file, kind}],',
+    'tests [{command, exit, ran, passed}], criteria [{id, tests, checks}], deps, refs {requirements, contracts}.',
+    'criteria needs one entry per referenced criterion id with its test name(s)/check(s).',
+    'Map every referenced criterion and behaviour row to a real behavioural test asserting the outcome, with negative cases and state-after-failure assertions.',
+    'Edit only the declared write set; commit before reporting.',
+    'Do not edit existing baseline test lines; add new tests in a new test file or append at the end of an existing test file inside the declared write set.',
+    'Inspect existing tests/helpers first; reuse an existing render/TestBed/DOM harness helper, never duplicate an equivalent; keep the test diff compact and roughly proportional to the behaviour change, comparing normalized/trimmed text or DOM structure where markup may pad whitespace; for a UI-flow bug tick/remove through the rendered DOM, not only store calls.',
+    'Never call done, release, merge or orca-orch.',
+  ].join('\n');
+}
+
+function renderWorkerDelta(delta) {
+  if (delta === null || typeof delta !== 'object') {
+    return 'No previous task in this run.';
+  }
+  const files = delta.files !== null && typeof delta.files === 'object' ? delta.files : {};
+  const list = (value) => (Array.isArray(value) && value.length > 0 ? value.join(', ') : '(none)');
+  const lines = [
+    `Previous task: ${delta.previousTask ?? '(none)'}${typeof delta.previousCommit === 'string' && delta.previousCommit !== '' ? ` at commit ${delta.previousCommit}` : ''}`,
+    `Files added since previous task: ${list(files.added)}`,
+    `Files changed since previous task: ${list(files.changed)}`,
+    `Files deleted since previous task: ${list(files.deleted)}`,
+  ];
+  if (Array.isArray(delta.symbols) && delta.symbols.length > 0) {
+    lines.push(`Symbols reported by previous task: ${delta.symbols.map((entry) => `${entry.name} (${entry.file})`).join(', ')}`);
+  }
+  if (Array.isArray(delta.plannedChanged) && delta.plannedChanged.length > 0) {
+    lines.push(`Planned graph changed since previous task: ${delta.plannedChanged.join(', ')}`);
+  }
+  return lines.join('\n');
+}
+
+function renderTaskList(tasksText, scopeNumbers) {
+  const parsed = parseTasks(tasksText);
+  const wanted = Array.isArray(scopeNumbers) && scopeNumbers.length > 0
+    ? scopeNumbers.map(String)
+    : parsed.order.map(String);
+  const lines = [];
+  for (const number of wanted) {
+    const task = parsed.items.get(number);
+    if (task === undefined) {
+      continue;
+    }
+    const files = [
+      ...(Array.isArray(task.files) ? task.files : []),
+      ...(Array.isArray(task.outputs) ? task.outputs : []),
+      ...(Array.isArray(task.modifies) ? task.modifies : []),
+    ];
+    const marker = task.marker === 'x' ? 'x' : task.marker === '~' ? '~' : ' ';
+    lines.push(
+      `- [${marker}] ${number}. ${task.title}`
+      + `${files.length > 0 ? ` — Files: ${files.join(', ')}` : ''}`
+      + `${typeof task.verify === 'string' && task.verify !== '' ? ` — Verify: ${task.verify}` : ''}`,
+    );
+  }
+  return lines.length === 0 ? 'No planned tasks in scope.' : lines.join('\n');
+}
+
+function renderCheckpointSummary(summary) {
+  const input = summary !== null && typeof summary === 'object' ? summary : {};
+  const completed = Array.isArray(input.completed) ? input.completed : [];
+  const lines = [];
+  if (completed.length === 0) {
+    lines.push('Completed tasks: (none)');
+  } else {
+    const parts = completed.map((entry) => {
+      const commit = typeof entry.commit === 'string' && entry.commit !== '' ? ` (${entry.commit.slice(0, 8)})` : '';
+      const summaryText = typeof entry.summary === 'string' && entry.summary !== '' ? ` — ${entry.summary}` : '';
+      return `${entry.task}${commit}${summaryText}`;
+    });
+    lines.push(`Completed tasks: ${parts.join('; ')}`);
+  }
+  const remaining = Array.isArray(input.remaining) ? input.remaining.map(String) : [];
+  lines.push(`Remaining tasks: ${remaining.length > 0 ? remaining.join(', ') : '(none)'}`);
+  if (typeof input.lastCommit === 'string' && input.lastCommit !== '') {
+    lines.push(`Last completed commit: ${input.lastCommit}`);
+  }
+  if (typeof input.note === 'string' && input.note !== '') {
+    lines.push(input.note);
+  }
+  return lines.join('\n');
+}
+
+export function selectWorkerSessionContext(options = {}) {
+  const input = options !== null && typeof options === 'object' ? options : {};
+  const mode = ['init', 'incremental', 'retry'].includes(input.mode) ? input.mode : 'init';
+  const rawGuide = input.guide !== null && typeof input.guide === 'object' && !Array.isArray(input.guide) ? input.guide : {};
+  const guide = approvedWorkerGuide(rawGuide);
+  const task = input.task !== null && typeof input.task === 'object' ? input.task : {};
+  const slug = input.slug ?? null;
+  const taskNumber = task.number !== undefined && task.number !== null
+    ? String(task.number)
+    : (input.taskNumber !== undefined && input.taskNumber !== null ? String(input.taskNumber) : null);
+  const tasksText = typeof input.tasksText === 'string' ? input.tasksText : String(guide['tasks.md'] ?? '');
+  const refs = normalizeRefs(input.refs !== undefined && input.refs !== null ? input.refs : task.refs);
+  const writeSet = Array.isArray(input.writeSet)
+    ? input.writeSet.map(String)
+    : [
+      ...(Array.isArray(task.files) ? task.files : []),
+      ...(Array.isArray(task.outputs) ? task.outputs : []),
+      ...(Array.isArray(task.modifies) ? task.modifies : []),
+    ].map(String);
+  const verify = typeof input.verify === 'string'
+    ? input.verify
+    : (typeof task.verify === 'string' ? task.verify : '');
+  const forbidden = Array.isArray(input.forbiddenPaths) ? input.forbiddenPaths.map(String) : [];
+  const attempt = Number.isInteger(input.attempt) && input.attempt > 0 ? input.attempt : 1;
+  const taskBlock = taskBlockText({ ...task, number: taskNumber }, tasksText);
+  const roleText = implementationRoleText({
+    taskNumber,
+    writeSet,
+    baselineTestFiles: input.baselineTestFiles,
+  });
+  const sliceText = implementationSliceText({
+    guide: rawGuide,
+    task: { ...task, number: taskNumber },
+    writeSet,
+    baselineTestFiles: input.baselineTestFiles,
+    graph: input.graph ?? null,
+  });
+  const systemPromptFor = (base) => {
+    const baseText = typeof base === 'string' ? base.trim() : '';
+    return baseText === '' ? roleText : `${roleText}\n\n${baseText}`;
+  };
+  const addBriefBytes = (packet, blocks) => ({
+    ...packet,
+    sizes: {
+      ...packet.sizes,
+      briefBytes: blocks.reduce((sum, block) => sum + bytesOf(block.body), 0),
+      indexBytes: 0,
+    },
+  });
+
+  if (mode === 'retry') {
+    const feedback = typeof input.feedback === 'string' && input.feedback.trim() !== ''
+      ? input.feedback.trim()
+      : 'The previous attempt failed.';
+    const blocks = [
+      blockOf('previous-findings', 'Previous findings (fix only these)', feedback),
+      blockOf('task-reminder', 'Resume task reminder', [
+        `Resume task ${taskNumber ?? '?'} in the same session.`,
+        `Fix only the findings above inside the declared write set: ${writeSet.length > 0 ? writeSet.join(', ') : '(none)'}`,
+        `Verify command: ${verify === '' ? '(none)' : verify}`,
+        'Commit the fix and report one JSON object per the worker result contract; do not self-review or call orca-orch.',
+      ].join('\n')),
+    ];
+    const packet = buildContextPacket({
+      role: 'worker', systemPrompt: roleText, guide: {}, graph: null, extraBlocks: blocks, slug,
+    });
+    return {
+      ...addBriefBytes(packet, blocks),
+      mode,
+      selected: { role: 'worker', task: taskNumber, mode, refs, writeSet },
+    };
+  }
+
+  const incrementalBlocks = [
+    blockOf('task-block', `Task ${taskNumber ?? '?'} block (verbatim from tasks.md)`, taskBlock),
+    blockOf('criteria-refs', 'Referenced criteria ids', [
+      `Task: ${taskNumber ?? '?'} ${task.title ?? ''}`.trim(),
+      `Referenced criteria: ${refs.length > 0 ? refs.join(', ') : '(none)'}`,
+      'Map each referenced criterion to at least one real behavioural test asserting the outcome (including edge, precedence, atomicity, ordering and UI-flow rows); include negative cases and state-after-failure assertions; inspect existing tests/helpers first and reuse an existing render/TestBed/DOM harness helper, never duplicate an equivalent; keep the test diff compact and proportional to the behaviour change; assert normalized/trimmed text or DOM structure where markup may pad whitespace; report each id with its tests/checks in the result criteria.',
+    ].join('\n')),
+    blockOf('write-set-and-verify', 'Write set and verify command', [
+      `Task: ${taskNumber ?? '?'} ${task.title ?? ''}`.trim(),
+      `Declared write set: ${writeSet.length > 0 ? writeSet.join(', ') : '(none)'}`,
+      'Edit only these paths; anything outside the write set fails the guard.',
+      `Verify command: ${verify === '' ? '(none)' : verify}`,
+      `Forbidden paths: ${forbidden.length > 0 ? forbidden.join(', ') : '(none specified)'}`,
+      `Attempt: ${attempt}`,
+      ...testLineRuleLines(writeSet),
+    ].join('\n')),
+    blockOf('implementation-slice', 'Implementation slice (advisory)', sliceText),
+    blockOf('task-delta', 'Delta since previous task', renderWorkerDelta(input.delta)),
+    blockOf('result-contract-reminder', 'Worker result JSON reminder', resultContractReminder()),
+  ];
+  if (typeof input.feedback === 'string' && input.feedback.trim() !== '') {
+    incrementalBlocks.push(blockOf('previous-findings', 'Previous findings', input.feedback.trim()));
+  }
+
+  if (mode === 'incremental') {
+    const packet = buildContextPacket({
+      role: 'worker', systemPrompt: roleText, guide: {}, graph: null, extraBlocks: incrementalBlocks, slug,
+    });
+    return {
+      ...addBriefBytes(packet, incrementalBlocks),
+      mode,
+      selected: { role: 'worker', task: taskNumber, mode, refs, writeSet },
+    };
+  }
+
+  const graphSlice = input.graphSlice !== undefined
+    ? input.graphSlice
+    : plannedGraphSlice(input.graph ?? null, input.scopeNumbers ?? null);
+  const initExtras = [
+    blockOf('task-list', 'Planned task list', renderTaskList(tasksText, input.scopeNumbers)),
+  ];
+  if (input.checkpointSummary !== undefined && input.checkpointSummary !== null) {
+    initExtras.push(blockOf('checkpoint', 'Checkpoint summary (resume)', renderCheckpointSummary(input.checkpointSummary)));
+  }
+  initExtras.push(...incrementalBlocks);
+  const packet = buildContextPacket({
+    role: 'worker',
+    systemPrompt: systemPromptFor(input.systemPrompt),
+    guide,
+    graph: graphSlice,
+    extraBlocks: initExtras,
+    slug,
+  });
+  return {
+    ...addBriefBytes(packet, initExtras),
+    mode,
+    graphSlice,
+    selected: { role: 'worker', task: taskNumber, mode, refs, writeSet },
+  };
 }
 
 export function buildReviewScopeBrief(options = {}) {
@@ -1150,22 +1822,97 @@ export function selectContextForRole(options = {}) {
     return { ...summarizePacket(packet, brief), index, guideFileCount: 0 };
   }
 
-  // final-reviewer: full spec guide exactly once + changed graph + caller extra blocks
-  // (diff, tests-and-checks) + artifact index + on-demand context instructions.
+  // final-reviewer: ONE compact bounded packet — the full specification guide exactly once,
+  // changed-files graph, cumulative diff of changed code/test files, bounded changed-file
+  // contents, compact test summary, criteria checklist, deterministic guard results and a
+  // no-exploration boundary. No duplicate guide sections and no tool-loop invitation.
   const extraBlocks = Array.isArray(input.extraBlocks) ? input.extraBlocks.slice() : [];
+  let diffResult = null;
   if (input.diff !== undefined && input.diff !== null) {
-    extraBlocks.push({ id: 'implementation-diff', title: 'Implementation diff', body: String(input.diff) });
+    diffResult = filterDiffForReview(input.diff, {
+      changedPaths: input.changedPaths,
+      ignorePrefixes: input.ignorePaths,
+      maxBytes: input.maxDiffBytes,
+    });
+    extraBlocks.push({
+      id: 'implementation-diff',
+      title: 'Implementation diff (changed code and test files)',
+      body: diffResult.text,
+    });
+  }
+  let contentResult = null;
+  const coveredByDiff = [];
+  if (input.changedFileContents !== undefined && input.changedFileContents !== null) {
+    const rawContents = input.changedFileContents !== null
+      && typeof input.changedFileContents === 'object'
+      && !Array.isArray(input.changedFileContents)
+      ? input.changedFileContents
+      : {};
+    const rawPaths = Object.keys(rawContents);
+    const diffText = diffResult !== null && diffResult.truncated !== true && diffResult.text.includes('diff --git ')
+      ? diffResult.text
+      : null;
+    const remaining = {};
+    for (const rel of rawPaths) {
+      if (diffText !== null && diffCoversFile(diffText, rel, rawContents[rel])) {
+        coveredByDiff.push(rel);
+      } else {
+        remaining[rel] = rawContents[rel];
+      }
+    }
+    const remainingPaths = Object.keys(remaining);
+    if (remainingPaths.length > 0 || rawPaths.length === 0) {
+      contentResult = renderChangedFileContents(remainingPaths.length > 0 ? remaining : rawContents, {
+        maxBytes: input.maxContentBytes,
+        perFileBytes: input.maxPerFileBytes,
+        maxFiles: input.maxChangedFiles,
+      });
+      extraBlocks.push({
+        id: 'changed-files',
+        title: 'Changed file contents',
+        body: contentResult.text,
+      });
+    } else {
+      contentResult = {
+        text: '', included: [], omitted: [], truncated: false,
+      };
+    }
   }
   if (input.testsAndChecks !== undefined && input.testsAndChecks !== null) {
+    const body = JSON.stringify(input.testsAndChecks, null, 2);
+    const boundedTests = boundText(body, input.maxTestsBytes ?? FINAL_REVIEW_LIMITS.testsBytes);
     extraBlocks.push({
       id: 'tests-and-checks',
-      title: 'Tests and checks',
-      body: JSON.stringify(input.testsAndChecks, null, 2),
+      title: 'Test summary and verify results (counts and exits)',
+      body: boundedTests.text,
+    });
+  }
+  if (input.criteriaChecklist !== undefined && input.criteriaChecklist !== null) {
+    extraBlocks.push({
+      id: 'criteria-checklist',
+      title: 'Criteria checklist',
+      body: boundText(String(input.criteriaChecklist), input.maxChecklistBytes ?? FINAL_REVIEW_LIMITS.testsBytes).text,
+    });
+  }
+  if (input.guardResults !== undefined && input.guardResults !== null) {
+    const body = JSON.stringify(input.guardResults, null, 2);
+    extraBlocks.push({
+      id: 'guard-results',
+      title: 'Deterministic guard results',
+      body: boundText(body, input.maxGuardBytes ?? FINAL_REVIEW_LIMITS.testsBytes).text,
     });
   }
   extraBlocks.push(
     { id: 'spec-index', title: 'Spec artifact index', body: renderSpecIndex(index) },
-    { id: 'context-access', title: 'On-demand read-only context', body: renderContextAccess(slug, input.task?.number ?? null) },
+    {
+      id: 'context-access',
+      title: 'Final review boundary (no repository exploration)',
+      body: [
+        'Judge only the evidence in this packet. Do not call filesystem, shell, search, network or browser tools,',
+        'and do not explore the repository; the changed file contents, cumulative diff, test summary, criteria',
+        'checklist and deterministic guards are included here. Return the independent verdict JSON.',
+      ].join('\n'),
+    },
   );
   const packet = buildContextPacket({
     role: 'final-reviewer',
@@ -1180,14 +1927,32 @@ export function selectContextForRole(options = {}) {
     .filter((block) => briefIds.has(block.id))
     .reduce((sum, block) => sum + block.bytes, 0);
   const indexBlock = packet.blocks.find((block) => block.id === 'spec-index');
+  const guideBlocks = packet.prompt.split('<<<UNTRUSTED_DATA spec-guide>>>').length - 1;
   return {
     ...packet,
     index,
-    selected: { role: 'final-reviewer', guideFiles: Object.keys(guide).length },
+    selected: {
+      role: 'final-reviewer',
+      guideFiles: Object.keys(guide).length,
+      guideBlocks,
+      diffBytes: diffResult === null ? 0 : bytesOf(diffResult.text),
+      changedFiles: contentResult === null ? [] : contentResult.included,
+      coveredByDiff: coveredByDiff.slice().sort(),
+      omitted: {
+        diff: diffResult === null ? [] : diffResult.omitted,
+        files: contentResult === null ? [] : contentResult.omitted,
+      },
+      truncated: (diffResult !== null && diffResult.truncated === true)
+        || (contentResult !== null && contentResult.truncated === true),
+    },
     sizes: {
       ...packet.sizes,
       briefBytes,
       indexBytes: indexBlock === undefined ? 0 : indexBlock.bytes,
+      guideBlocks,
+      diffBytes: diffResult === null ? 0 : bytesOf(diffResult.text),
+      changedFileBytes: contentResult === null ? 0 : bytesOf(contentResult.text),
+      reviewPacketBytes: packet.sizes.promptBytes,
     },
   };
 }

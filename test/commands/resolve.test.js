@@ -277,3 +277,36 @@ test('a feature request with no intent word prints new and an object slug', () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The Russian bugfix request recorded by the owner: a defect request in free Russian form resolves
+// to `fix`, never to `new` or the heavy route, and `--slug` overrides the derived subject.
+test('a Russian bugfix request resolves to fix, accepts --slug, and whole-token negatives stay new', () => {
+  const dir = project();
+  try {
+    const real = resolve(dir, ['нам нужно ставить спеку на багфикс описание бага']);
+    assert.equal(real.status, 0);
+    assert.equal(real.stderr, '');
+    assert.equal(
+      real.stdout,
+      'fix описание\nno stored phrase matched; the keyword "багфикс" picked fix\n',
+    );
+
+    const slugged = resolve(dir, ['нам нужно ставить спеку на багфикс описание бага', '--slug', 'bug-description']);
+    assert.equal(slugged.status, 0);
+    assert.equal(
+      slugged.stdout,
+      'fix bug-description\nno stored phrase matched; the keyword "багфикс" picked fix\n',
+    );
+
+    const stored = resolve(dir, ['почини баг']);
+    assert.equal(stored.stdout, 'fix почини-баг, light lane\n');
+
+    const feature = resolve(dir, ['add a dashboard for reports']);
+    assert.equal(feature.stdout, 'new dashboard-reports\nno stored phrase matched; the keyword "add" picked new\n');
+
+    const negative = resolve(dir, ['ошибочный']);
+    assert.equal(negative.stdout, 'new ошибочный\nno stored phrase matched; no defect word, so new\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

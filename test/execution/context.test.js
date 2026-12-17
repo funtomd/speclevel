@@ -21,6 +21,7 @@ import {
   readSpecGuide,
   resolveContextQuery,
   selectContextForRole,
+  selectWorkerSessionContext,
   specGuideBlock,
 } from '../../src/execution/context.js';
 import { parseTasks } from '../../src/markers.js';
@@ -336,15 +337,25 @@ test('buildTaskBrief builds the minimal brief without unrelated spec text', () =
     writeSet: ['src/widget.js'],
     verify: 'node --test test/widget.test.js',
     forbiddenPaths: ['specs/demo/', '.speclevel/', '.git/'],
+    baselineTestFiles: ['test/widget.test.js'],
     attempt: 1,
     base: 'a'.repeat(40),
     feedback: 'previous finding',
   });
   assert.deepEqual(brief.blocks.map((block) => block.id), [
-    'task-block', 'requirements', 'contracts', 'architecture', 'grill-review',
+    'implementation-role', 'task-block', 'implementation-slice', 'requirements', 'contracts', 'architecture', 'grill-review',
     'write-set-and-verify', 'planned-edit-graph', 'spec-index', 'context-access', 'previous-findings',
   ]);
   const bodies = Object.fromEntries(brief.blocks.map((block) => [block.id, block.body]));
+  assert.match(bodies['implementation-role'], /You are the implementation worker\. Implement only task 1\./);
+  assert.match(bodies['implementation-role'], /Do not write or edit spec artifacts \(intent\/brief, architecture, contracts, tasks, grill, review\)\./);
+  assert.match(bodies['implementation-role'], /Treat baseline tests as immutable: do not modify existing baseline test lines; add new tests in a new file or append at the end\./);
+  assert.match(bodies['implementation-role'], /Run the verify command, commit, return the result JSON; never call done\./);
+  assert.match(bodies['implementation-role'], /Baseline test files: test\/widget\.test\.js/);
+  assert.match(bodies['implementation-slice'], /Target files: src\/widget\.js/);
+  assert.match(bodies['implementation-slice'], /Exact contracts \/ signatures to match:/);
+  assert.match(bodies['implementation-slice'], /Returns a widget\./);
+  assert.match(bodies['implementation-slice'], /Generated\/ignored dirs \(do not edit\): .*\.angular/);
   assert.match(bodies['task-block'], /- \[ \] 1\. Build widget\n {2}- Files: `src\/widget\.js`/);
   assert.match(bodies.requirements, /Build the widget\./);
   assert.match(bodies.requirements, /Referenced refs: 1/);
@@ -357,6 +368,9 @@ test('buildTaskBrief builds the minimal brief without unrelated spec text', () =
   assert.match(bodies['write-set-and-verify'], /Declared write set: src\/widget\.js/);
   assert.match(bodies['write-set-and-verify'], /Verify command: node --test test\/widget\.test\.js/);
   assert.match(bodies['write-set-and-verify'], /Forbidden paths: specs\/demo\/, \.speclevel\/, \.git\//);
+  assert.match(bodies['write-set-and-verify'], /Test-line rule: do not edit existing baseline test lines/);
+  assert.match(bodies['write-set-and-verify'], /add new tests in a new test file or append at the end of an existing test file inside the declared write set/);
+  assert.match(bodies['write-set-and-verify'], /baseline-test-lines-preserved/);
   assert.match(bodies['planned-edit-graph'], /"sharedFiles": \[\]/);
   assert.match(bodies['spec-index'], /- intent\.md \(\d+ bytes\) — headings: Intent; 1\. Builder; 2\. Unrelated/);
   assert.match(bodies['context-access'], /speclevel exec context demo --task 1/);
@@ -369,6 +383,22 @@ test('buildTaskBrief builds the minimal brief without unrelated spec text', () =
   assert.ok(brief.sizes.indexBytes > 0);
   assert.ok(brief.estimatedTokens > 0);
   assert.equal(brief.selected.contracts.includes('contracts/widget.md'), true);
+});
+
+test('buildTaskBrief names existing test files in the declared write set for the test-line rule', () => {
+  const { item, tasksText } = minimalTask('/does/not/exist');
+  const brief = buildTaskBrief({
+    guide: MINIMAL_FILES,
+    slug: 'demo',
+    task: { ...item, number: '1' },
+    tasksText,
+    refs: item.refs,
+    writeSet: ['src/widget.js', 'test/widget.test.js'],
+    verify: 'node --test test/widget.test.js',
+  });
+  const body = brief.blocks.find((block) => block.id === 'write-set-and-verify').body;
+  assert.match(body, /Existing test files in the declared write set .*test\/widget\.test\.js/);
+  assert.match(body, /never edit existing lines/);
 });
 
 test('buildTaskBrief includes only referenced acceptance criteria and requires a real test per criterion', () => {
@@ -416,7 +446,10 @@ test('buildTaskBrief includes only referenced acceptance criteria and requires a
   assert.match(bodies.requirements, /Requirement 1: First behaviour/);
   assert.match(bodies.requirements, /CRITERION-ONE/);
   assert.match(bodies.requirements, /CRITERION-TWO/);
-  assert.match(bodies.requirements, /real test that exercises it/);
+  assert.match(bodies.requirements, /real behavioural test that asserts the outcome/);
+  assert.match(bodies.requirements, /including edge, precedence, atomicity, ordering and UI-flow rows/);
+  assert.match(bodies.requirements, /negative cases and state-after-failure assertions/);
+  assert.match(bodies.requirements, /not tautologies, snapshots or internal-only assertions/);
   assert.match(bodies.requirements, /not proof/);
   assert.equal(bodies.requirements.includes('CRITERION-THREE'), false);
   assert.equal(bodies.requirements.includes('OTHER-REQUIREMENT'), false);
@@ -430,6 +463,57 @@ test('buildTaskBrief includes only referenced acceptance criteria and requires a
   assert.equal(bare.sections.length, 1);
   assert.match(bare.sections[0].text, /OTHER-REQUIREMENT/);
   assert.equal(bare.sections.some((entry) => entry.text.includes('CRITERION-ONE')), false);
+});
+
+test('referenced requirements include edge-matrix rows only for referenced requirements', () => {
+  const intent = [
+    '# Intent',
+    '',
+    '### Requirement 1: Toggle a row',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN toggled THEN print the row (check: cmd: npm test).',
+    '',
+    '#### Edge Matrix',
+    '',
+    '| operation | empty | exhausted | position | repeat | interleave | failure |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+    '| toggle(id) | n/a | n/a | toggles the middle row (check: checks/toggle.txt > middle) | toggling twice restores (check: checks/toggle.txt > twice) | n/a | refused id leaves row unchanged (observable: row state) |',
+    '',
+    '### Requirement 2: Other',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN other runs THEN THE SYSTEM SHALL do other.',
+    '',
+  ].join('\n');
+  const tasksText = [
+    '# Tasks',
+    '',
+    '- [ ] 1. Toggle',
+    '  - Files: `src/a.js`',
+    '  - _Requirements: 1.1_',
+    '  - _Verify: `node --test test/a.test.js`',
+    '',
+  ].join('\n');
+  const guide = { 'intent.md': intent, 'tasks.md': tasksText };
+  const item = parseTasks(tasksText).items.get('1');
+  const brief = buildTaskBrief({
+    guide,
+    slug: 'demo',
+    task: { ...item, number: '1' },
+    tasksText,
+    refs: item.refs,
+    writeSet: ['src/a.js'],
+    verify: 'node --test test/a.test.js',
+  });
+  const requirements = brief.blocks.find((block) => block.id === 'requirements').body;
+  assert.match(requirements, /toggles the middle row/);
+  assert.match(requirements, /toggling twice restores/);
+  assert.match(requirements, /refused id leaves row unchanged/);
+  assert.equal(requirements.includes('OTHER'), false);
+  assert.equal(requirements.includes('WHEN other runs'), false);
 });
 
 test('buildReviewScopeBrief and buildStageBrief carry only their scope plus index and context access', () => {
@@ -538,6 +622,90 @@ test('selectContextForRole: worker, focused-reviewer and author omit the full sp
   }
   assert.equal(final.guideFileCount, Object.keys(guide).length);
   assert.ok(final.prompt.startsWith('# SYSTEM PROMPT (trusted)\n\nSYSTEM-FINAL'));
+});
+
+test('worker context packet: explicit implementation role, baseline list, dedup, approved artifacts and compact slice', () => {
+  const tasksText = [
+    '## Tasks', '',
+    '- [ ] 1. Build big module',
+    '  - Files: `src/big.js`',
+    '  - _Verify: `node --test test/big.test.js`',
+    '',
+  ].join('\n');
+  const hugeContract = [
+    '# Big contract', '',
+    '## bigApi', '',
+    'export function bigApi(input) { return input; }', '',
+    `HUGE-CONTRACT-BODY ${'z'.repeat(4000)}`, '',
+  ].join('\n');
+  const guide = {
+    'intent.md': '# Intent\n\nRequirement 1.\n\nINIT-ONCE-TEXT\n',
+    'architecture.md': '# Architecture\n\n- src/big.js is consumed by the app shell.\n',
+    'contracts/big.md': hugeContract,
+    'grill.md': '# Grill\n\nGRILL-UNIQUE-NOTE\n',
+    'review.md': [
+      '# Review', '',
+      '## Round 1 — 2026-12-15 — rev-a', '',
+      '**Verdict: CHANGES REQUESTED** · 1 blockers', '',
+      'FAILED-ROUND-TEXT', '',
+      '## Round 2 — 2026-12-16 — rev-b', '',
+      '**Verdict: APPROVED** · 0 blockers', '',
+      'APPROVED-ROUND-TEXT', '',
+    ].join('\n'),
+    'draft.md': '# Draft\n\nAUTHORING-DRAFT-TEXT\n',
+    'implementation-review.md': '# Implementation review\n\nIMPL-REVIEW-TEXT\n',
+    'tasks.md': tasksText,
+  };
+  const packet = selectWorkerSessionContext({
+    mode: 'init',
+    slug: 'demo',
+    guide,
+    task: { number: '1', title: 'Build big module', refs: ['1.1'] },
+    tasksText,
+    refs: ['1.1'],
+    writeSet: ['src/big.js'],
+    verify: 'node --test test/big.test.js',
+    forbiddenPaths: ['specs/demo/', '.speclevel/', '.git/'],
+    baselineTestFiles: ['test/big.test.js', 'test/unrelated.test.js'],
+    systemPrompt: 'SYSTEM-WORKER',
+    graph: {
+      version: 1,
+      tasks: { 1: { title: 'Build big module', writeSet: ['src/big.js'], deps: [], verify: 'node --test test/big.test.js' } },
+      provenance: { source: 'spec+codegraph+scan', index: { present: true, kind: 'codegraph', indexCommit: 'abc1234', fresh: true } },
+    },
+    attempt: 1,
+  });
+  const prompt = packet.prompt;
+  assert.match(prompt, /## Implementation role/);
+  assert.match(prompt, /You are the implementation worker\. Implement only task 1\./);
+  assert.match(prompt, /Do not write or edit spec artifacts \(intent\/brief, architecture, contracts, tasks, grill, review\)\./);
+  assert.match(prompt, /Edit only files in the declared write set \(plus the task's declared test files\)\./);
+  assert.match(prompt, /Treat baseline tests as immutable: do not modify existing baseline test lines; add new tests in a new file or append at the end\./);
+  assert.match(prompt, /Run the verify command, commit, return the result JSON; never call done\./);
+  assert.match(prompt, /Baseline test files: test\/big\.test\.js, test\/unrelated\.test\.js/);
+  assert.match(prompt, /Referenced criteria: 1\.1/);
+  assert.match(prompt, /Map each referenced criterion to at least one real behavioural test asserting the outcome/);
+  assert.match(prompt, /criteria needs one entry per referenced criterion id with its test name\(s\)\/check\(s\)/);
+  assert.match(prompt, /criteria \[\{id, tests, checks\}\]/);
+  // Full approved guide exactly once; no duplicate bundle/grill/last-round blocks.
+  assert.equal(prompt.split('<<<UNTRUSTED_DATA spec-guide>>>').length - 1, 1);
+  assert.equal(prompt.split('GRILL-UNIQUE-NOTE').length - 1, 1);
+  assert.equal(prompt.split('APPROVED-ROUND-TEXT').length - 1, 1);
+  for (const marker of ['## Task bundle', '## Grill decisions', '## Last approved round']) {
+    assert.equal(prompt.includes(marker), false, `duplicate ${marker} must be omitted when the guide carries it`);
+  }
+  assert.equal(prompt.includes('FAILED-ROUND-TEXT'), false, 'failed review rounds stay out of the worker packet');
+  assert.equal(prompt.includes('AUTHORING-DRAFT-TEXT'), false, 'authoring drafts stay out of the worker packet');
+  assert.equal(prompt.includes('IMPL-REVIEW-TEXT'), false, 'process review artifact stays out of the worker packet');
+  // Compact implementation slice: contracts/callers/signatures, not the whole large file body.
+  assert.match(prompt, /<<<UNTRUSTED_DATA implementation-slice>>>/);
+  assert.match(prompt, /Target files: src\/big\.js/);
+  assert.match(prompt, /export function bigApi\(input\)/);
+  assert.match(prompt, /architecture\.md:3: - src\/big\.js is consumed by the app shell\./);
+  assert.match(prompt, /Relevant test files: test\/big\.test\.js/);
+  assert.match(prompt, /Generated\/ignored dirs \(do not edit\): .*\.angular/);
+  assert.match(prompt, /index kind=codegraph fresh=true commit=abc1234/);
+  assert.equal(prompt.includes('HUGE-CONTRACT-BODY'), false, 'large contract bodies are sliced, not dumped');
 });
 
 test('resolveContextQuery: index, file whitelist, section lookup, task and stage queries', () => {

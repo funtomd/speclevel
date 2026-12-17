@@ -17,7 +17,7 @@ flowchart LR
   G -->|"heavy: grill.md has a critical finding"| RG["R_GRILL: answer the log or add a question"]
   G -->|"green, heavy lane"| GR["grilled"]
   G -->|"green, light lane (no grill.md)"| GR
-  GR --> AP{"review --scope or status ... approved"}
+  GR --> AP{"review --scope, record, finalize or status approved"}
   AP -->|"no attestor"| RA["R_NO_ATTESTATION"]
   AP -->|"status is not grilled"| RN1["R_NOT_GRILLED"]
   AP -->|"no round in review.md"| RN2["R_NOT_REVIEWED"]
@@ -38,7 +38,7 @@ Each lock reads a file the flow already writes, never a model:
 | Lock | Reads | Refuses with |
 | --- | --- | --- |
 | `grilled` | `grill.md` through the grill checker (heavy lane; the light lane has no `grill.md`) | `R_GRILL` (`GRILL_MISSING`, `GRILL_TOO_FEW`, `GRILL_UNANSWERED`) |
-| `approved` | the attestor (`--agreed-by`, or the git identity), the current status, `review.md` round headings, frontmatter `verdict` and `blockers` | `R_NO_ATTESTATION`, `R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS` |
+| `approved` | the attestor (`--agreed-by`, or the git identity), the current status, `review.md` round headings, frontmatter `verdict` and `blockers`; `finalize` also runs the full `check --all` with proof parity | `R_NO_ATTESTATION`, `R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS`; `finalize` `E_FINALIZE_CHECK` |
 | `start` | the stage walk of the specification, then the in-process `check` (the same pass `archive` runs) | `E_STAGES_INCOMPLETE`, `R_CHECK` |
 | `close` | the closing round's `verdict` field or its bold `**Verdict: ...**` line | `E_CLOSE_VERDICT` |
 
@@ -51,9 +51,9 @@ changed lines, and its approval and start are judged exactly as the heavy lane's
 
 | Move | Command | Refused by the command itself |
 | --- | --- | --- |
-| create | `new spec --kind heavy\|light` | a directory already holding an artifact (`E_SPEC_EXISTS`) without `--force`; a bad slug (`E_BAD_NAME`) |
+| create | `new spec --kind heavy\|light\|bug` | a directory already holding an artifact (`E_SPEC_EXISTS`) without `--force`; a bad slug (`E_BAD_NAME`) |
 | `draft` → `grilled` | `review spec`, or `status spec grilled` | a heavy grill log with a critical finding (`R_GRILL`); a backward move (`E_TRANSITION`) |
-| → `approved` | `review spec --scope --agreed-by X`, `record spec --scope --agreed-by X`, or the manual `status spec approved --agreed-by X` | wrong state, no round, wrong verdict, open blockers, no attestor (`R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS`, `R_NO_ATTESTATION`) |
+| → `approved` | `review spec --scope --agreed-by X`, `record spec --scope --agreed-by X`, `finalize spec --agreed-by X --reviewer NAME --notes TEXT`, or the manual `status spec approved --agreed-by X` | wrong state, no round, wrong verdict, open blockers, no attestor (`R_NOT_GRILLED`, `R_NOT_REVIEWED`, `R_BLOCKERS`, `R_NO_ATTESTATION`); `finalize` also refuses a red tree or a closing-critical proof finding (`E_FINALIZE_CHECK`) |
 | → `in-progress` | `start spec --branch B` | no plan (`E_NO_PLAN`); status neither `approved` nor `in-progress` (`R_APPROVED`); a critical check finding (`R_CHECK`); no branch (`E_NO_BRANCH`); a different branch on a repeat (`E_TRANSITION`) |
 | → `done` | `close spec` | open task, missing evidence, critical check, a closing verdict that is not `APPROVED` (`E_CLOSE_OPEN_TASKS`, `E_CLOSE_NO_EVIDENCE`, `E_CLOSE_CHECK`, `E_CLOSE_VERDICT`); unresolved proof references are critical here regardless of `evidence: optional`; `close` writes the closing round itself when none exists |
 | → `shipped` | `ship spec --commit SHA` or `--branch REF` | status not `done` (`E_TRANSITION`); a sha that does not resolve (`E_GIT`, `E_BAD_COMMIT`); an unsettled amendment (`E_AMEND_OPEN`) |
@@ -63,7 +63,8 @@ changed lines, and its approval and start are judged exactly as the heavy lane's
 | task `[ ]` → `[~]` | `claim spec TASK --owner ID` | a manual task (`E_TASK_MANUAL`); an already-done task (`E_TASK_STATE`); a foreign claim (`E_TASK_CLAIMED`); a dirty task line (`E_DIRTY`); a status earlier than `in-progress` (`E_NOT_STARTED`); in the light lane, a bug brief with no failing command in its `## Diagnosis` block (`E_DIAGNOSIS_MISSING`) |
 | task `[~]` → `[x]` | `done spec TASK --owner ID` | not claimed (`E_TASK_STATE`); a foreign claim (`E_TASK_FOREIGN`); an open amendment or deviation naming the task (`E_AMEND_OPEN`, `E_DEVIATION_OPEN`) |
 | task `[~]` → `[ ]` | `release spec TASK --owner ID` | a done task (`E_TASK_STATE`); a foreign claim (`E_TASK_FOREIGN`) |
-| merge | `check --gate --base REF` | a touched specification not `approved`/`shipped` (`GATE_NOT_APPROVED`); non-zero `blockers` (`GATE_OPEN_BLOCKERS`); a light declaration the diff raises (`KIND_UNDERSTATED`); a recorded scope narrower than the artifacts require (`RECORD_SCOPE_NARROW`); unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown criterion id, a cycle, a missing file or a missing fragment, including a bare or comma-separated criterion id in a criterion or cell where any id's chain fails — and the direct criterion file, fragment and unnamed codes are critical at the gate regardless of `evidence: optional`; a resolvable bare or comma-separated criterion id follows each criterion's own proof) |
+| merge | `check --gate --base REF` | a touched specification not `approved`/`shipped` (`GATE_NOT_APPROVED`); non-zero `blockers` (`GATE_OPEN_BLOCKERS`); a light declaration the diff raises (`KIND_UNDERSTATED`); a recorded scope narrower than the artifacts require (`RECORD_SCOPE_NARROW`); unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown criterion id, a cycle, a missing file or a missing fragment, including a bare or comma-separated criterion id in a criterion or cell where any id's chain fails — and the direct criterion file, fragment and unnamed codes are critical at the gate regardless of `evidence: optional`; a resolvable bare or comma-separated criterion id follows each criterion's own proof). The same four closing-critical proof codes block `finalize` and are critical at `close`: proof parity holds across check, finalize, close and the gate |
+| task run guards (exec and flow) | `exec start` / `flow` | deterministic guards in the receipt: declared write set (`write-set-subset`), a commit that advances the claim base, declared outputs present, spec directory untouched, verify green on base and after the task, test-integrity baseline unchanged, worker criteria mapping covers every referenced criterion, a fresh read-only reviewer distinct from the worker, and one final review; see [../execution.md](../execution.md) and [11-flow.md](11-flow.md) |
 
 There is no command that moves a specification backwards. A correction after approval is an edit plus
 a new round, an amendment, or a scope change; the ladder itself is one-way (`E_TRANSITION`).
@@ -174,11 +175,14 @@ the end-to-end suite.
 
 ## 8.7 Closure findings and the Fact Register opt-in
 
-A new heavy specification carries a `## Fact Register` table in `intent.md` whose rows name one of
-four source shapes: `path:line`, `cmd: <command>`, `grill: Q<n>` or `unknown: <reason>`. The closure
-checks are opt-in: a specification whose `intent.md` has no `## Fact Register` heading receives no
-closure finding, an older specification without the section stays silent, and the review skill and
-its verdict grammar are unchanged. When the heading is present the mechanical closure check reports
+A high-risk or contract-heavy heavy specification may carry an opt-in `## Fact Register` table in
+`intent.md`; it is off by default for ordinary features and light briefs. When kept, every row
+anchors its fact by file and symbol or token rather than by line number: `path#<symbol>`,
+`cmd: <command>`, `grill: Q<n>` or `unknown: <reason>` (a legacy `path:line` source still resolves).
+The closure checks are opt-in: a specification whose `intent.md` has no `## Fact Register` heading
+receives no closure finding, an older specification without the section stays silent, and the review
+skill and its verdict grammar are unchanged. When the heading is present the mechanical closure
+check reports
 six findings: `FACT_CITATION_UNRESOLVED` at critical, `CLOSED_SET_BINDING_MISMATCH` at critical,
 `CLOSED_SET_UNCHECKED` at warn, `STALE_CRITERION_REFERENCE` at critical, `CONTRACT_SYMBOL_UNOWNED`
 at critical and `NOOP_SIDE_EFFECT_CONFLICT` at critical. The second-round closure check adds six
@@ -188,3 +192,27 @@ more findings, each at critical and opt-in through the same `## Fact Register` h
 scope rule is: `close` judges the named specification's checked-entry critical findings plus global
 findings whose `file` equals or sits under the specification directory; unrelated project-level
 global findings are ignored. A review blocker is authoring defect of the closure audit, recorded with its finding class in the next measurement; see [authoring-closure-bench.md](../authoring-closure-bench.md).
+
+## 8.8 The execution modes and their guards
+
+The manual agent path, `run`, `exec` and `flow` share one close gate and one set of verbs; they
+differ only in who drives the task loop:
+
+- **Manual agent path**: the skills call `plan`, `claim --next`, `context`, `done` and `release`;
+  the pre-work locks above and the `close` checks are the only enforcement.
+- **`speclevel run`**: sequential adapter dispatch over `.speclevel/orchestration.json`; `claim`
+  and `done` still own markers and commits, the write set is checked against the task's declared
+  paths (`E_SCOPE_VIOLATION`), and `concurrency` is fixed at 1.
+- **`speclevel exec`**: a bounded scope (`spec`, `wave:<n>`, `task:<n>`), deterministic guards for
+  claim base, write set, outputs, spec directory, base and after verify, a baseline
+  test-integrity comparison, worker criteria mapping, a focused reviewer for risky tasks and one
+  fresh final review. Every task starts a fresh specialised implementer session with the full
+  approved specification guide and the task's implementation slice; no authoring session is handed
+  to a worker. `APPROVED` closes the specification to `done`.
+- **`speclevel flow`**: scripted author, reviewer and worker roles; every state transition in
+  `.speclevel/runs/<runId>.jsonl` is preceded by a passing `guard` receipt (the closed guard step
+  list is in [11-flow.md](11-flow.md)), a fresh reviewer per round and a fresh worker per task,
+  and the run ends at `close` and never calls `ship`.
+
+All four end at the same `close`: five checks, proof parity, `done`. The manual path is unchanged
+by the autonomous modes.

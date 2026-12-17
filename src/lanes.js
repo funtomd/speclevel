@@ -7,6 +7,8 @@
 
 import { readFileSync } from 'node:fs';
 
+import { parseTasks } from './markers.js';
+
 const TABLE_URL = new URL('./lane/triggers.json', import.meta.url);
 
 let cached;
@@ -35,14 +37,38 @@ function uniqueSorted(values) {
   return [...new Set(values)].sort();
 }
 
+// The paths a plan declares it writes: every task's `Files:`, `Outputs:` and `Modifies:`, normalised
+// and deduplicated. Reading them from tasks.md lets the breadth trigger fire while the specification
+// is still being authored (and at `start`), instead of only after evidence records exist at close.
+export function planPathsOf(tasksText) {
+  if (typeof tasksText !== 'string' || tasksText.trim() === '') {
+    return null;
+  }
+  const tasks = parseTasks(tasksText);
+  const paths = new Set();
+  for (const task of tasks.items.values()) {
+    for (const list of [task.files, task.outputs, task.modifies]) {
+      for (const raw of Array.isArray(list) ? list : []) {
+        const path = normalisePath(raw);
+        if (path !== '') {
+          paths.add(path);
+        }
+      }
+    }
+  }
+  return [...paths].sort();
+}
+
 // The facts, built from whatever sources were supplied. A source that was not
 // supplied is null, never [] or 0: an unmeasured fact must never read as an
-// empty one. A path supplied by both evidence and the diff is attributed to the
-// diff, because the gated diff is the later and stronger measurement.
+// empty one. Precedence when one path is measured by several sources: the diff
+// (the gated change) over evidence (the task record) over plan (the declared
+// write set), later and stronger measurements winning.
 export function laneFacts(input = {}) {
   const supplied = isObject(input) ? input : {};
   const hasEvidence = isObject(supplied.evidence);
   const hasDiff = isObject(supplied.diff);
+  const hasPlan = isObject(supplied.plan);
 
   const contracts = typeof supplied.contracts === 'number' ? supplied.contracts : null;
   const words = Array.isArray(supplied.words)
@@ -50,6 +76,11 @@ export function laneFacts(input = {}) {
     : null;
 
   const pathSources = {};
+  if (hasPlan) {
+    for (const raw of asArray(supplied.plan.paths)) {
+      pathSources[normalisePath(raw)] = 'plan';
+    }
+  }
   if (hasEvidence) {
     for (const raw of asArray(supplied.evidence.paths)) {
       pathSources[normalisePath(raw)] = 'evidence';
@@ -61,7 +92,7 @@ export function laneFacts(input = {}) {
     }
   }
 
-  const paths = hasEvidence || hasDiff ? Object.keys(pathSources).sort() : null;
+  const paths = hasEvidence || hasDiff || hasPlan ? Object.keys(pathSources).sort() : null;
 
   const deletions = hasDiff
     ? uniqueSorted(asArray(supplied.diff.deletions).map(normalisePath))
@@ -73,6 +104,7 @@ export function laneFacts(input = {}) {
 
   const measured = [];
   if (contracts !== null || words !== null) measured.push('spec');
+  if (hasPlan) measured.push('plan');
   if (hasEvidence) measured.push('evidence');
   if (hasDiff) measured.push('diff');
 
@@ -240,16 +272,21 @@ function contractTrigger(row, facts) {
   };
 }
 
-// The source that measured most of the paths; a tie goes to the diff.
+// The source that measured most of the paths; ties go to the later measurement
+// (diff over evidence over plan).
 function dominantSource(facts) {
   const map = isObject(facts.sources) && isObject(facts.sources.paths) ? facts.sources.paths : {};
-  let evidence = 0;
-  let diff = 0;
+  const counts = { plan: 0, evidence: 0, diff: 0 };
   for (const path of facts.paths) {
-    if (map[path] === 'evidence') evidence += 1;
-    else if (map[path] === 'diff') diff += 1;
+    const source = map[path];
+    if (Object.hasOwn(counts, source)) {
+      counts[source] += 1;
+    }
   }
-  return evidence > diff ? 'evidence' : 'diff';
+  if (counts.diff >= counts.evidence && counts.diff >= counts.plan) {
+    return 'diff';
+  }
+  return counts.evidence >= counts.plan ? 'evidence' : 'plan';
 }
 
 function breadthTrigger(row, facts, breadthLimit) {

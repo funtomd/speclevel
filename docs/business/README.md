@@ -13,54 +13,62 @@ Each file names the sources it was drawn from.
 ```mermaid
 flowchart TD
   U["Person: a wish, a ticket or a defect"] --> R{"Typed verb or free text?"}
-  R -->|"typed"| V["Run that verb"]
-  R -->|"free text"| RS["speclevel resolve"]
-  RS --> Q{"One row matches?"}
-  Q -->|"no"| ASK["Print the verb list and one question"]
-  ASK --> U
-  Q -->|"yes"| CONF["Print the resolved line, ask ok?"]
-  CONF -->|"ok"| V
+  R -->|"typed command or slash verb command"| V["Run that verb; asks nothing"]
+  R -->|"free text in any language"| DT["Agent applies the general decision table: defect, bugfix or repair -> fix; bounded change inside an existing contract -> task; new behaviour, contract or wide change -> spec; state, review, continue, close or check -> their verb"]
+  DT --> SLUG["Derive a slug from the subject; conflicting signals decided by create vs repair; genuinely ambiguous asks one bounded question"]
+  SLUG --> CONF["Print: verb slug - ok? (or name another verb); create nothing yet"]
+  CONF --> ANS{"Person's one answer"}
+  ANS -->|"ok or corrected slug"| V
+  ANS -->|"another verb"| DT
+  RS["speclevel resolve - deterministic helper reading the phrase table and keywords; writes nothing"] -.->|"optional explanation"| CONF
   V --> LANE["Lane: light or heavy"]
   LANE --> GRILL["Grill round: at most four questions (a light round may record Questions: none)"]
-  GRILL --> AUTH["Author the artifacts block by block"]
-  AUTH --> CHK["speclevel check"]
+  GRILL --> AUTH["Author every block from one block file"]
+  AUTH --> CHK["One whole-specification check: check specs/slug --all"]
   CHK --> CRI{"Critical findings?"}
-  CRI -->|"yes"| AUTH
-  CRI -->|"no"| REV["review spec: moves draft to grilled (heavy grill lock); the reviewing agent writes the round"]
+  CRI -->|"yes"| FIX["One fix turn in the block that owns the finding"]
+  FIX --> CHK
+  CRI -->|"no: ordinary warnings and info are advisory"| FIN["finalize: records the APPROVED text round, stage fields and approval in one call over a green tree"]
+  CRI -->|"only the three quality-critical warnings"| QFIX["ONE targeted fix pass on the owning cells; one more check; then finalize even if warnings remain"]
+  QFIX --> FIN
+  AUTH --> REV["Independent gate: review spec opens a draft to grilled; one read-only pass over the whole specification"]
   REV --> VER{"Verdict"}
   VER -->|"CHANGES REQUESTED"| AUTH
   VER -->|"APPROVED"| AGREE["Person: I agree with the specification"]
-  AGREE --> REC["review spec --scope --agreed-by ID (or record spec --scope): copies the round; grilled to approved"]
-  REC --> STG["Stage walk: heavy walks six stages (check --stage records agent, requirements --human --note); light has one requirements stage signed directly with stage --human; start refuses E_STAGES_INCOMPLETE"]
-  STG --> START["start spec --branch: status in-progress"]
+  AGREE --> REC["review spec --scope --agreed-by ID (or record): copies the round; grilled to approved"]
+  FIN --> STG["Stage walk: heavy walks six stages (check --stage records agent, requirements --human --note); light has one requirements stage signed directly; start refuses E_STAGES_INCOMPLETE"]
+  REC --> STG
+  STG --> BEGIN["Person: begin"]
+  BEGIN --> START["start spec --branch: status in-progress"]
   STG --> GO["go spec (alias implement): prints the line that loads speclevel-execute (needs approved + ready task)"]
-  START --> LOOP["Task loop: plan, claim (prints the bundle), work, verify, done"]
+  START --> LOOP["Task loop: plan, claim --next (prints the bundle), work, verify, done"]
   GO --> LOOP
   LOOP --> LOOP
-  LOOP -->|"no ready task"| CLOSE["close: status done"]
+  LOOP -->|"no ready task"| CR["review spec --close opens the optional closing round"]
+  CR --> CLOSE["close: five checks incl. proof parity; writes its closing round if absent; status done"]
   CLOSE --> SHIP["ship --commit: status shipped"]
   SHIP --> ARCH["archive: status archived"]
   LOOP -->|"change found"| CHANGE["deviation, amendment or scope change"]
   CHANGE --> LOOP
   CHANGE -->|"scope change"| SUP["Old spec superseded, new spec created"]
-  READ["list, show, status (no state), plan, next, lane, context, resolve, schema, stage with no arguments"] -.->|"read only, any time"| U
+  READ["list, show, status (no state), plan, next, lane, context, resolve, schema, exec status, exec context"] -.->|"read only, any time"| U
 ```
 
 ## The documents
 
 | File | The question it answers |
 | --- | --- |
-| [01-user-and-routing.md](01-user-and-routing.md) | How a person's request becomes one verb, and which acts stay the person's. |
+| [01-user-and-routing.md](01-user-and-routing.md) | How a person's request becomes one verb through the agent decision table and one confirmation line, what the deterministic `resolve` helper answers, and which acts stay the person's. |
 | [02-lanes.md](02-lanes.md) | Light or heavy: how the lane is chosen, measured, reviewed and refused. |
-| [03-authoring.md](03-authoring.md) | How a specification is written block by block, grilled, checked and approved. |
+| [03-authoring.md](03-authoring.md) | How a specification is written block by block, grilled, checked, finalized or reviewed, and approved: advisory warnings, the one targeted quality pass, the UI/DOM contract, helper reuse and proof parity. |
 | [04-lifecycle.md](04-lifecycle.md) | Every status, the verb that writes it, and what each move requires. |
-| [05-execution.md](05-execution.md) | How a task is planned, claimed, executed, verified and closed, with its evidence. |
+| [05-execution.md](05-execution.md) | How a task is planned, claimed, executed, verified and closed, with its evidence, and the helper-based tests in the implementation task. |
 | [06-delivery-and-changes.md](06-delivery-and-changes.md) | Closing, shipping, archiving, and the three routes a change may take. |
 | [07-reading-and-gates.md](07-reading-and-gates.md) | How to ask where the work stands, what `check` runs, and what gates a merge. |
-| [08-gates-and-enforcement.md](08-gates-and-enforcement.md) | Every pre-work lock, its code, what stays procedural, and the pattern two widely used spec-driven kits follow. |
+| [08-gates-and-enforcement.md](08-gates-and-enforcement.md) | Every pre-work lock, its code, what stays procedural, the execution-mode guards and the pattern two widely used spec-driven kits follow. |
 | [09-stage-walk.md](09-stage-walk.md) | How a specification is gated one stage at a time: each stage checked mechanically and recorded in order, a human gate at `requirements` (or every stage under walk), and the start gate. |
-| [10-orchestration.md](10-orchestration.md) | How `run` drives ready tasks through configured runner adapters: the config schema, the runner contract and env/result, preflight, events and safety rules. |
-| [11-flow.md](11-flow.md) | How `flow <slug>` runs or resumes the scripted cycle: its flags, configuration keys including `roles.author`, `resumeCommand` and the `flow` block, the human gate pause and auto reason, the live step line, the event log and its closed event set, the receipt checks, sessions and the boundary at `close`. |
+| [10-orchestration.md](10-orchestration.md) | How `run` drives ready tasks through configured runner adapters and how the three execution modes (manual path, `exec`, `flow`) fit beside it: fresh specialised implementer with the full guide, guards, criteria mapping, close boundary. |
+| [11-flow.md](11-flow.md) | How `flow <slug>` runs or resumes the scripted cycle: its flags, configuration keys including `roles.author`, `resumeCommand` and the `flow` block, the human gate pause and auto reason, the live step line, the event log and its closed event set, the receipt checks, sessions, the quality-warning pass, fresh implementer with the full guide and the boundary at `close`. |
 
 ## Conventions
 
@@ -76,4 +84,5 @@ flowchart TD
 batch. `go <spec>` (alias `implement`) is the dispatch door and requires the status `approved` and a
 ready task; it prints the one line that loads the executing skill and moves nothing. After `start`
 the status is `in-progress`, so the batch is claimed directly — `go` is the door for the approved
-state, not a step after `start`.
+state, not a step after `start`. The three execution modes are drawn in
+[10-orchestration.md](10-orchestration.md).

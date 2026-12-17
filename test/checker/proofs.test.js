@@ -145,14 +145,14 @@ test('a concrete cell check resolves against the named test file and fragment', 
   const missingFile = edgeIntent('toggles the middle row (check: test/missing.test.js > toggles the middle row)');
   const noFile = proofs(checkIntent({ text: missingFile, tree: TEST_TREE }));
   assert.equal(noFile.length, 1);
-  assert.equal(noFile[0].severity, 'warn');
+  assert.equal(noFile[0].severity, 'critical');
   assert.equal(noFile[0].line, lineOf(missingFile, '| toggle(id)'));
   assert.match(noFile[0].message, /does not exist/);
 
   const missingFragment = edgeIntent('toggles the middle row (check: test/toggle.test.js > a fragment nobody wrote)');
   const noFragment = proofs(checkIntent({ text: missingFragment, tree: TEST_TREE }));
   assert.equal(noFragment.length, 1);
-  assert.equal(noFragment[0].severity, 'warn');
+  assert.equal(noFragment[0].severity, 'critical');
   assert.match(noFragment[0].message, /does not contain/);
 });
 
@@ -203,7 +203,7 @@ test('a cell criterion id that is unknown, cyclic or unresolved fails with PROOF
   const edgeUnknown = edgeIntent('(check: 9.9)', THIRD);
   const unknownFindings = proofs(checkIntent({ text: edgeUnknown, tree: TEST_TREE }));
   assert.equal(unknownFindings.length, 1);
-  assert.equal(unknownFindings[0].severity, 'warn');
+  assert.equal(unknownFindings[0].severity, 'critical');
   assert.equal(unknownFindings[0].line, lineOf(edgeUnknown, '| toggle(id)'));
   assert.match(unknownFindings[0].message, /criterion 9\.9 .*does not exist/);
 
@@ -222,7 +222,7 @@ test('a cell criterion id that is unknown, cyclic or unresolved fails with PROOF
   const boundaryUnknown = boundaryIntent('(check: 9.9)', THIRD);
   const boundaryFindings = proofs(checkIntent({ text: boundaryUnknown, tree: TEST_TREE }));
   assert.equal(boundaryFindings.length, 1);
-  assert.equal(boundaryFindings[0].severity, 'warn');
+  assert.equal(boundaryFindings[0].severity, 'critical');
   assert.match(boundaryFindings[0].message, /criterion 9\.9 .*does not exist/);
 
   const boundaryCycle = boundaryIntent('(check: 3.1)', THIRD_CYCLE);
@@ -372,9 +372,9 @@ test('a criterion reference resolves recursively, with unknown ids and cycles re
   assert.ok(cycleFindings.every((finding) => /cycle/.test(finding.message)));
 });
 
-test('proof severity is warn in ordinary check and critical in close and gate', () => {
+test('proof severity is critical in ordinary check, close and gate', () => {
   const text = criteriaIntent('(check: 9.9)', '(observable: x)', '(observable: y)');
-  assert.deepEqual(proofs(checkIntent({ text, tree: TEST_TREE })).map((f) => f.severity), ['warn']);
+  assert.deepEqual(proofs(checkIntent({ text, tree: TEST_TREE })).map((f) => f.severity), ['critical']);
   assert.deepEqual(
     proofs(checkIntent({ text, tree: TEST_TREE, phase: 'close' })).map((f) => f.severity),
     ['critical'],
@@ -404,7 +404,7 @@ test('an open task deferring the proof path is silent until the task is done', (
   assert.match(judged[0].message, /does not exist/);
 });
 
-test('a direct criterion check warns while authoring and is critical in close and gate', () => {
+test('a direct criterion check is critical while authoring for file/fragment and warns for unnamed, and critical in close and gate', () => {
   const directIntent = (check) => [
     '---',
     'status: grilled',
@@ -432,16 +432,16 @@ test('a direct criterion check warns while authoring and is critical in close an
     'test/demo.test.js': "test('the answer', () => {});\n",
   });
   const cases = [
-    ['(check: test/missing.test.js > the answer)', 'INTENT_CHECK_FILE_MISSING'],
-    ['(check: test/demo.test.js > a missing title)', 'INTENT_CHECK_TEST_MISSING'],
-    ['(check: test/demo.test.js)', 'INTENT_CHECK_UNNAMED'],
+    ['(check: test/missing.test.js > the answer)', 'INTENT_CHECK_FILE_MISSING', 'critical'],
+    ['(check: test/demo.test.js > a missing title)', 'INTENT_CHECK_TEST_MISSING', 'critical'],
+    ['(check: test/demo.test.js)', 'INTENT_CHECK_UNNAMED', 'warn'],
   ];
-  for (const [check, code] of cases) {
+  for (const [check, code, authoringSeverity] of cases) {
     const text = directIntent(check);
     const ordinary = checkIntent({ text, tree, evidence: 'optional' })
       .filter((finding) => finding.code === code);
     assert.equal(ordinary.length, 1, `${code}: authoring finding`);
-    assert.equal(ordinary[0].severity, 'warn', `${code}: authoring stays a warning under optional`);
+    assert.equal(ordinary[0].severity, authoringSeverity, `${code}: authoring severity`);
 
     for (const phase of ['close', 'gate']) {
       const gated = checkIntent({ text, tree, evidence: 'optional', phase })
@@ -808,4 +808,29 @@ test('close refuses an unresolvable proof reference and unresolved direct criter
     CLOSE_INTENT.replace('(check: 9.9)', '(check: test/demo.test.js)'),
     'INTENT_CHECK_UNNAMED',
   );
+});
+
+test('parseCheckTarget trims and strips wrappers around the whole value and the file token', () => {
+  assert.deepEqual(parseCheckTarget('test/a.test.js > a finding'), { file: 'test/a.test.js', test: 'a finding' });
+  assert.deepEqual(parseCheckTarget('`test/a.test.js` > a finding'), { file: 'test/a.test.js', test: 'a finding' });
+  assert.deepEqual(parseCheckTarget('`test/a.test.js > a finding`'), { file: 'test/a.test.js', test: 'a finding' });
+  assert.deepEqual(parseCheckTarget('  `test/a.test.js > a finding`  '), { file: 'test/a.test.js', test: 'a finding' });
+  assert.deepEqual(parseCheckTarget("'test/a.test.js' > 'a finding'"), { file: 'test/a.test.js', test: 'a finding' });
+  assert.deepEqual(parseCheckTarget('"test/a.test.js > a finding"'), { file: 'test/a.test.js', test: 'a finding' });
+  assert.deepEqual(parseCheckTarget('  `test/a.test.js`   >   a finding  '), { file: 'test/a.test.js', test: 'a finding' });
+});
+
+test('a criterion check wrapped in backticks around the whole value resolves against the tree', () => {
+  const whole = edgeIntent('toggles the middle row (check: `test/toggle.test.js > toggles the middle row`)');
+  assert.deepEqual(proofs(checkIntent({ text: whole, tree: TEST_TREE })), []);
+  const fileToken = edgeIntent('toggles the middle row (check: `test/toggle.test.js` > toggles the middle row)');
+  assert.deepEqual(proofs(checkIntent({ text: fileToken, tree: TEST_TREE })), []);
+  const direct = intentDocument([
+    '### Requirement 2: Wrapped proof',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the tool runs THEN THE TOOL SHALL print one (check: `test/a.test.js > proves one`).',
+  ].join('\n'));
+  assert.deepEqual(proofs(checkIntent({ text: direct, tree: TEST_TREE })), []);
 });

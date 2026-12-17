@@ -361,5 +361,53 @@ cases("a text no phrase and no keyword carries keeps the verb list and one quest
 },
 });
 
+// The Russian defect words and `bugfix`, as whole tokens: a Russian bugfix request must not fall
+// through to new, and a word that merely contains a defect word must not match.
+const RUSSIAN_DEFECT_WORDS = [
+  'bugfix', 'багфикс', 'баг', 'баги', 'бага', 'багу', 'багом', 'баге',
+  'ошибка', 'ошибки', 'ошибку', 'ошибке', 'ошибкой', 'ошибок',
+  'исправь', 'исправить', 'исправление', 'почини', 'починить', 'фикс', 'фиксить',
+];
+
+cases("Russian defect words and bugfix resolve to fix only as whole tokens (+2)", {
+  "Russian defect words and bugfix resolve to fix only as whole tokens": () => {
+  const families = phraseFamilies(PHRASES);
+  for (const word of RUSSIAN_DEFECT_WORDS) {
+    const resolution = resolveText(word, { families });
+    assert.equal(resolution.verb, 'fix', `"${word}" resolved to ${resolution.verb}, not fix`);
+    assert.equal(resolution.matched, word, `"${word}": the matched keyword`);
+  }
+},
+  "a word that only contains a defect word, and a feature sentence, stay out of fix": () => {
+  const families = phraseFamilies(PHRASES);
+  for (const text of ['ошибочный', 'ошибочно', 'prefix', 'fixture', 'add a dashboard for reports']) {
+    const resolution = resolveText(text, { families });
+    assert.equal(resolution.verb, 'new', `"${text}" resolved to ${resolution.verb}, not new`);
+    assert.notEqual(resolution.matched, 'fix', `"${text}" matched a defect keyword across a token boundary`);
+  }
+},
+  "the real Russian bugfix request resolves to fix with a subject slug and honours --slug": () => {
+  const families = phraseFamilies(PHRASES);
+  const text = 'нам нужно ставить спеку на багфикс описание бага';
+  const resolution = resolveText(text, { families });
+  assert.equal(resolution.verb, 'fix', 'a Russian bugfix request must not fall to new');
+  assert.equal(resolution.matched, 'багфикс');
+  assert.equal(resolution.slug, 'описание', 'the filler and intent words leave the subject noun');
+  assert.equal(resolution.line, 'fix описание');
+  assert.equal(resolution.note, 'no stored phrase matched; the keyword "багфикс" picked fix');
+
+  const given = resolveText(text, { families, slug: 'bug-description' });
+  assert.equal(given.verb, 'fix');
+  assert.equal(given.slug, 'bug-description');
+  assert.equal(given.line, 'fix bug-description');
+},
+  "Russian stop words never strip a meaningful object noun and English derivation is unchanged": () => {
+  assert.equal(deriveSlug('нам нужно ставить спеку'), null);
+  assert.equal(deriveSubjectSlug('починить ошибку в корзине', ['починить', 'ошибку', 'почини', 'ошибка']), 'корзине');
+  assert.equal(resolveText('fix the broken undo', { families: phraseFamilies(PHRASES) }).slug, 'undo');
+  assert.equal(resolveText('fix the bug', { families: phraseFamilies(PHRASES) }).slug, 'fix-bug');
+},
+});
+
 // The two measured requests of the flow/reliability unit: a feature with no intent word resolves to
 // `new` with a slug built from its object, and the leading verb or gerund never reaches the slug.

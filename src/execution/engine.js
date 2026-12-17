@@ -3,17 +3,20 @@
 // fresh final review with a durable verdict.
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 
-import { parseBrief } from '../checker/brief.js';
+import { briefWords, parseBrief } from '../checker/brief.js';
 import { primaryArtifact } from '../checker/discover.js';
+import { closeCheckFindings } from '../checker/index.js';
 import { readPlan } from '../commands/next.js';
 import { selectCommands } from '../context.js';
 import { isValid as isValidEvidenceRecord } from '../evidence.js';
 import { parseFrontmatter } from '../frontmatter.js';
+import { laneFacts, laneVerdict } from '../lanes.js';
 import {
   changedBetween, countCommitsBetween, dirtyPaths, isAncestor as gitIsAncestor, resolveRef as gitResolveRef,
 } from '../git.js';
@@ -23,7 +26,10 @@ import { runRoleTurn } from '../orchestration/flow-roles.js';
 import { roleValues, runCommand as defaultRunCommand } from '../orchestration/runner.js';
 import * as defaultGuards from '../orchestration/guards.js';
 import * as contracts from './contracts.js';
-import { readSpecGuide, selectContextForRole } from './context.js';
+import {
+  criteriaChecklistForGuide, graphDigest, guideDigest, plannedGraphSlice,
+  readSpecGuide, selectContextForRole, selectWorkerSessionContext,
+} from './context.js';
 import * as eventsLib from './events.js';
 import { buildChangedFilesGraph, buildPlannedGraph } from './graph.js';
 import {
@@ -48,6 +54,24 @@ function arraysEqual(left, right) {
     return false;
   }
   return left.every((entry, index) => entry === right[index]);
+}
+
+function statusTreeHash(statusPaths) {
+  const list = asPathList(statusPaths)
+    .map((entry) => String(entry).replace(/\\/g, '/'))
+    .sort();
+  return createHash('sha256').update(list.join('\n'), 'utf8').digest('hex');
+}
+
+function verifyCacheKey({ argv, cwd, head, treeHash } = {}) {
+  return createHash('sha256')
+    .update(JSON.stringify({
+      argv: asPathList(argv).map(String),
+      cwd: String(cwd ?? ''),
+      head: head ?? null,
+      treeHash: treeHash ?? null,
+    }), 'utf8')
+    .digest('hex');
 }
 
 function readTextIfExists(file) {
@@ -86,7 +110,7 @@ function payloadOf(result) {
   }
 }
 
-function checkFacts(result) {
+function checkReport(result) {
   const payload = payloadOf(result);
   const report = payload !== null && typeof payload === 'object'
     ? (payload.report !== null && typeof payload.report === 'object' ? payload.report : payload)
@@ -94,11 +118,40 @@ function checkFacts(result) {
   const summary = report !== null && report.summary !== null && typeof report.summary === 'object'
     ? report.summary
     : {};
+  const findings = [];
+  if (report !== null && Array.isArray(report.checked)) {
+    for (const entry of report.checked) {
+      if (entry !== null && typeof entry === 'object' && Array.isArray(entry.findings)) {
+        for (const finding of entry.findings) {
+          if (finding !== null && typeof finding === 'object') {
+            findings.push(finding);
+          }
+        }
+      }
+    }
+  }
+  if (report !== null && Array.isArray(report.global)) {
+    for (const finding of report.global) {
+      if (finding !== null && typeof finding === 'object') {
+        findings.push(finding);
+      }
+    }
+  }
+  const criticalFindings = findings.filter((finding) => finding.severity === 'critical');
   return {
     critical: Number.isInteger(summary.critical) ? summary.critical : null,
     warn: Number.isInteger(summary.warn) ? summary.warn : null,
+    findings,
+    criticalFindings,
+    hasFindings: findings.length > 0,
   };
 }
+
+function checkFacts(result) {
+  const report = checkReport(result);
+  return { critical: report.critical, warn: report.warn };
+}
+
 
 function normalizeRun(result) {
   const r = result !== null && typeof result === 'object' ? result : {};
@@ -507,12 +560,24 @@ export async function runExecution(options = {}) {
       status = eventsLib.newStatus({
         spec: slug, runId, scope: resolvedScope, state: 'running', phase: 'preflight', now: now(),
       });
+      const attachable = previous !== null && previous.state === 'awaiting-next-wave'
+        && previous.worker !== null && typeof previous.worker === 'object'
+        && typeof previous.worker.session === 'string' && previous.worker.session !== '';
       status = {
         ...status,
         owner,
         startCommit: typeof headAtStart === 'string' ? headAtStart : null,
         startedAt: status.startedAt,
         taskResults: [],
+        worker: attachable ? previous.worker : null,
+        workerSession: attachable
+          ? (typeof previous.workerSession === 'string' && previous.workerSession !== ''
+            ? previous.workerSession
+            : previous.worker.session)
+          : null,
+        checkpoint: attachable && previous.checkpoint !== null && typeof previous.checkpoint === 'object'
+          ? previous.checkpoint
+          : null,
       };
       if (typeof opts.branch === 'string' && opts.branch !== '') {
         status.branch = opts.branch;
@@ -534,8 +599,30 @@ export async function runExecution(options = {}) {
           ? previous.sizes
           : { promptBytes: 0, guideBytes: 0, graphBytes: 0, estimatedTokens: 0 },
         timingsMs: previous.timingsMs !== null && typeof previous.timingsMs === 'object' ? previous.timingsMs : { total: 0, byPhase: {} },
+        worker: previous.worker !== null && typeof previous.worker === 'object' ? previous.worker : null,
+        workerSession: typeof previous.workerSession === 'string' && previous.workerSession !== '' ? previous.workerSession : null,
+        checkpoint: previous.checkpoint !== null && typeof previous.checkpoint === 'object' ? previous.checkpoint : null,
       };
     }
+    status.verifyCache = mode === 'resume'
+      && previous?.verifyCache !== null && typeof previous?.verifyCache === 'object' && !Array.isArray(previous.verifyCache)
+      ? { ...previous.verifyCache }
+      : {};
+
+    const phaseTimings = status.timingsMs !== null && typeof status.timingsMs === 'object'
+      && status.timingsMs.byPhase !== null && typeof status.timingsMs.byPhase === 'object'
+      ? { ...status.timingsMs.byPhase }
+      : {};
+    const recordPhase = (phase, elapsedMs) => {
+      const durationMs = Math.max(0, Math.round(Number(elapsedMs) || 0));
+      phaseTimings[phase] = (phaseTimings[phase] ?? 0) + durationMs;
+      status.timingsMs = {
+        ...(status.timingsMs ?? {}),
+        total: Date.now() - startedMs,
+        byPhase: { ...phaseTimings },
+      };
+      log.append({ event: 'phase_timing', phase, durationMs });
+    };
     writeStatusNow();
     log.append({
       event: 'exec_started',
@@ -612,6 +699,69 @@ export async function runExecution(options = {}) {
       return parsed.ok ? parsed.fields : {};
     };
 
+    const primaryFieldsAtResume = readPrimaryFields();
+    const primaryStatusAtResume = typeof primaryFieldsAtResume.status === 'string'
+      ? primaryFieldsAtResume.status.trim()
+      : null;
+    const allTasksClosedAtEntry = tasksAtEntry.order.every((number) => {
+      const item = tasksAtEntry.items.get(number);
+      return item === undefined || item.manual === true || item.marker === 'x';
+    });
+    // Resume idempotency for a failed/blocked close: every task is done, so no task work is rerun.
+    // A specification already transitioned to `done` completes the run without calling a role or
+    // the close verb; a run blocked at the close step after its final review retries only `close`.
+    if (mode === 'resume' && allTasksClosedAtEntry) {
+      if (primaryStatusAtResume === 'done') {
+        logGuard({
+          step: 'close',
+          guard: makeReceipt([{ id: 'close-recorded', ok: true }]),
+          details: { alreadyDone: true },
+        });
+        status = eventsLib.updateStatus(status, {
+          state: 'done', phase: 'done', finishedAt: now(), reason: null, role: null, task: null,
+          timingsMs: { total: Date.now() - startedMs },
+        }, now());
+        log.append({ event: 'exec_finished', outcome: 'done' });
+        status.lastEvent = 'exec_finished';
+        writeStatusNow();
+        return {
+          outcome: 'done', state: 'done', idempotent: true, status, events: log.events,
+          ...(status.finalReview !== null && typeof status.finalReview === 'object'
+            ? { finalReview: status.finalReview }
+            : {}),
+        };
+      }
+      const priorReason = typeof previous?.reason === 'string' ? previous.reason : '';
+      if (previous?.state === 'blocked' && priorReason.startsWith('close:')) {
+        const closeResult = await callCli(['close', slug]);
+        const fieldsAfterRetry = readPrimaryFields();
+        const retryStatus = typeof fieldsAfterRetry.status === 'string' ? fieldsAfterRetry.status : null;
+        const retryChecks = [{ id: 'close-recorded', ok: closeResult.exitCode === 0 && retryStatus === 'done' }];
+        const retryGuard = logGuard({
+          step: 'close', guard: makeReceipt(retryChecks),
+          details: { exit: closeResult.exitCode, status: retryStatus ?? undefined },
+        });
+        if (!retryGuard.ok) {
+          return await block('close:close-recorded', 'final-review');
+        }
+        const finalReview = status.finalReview !== null && typeof status.finalReview === 'object'
+          ? status.finalReview
+          : null;
+        status = eventsLib.updateStatus(status, {
+          state: 'done', phase: 'done', finishedAt: now(), reason: null, role: null, task: null,
+          ...(finalReview !== null ? { finalReview } : {}),
+          timingsMs: { total: Date.now() - startedMs },
+        }, now());
+        log.append({ event: 'exec_finished', outcome: 'done' });
+        status.lastEvent = 'exec_finished';
+        writeStatusNow();
+        return {
+          outcome: 'done', state: 'done', idempotent: true, status, events: log.events,
+          ...(finalReview !== null ? { finalReview } : {}),
+        };
+      }
+    }
+
     // Entry refusal for claimed tasks not owned by this run (explicit reopen releases them first).
     const reopenList = Array.isArray(opts.reopen) ? opts.reopen.map(String) : [];
     for (const number of tasksAtEntry.order) {
@@ -650,13 +800,18 @@ export async function runExecution(options = {}) {
       return await block('residue-clean', 'preflight');
     }
 
+    recordPhase('preflight', Date.now() - startedMs);
+    const baselineStartMs = Date.now();
     let baselineSnapshot = readBaseline({ stateFile, projectRoot: rootAbs });
     if (baselineSnapshot === null) {
       baselineSnapshot = writeBaseline({
         projectRoot: rootAbs, stateFile, ignoreDirs: [specDirRel, '.speclevel'],
       });
     }
+    recordPhase('baseline', Date.now() - baselineStartMs);
+    const baselineTestFiles = Object.keys(baselineSnapshot?.files ?? {}).sort();
 
+    const graphStartMs = Date.now();
     let plannedGraph = buildPlannedGraph({
       projectRoot: rootAbs,
       specDir: specDirAbs,
@@ -666,14 +821,148 @@ export async function runExecution(options = {}) {
       head: status.startCommit ?? headAtStart,
       now: now(),
     });
+    recordPhase('graph', Date.now() - graphStartMs);
+    const preflightResumeMs = Date.now();
     status.graph = { ...(status.graph ?? {}), planned: summarizePlanned(plannedGraph) };
     writeStatusNow();
+
+    // Preflight lane check: a light declaration whose planned scope fires a lane trigger
+    // (breadth over its tasks' write sets, contracts, or brief words) is refused at start,
+    // rather than newly blocking the closing check after every task has run.
+    const laneArtifacts = {
+      brief: existsSync(path.join(specDirAbs, 'brief.md')) ? readTextIfExists(path.join(specDirAbs, 'brief.md')) : undefined,
+      intent: existsSync(path.join(specDirAbs, 'intent.md')) ? readTextIfExists(path.join(specDirAbs, 'intent.md')) : undefined,
+    };
+    const lanePrimary = primaryArtifact(laneArtifacts);
+    const laneFrontmatter = typeof lanePrimary.text === 'string' ? parseFrontmatter(lanePrimary.text) : { ok: false, fields: {} };
+    const laneKind = laneFrontmatter.ok && typeof laneFrontmatter.fields.kind === 'string'
+      ? laneFrontmatter.fields.kind.trim()
+      : null;
+    if (laneKind === 'light') {
+      let contractCount = 0;
+      const contractsDir = path.join(specDirAbs, 'contracts');
+      if (existsSync(contractsDir)) {
+        try {
+          contractCount = readdirSync(contractsDir, { withFileTypes: true })
+            .filter((entry) => entry.isFile() && entry.name.endsWith('.md')).length;
+        } catch {
+          contractCount = 0;
+        }
+      }
+      const plannedPaths = new Set();
+      for (const number of tasksAtEntry.order) {
+        const item = tasksAtEntry.items.get(number);
+        if (item === undefined || item.manual === true) {
+          continue;
+        }
+        for (const entry of guardsLib.declaredWriteSet(item)) {
+          plannedPaths.add(entry);
+        }
+      }
+      const laneFactsValue = laneFacts({
+        contracts: contractCount,
+        words: briefWords(laneArtifacts.brief ?? ''),
+        diff: { paths: [...plannedPaths].sort(), deletions: [] },
+      });
+      const laneVerdictValue = laneVerdict(laneKind, laneFactsValue);
+      const laneCheckList = [{
+        id: 'kind-not-understated',
+        ok: laneVerdictValue.understated !== true,
+        reason: laneVerdictValue.understated
+          ? `light declared while triggers fired: ${laneVerdictValue.triggers.map((trigger) => trigger.id).join(', ')}`
+          : null,
+      }];
+      const laneGuard = logGuard({
+        step: 'kind-preflight',
+        guard: makeReceipt(laneCheckList),
+        details: {
+          kind: laneKind,
+          triggers: laneVerdictValue.triggers.map((trigger) => trigger.id),
+          plannedPaths: plannedPaths.size,
+        },
+      });
+      if (!laneGuard.ok) {
+        return await block(`kind-understated:${laneVerdictValue.triggers.map((trigger) => trigger.id).join(',')}`, 'preflight');
+      }
+    } else {
+      logGuard({
+        step: 'kind-preflight',
+        guard: makeReceipt([{ id: 'kind-not-understated', ok: true }]),
+        details: { kind: laneKind ?? 'heavy' },
+      });
+    }
+    recordPhase('preflight', Date.now() - preflightResumeMs);
+
+    const persistedWorker = status.worker !== null && typeof status.worker === 'object' ? status.worker : {};
+    let workerSession = typeof persistedWorker.session === 'string' && persistedWorker.session !== ''
+      ? persistedWorker.session
+      : (typeof status.workerSession === 'string' && status.workerSession !== '' ? status.workerSession : null);
+    let workerSpecHash = typeof persistedWorker.specHash === 'string' ? persistedWorker.specHash : null;
+    let workerGraphHash = typeof persistedWorker.graphHash === 'string' ? persistedWorker.graphHash : null;
+    let workerInitializedAt = typeof persistedWorker.initializedAt === 'string' ? persistedWorker.initializedAt : null;
+    let workerSessionUsedHere = false;
+    const scopeTaskNumbers = resolvedScope.tasks.slice();
+    const carriedCheckpoint = status.checkpoint !== null && typeof status.checkpoint === 'object'
+      ? status.checkpoint
+      : null;
+    const carriedCompleted = Array.isArray(carriedCheckpoint?.completed) ? carriedCheckpoint.completed : [];
+
+    const persistWorkerState = (extra = {}) => {
+      const results = Array.isArray(status.taskResults) ? status.taskResults : [];
+      const lastEntry = results.length > 0 ? results[results.length - 1] : null;
+      const currentTasks = parseTasks(readTextIfExists(path.join(specDirAbs, 'tasks.md')));
+      const remaining = currentTasks.order
+        .map(String)
+        .filter((number) => {
+          const item = currentTasks.items.get(number);
+          return item !== undefined && item.manual !== true && item.marker !== 'x';
+        });
+      const completedByTask = new Map();
+      for (const entry of carriedCompleted) {
+        if (entry !== null && typeof entry === 'object' && entry.task !== undefined) {
+          completedByTask.set(String(entry.task), {
+            task: String(entry.task),
+            commit: typeof entry.commit === 'string' ? entry.commit : null,
+            summary: typeof entry.summary === 'string' ? entry.summary : '',
+          });
+        }
+      }
+      for (const entry of results) {
+        completedByTask.set(String(entry.task), {
+          task: String(entry.task),
+          commit: typeof entry.result?.commit === 'string' ? entry.result.commit : null,
+          summary: typeof entry.result?.summary === 'string' ? entry.result.summary : '',
+        });
+      }
+      status.worker = {
+        session: workerSession,
+        specHash: workerSpecHash,
+        graphHash: workerGraphHash,
+        initializedAt: workerInitializedAt,
+        updatedAt: now(),
+      };
+      status.workerSession = workerSession;
+      status.checkpoint = {
+        session: workerSession,
+        specHash: workerSpecHash,
+        graphHash: workerGraphHash,
+        completed: [...completedByTask.values()],
+        remaining,
+        lastTask: extra.lastTask ?? status.task ?? null,
+        lastCommit: extra.lastCommit
+          ?? (lastEntry !== null && typeof lastEntry.result?.commit === 'string' ? lastEntry.result.commit : null)
+          ?? (typeof carriedCheckpoint?.lastCommit === 'string' ? carriedCheckpoint.lastCommit : null),
+        updatedAt: now(),
+      };
+      writeStatusNow();
+    };
 
     const isResumableOwner = (task) => task !== undefined
       && task.marker === '~'
       && typeof task.owner === 'string' && task.owner === status.owner;
 
     const closingCheckpoint = async () => {
+      const closingPrepStartMs = Date.now();
       // Closing verify resolved like flow-execution.
       const resolveClosingVerify = () => {
         if (Array.isArray(config?.verify)) {
@@ -720,76 +1009,38 @@ export async function runExecution(options = {}) {
           { id: 'output-hash', ok: false },
         ];
         logGuard({ step: 'closing-verify', guard: makeReceipt(closingChecks), details: { argv: [] } });
+        recordPhase('closing', Date.now() - closingPrepStartMs);
         return await block(reasonFor('closing-verify', closingChecks), 'closing');
       }
-      const closingRun = normalizeRun(await runCommand({
-        argv: closingArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec, windowsShim: true,
-      }));
-      const closingHash = guardsLib.outputHash(closingRun.stdout, closingRun.stderr);
-      const closingChecks = [
-        { id: 'closing-verify-declared', ok: true },
-        { id: 'closing-verify-green', ok: closingRun.exitCode === 0 && closingRun.timedOut !== true && closingRun.spawnError === null },
-        { id: 'output-hash', ok: isHash(closingHash) },
-      ];
-      const closingGuard = logGuard({
-        step: 'closing-verify',
-        guard: makeReceipt(closingChecks),
-        durationMs: closingRun.durationMs,
-        details: { argv: closingArgv.slice(), exit: closingRun.exitCode, outputHash: closingHash },
-      });
-      if (!closingGuard.ok) {
-        return await block(reasonFor('closing-verify', closingChecks), 'closing');
-      }
-      const closingReceipt = {
-        ok: closingGuard.ok,
-        checks: closingGuard.checks,
-        argv: closingArgv.slice(),
-        exit: closingRun.exitCode,
-        durationMs: closingRun.durationMs,
-        outputHash: closingHash,
-      };
 
-      const checkResult = await callCli(['check', slug, '--json']);
-      const facts = checkFacts(checkResult);
-      const checkChecks = [
-        { id: 'check-exit-zero', ok: checkResult.exitCode === 0 },
-        { id: 'critical-zero', ok: facts.critical === 0 },
-        guardsLib.warningsPolicy(facts.warn, warnPolicy),
-      ];
-      const checkGuard = logGuard({
-        step: 'closing-check',
-        guard: makeReceipt(checkChecks),
-        details: { exit: checkResult.exitCode, critical: facts.critical, warnings: facts.warn },
-      });
-      if (!checkGuard.ok) {
-        return await block(reasonFor('closing-check', checkChecks), 'closing');
-      }
-
-      const doneNumbers = parseTasks(readTextIfExists(path.join(specDirAbs, 'tasks.md'))).order
-        .filter((number) => {
-          const task = parseTasks(readTextIfExists(path.join(specDirAbs, 'tasks.md'))).items.get(number);
+      // Freeze the immutable snapshot both the closing checks and the final review judge.
+      const doneNumbers = (() => {
+        const tasksNow = parseTasks(readTextIfExists(path.join(specDirAbs, 'tasks.md')));
+        return tasksNow.order.filter((number) => {
+          const task = tasksNow.items.get(number);
           return task !== undefined && task.marker === 'x';
         });
-
+      })();
       const head = typeof git.head === 'function' ? await git.head() : status.startCommit;
-      status = eventsLib.updateStatus(status, {
-        state: 'review-pending', phase: 'final-review', reason: null, role: null, task: null,
-        timingsMs: { total: Date.now() - startedMs },
-      }, now());
-      writeStatusNow();
-      log.append({
-        event: 'final_review_started',
-        head,
-        diffBase: status.startCommit,
-        tasks: doneNumbers,
-        changedGraph: {
-          files: Object.keys(status.graph?.changed?.files ?? {}).length,
-          tasks: (status.graph?.changed?.tasks ?? []).length,
-          totals: status.graph?.changed?.totals ?? null,
-        },
-        sizes: status.sizes,
+      const frozenStatus = asPathList(await git.status());
+      const frozenTreeHash = statusTreeHash(frozenStatus);
+      const closingCacheKey = verifyCacheKey({
+        argv: closingArgv, cwd: rootAbs, head, treeHash: frozenTreeHash,
       });
-      status.lastEvent = 'final_review_started';
+      const closingCache = status.verifyCache !== null && typeof status.verifyCache === 'object'
+        && !Array.isArray(status.verifyCache)
+        ? status.verifyCache
+        : {};
+      const cachedReceipt = guardsLib.residueClean(frozenStatus, ignoredPaths).ok === true
+        ? (closingCache[closingCacheKey] ?? null)
+        : null;
+      const reusableReceipt = cachedReceipt !== null && typeof cachedReceipt === 'object'
+        && cachedReceipt.ok === true && cachedReceipt.exit === 0
+        && cachedReceipt.head === head && cachedReceipt.treeHash === frozenTreeHash
+        && cachedReceipt.cwd === rootAbs
+        && Array.isArray(cachedReceipt.argv) && arraysEqual(cachedReceipt.argv, closingArgv)
+        ? cachedReceipt
+        : null;
 
       const guideFinal = readSpecGuide({ specDirAbs });
       const diffFinal = typeof git.diff === 'function' ? String((await git.diff(status.startCommit, head)) ?? '') : '';
@@ -800,18 +1051,110 @@ export async function runExecution(options = {}) {
       } catch {
         integrityFinal = null;
       }
-      const testsAndChecks = {
-        taskTests: (status.taskResults ?? []).map((entry) => ({
-          task: entry.task,
-          tests: Array.isArray(entry.result?.tests) ? entry.result.tests : [],
+      const testsAndChecks = (() => {
+        const tests = [];
+        const criteria = [];
+        for (const entry of status.taskResults ?? []) {
+          for (const test of Array.isArray(entry.result?.tests) ? entry.result.tests : []) {
+            tests.push({
+              task: String(entry.task),
+              command: test.command,
+              exit: test.exit,
+              ran: Number.isInteger(test.ran) ? test.ran : null,
+              passed: Number.isInteger(test.passed) ? test.passed : null,
+            });
+          }
+          for (const criterion of Array.isArray(entry.result?.criteria) ? entry.result.criteria : []) {
+            criteria.push({
+              task: String(entry.task),
+              id: criterion.id,
+              tests: Array.isArray(criterion.tests) ? criterion.tests : [],
+              checks: Array.isArray(criterion.checks) ? criterion.checks : [],
+            });
+          }
+        }
+        const sum = (field) => tests.reduce((total, test) => total + (Number.isInteger(test[field]) ? test[field] : 0), 0);
+        return {
+          tests,
+          criteria,
+          totals: {
+            commands: tests.length,
+            failed: tests.filter((test) => test.exit !== 0).length,
+            ran: sum('ran'),
+            passed: sum('passed'),
+          },
+          verifyReceipts: (status.guards ?? [])
+            .filter((entry) => entry.step === 'base-verify' || entry.step === 'after-verify')
+            .map((entry) => ({
+              step: entry.step,
+              task: entry.task,
+              ok: entry.ok === true,
+              failed: (Array.isArray(entry.checks) ? entry.checks : []).filter((check) => check.ok !== true).map((check) => check.id),
+            })),
+          closingVerify: { argv: closingArgv.slice(), pending: true },
+          check: { pending: true },
+          testIntegrity: {
+            ok: integrityFinal?.ok === true,
+            checks: (integrityFinal?.checks ?? []).map((check) => ({
+              id: check.id, ok: check.ok === true, detail: check.detail,
+            })),
+          },
+        };
+      })();
+      const guardResults = {
+        allOk: (status.guards ?? []).every((entry) => entry.ok === true),
+        steps: (status.guards ?? []).map((entry) => ({
+          step: entry.step,
+          task: entry.task ?? null,
+          ok: entry.ok === true,
+          failed: (Array.isArray(entry.checks) ? entry.checks : [])
+            .filter((check) => check.ok !== true)
+            .map((check) => check.id),
         })),
-        verifyReceipts: (status.guards ?? [])
-          .filter((entry) => entry.step === 'base-verify' || entry.step === 'after-verify')
-          .map((entry) => ({ step: entry.step, task: entry.task, ok: entry.ok, checks: entry.checks })),
-        closingVerify: closingReceipt,
-        check: { exitCode: checkResult.exitCode, critical: facts.critical, warn: facts.warn },
-        testIntegrity: { ok: integrityFinal?.ok === true, checks: integrityFinal?.checks ?? [] },
       };
+      const changedGraph = status.graph?.changed ?? null;
+      const changedFiles = new Set();
+      if (changedGraph !== null && typeof changedGraph.files === 'object') {
+        for (const rel of Object.keys(changedGraph.files)) {
+          changedFiles.add(String(rel));
+        }
+      }
+      for (const entry of status.taskResults ?? []) {
+        const files = entry.result?.files;
+        for (const group of ['added', 'changed', 'deleted']) {
+          for (const rel of Array.isArray(files?.[group]) ? files[group] : []) {
+            changedFiles.add(String(rel));
+          }
+        }
+      }
+      const changedFilesList = [...changedFiles].sort();
+      const changedFileContents = {};
+      for (const rel of changedFilesList) {
+        const lower = rel.toLowerCase();
+        if (lower.startsWith(`${specDirRel.toLowerCase()}/`) || lower.startsWith('.speclevel/')
+          || lower.includes('.git/') || lower === configRel.toLowerCase()) {
+          continue;
+        }
+        if (/\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|tgz|7z|rar|woff2?|ttf|otf|mp3|mp4|wav|ogg|webm|wasm)$/i.test(lower)) {
+          continue;
+        }
+        const full = path.join(rootAbs, ...rel.split('/'));
+        if (!existsSync(full)) {
+          continue;
+        }
+        try {
+          const text = readFileSync(full, 'utf8');
+          if (!text.includes('\u0000')) {
+            changedFileContents[rel] = text;
+          }
+        } catch {
+          // unreadable file omitted from the packet
+        }
+      }
+      const criteriaChecklist = criteriaChecklistForGuide({
+        guide: guideFinal,
+        tasksText: readTextIfExists(path.join(specDirAbs, 'tasks.md')),
+      });
       const finalPacket = selectContextForRole({
         role: 'final-reviewer',
         specDirAbs,
@@ -820,7 +1163,12 @@ export async function runExecution(options = {}) {
         guide: guideFinal,
         graph: status.graph?.changed ?? null,
         diff: diffFinal,
+        changedPaths: changedFilesList,
+        ignorePaths: [specDirRel, '.speclevel', '.git', configRel],
+        changedFileContents,
         testsAndChecks,
+        criteriaChecklist,
+        guardResults,
       });
       log.append({
         event: 'context_packet',
@@ -832,108 +1180,320 @@ export async function runExecution(options = {}) {
         promptBytes: finalPacket.sizes.promptBytes,
         estimatedTokens: finalPacket.estimatedTokens.prompt,
         guideFileCount: finalPacket.guideFileCount,
+        guideBlocks: finalPacket.sizes.guideBlocks ?? 1,
+        diffBytes: finalPacket.sizes.diffBytes ?? 0,
+        changedFileBytes: finalPacket.sizes.changedFileBytes ?? 0,
+        reviewPacketBytes: finalPacket.sizes.reviewPacketBytes ?? finalPacket.sizes.promptBytes,
+        truncated: finalPacket.selected?.truncated === true,
         selected: finalPacket.selected ?? null,
         contextAccess: `speclevel exec context ${slug} --task <n>`,
         graphProvenance: 'changed-files',
       });
       accumulateSizes(finalPacket);
+      log.append({
+        event: 'final_review_started',
+        head,
+        diffBase: status.startCommit,
+        tasks: doneNumbers,
+        changedGraph: {
+          files: Object.keys(status.graph?.changed?.files ?? {}).length,
+          tasks: (status.graph?.changed?.tasks ?? []).length,
+          totals: status.graph?.changed?.totals ?? null,
+        },
+        sizes: status.sizes,
+        promptBytes: finalPacket.sizes.promptBytes,
+        estimatedTokens: finalPacket.estimatedTokens.prompt,
+        guideBlocks: finalPacket.sizes.guideBlocks ?? 1,
+        diffBytes: finalPacket.sizes.diffBytes ?? 0,
+        changedFileBytes: finalPacket.sizes.changedFileBytes ?? 0,
+      });
 
-      let reviewSession = null;
-      let reviewedResult = null;
-      let reviewErrors = null;
-      let reviewOk = false;
-      for (let reviewTry = 1; reviewTry <= maxAttempts; reviewTry += 1) {
-        const resumeReview = reviewTry > 1 && typeof reviewSession === 'string' && reviewSession !== '';
-        const snapshotBefore = snapshotSpecDir(guardsLib, specDirAbs);
-        const headBefore = typeof git.head === 'function' ? await git.head() : head;
-        log.append({
-          event: 'turn_started',
-          role: 'reviewer',
-          step: 'final-review',
-          attempt: reviewTry,
-          session: resumeReview ? reviewSession : undefined,
-        });
-        const turn = await runRole({
-          projectRoot: rootAbs,
-          spec: slug,
-          role: config?.roles?.reviewer,
-          roleName: 'reviewer',
-          promptText: finalPacket.prompt,
-          attempt: reviewTry,
-          task: undefined,
-          base: status.startCommit,
-          resume: resumeReview,
-          session: resumeReview ? reviewSession : undefined,
-        });
-        if (turn !== null && turn !== undefined && typeof turn.session === 'string' && turn.session !== '') {
-          reviewSession = turn.session;
+      status = eventsLib.updateStatus(status, {
+        state: 'review-pending', phase: 'final-review', reason: null, role: null, task: null,
+        timingsMs: { total: Date.now() - startedMs },
+      }, now());
+      writeStatusNow();
+      status.lastEvent = 'final_review_started';
+      recordPhase('closing', Date.now() - closingPrepStartMs);
+
+      const closingWork = (async () => {
+        const workStartMs = Date.now();
+        let closingChecks;
+        let closingGuard;
+        let closingReceipt;
+        if (reusableReceipt !== null) {
+          closingChecks = [
+            { id: 'closing-verify-declared', ok: true },
+            { id: 'closing-verify-green', ok: true },
+            { id: 'output-hash', ok: isHash(reusableReceipt.outputHash) },
+          ];
+          closingGuard = logGuard({
+            step: 'closing-verify',
+            guard: makeReceipt(closingChecks),
+            durationMs: 0,
+            details: {
+              argv: closingArgv.slice(),
+              exit: reusableReceipt.exit,
+              outputHash: reusableReceipt.outputHash,
+              reused: true,
+              cached: true,
+              source: reusableReceipt.source ?? 'after-verify',
+              task: reusableReceipt.task ?? null,
+              head,
+              treeHash: frozenTreeHash,
+              cacheKey: closingCacheKey,
+              cwd: rootAbs,
+            },
+          });
+          closingReceipt = {
+            ok: closingGuard.ok,
+            checks: closingGuard.checks,
+            argv: closingArgv.slice(),
+            exit: reusableReceipt.exit,
+            durationMs: 0,
+            outputHash: reusableReceipt.outputHash,
+            reused: true,
+            cached: true,
+            source: reusableReceipt.source ?? 'after-verify',
+            head,
+            treeHash: frozenTreeHash,
+            cacheKey: closingCacheKey,
+          };
+        } else {
+          const closingRun = normalizeRun(await runCommand({
+            argv: closingArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec, windowsShim: true,
+          }));
+          const closingHash = guardsLib.outputHash(closingRun.stdout, closingRun.stderr);
+          closingChecks = [
+            { id: 'closing-verify-declared', ok: true },
+            { id: 'closing-verify-green', ok: closingRun.exitCode === 0 && closingRun.timedOut !== true && closingRun.spawnError === null },
+            { id: 'output-hash', ok: isHash(closingHash) },
+          ];
+          closingGuard = logGuard({
+            step: 'closing-verify',
+            guard: makeReceipt(closingChecks),
+            durationMs: closingRun.durationMs,
+            details: {
+              argv: closingArgv.slice(),
+              exit: closingRun.exitCode,
+              outputHash: closingHash,
+              reused: false,
+              cached: false,
+              cacheStored: closingChecks.every((check) => check.ok === true),
+              head,
+              treeHash: frozenTreeHash,
+              cacheKey: closingCacheKey,
+              cwd: rootAbs,
+            },
+          });
+          closingReceipt = {
+            ok: closingGuard.ok,
+            checks: closingGuard.checks,
+            argv: closingArgv.slice(),
+            exit: closingRun.exitCode,
+            durationMs: closingRun.durationMs,
+            outputHash: closingHash,
+            reused: false,
+            cached: false,
+            head,
+            treeHash: frozenTreeHash,
+            cacheKey: closingCacheKey,
+          };
+          if (closingGuard.ok) {
+            if (status.verifyCache === null || typeof status.verifyCache !== 'object' || Array.isArray(status.verifyCache)) {
+              status.verifyCache = {};
+            }
+            status.verifyCache[closingCacheKey] = {
+              key: closingCacheKey,
+              argv: closingArgv.slice(),
+              cwd: rootAbs,
+              head,
+              treeHash: frozenTreeHash,
+              exit: closingRun.exitCode,
+              durationMs: closingRun.durationMs,
+              outputHash: closingHash,
+              ok: true,
+              checks: closingGuard.checks,
+              source: 'closing-verify',
+            };
+          }
         }
-        const reviewDurationMs = Number.isFinite(turn?.durationMs) ? turn.durationMs : 0;
-        log.append({
-          event: 'turn_result',
-          role: 'reviewer',
-          step: 'final-review',
-          attempt: reviewTry,
-          durationMs: reviewDurationMs,
-          exit: turn?.exit ?? null,
-          session: reviewSession,
-        });
-        const snapshotAfter = snapshotSpecDir(guardsLib, specDirAbs);
-        const headAfter = typeof git.head === 'function' ? await git.head() : head;
-        const statusAfter = asPathList(await git.status());
-        const readonlyOk = typeof headAfter === 'string'
-          && headAfter === headBefore
-          && headBefore === head
-          && guardsLib.residueClean(statusAfter, ignoredPaths).ok === true
-          && guardsLib.specDirUntouched(snapshotBefore, snapshotAfter).ok === true;
-        const turnOk = turn?.exit === 0 && turn?.timedOut !== true;
-        const reviewChecks = [
-          { id: 'turn-exit', ok: turnOk },
-          { id: 'reviewer-readonly', ok: readonlyOk },
+        if (!closingGuard.ok) {
+          recordPhase('closing', Date.now() - workStartMs);
+          return { verifyOk: false, checks: closingChecks, guard: closingGuard, receipt: closingReceipt };
+        }
+
+        const checkResult = await callCli(['check', slug, '--json']);
+        const facts = checkReport(checkResult);
+        // Closing check shares the close/check predicate with the CLI `close` verb:
+        // KIND_UNDERSTATED is a lane declaration property checked at preflight and authoring; a
+        // light spec that passed preflight must not newly block closing on a trigger the
+        // implementation evidence introduced. The ignored finding stays recorded in the guard.
+        const { blocking: blockingCritical, ignored: ignoredKind } = closeCheckFindings(facts.criticalFindings);
+        const ignoredCount = facts.hasFindings ? ignoredKind.length : 0;
+        const effectiveCritical = facts.hasFindings
+          ? blockingCritical.length
+          : (facts.critical ?? 0);
+        const exitExplainedByIgnored = facts.hasFindings
+          && checkResult.exitCode !== 0
+          && blockingCritical.length === 0
+          && ignoredKind.length > 0
+          && (facts.critical === null || facts.critical <= ignoredKind.length);
+        const checkExitOk = checkResult.exitCode === 0 || exitExplainedByIgnored;
+        const checkChecks = [
+          { id: 'check-exit-zero', ok: checkExitOk },
+          { id: 'critical-zero', ok: effectiveCritical === 0 },
+          guardsLib.warningsPolicy(facts.warn, warnPolicy),
         ];
-        const guard = logGuard({
-          step: 'final-review',
-          role: 'reviewer',
-          guard: makeReceipt(reviewChecks),
-          session: reviewSession,
-          durationMs: reviewDurationMs,
-          details: { attempt: reviewTry },
+        const checkGuard = logGuard({
+          step: 'closing-check',
+          guard: makeReceipt(checkChecks),
+          details: {
+            exit: checkResult.exitCode,
+            critical: effectiveCritical,
+            warnings: facts.warn,
+            ignoredKindUnderstated: ignoredCount,
+            ...(ignoredCount > 0
+              ? { ignoredFindings: ignoredKind.map((finding) => ({ code: finding.code, file: finding.file, line: finding.line })) }
+              : {}),
+          },
         });
-        if (!readonlyOk) {
-          return await block('final-review:review-readonly-violated', 'final-review');
-        }
-        if (!guard.ok) {
-          reviewErrors = [{ code: 'turn-exit', field: 'result', message: turnCheckReason(turn) || `reviewer turn exited ${String(turn?.exit)}` }];
+        recordPhase('closing', Date.now() - workStartMs);
+        return {
+          verifyOk: true,
+          checks: closingChecks,
+          guard: closingGuard,
+          receipt: closingReceipt,
+          checkOk: checkGuard.ok,
+          checkChecks,
+          checkResult,
+          facts,
+          effectiveCritical,
+          ignoredCount,
+        };
+      });
+
+      const reviewWork = (async () => {
+        const reviewStartMs = Date.now();
+        let reviewSession = null;
+        let reviewedResult = null;
+        let reviewErrors = null;
+        let reviewOk = false;
+        for (let reviewTry = 1; reviewTry <= maxAttempts; reviewTry += 1) {
+          const resumeReview = reviewTry > 1 && typeof reviewSession === 'string' && reviewSession !== '';
+          const snapshotBefore = snapshotSpecDir(guardsLib, specDirAbs);
+          const headBefore = typeof git.head === 'function' ? await git.head() : head;
+          log.append({
+            event: 'turn_started',
+            role: 'reviewer',
+            step: 'final-review',
+            attempt: reviewTry,
+            session: resumeReview ? reviewSession : undefined,
+          });
+          const turn = await runRole({
+            projectRoot: rootAbs,
+            spec: slug,
+            role: config?.roles?.reviewer,
+            roleName: 'reviewer',
+            promptText: finalPacket.prompt,
+            attempt: reviewTry,
+            task: undefined,
+            base: status.startCommit,
+            resume: resumeReview,
+            session: resumeReview ? reviewSession : undefined,
+          });
+          if (turn !== null && turn !== undefined && typeof turn.session === 'string' && turn.session !== '') {
+            reviewSession = turn.session;
+          }
+          const reviewDurationMs = Number.isFinite(turn?.durationMs) ? turn.durationMs : 0;
+          log.append({
+            event: 'turn_result',
+            role: 'reviewer',
+            step: 'final-review',
+            attempt: reviewTry,
+            durationMs: reviewDurationMs,
+            exit: turn?.exit ?? null,
+            session: reviewSession,
+          });
+          const snapshotAfter = snapshotSpecDir(guardsLib, specDirAbs);
+          const headAfter = typeof git.head === 'function' ? await git.head() : head;
+          const statusAfter = asPathList(await git.status());
+          const readonlyOk = typeof headAfter === 'string'
+            && headAfter === headBefore
+            && headBefore === head
+            && guardsLib.residueClean(statusAfter, ignoredPaths).ok === true
+            && guardsLib.specDirUntouched(snapshotBefore, snapshotAfter).ok === true;
+          const turnOk = turn?.exit === 0 && turn?.timedOut !== true;
+          const reviewChecks = [
+            { id: 'turn-exit', ok: turnOk },
+            { id: 'reviewer-readonly', ok: readonlyOk },
+          ];
+          const guard = logGuard({
+            step: 'final-review',
+            role: 'reviewer',
+            guard: makeReceipt(reviewChecks),
+            session: reviewSession,
+            durationMs: reviewDurationMs,
+            details: { attempt: reviewTry },
+          });
+          if (!readonlyOk) {
+            recordPhase('review', Date.now() - reviewStartMs);
+            return { kind: 'readonly' };
+          }
+          if (!guard.ok) {
+            reviewErrors = [{ code: 'turn-exit', field: 'result', message: turnCheckReason(turn) || `reviewer turn exited ${String(turn?.exit)}` }];
+            log.append({
+              event: 'validation_failed', role: 'reviewer', step: 'final-review', attempt: reviewTry, errors: reviewErrors,
+            });
+            continue;
+          }
+          const rawReview = turn.result ?? null;
+          if (rawReview === null) {
+            reviewErrors = [{
+              code: 'json-parse-error', field: 'result', message: turnCheckReason(turn) || 'reviewer result is missing or invalid',
+            }];
+          } else {
+            const validation = contracts.validateRoleResult('reviewer', rawReview);
+            if (validation.ok) {
+              reviewedResult = validation.result;
+              reviewErrors = null;
+              reviewOk = true;
+              break;
+            }
+            reviewErrors = validation.errors;
+          }
           log.append({
             event: 'validation_failed', role: 'reviewer', step: 'final-review', attempt: reviewTry, errors: reviewErrors,
           });
-          continue;
         }
-        const rawReview = turn.result ?? null;
-        if (rawReview === null) {
-          reviewErrors = [{
-            code: 'json-parse-error', field: 'result', message: turnCheckReason(turn) || 'reviewer result is missing or invalid',
-          }];
-        } else {
-          const validation = contracts.validateRoleResult('reviewer', rawReview);
-          if (validation.ok) {
-            reviewedResult = validation.result;
-            reviewErrors = null;
-            reviewOk = true;
-            break;
-          }
-          reviewErrors = validation.errors;
+        recordPhase('review', Date.now() - reviewStartMs);
+        if (!reviewOk || reviewedResult === null) {
+          return { kind: 'failed' };
         }
-        log.append({
-          event: 'validation_failed', role: 'reviewer', step: 'final-review', attempt: reviewTry, errors: reviewErrors,
-        });
+        return { kind: 'ok', result: reviewedResult };
+      });
+
+      const reviewPromise = reviewWork();
+      const closingPromise = closingWork();
+      const [reviewOutcome, closingOutcome] = await Promise.all([reviewPromise, closingPromise]);
+
+      if (!closingOutcome.verifyOk) {
+        return await block(reasonFor('closing-verify', closingOutcome.checks), 'closing');
       }
-      if (!reviewOk || reviewedResult === null) {
+      if (!closingOutcome.checkOk) {
+        return await block(reasonFor('closing-check', closingOutcome.checkChecks), 'closing');
+      }
+      if (reviewOutcome.kind === 'readonly') {
+        return await block('final-review:review-readonly-violated', 'final-review');
+      }
+      if (reviewOutcome.kind !== 'ok') {
         return await block('final-review:validation-failed', 'final-review');
       }
 
+      const reviewedResult = reviewOutcome.result;
       const verdict = reviewedResult.verdict;
       const findings = Array.isArray(reviewedResult.findings) ? reviewedResult.findings : [];
+      const blockerCount = findings.filter((entry) => entry.severity === 'blocker').length;
       const artifact = writeReviewArtifact({
         specDirAbs,
         runId,
@@ -954,13 +1514,18 @@ export async function runExecution(options = {}) {
         event: 'final_review_recorded',
         verdict,
         reviewer: reviewedResult.reviewer,
-        blockers: findings.filter((entry) => entry.severity === 'blocker').length,
+        blockers: blockerCount,
         findings: findings.length,
         artifact: artifactRel,
+        promptBytes: finalPacket.sizes.promptBytes,
+        estimatedTokens: finalPacket.estimatedTokens.prompt,
+        guideBlocks: finalPacket.sizes.guideBlocks ?? 1,
       });
 
       if (verdict === 'APPROVED') {
+        const closeStartMs = Date.now();
         const closeResult = await callCli(['close', slug]);
+        recordPhase('close', Date.now() - closeStartMs);
         const fieldsAfterClose = readPrimaryFields();
         const closeStatus = typeof fieldsAfterClose.status === 'string' ? fieldsAfterClose.status : null;
         const closeChecks = [{ id: 'close-recorded', ok: closeResult.exitCode === 0 && closeStatus === 'done' }];
@@ -975,6 +1540,7 @@ export async function runExecution(options = {}) {
           artifact: artifactRel,
           reviewer: reviewedResult.reviewer,
           reviewedCommit: head,
+          blockers: blockerCount,
         };
         status = eventsLib.updateStatus(status, {
           state: 'done',
@@ -984,7 +1550,7 @@ export async function runExecution(options = {}) {
           reason: null,
           role: null,
           task: null,
-          timingsMs: { total: Date.now() - startedMs },
+          timingsMs: { total: Date.now() - startedMs, byPhase: { ...phaseTimings } },
         }, now());
         log.append({ event: 'exec_finished', outcome: 'done' });
         status.lastEvent = 'exec_finished';
@@ -1011,6 +1577,7 @@ export async function runExecution(options = {}) {
         findings: findingsPath,
         reviewer: reviewedResult.reviewer,
         reviewedCommit: head,
+        blockers: blockerCount,
       };
       status = eventsLib.updateStatus(status, {
         state: 'changes-requested',
@@ -1020,7 +1587,7 @@ export async function runExecution(options = {}) {
         reason: null,
         role: null,
         task: null,
-        timingsMs: { total: Date.now() - startedMs },
+        timingsMs: { total: Date.now() - startedMs, byPhase: { ...phaseTimings } },
       }, now());
       log.append({ event: 'exec_finished', outcome: 'changes-requested' });
       status.lastEvent = 'exec_finished';
@@ -1165,6 +1732,7 @@ export async function runExecution(options = {}) {
         return await block(reasonFor('task-preflight', preflightChecks), 'task');
       }
 
+      const baseVerifyStartMs = Date.now();
       const baseRun = normalizeRun(await runCommand({
         argv: verifyArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec, windowsShim: true,
       }));
@@ -1189,10 +1757,12 @@ export async function runExecution(options = {}) {
         durationMs: baseRun.durationMs,
         outputHash: baseHash,
       };
+      recordPhase('guards', Date.now() - baseVerifyStartMs);
       if (!baseGuard.ok) {
         return await block(reasonFor('base-verify', baseChecks), 'task');
       }
 
+      const claimStartMs = Date.now();
       let claimBase = null;
       if (chosen.resumeClaimed) {
         const evidenceAtResume = readEvidenceRecord(specDirAbs, taskNumber);
@@ -1243,69 +1813,149 @@ export async function runExecution(options = {}) {
           return await block(reasonFor('claim', claimChecks), 'task');
         }
       }
+      recordPhase('claim', Date.now() - claimStartMs);
 
       const forbiddenPaths = [`${specDirRel}/`, '.speclevel/', '.git/'];
       let attempt = 0;
-      let workerSession = null;
       let feedback = null;
       let afterReceipt = null;
       let lastIntegrity = null;
+      let reattachFallbackUsed = false;
 
       while (attempt < maxAttempts) {
         attempt += 1;
-        const resumeAttempt = attempt > 1;
-        if (resumeAttempt && (typeof workerSession !== 'string' || workerSession === '')) {
+        const guideNow = readSpecGuide({ specDirAbs });
+        const currentSpecHash = guideDigest(guideNow);
+        const graphSliceNow = plannedGraphSlice(plannedGraph, null);
+        const currentGraphHash = graphDigest(graphSliceNow);
+        const tasksTextNow = readTextIfExists(path.join(specDirAbs, 'tasks.md'));
+
+        // Abort/reopen the persistent session with a fresh guide when the specification text or
+        // planned graph changes mid-run (bookkeeping markers are normalized out of the digest).
+        if (workerSession !== null
+          && ((workerSpecHash !== null && workerSpecHash !== currentSpecHash)
+            || (workerGraphHash !== null && workerGraphHash !== currentGraphHash))) {
+          const resetReason = workerSpecHash !== null && workerSpecHash !== currentSpecHash
+            ? 'spec-changed'
+            : 'graph-changed';
+          log.append({
+            event: 'session_reset',
+            spec: slug,
+            task: taskNumber,
+            reason: resetReason,
+            session: workerSession,
+            specHash: workerSpecHash ?? undefined,
+            graphHash: workerGraphHash ?? undefined,
+            currentSpecHash,
+            currentGraphHash,
+          });
+          workerSession = null;
+          workerSpecHash = null;
+          workerGraphHash = null;
+          workerInitializedAt = null;
+          workerSessionUsedHere = false;
+          reattachFallbackUsed = false;
+          persistWorkerState({ lastTask: taskNumber });
+        }
+
+        const hadSession = typeof workerSession === 'string' && workerSession !== '';
+        const resumeAttempt = hadSession;
+        if (attempt > 1 && !hadSession) {
           const checks = [{ id: 'session-continuity', ok: false }, { id: 'turn-exit', ok: false }];
           logGuard({
             step: 'worker', role: 'worker', task: taskNumber, guard: makeReceipt(checks), session: null, durationMs: 0, details: { attempt },
           });
           return await block('worker:session-continuity', 'task');
         }
-        const instructionLines = [];
-        if (resumeAttempt) {
-          instructionLines.push('Resume note: continue in the same session and address the previous findings before committing.');
-        }
-        if (typeof feedback === 'string' && feedback !== '') {
-          instructionLines.push(feedback);
-        }
-        const workerFeedback = instructionLines.join('\n');
-        const guide = readSpecGuide({ specDirAbs });
-        const tasksTextNow = readTextIfExists(path.join(specDirAbs, 'tasks.md'));
-        const packet = selectContextForRole({
-          role: 'worker',
-          specDirAbs,
+        const previousEntry = Array.isArray(status.taskResults) && status.taskResults.length > 0
+          ? status.taskResults[status.taskResults.length - 1]
+          : null;
+        const taskDelta = previousEntry === null || previousEntry === undefined ? null : {
+          previousTask: String(previousEntry.task),
+          previousCommit: typeof previousEntry.result?.commit === 'string' ? previousEntry.result.commit : null,
+          files: previousEntry.result?.files ?? { added: [], changed: [], deleted: [] },
+          symbols: Array.isArray(previousEntry.result?.symbols) ? previousEntry.result.symbols : [],
+        };
+        const commonWorkerOptions = {
           slug,
-          systemPrompt: contracts.roleSystemPrompt('worker'),
-          guide,
-          graph: plannedGraph,
-          task: {
-            number: taskNumber,
-            title: task.title,
-            refs: task.refs,
-            block: task.block,
-          },
+          guide: guideNow,
+          task: { number: taskNumber, title: task.title, refs: task.refs, block: task.block },
           tasksText: tasksTextNow,
           refs: task.refs,
           writeSet: declared,
           verify: verifyArgv.join(' '),
           forbiddenPaths,
+          baselineTestFiles,
           attempt,
-          base: claimBase,
-          feedback: workerFeedback,
-          graphForTask: plannedGraph?.tasks?.[taskNumber] ?? null,
-        });
+          feedback,
+          delta: taskDelta,
+        };
+        let packet;
+        if (hadSession && attempt > 1) {
+          // Retry within a task: resume the same session with only findings/failing lines.
+          packet = selectWorkerSessionContext({ ...commonWorkerOptions, mode: 'retry' });
+        } else if (hadSession) {
+          // Next task in the same long-lived session: incremental brief only.
+          packet = selectWorkerSessionContext({ ...commonWorkerOptions, mode: 'incremental' });
+        } else {
+          const priorResults = Array.isArray(status.taskResults) ? status.taskResults : [];
+          const checkpointSummary = mode === 'resume' || priorResults.length > 0 || carriedCompleted.length > 0
+            ? (() => {
+              const completedByTask = new Map();
+              for (const entry of carriedCompleted) {
+                if (entry !== null && typeof entry === 'object' && entry.task !== undefined) {
+                  completedByTask.set(String(entry.task), {
+                    task: String(entry.task),
+                    commit: typeof entry.commit === 'string' ? entry.commit : null,
+                    summary: typeof entry.summary === 'string' ? entry.summary : '',
+                  });
+                }
+              }
+              for (const entry of priorResults) {
+                completedByTask.set(String(entry.task), {
+                  task: String(entry.task),
+                  commit: typeof entry.result?.commit === 'string' ? entry.result.commit : null,
+                  summary: typeof entry.result?.summary === 'string' ? entry.result.summary : '',
+                });
+              }
+              const doneNumbers = new Set([...completedByTask.keys()]);
+              const remainingTasks = parseTasks(tasksTextNow);
+              return {
+                completed: [...completedByTask.values()],
+                remaining: remainingTasks.order.map(String).filter((number) => {
+                  const item = remainingTasks.items.get(number);
+                  return !doneNumbers.has(number) && item !== undefined && item.manual !== true && item.marker !== 'x';
+                }),
+                lastCommit: status.checkpoint?.lastCommit ?? carriedCheckpoint?.lastCommit ?? null,
+                note: 'Fresh persistent session: the complete specification guide, planned graph slice and task list are supplied once; continue from this checkpoint and the remaining tasks.',
+              };
+            })()
+            : null;
+          packet = selectWorkerSessionContext({
+            ...commonWorkerOptions,
+            mode: 'init',
+            systemPrompt: contracts.roleSystemPrompt('worker'),
+            graph: plannedGraph,
+            graphSlice: graphSliceNow,
+            scopeNumbers: scopeTaskNumbers,
+            checkpointSummary,
+          });
+        }
         log.append({
           event: 'context_packet',
           role: 'worker',
           task: taskNumber,
           attempt,
+          mode: packet.mode,
+          session: hadSession ? workerSession : null,
           briefBytes: packet.sizes.briefBytes ?? 0,
           indexBytes: packet.sizes.indexBytes ?? 0,
           guideBytes: packet.sizes.guideBytes ?? 0,
           graphBytes: packet.sizes.graphBytes ?? 0,
           promptBytes: packet.sizes.promptBytes,
           estimatedTokens: packet.estimatedTokens.prompt,
-          guideFileCount: 0,
+          guideFileCount: packet.mode === 'init' ? Object.keys(guideNow).length : 0,
+          guideBlocks: packet.prompt.split('<<<UNTRUSTED_DATA spec-guide>>>').length - 1,
           selected: packet.selected ?? null,
           contextAccess: `speclevel exec context ${slug} --task ${taskNumber}`,
           graphProvenance: plannedGraph?.provenance ?? null,
@@ -1314,8 +1964,14 @@ export async function runExecution(options = {}) {
 
         const beforeSnapshot = snapshotSpecDir(guardsLib, specDirAbs);
         log.append({
-          event: 'turn_started', role: 'worker', task: taskNumber, attempt, session: resumeAttempt ? workerSession : undefined,
+          event: 'turn_started',
+          role: 'worker',
+          task: taskNumber,
+          attempt,
+          session: hadSession ? workerSession : undefined,
+          mode: packet.mode,
         });
+        const turnStartMs = Date.now();
         const turn = await runRole({
           projectRoot: rootAbs,
           spec: slug,
@@ -1328,8 +1984,45 @@ export async function runExecution(options = {}) {
           resume: resumeAttempt,
           session: resumeAttempt ? workerSession : undefined,
         });
+        recordPhase('taskTurns', Date.now() - turnStartMs);
+        // A persisted session that is no longer alive answers without a usable session/result:
+        // start one fresh session once with the guide + checkpoint summary + remaining tasks.
+        if (hadSession && !workerSessionUsedHere && !reattachFallbackUsed
+          && turn !== null && turn !== undefined
+          && (typeof turn.session !== 'string' || turn.session === '')
+          && (turn.result === null || turn.result === undefined || turn.exit !== 0)) {
+          reattachFallbackUsed = true;
+          log.append({
+            event: 'session_reset',
+            spec: slug,
+            task: taskNumber,
+            reason: 'session-unavailable',
+            session: workerSession,
+          });
+          workerSession = null;
+          workerSpecHash = null;
+          workerGraphHash = null;
+          workerInitializedAt = null;
+          persistWorkerState({ lastTask: taskNumber });
+          attempt -= 1;
+          continue;
+        }
         if (turn !== null && turn !== undefined && typeof turn.session === 'string' && turn.session !== '') {
           workerSession = turn.session;
+          workerSessionUsedHere = true;
+          workerSpecHash = currentSpecHash;
+          workerGraphHash = currentGraphHash;
+          if (workerInitializedAt === null) {
+            workerInitializedAt = now();
+          }
+          log.append({
+            event: 'worker_session',
+            spec: slug,
+            task: taskNumber,
+            session: workerSession,
+            mode: packet.mode,
+          });
+          persistWorkerState({ lastTask: taskNumber });
         }
         log.append({
           event: 'turn_result',
@@ -1341,6 +2034,7 @@ export async function runExecution(options = {}) {
           session: workerSession,
         });
         const afterSnapshot = snapshotSpecDir(guardsLib, specDirAbs);
+        const guardsStartMs = Date.now();
 
         const rawResult = turn !== null && turn !== undefined ? (turn.result ?? null) : null;
         let validationOk = false;
@@ -1427,6 +2121,7 @@ export async function runExecution(options = {}) {
           headCommit: headAfter,
           baseCommit: claimBase,
           changedPaths: changed,
+          referencedCriteria: Array.isArray(task.refs) ? task.refs.map(String) : [],
           ...(added !== undefined ? { added, changed: changedList, deleted } : {}),
         });
 
@@ -1468,6 +2163,7 @@ export async function runExecution(options = {}) {
           durationMs: Number.isFinite(turn?.durationMs) ? turn.durationMs : 0,
           details: { attempt, ...(commitKnown ? { commit: commitResolved } : {}) },
         });
+        recordPhase('guards', Date.now() - guardsStartMs);
         if (!workerGuard.ok) {
           const failed = failedIds(workerChecks);
           const crossText = crossCheck.ok
@@ -1483,11 +2179,19 @@ export async function runExecution(options = {}) {
           return await block(`worker:${failed.join(',')}`, 'task');
         }
 
+        const afterVerifyStartMs = Date.now();
         const afterRun = normalizeRun(await runCommand({
           argv: verifyArgv.slice(), cwd: rootAbs, env: process.env, timeoutSec, windowsShim: true,
         }));
         const afterArgv = verifyArgv.slice();
         const afterHash = guardsLib.outputHash(afterRun.stdout, afterRun.stderr);
+        const afterFactsHead = typeof headAfter === 'string' && headAfter !== ''
+          ? headAfter
+          : (typeof commitResolved === 'string' && commitResolved !== '' ? commitResolved : null);
+        const afterTreeHash = statusTreeHash(statusAfterWorker);
+        const afterCacheKey = verifyCacheKey({
+          argv: afterArgv, cwd: rootAbs, head: afterFactsHead, treeHash: afterTreeHash,
+        });
         const afterChecks = [
           { id: 'verify-same-command', ok: arraysEqual(afterArgv, baseReceipt.argv) },
           { id: 'verify-after-green', ok: afterRun.exitCode === 0 && afterRun.timedOut !== true && afterRun.spawnError === null },
@@ -1497,6 +2201,10 @@ export async function runExecution(options = {}) {
           argv: afterArgv,
           exit: afterRun.exitCode,
           outputHash: afterHash,
+          cwd: rootAbs,
+          head: afterFactsHead,
+          treeHash: afterTreeHash,
+          cacheKey: afterCacheKey,
           baseArgv: baseReceipt.argv,
           baseExit: baseReceipt.exit,
           baseDurationMs: baseReceipt.durationMs,
@@ -1516,6 +2224,7 @@ export async function runExecution(options = {}) {
         afterReceipt = {
           ...afterFacts, ok: afterGuard.ok, checks: afterGuard.checks, durationMs: afterRun.durationMs,
         };
+        recordPhase('guards', Date.now() - afterVerifyStartMs);
         if (!afterGuard.ok) {
           feedback = checksFeedback('after-verify', afterChecks, null);
           if (attempt < maxAttempts && typeof workerSession === 'string' && workerSession !== '') {
@@ -1523,7 +2232,25 @@ export async function runExecution(options = {}) {
           }
           return await block(reasonFor('after-verify', afterChecks), 'task');
         }
+        if (status.verifyCache === null || typeof status.verifyCache !== 'object' || Array.isArray(status.verifyCache)) {
+          status.verifyCache = {};
+        }
+        status.verifyCache[afterCacheKey] = {
+          key: afterCacheKey,
+          argv: afterArgv.slice(),
+          cwd: rootAbs,
+          head: afterFactsHead,
+          treeHash: afterTreeHash,
+          exit: afterRun.exitCode,
+          durationMs: afterRun.durationMs,
+          outputHash: afterHash,
+          ok: true,
+          checks: afterGuard.checks,
+          source: 'after-verify',
+          task: taskNumber,
+        };
 
+        const integrityStartMs = Date.now();
         const currentTests = scanTestFiles({ projectRoot: rootAbs, ignoreDirs: [specDirRel, '.speclevel'] });
         const integrity = compareTestIntegrity(baselineSnapshot, currentTests);
         lastIntegrity = integrity;
@@ -1532,6 +2259,7 @@ export async function runExecution(options = {}) {
         const integrityGuard = logGuard({
           step: 'test-integrity', task: taskNumber, guard: makeReceipt(integrityChecks), details: { attempt },
         });
+        recordPhase('guards', Date.now() - integrityStartMs);
         if (!integrityGuard.ok) {
           const failing = integrityChecks.filter((entry) => entry.ok !== true);
           feedback = `Test integrity failed:\n${failing.map((entry) => `- ${entry.id}: ${entry.detail ?? ''}`).join('\n')}`;
@@ -1543,6 +2271,7 @@ export async function runExecution(options = {}) {
 
         const riskInfo = plannedGraph?.tasks?.[taskNumber]?.risk ?? null;
         const riskLevel = riskInfo?.level === 'risky' ? 'risky' : 'normal';
+        const focusedReviewStartMs = Date.now();
         if (riskLevel === 'risky') {
           const diffText = typeof git.diff === 'function'
             ? String((await git.diff(claimBase, commitResolved)) ?? '')
@@ -1664,6 +2393,7 @@ export async function runExecution(options = {}) {
             durationMs: Number.isFinite(reviewTurn?.durationMs) ? reviewTurn.durationMs : 0,
             details: { attempt },
           });
+          recordPhase('review', Date.now() - focusedReviewStartMs);
           if (!focusedGuard.ok) {
             const findingsLines = reviewed !== null && Array.isArray(reviewed.findings)
               ? reviewed.findings.map((finding) => `- [${finding.severity}] ${finding.id} ${finding.file}:${finding.line} — ${finding.message}`).join('\n')
@@ -1681,6 +2411,7 @@ export async function runExecution(options = {}) {
           }
         }
 
+        const doneGuardStartMs = Date.now();
         const doneResult = await callCli(['done', slug, taskNumber, '--owner', status.owner, '--json']);
         const tasksAfterDone = parseTasks(readTextIfExists(path.join(specDirAbs, 'tasks.md')));
         const doneMarkerAfter = tasksAfterDone.items.get(taskNumber)?.marker ?? null;
@@ -1698,6 +2429,7 @@ export async function runExecution(options = {}) {
           guard: makeReceipt(doneChecks),
           details: { task: taskNumber, commit: commitResolved ?? undefined },
         });
+        recordPhase('guards', Date.now() - doneGuardStartMs);
         if (!doneGuard.ok) {
           return await block(reasonFor('task-done', doneChecks), 'task');
         }
@@ -1716,6 +2448,7 @@ export async function runExecution(options = {}) {
           { task: taskNumber, result: sanitized },
         ];
         const headNow = typeof git.head === 'function' ? await git.head() : commitResolved;
+        const graphRebuildStartMs = Date.now();
         plannedGraph = buildPlannedGraph({
           projectRoot: rootAbs,
           specDir: specDirAbs,
@@ -1725,6 +2458,7 @@ export async function runExecution(options = {}) {
           head: headNow,
           now: now(),
         });
+        recordPhase('graph', Date.now() - graphRebuildStartMs);
         status.graph = {
           planned: summarizePlanned(plannedGraph),
           changed: buildChangedFilesGraph({ taskResults: status.taskResults }),
@@ -1737,6 +2471,7 @@ export async function runExecution(options = {}) {
         status.reason = null;
         status.timingsMs = { ...(status.timingsMs ?? {}), total: Date.now() - startedMs };
         status.lastEvent = 'task_done';
+        persistWorkerState({ lastTask: taskNumber, lastCommit: commitResolved ?? null });
         writeStatusNow();
         break;
       }

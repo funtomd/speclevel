@@ -222,6 +222,26 @@ test('every mermaid block parses and names only known codes and verbs', () => {
   assert.ok(namedVerbs >= 8, `mermaid blocks name only ${namedVerbs} commands`);
 });
 
+test('the routing docs describe agent free-text intent routing, the resolve helper and typed exactness', () => {
+  const read = (file) => normalizeEol(readFileSync(path.join(ROOT, file), 'utf8'));
+  const routing = read('docs/business/01-user-and-routing.md');
+  const readme = read('README.md');
+  for (const [name, text] of [
+    ['docs/business/01-user-and-routing.md', routing],
+    ['README.md', readme],
+  ]) {
+    assert.doesNotMatch(
+      text,
+      /the only mapping|classifies nothing itself|classify nothing yourself/i,
+      `${name}: the stale only-mapping claim is gone`,
+    );
+    assert.match(text, /deterministic helper/, `${name}: resolve is described as the deterministic helper`);
+    assert.match(text, /decision table/, `${name}: the agent applies a general decision table`);
+    assert.match(text, /bugfix/, `${name}: a bugfix request is named as a defect`);
+    assert.match(text, /asks nothing/, `${name}: the typed path asks nothing`);
+  }
+});
+
 test('the changed diagrams reflect the code they describe', () => {
   const blocks = mermaidBlocks();
   const execution = blocks.filter((entry) => entry.file === 'docs/business/05-execution.md').map((entry) => entry.body).join('\n');
@@ -230,4 +250,42 @@ test('the changed diagrams reflect the code they describe', () => {
   for (const code of ['PROOF_REF_UNRESOLVED', 'INTENT_CHECK_FILE_MISSING', 'INTENT_CHECK_TEST_MISSING', 'INTENT_CHECK_UNNAMED']) {
     assert.ok(gates.includes(code), `07 merge-gate diagram omits ${code}`);
   }
+});
+
+test('the V12 docs state the released 0.5.0 state, the qualitative comparison and the V12 flow facts', () => {
+  const read = (file) => normalizeEol(readFileSync(path.join(ROOT, file), 'utf8'));
+  const readme = read('README.md');
+  const flat = readme.replace(/\s+/g, ' ');
+  for (const fact of [
+    '0.5.0',
+    'How the approaches differ (qualitative; not a benchmark result)',
+    'established approaches',
+    'RESULTS-*.md',
+  ]) {
+    assert.ok(flat.includes(fact), `README omits released/V14 fact "${fact}"`);
+  }
+  for (const bench of ['docs/flow-bench.md', 'docs/flow-bench-results.md', 'docs/authoring-closure-bench.md']) {
+    assert.ok(readme.includes(`(${bench})`), `README omits the bench document link ${bench}`);
+  }
+  for (const stale of ['$0.1975', 'zero/boost', 'OpenSpec 2.4.0 (v3r run)', '18 811 / 47', '17 (8 firsts)', '208,689', '331,504', '37.05', '63/63', '77 tests', 'Branch status', 'not yet merged', 'funtomd/v8-runtime', 'a585232', '245a491', 'speclevel@0.4.0']) {
+    assert.ok(!readme.includes(stale), `README still carries benchmark/stale comparison fact "${stale}"`);
+  }
+  assert.ok(
+    !readme.split('\n').some((line) => line.startsWith('|') && line.includes('OpenSpec')),
+    'README keeps OpenSpec out of the numeric comparison tables',
+  );
+  const routing = read('docs/business/01-user-and-routing.md');
+  assert.match(routing, /create nothing yet/i, '01 routing diagram keeps the create-nothing confirmation rule');
+  const overview = read('docs/business/README.md');
+  assert.match(overview, /quality-critical warnings/i, 'the business overview names the one targeted quality pass');
+  assert.match(overview, /proof parity/i, 'the business overview names proof parity');
+  const orchestration = read('docs/business/10-orchestration.md');
+  assert.match(orchestration, /fresh specialised implementer/i, '10-orchestration names the fresh specialised implementer');
+  const flow = read('docs/business/11-flow.md');
+  assert.match(flow, /targeted fix pass/i, '11-flow names the ONE targeted fix pass');
+  assert.match(flow, /never an authoring\s+session handoff/i, '11-flow states there is no authoring session handoff');
+  const execution = read('docs/execution.md');
+  assert.match(execution, /No execution mode hands an authoring session to a worker/, 'docs/execution.md states the no-handoff rule');
+  const glossary = read('glossary.md');
+  assert.match(glossary, /proof parity/, 'glossary names proof parity');
 });

@@ -7,8 +7,9 @@
 // substitution itself produces is not substituted again.
 //
 // `--kind` chooses the lane's skeleton: the light lane is the brief and its plan, the heavy lane is
-// the base five. An absent flag keeps the heavy scaffold and an unknown value is a usage error, so a
-// typo can never write the wrong skeleton.
+// the base five, and `bug` is the light-lane brief already typed as a defect (type: bug) with its
+// diagnosis block. An absent flag keeps the heavy scaffold and an unknown value is a usage error, so
+// a typo can never write the wrong skeleton.
 //
 // `--source` records the request the specification is written from: the primary artifact's templates
 // carry an empty `source:` field, and the flag fills it in the same call, verbatim. `--source-file`
@@ -19,9 +20,11 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { readConfig, resolveSpecsDir } from '../config.js';
-import { CliError, EXIT_OK } from '../exit.js';
+import { wordsOf } from '../checker/brief.js';
+import { CliError, EXIT_FINDINGS, EXIT_OK } from '../exit.js';
 import { stripBom } from '../frontmatter.js';
 import { isNonEmptyDir, readText, writeAtomic } from '../fs-utils.js';
+import { laneFacts, laneVerdict } from '../lanes.js';
 import { substitute, templateText } from '../templates.js';
 
 export { substitute, templateText };
@@ -41,18 +44,19 @@ export const TEMPLATE_FILES = Object.freeze([
   'grill.md',
 ]);
 
-// The two lane values `--kind` takes. The light lane writes its brief and its plan — the brief is
-// the description and `tasks.md` is the work, and a light unit with no plan is a change nobody can
-// dispatch; the heavy lane is the five below, and its intent template already carries `kind:
-// heavy`, so the lane field reaches the file through the template with no extra rewrite.
-export const KINDS = Object.freeze(['light', 'heavy']);
+// The kind values `--kind` takes. The light lane writes its brief and its plan — the brief is the
+// description and `tasks.md` is the work, and a light unit with no plan is a change nobody can
+// dispatch; `bug` is that light-lane pair with the brief typed as a defect; the heavy lane is the
+// five below, and its intent template already carries `kind: heavy`, so the lane field reaches the
+// file through the template with no extra rewrite.
+export const KINDS = Object.freeze(['light', 'heavy', 'bug']);
 export const LIGHT_TEMPLATE_FILES = Object.freeze(['brief.md', 'tasks.md']);
 const DEFAULT_KIND = 'heavy';
 
 // The primary artifact of each lane: the file whose frontmatter carries the lifecycle fields, and
 // therefore the one `--source` writes the request into. `raise` reads the same table, so the two
 // lanes never hold two copies of the artifact set.
-export const PRIMARY_FILE = Object.freeze({ heavy: 'intent.md', light: 'brief.md' });
+export const PRIMARY_FILE = Object.freeze({ heavy: 'intent.md', light: 'brief.md', bug: 'brief.md' });
 
 // A directory holds a specification artifact when one of these files or a non-empty `contracts/`
 // or `amendments/` exists — the discovery rule of contracts/spec-format.md. `brief.md` is an
@@ -221,7 +225,11 @@ function display(file, projectRoot) {
 // The light lane answers only the rules the register marks `(light)`: the shipped register marks
 // rules 1, 3 and 4, and the scaffold pre-answers exactly those three. The heavy lane keeps all six
 // template lines.
-const LIGHT_CONSTITUTION = Object.freeze(['- 1. pass', '- 3. pass', '- 4. pass']);
+const LIGHT_CONSTITUTION = Object.freeze([
+  '- 1. pass: TODO evidence or N/A with reason',
+  '- 3. pass: TODO evidence or N/A with reason',
+  '- 4. pass: TODO evidence or N/A with reason',
+]);
 
 function withLightConstitution(text) {
   const lines = text.split('\n');
@@ -241,38 +249,398 @@ function withLightConstitution(text) {
   return lines.join('\n');
 }
 
+// `--kind bug` writes the light-lane brief already typed as a defect, so no post-scaffold frontmatter
+// edit is needed. The diagnosis block is already in the brief template.
+function withBugType(text) {
+  if (/^type:.*$/m.test(text)) {
+    return text.replace(/^type:.*$/m, () => 'type: bug');
+  }
+  if (/^kind:.*$/m.test(text)) {
+    return text.replace(/^(kind:.*)$/m, (line) => `${line}\ntype: bug`);
+  }
+  return text.replace(/^---(\r?\n)/, (opening, eol) => `${opening}type: bug${eol}`);
+}
+
+// The command a task verifies with: the project's own test script when package.json declares one,
+// otherwise the built-in runner when a test directory exists. Deterministic, never invented.
+function verifyCommand(projectRoot) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readText(path.join(projectRoot, 'package.json')));
+  } catch {
+    manifest = null;
+  }
+  const script = manifest !== null && typeof manifest === 'object'
+    && manifest.scripts !== null && typeof manifest.scripts === 'object'
+    ? manifest.scripts.test
+    : undefined;
+  if (typeof script === 'string' && script.trim() !== '') {
+    return 'npm test';
+  }
+  return existsSync(path.join(projectRoot, 'test')) ? 'node --test' : 'npm test';
+}
+
+// Source Clauses rows: one per sentence of the request, using the checker's own sentence split, so a
+// multi-sentence request never collapses to one row and never triggers SOURCE_CLAUSE_UNCOVERED on
+// the first pass. Each row links to the criterion id the scaffold offers.
+function sourceClauseRows(source) {
+  const clauses = typeof source === 'string' && source.trim() !== ''
+    ? source.replace(/\s+/g, ' ').trim().split(/[.!?]\s+/)
+      .map((part) => part.trim().replace(/[.!?]+$/, '').trim())
+      .filter((part) => part !== '')
+    : [];
+  if (clauses.length === 0) {
+    return ['| TODO source clause | 1.1 |'];
+  }
+  return clauses.map((clause) => `| ${clause.replace(/\|/g, '\\|')} | 1.1 |`);
+}
+
+// A fill-ready block skeleton: the exact headings, tables, graph JSON and TODO placeholders of every
+// artifact, prefixed with the facts new knows (source text, lane, verify command). The model fills
+// TODOs instead of designing structure; the lane skills hold the grammar, worked examples and
+// refactoring rules. No example fact enters the skeleton (no invented design), only the
+// placeholders and the deterministic command.
+function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
+  const lane = kind === 'heavy' ? 'heavy' : 'light';
+  const title = 't';
+  const header = [
+    kind === 'bug' ? '# Fill:' : `# Fill every TODO placeholder below:`,
+    lane === 'heavy'
+      ? `# heavy verify: ${verify}; source: ${source ?? 'TODO source'}`
+      : `# verify: ${verify}; source: ${source ?? 'TODO source'}`,
+    '# warn:ordinary exit 0 = finalize(no rewrite/re-check);quality warn = ONE targeted fix pass;critical=ONE fix turn;finalize logs warns',
+    '(check: path/to/file.test.ts > test name); no backticks around the whole check value.',
+    lane === 'heavy'
+      ? '# terse (~1500 words target; 2200 advisory only, not enforced; no word counting, no trim edits); no source path or file:line in ## Behaviour/## Acceptance or requirement prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.'
+      : 'terse (~500 words target; 600 advisory only, not enforced; no word counting, no trim edits); no source path or file:line in ## Behaviour/## Acceptance prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies',
+    lane === 'heavy'
+      ? '# cells: every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed; source sentence rows and contract E_ errors name criterion ids (1.1).'
+      : 'every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed',
+    ...(lane === 'heavy'
+      ? []
+      : ['# ordering: all-done vs items.length, last-item transition (becomes empty / returns to zero / after the last item), blank submit, empty state.', '# reuse helpers; UI DOM+data-model, format; DOM bug']),
+    '',
+  ];
+  const lines = [...header];
+  if (lane === 'heavy') {
+    lines.push(
+      '@@intent',
+      `# Intent: ${title}`,
+      '',
+      '## Source Clauses',
+      '',
+      '| clause | answer |',
+      '| --- | --- |',
+      ...sourceClauseRows(source),
+      '',
+      '## Scope',
+      '',
+      '- TODO scope',
+      '',
+      '## Non-Goals',
+      '',
+      '- TODO non-goal',
+      '',
+      '### Requirement 1: TODO observable outcome',
+      '',
+      '#### Acceptance Criteria',
+      '',
+      '1. WHEN TODO trigger THEN THE SYSTEM SHALL TODO observable result (check: `TODO file` > TODO name).',
+      '2. WHEN TODO edge THEN THE SYSTEM SHALL TODO observable result (observable: TODO).',
+      '',
+      '<!-- Boundary: normalize none|trim|trim+lower|number|exact: <values>; after unchanged|resets <target>|keeps <target>|navigates <target>|defaults to <value>; NO colon after keyword; | blank submit | none | none | unchanged p.empty | -->',
+      '| input | normalize | refusals (in order) | after |',
+      '| --- | --- | --- | --- |',
+      '| TODO input | trim | TODO refusal or none | unchanged |',
+      '| TODO mixed-case input | trim+lower | none | keeps TODO state |',
+      '',
+      '| operation | empty | exhausted | position | repeat | interleave | failure |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+      '| TODO operation | (observable: TODO) | n/a | n/a | n/a | n/a | (check: 1.1) |',
+      '',
+      '@@architecture',
+      `# Architecture: ${title}`,
+      '',
+      '## Components',
+      '',
+      '- TODO component: TODO responsibility',
+      '',
+      '## Data Model',
+      '',
+      'TODO data model',
+      '',
+      '## Error Model',
+      '',
+      'none — ok (exit 0)',
+      '',
+      '## Verification',
+      '',
+      `- \`${verify}\` — TODO proves (merge)`,
+      '',
+      '## Seams',
+      '',
+      'none — TODO seam',
+      '',
+      '## Data Impact',
+      '',
+      'TODO impact',
+      '',
+      '## Testing',
+      '',
+      '- unit — TODO proves',
+      '',
+      '## Contracts',
+      '',
+      '`contracts/core.md`: TODO domain.',
+      '',
+      '@@contracts/core',
+      '# Contract: TODO domain',
+      '',
+      '## Interface',
+      '',
+      'TODO signature and behaviour',
+      '',
+      '## Inputs',
+      '',
+      '- TODO input (string): TODO meaning',
+      '',
+      '## Outputs',
+      '',
+      '- TODO output (string): TODO meaning',
+      '',
+      '## Acceptance Matrix',
+      '',
+      '| category | concrete assertion/test | proof (observable/check) |',
+      '| --- | --- | --- |',
+      '| validation precedence | TODO conflict | (check: 1.1) |',
+      '| failed operation | TODO state unchanged after refusal | (observable: TODO) |',
+      '| invalid input | TODO blank, whitespace, case, padding, wrong type | (check: 1.2) |',
+      '',
+      '## Errors',
+      '',
+      '<!-- Errors: every E_ error row names its covering criterion id in Criterion (e.g. 1.1); no error keeps the none row. -->',
+      '| Code | Condition | Order | Exit | Criterion |',
+      '| --- | --- | --- | --- | --- |',
+      '| none | ok | 0 | 0 | n/a |',
+      '',
+      '@@tasks',
+      `# Tasks: ${title}`,
+      '',
+      '- [ ] 1. TODO title',
+      '  - Files: `TODO src file`, `TODO file`',
+      '  - Outputs: `TODO src file`, `TODO file`',
+      '  - Inputs: none',
+      '  - TODO observable result; covers acceptance matrix; test.',
+      '  - _Type: backend_',
+      '  - _Requirements: 1.1, 1.2_',
+      '  - _Tests: yes_',
+      `  - _Verify: \`${verify}\`_`,
+      '',
+      '## Task Dependency Graph',
+      '',
+      '```json',
+      '{"waves":[{"id":0,"tasks":["1"],"dependsOn":[]}],"after":{}}',
+      '```',
+      '',
+      '## Constitution Check',
+      '',
+      '- 1. pass: TODO evidence or N/A with reason',
+      '- 2. pass: TODO evidence',
+      '- 3. pass: TODO evidence',
+      '- 4. pass: TODO evidence',
+      '- 5. pass: TODO evidence',
+      '- 6. pass: TODO evidence',
+      '',
+      '@@grill',
+      `# Grill: ${title}`,
+      '',
+      '### Q1. TODO question?',
+      '',
+      '**Recommended.** TODO recommended answer.',
+      '**Answer.** TODO owner answer.',
+      '**Change.** Requirement 1 criterion 1.1.',
+      '',
+      '### Q2. TODO question?',
+      '',
+      '**Recommended.** TODO recommended answer.',
+      '**Answer.** TODO owner answer.',
+      '**Change.** Requirement 1 criterion 1.2.',
+      '',
+      '### Q3. TODO question?',
+      '',
+      '**Recommended.** TODO recommended answer.',
+      '**Answer.** TODO owner answer.',
+      '**Change.** contracts/core.md interface.',
+      '',
+    );
+  } else {
+    const diagnosis = kind === 'bug'
+      ? [
+        '## Diagnosis',
+        '',
+        `- Command: \`${verify}\` TODO failing test or entry point`,
+        '- Exit: 1',
+        '- Observed: file:line',
+        '',
+      ]
+      : [];
+    const acceptance = kind === 'bug'
+      ? [
+        '1. TODO bug -> TODO corrected (check: TODO file > TODO name)',
+        '2. TODO duplicate input -> TODO corrected (check: 2).',
+      ]
+      : [
+        '1. TODO trigger -> TODO observable result (check: `TODO file` > TODO name).',
+        '2. TODO edge -> TODO observable result (observable: TODO).',
+      ];
+    const matrix = kind === 'bug'
+      ? [
+        '| category | concrete assertion/test | proof (observable/check) |',
+        '| --- | --- | --- |',
+        '| reported reproduction | TODO repro | (check: 1) |',
+        '| boundary variants | TODO boundary;duplicate/independent | (check: 2) |',
+        '| invalid input | TODO invalid; rejected/blank input leaves state unchanged | (observable: TODO) |',
+        '| repeated or ordered transitions | TODO order; repeated toggles/counters | (observable: TODO) |',
+      ]
+      : [
+        '| category | concrete assertion/test | proof (observable/check) |',
+        '| --- | --- | --- |',
+        '| validation precedence | TODO rule conflict result | (check: 1) |',
+        '| invalid input | TODO blank, whitespace, case, padding or wrong type result | (check: 2) |',
+        '| ordering and independence | TODO sibling, field and order stay unchanged; repeated toggle; set-same no-op | (observable: TODO) |',
+      ];
+    lines.push(
+      '@@brief',
+      `# Brief: ${title}`,
+      '',
+      'State: open',
+      'Questions: none — TODO.',
+      '',
+      '## Behaviour',
+      '',
+      'TODO behaviour.',
+      '',
+      '## Acceptance',
+      '',
+      ...acceptance,
+      '',
+      '## Acceptance Matrix',
+      '',
+      ...matrix,
+      '',
+      '## Boundaries',
+      '',
+      '<!-- Boundary: normalize none|trim|trim+lower|number|exact: <values>; after unchanged|resets <target>|keeps <target>|navigates <target>|defaults to <value>; NO colon after keyword; | blank submit | none | none | unchanged p.empty | -->',
+      '| input | normalize | refusals (in order) | after |',
+      '| --- | --- | --- | --- |',
+      '| TODO blank or padded input | trim | TODO refusal code or none | unchanged |',
+      '| TODO mixed-case input | trim+lower | none | keeps TODO state |',
+      '',
+      '## Out of Scope',
+      '',
+      '- x',
+      '',
+      '## Verification',
+      '',
+      verify,
+      '',
+      ...diagnosis,
+      '@@tasks',
+      `# Tasks: ${title}`,
+      '',
+      '- [ ] 1. TODO title',
+      '  - Files: `TODO src file`, `TODO file`',
+      '  - Outputs: `TODO src file`, `TODO file`',
+      '  - Inputs: none',
+      '  - TODO result; covers acceptance matrix.',
+      '  - _Type: backend_',
+      '  - _Requirements: 1, 2_',
+      '  - _Tests: yes_',
+      '',
+      '## Task Dependency Graph',
+      '',
+      '```json',
+      '{"waves":[{"id":0,"tasks":["1"]}]}',
+      '```',
+      '',
+      '## Constitution Check',
+      '',
+      '- 1. pass: TODO evidence or N/A with reason',
+      '- 3. pass: TODO evidence',
+      '- 4. pass: TODO evidence',
+      '',
+    );
+  }
+  // Light and bug scaffolds drop blank lines to stay under the 2560-byte cap; their tables are
+  // always separated by headings, so markdown table parsing is unaffected.
+  return lane === 'heavy' ? lines.join('\n') : lines.filter((line) => line !== '').join('\n');
+}
+
 function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {
   const date = new Date().toISOString().slice(0, 10);
-  const files = kind === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
+  const lane = kind === 'heavy' ? 'heavy' : 'light';
+  const files = lane === 'light' ? LIGHT_TEMPLATE_FILES : TEMPLATE_FILES;
   const primary = PRIMARY_FILE[kind];
   const actions = [];
   for (const relative of files) {
     const file = path.join(target, relative);
     const existed = existsSync(file);
     let written = substitute(templateText(projectRoot, relative, specsDir), slug, date);
-    if (kind === 'light' && relative === 'tasks.md') {
+    if (lane === 'light' && relative === 'tasks.md') {
       written = withLightConstitution(written);
     }
-    writeAtomic(
-      file,
-      relative === primary ? withWalk(withSource(written, source), walk) : written,
-    );
+    let finalText = relative === primary ? withWalk(withSource(written, source), walk) : written;
+    if (kind === 'bug' && relative === 'brief.md') {
+      finalText = withBugType(finalText);
+    }
+    writeAtomic(file, finalText);
     actions.push({ path: display(file, projectRoot), status: existed ? 'replaced' : 'created' });
   }
-  if (kind !== 'light') {
+  if (lane !== 'light') {
     // No example contract is written (it was red on arrival); the empty directory is the heavy
     // lane's, because a specification whose work touches no interface has no contract file.
     mkdirSync(path.join(target, 'contracts'), { recursive: true });
   }
+  const blocksFile = path.join(target, 'blocks.txt');
+  const blocksExisted = existsSync(blocksFile);
+  writeAtomic(
+    blocksFile,
+    blockScaffold({
+      slug,
+      kind,
+      lane,
+      blocksPath: display(blocksFile, projectRoot),
+      specPath: display(target, projectRoot),
+      source,
+      verify: verifyCommand(projectRoot),
+    }),
+  );
+  actions.push({ path: display(blocksFile, projectRoot), status: blocksExisted ? 'replaced' : 'created' });
   return actions;
 }
 
-function emit(command, actions, json) {
+// The exact one-pass sequence: fill the scaffold TODOs once, author, check once, finalize once,
+// stop. The skill carries the grammar and examples; this output is the whole loop.
+function nextCommands(slug, target, projectRoot, kind) {
+  const specPath = display(target, projectRoot);
+  const blocksPath = display(path.join(target, 'blocks.txt'), projectRoot);
+  return [
+    `edit TODO placeholders in ${blocksPath}`,
+    `speclevel author ${slug} --file ${blocksPath}`,
+    `speclevel check ${specPath} --all`,
+    `speclevel finalize ${slug} --agreed-by speclevel-review --reviewer speclevel-review --notes "autonomous clean round"`,
+    '# after status approved: STOP; never run author/check/finalize/stage again',
+  ];
+}
+
+function emit(command, actions, json, next) {
   if (json) {
-    process.stdout.write(`${JSON.stringify({ event: 'result', command, actions })}\n`);
+    process.stdout.write(`${JSON.stringify({ event: 'result', command, actions, next })}\n`);
     return;
   }
-  process.stdout.write(actions.map((action) => `${action.status} ${action.path}\n`).join(''));
+  const lines = actions.map((action) => `${action.status} ${action.path}`);
+  lines.push('next:', ...next.map((line) => `  ${line}`));
+  process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 export async function run(name, argv, globals) {
@@ -305,6 +673,27 @@ export async function run(name, argv, globals) {
     throw new CliError('E_SPEC_EXISTS', `${where} already holds a specification artifact; pass --force to overwrite`);
   }
 
-  emit(name, scaffold(target, projectRoot, slug, kind ?? DEFAULT_KIND, source, resolvedSpecsDir, walk), globals.json);
+  const requestedKind = kind ?? DEFAULT_KIND;
+  const lane = requestedKind === 'heavy' ? 'heavy' : 'light';
+  // Preflight the lane against the request's own words: a light or bug scaffold whose source fires a
+  // heavy trigger is refused before any file is written, so the lane is corrected at scaffold time.
+  if (lane === 'light' && source !== undefined) {
+    const verdict = laneVerdict('light', laneFacts({ words: wordsOf(source) }));
+    if (verdict.triggers.length > 0) {
+      const ids = verdict.triggers.map((trigger) => trigger.id).join(', ');
+      throw new CliError(
+        'R_HEAVY_TRIGGER',
+        `--kind ${requestedKind} is refused because the source fires a heavy trigger: ${ids} · run: speclevel new ${slug} --kind heavy`,
+        EXIT_FINDINGS,
+      );
+    }
+  }
+
+  emit(
+    name,
+    scaffold(target, projectRoot, slug, requestedKind, source, resolvedSpecsDir, walk),
+    globals.json,
+    nextCommands(slug, target, projectRoot, requestedKind),
+  );
   return EXIT_OK;
 }

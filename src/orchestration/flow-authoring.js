@@ -21,6 +21,24 @@ import { authorStagePrompt, textReviewPrompt } from './flow-prompts.js';
 import { runRoleTurn } from './flow-roles.js';
 import * as guardLibrary from './guards.js';
 
+// Quality-critical warnings are ordinary warnings for the checker, so a check that reports only
+// them still exits 0. The flow grants these three - and only these three - one targeted fix pass
+// before finalizing; every other warning stays advisory and finalizes immediately.
+export const QUALITY_WARNING_CODES = Object.freeze([
+  'CONTRACT_ERROR_NO_CRITERION',
+  'SOURCE_CLAUSE_UNCOVERED',
+  'EDGE_MATRIX_UNSTATED',
+]);
+
+// Closing-critical proof findings are never an accepted authoring state: close and the merge gate
+// treat them as critical, so the flow fails the check guard until they resolve.
+export const CLOSING_PROOF_CODES = Object.freeze([
+  'PROOF_REF_UNRESOLVED',
+  'INTENT_CHECK_FILE_MISSING',
+  'INTENT_CHECK_TEST_MISSING',
+  'INTENT_CHECK_UNNAMED',
+]);
+
 const PRIMARY_FILES = ['intent.md', 'requirements.md', 'brief.md'];
 const ARTIFACT_FILES = {
   intent: 'intent.md',
@@ -155,6 +173,55 @@ function formatFinding(finding, spec) {
   return [finding?.severity, finding?.code, where, finding?.message, spec ? `[${spec}]` : '']
     .filter((part) => typeof part === 'string' && part.trim() !== '')
     .join(' ');
+}
+
+// The quality-critical warnings of a check report, as `{ finding, spec }` entries. A plain-text
+// summary without findings carries no code, so none of those warnings can be classified as
+// quality-critical and the pass finalizes immediately.
+function qualityWarningsOf(report) {
+  const found = [];
+  if (report === null || typeof report !== 'object') {
+    return found;
+  }
+  const keep = (finding) => finding !== null && typeof finding === 'object'
+    && finding.severity === 'warn'
+    && QUALITY_WARNING_CODES.includes(finding.code);
+  for (const entry of Array.isArray(report.checked) ? report.checked : []) {
+    for (const finding of Array.isArray(entry?.findings) ? entry.findings : []) {
+      if (keep(finding)) {
+        found.push({ finding, spec: entry?.spec ?? null });
+      }
+    }
+  }
+  for (const finding of Array.isArray(report.global) ? report.global : []) {
+    if (keep(finding)) {
+      found.push({ finding, spec: null });
+    }
+  }
+  return found;
+}
+
+function qualityWarningsText(entries) {
+  return entries.map(({ finding, spec }) => formatFinding(finding, spec)).join('\n');
+}
+
+function closingProofFindingsOf(report) {
+  const found = [];
+  if (report === null || typeof report !== 'object') {
+    return found;
+  }
+  const collect = (findings) => {
+    for (const finding of Array.isArray(findings) ? findings : []) {
+      if (finding !== null && typeof finding === 'object' && CLOSING_PROOF_CODES.includes(finding.code)) {
+        found.push(finding);
+      }
+    }
+  };
+  for (const entry of Array.isArray(report.checked) ? report.checked : []) {
+    collect(entry?.findings);
+  }
+  collect(report.global);
+  return found;
 }
 
 function findingsText(report, result) {
@@ -619,9 +686,11 @@ export async function runAuthoringEngine(options = {}) {
     const criticalValue = criticalOfReport(report);
     const critical = criticalValue === null ? -1 : criticalValue;
     const warnings = report !== null ? Number(report.summary?.warn ?? 0) : -1;
+    const closingProofs = closingProofFindingsOf(report);
     const checks = [
       { id: 'check-exit-zero', ok: result?.exitCode === 0 },
       { id: 'critical-zero', ok: criticalValue === 0 },
+      { id: 'closing-proof-zero', ok: closingProofs.length === 0 },
       guards.warningsPolicy(warnings, warningsSetting),
     ];
     const guard = guards.receipt(checks);
@@ -632,7 +701,7 @@ export async function runAuthoringEngine(options = {}) {
       guard,
       session: authorSession ?? undefined,
       durationMs,
-      details: { attempt, exit: result?.exitCode ?? null, critical, warnings },
+      details: { attempt, exit: result?.exitCode ?? null, critical, warnings, closingProofs: closingProofs.length },
     });
     return {
       result,
@@ -653,10 +722,32 @@ export async function runAuthoringEngine(options = {}) {
   async function runCheckAll() {
     let findings = '';
     let lastFailed = [];
+    let qualityFixUsed = false;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const checked = await runCheckAllOnce({ attempt });
+      let checked = await runCheckAllOnce({ attempt });
       if (checked.guard.ok) {
-        return null;
+        const quality = qualityWarningsOf(checked.report);
+        if (quality.length === 0 || qualityFixUsed) {
+          return null;
+        }
+        // Exactly ONE targeted fix pass for quality-critical warnings: edit only the owning cells,
+        // sections or criteria the findings name; never rewrite whole artifacts.
+        qualityFixUsed = true;
+        const promptText = renderAuthorPrompt({
+          stage: 'check-all-quality',
+          description: 'Targeted fix: edit only the owning cells, sections or criteria named by these quality-critical warnings; never rewrite whole artifacts',
+          findings: qualityWarningsText(quality),
+          artifactPaths: specificationArtifactPaths(),
+        });
+        const auth = await authorTurn({ promptText, attempt, stage: 'check-all-quality' });
+        const rechecked = await runCheckAllOnce({ attempt });
+        if (rechecked.guard.ok) {
+          return null;
+        }
+        checked = rechecked;
+        if (!auth.guard.ok) {
+          checked.findings = `${checked.findings}\n${guardFailureText(auth.guard, auth.turn)}`.trim();
+        }
       }
       lastFailed = failedIds(checked.guard);
       findings = checked.findings;

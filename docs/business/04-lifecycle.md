@@ -13,7 +13,7 @@ stateDiagram-v2
   state "in-progress" as inProgress
   [*] --> draft: new writes the template
   draft --> grilled: review spec (or status spec grilled)
-  grilled --> approved: review spec --scope --agreed-by (or status spec approved) with the attestation
+  grilled --> approved: review spec --scope --agreed-by, record or finalize, with the attestation
   approved --> inProgress: start spec --branch
   inProgress --> done: close spec
   done --> shipped: ship spec --commit
@@ -43,7 +43,7 @@ scope-change lane of `raise` supplies.
 | --- | --- | --- | --- |
 | `draft` | `new` (the template) | the target is free, or `--force` | the skeleton with `status: draft` |
 | `grilled` | `review spec`, or `status spec grilled` | a forward move, and on the heavy lane a grill log with no critical finding | `status`, `updated` |
-| `approved` | `review spec --scope --agreed-by <id>` (or `record spec --scope --agreed-by <id>`), and `status spec approved` as the manual path | status `grilled`, a round in `review.md`, `verdict: APPROVED`, `blockers` zero, and an attestor (`--agreed-by`, or the git identity) | `status`, `agreed_by`, `agreed_at`, `updated` |
+| `approved` | `review spec --scope --agreed-by <id>` (or `record spec --scope --agreed-by <id>`), `finalize spec --agreed-by <id> --reviewer <name> --notes <text>` (one clean autonomous round: text round, stage fields and approval over a green tree), and `status spec approved` as the manual path | status `grilled`, a round in `review.md`, `verdict: APPROVED`, `blockers` zero, and an attestor (`--agreed-by`, or the git identity); `finalize` also runs the full `check --all` and blocks the closing-critical proof findings | `status`, `agreed_by`, `agreed_at`, `updated` |
 | `in-progress` | `start spec --branch` | status exactly `approved` (or the no-op of a repeat), a branch, a non-empty plan | `status`, `branch`, `started`, `updated`, then the work batch |
 | `done` | `close spec` | the five closing checks | `status`, `updated` |
 | `shipped` | `ship spec --commit` or `--branch` | status `done`, the sha resolves, no unsettled amendment | `status`, `shipped`, `updated` |
@@ -61,7 +61,7 @@ guard alone.
 
 ```mermaid
 flowchart TD
-  CMD["status, start, ship, archive, close or review"] --> R{"Frontmatter block parses?"}
+  CMD["status, start, ship, archive, close, review or finalize"] --> R{"Frontmatter block parses?"}
   R -->|"no"| E1["E_IO: the primary artifact has no closed block"]
   R -->|"yes"| S{"Current state is one of the ladder?"}
   S -->|"no"| E2["E_BAD_STATE"]
@@ -125,8 +125,9 @@ is judged the same way by the author, the reviewer and CI.
 - A refusal: one line with the code, the reason and the verb that fixes it, exit 1.
 
 The line is the state's evidence, not a claim that a review happened: `close` prints five lines, one
-per check it ran, and `start` prints the batch it opened. `close` writes the closing round itself
-when none exists. When no second reviewer exists, `close spec --self-review --reason "<why>"` closes
+per check it ran, `start` prints the batch it opened, and `finalize` prints its round number, the
+`0 critical · N warn` count, `status approved` and the stage count. `close` writes the closing
+round itself when none exists. When no second reviewer exists, `close spec --self-review --reason "<why>"` closes
 and records the reason, and `check --strict` fails on that record.
 
 ## 4.6 Measured notes

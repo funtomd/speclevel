@@ -35,10 +35,63 @@ function validSession(value) {
   return typeof value === 'string' && value !== '';
 }
 
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isBlockerFinding(entry) {
+  return isPlainObject(entry) && entry.severity === 'blocker';
+}
+
+// The reviewer result has two accepted shapes: the legacy flow shape carrying `blockers`
+// explicitly, and the V4 execution contract carrying `findings` and no `blockers` field. When
+// `blockers` is absent the count is derived from findings with severity `blocker`; when both are
+// present the explicit count wins and each is validated. Returns `{ ok, reason, blockers }`.
+function reviewerBlockerInfo(result) {
+  const fail = (reason) => ({ ok: false, reason, blockers: null });
+  if (!REVIEW_VERDICTS.includes(result.verdict)) {
+    return fail(`result.verdict must be one of: ${REVIEW_VERDICTS.join(', ')}`);
+  }
+  if (typeof result.reviewer !== 'string' || result.reviewer.trim() === '') {
+    return fail('result.reviewer must be a non-empty string');
+  }
+  if (typeof result.summary !== 'string') {
+    return fail('result.summary must be a string');
+  }
+  let explicit = null;
+  if (result.blockers !== undefined) {
+    if (!Number.isInteger(result.blockers) || result.blockers < 0) {
+      return fail('result.blockers must be a non-negative integer');
+    }
+    explicit = result.blockers;
+  }
+  let findings = null;
+  if (result.findings !== undefined) {
+    if (!Array.isArray(result.findings) || !result.findings.every(isPlainObject)) {
+      return fail('result.findings must be an array of objects');
+    }
+    findings = result.findings;
+  }
+  if (explicit === null && findings === null) {
+    return fail('result.blockers or result.findings is required');
+  }
+  const blockerFindings = findings === null ? null : findings.filter(isBlockerFinding).length;
+  const blockers = explicit === null ? blockerFindings : explicit;
+  if (result.verdict === 'APPROVED' && ((blockerFindings !== null && blockerFindings > 0) || blockers > 0)) {
+    return fail('APPROVED requires zero blocker findings');
+  }
+  if (result.verdict === 'CHANGES REQUESTED'
+    && blockers === 0
+    && !(findings !== null && findings.length > 0)) {
+    return fail('CHANGES REQUESTED requires at least one finding or blocker');
+  }
+  return { ok: true, reason: null, blockers };
+}
+
 // Validate the shape of a role result object. Returns `{ ok, reason }`.
 export function validateRoleResult(roleName, result) {
   const fail = (reason) => ({ ok: false, reason });
-  if (result === null || typeof result !== 'object' || Array.isArray(result)) {
+  if (!isPlainObject(result)) {
     return fail('result must be a JSON object');
   }
   if (result.session !== undefined && !validSession(result.session)) {
@@ -72,19 +125,8 @@ export function validateRoleResult(roleName, result) {
     return { ok: true, reason: null };
   }
   if (roleName === 'reviewer') {
-    if (!REVIEW_VERDICTS.includes(result.verdict)) {
-      return fail(`result.verdict must be one of: ${REVIEW_VERDICTS.join(', ')}`);
-    }
-    if (!Number.isInteger(result.blockers) || result.blockers < 0) {
-      return fail('result.blockers must be a non-negative integer');
-    }
-    if (typeof result.reviewer !== 'string' || result.reviewer.trim() === '') {
-      return fail('result.reviewer must be a non-empty string');
-    }
-    if (typeof result.summary !== 'string') {
-      return fail('result.summary must be a string');
-    }
-    return { ok: true, reason: null };
+    const checked = reviewerBlockerInfo(result);
+    return checked.ok ? { ok: true, reason: null } : fail(checked.reason);
   }
   return fail(`unknown role '${roleName}'`);
 }
@@ -242,6 +284,7 @@ export async function runRoleTurn(options) {
     }
 
     let parsed = null;
+    let normalized = null;
     let validation = { ok: false, reason: null };
     if (exitReason === null) {
       if (!existsSync(resultPath)) {
@@ -256,6 +299,10 @@ export async function runRoleTurn(options) {
         }
         if (parsedOk) {
           validation = validateRoleResult(roleName, parsed);
+          if (validation.ok && roleName === 'reviewer') {
+            const info = reviewerBlockerInfo(parsed);
+            normalized = { ...parsed, blockers: info.blockers };
+          }
         }
       }
     }
@@ -273,7 +320,7 @@ export async function runRoleTurn(options) {
       timedOut: run.timedOut === true,
       durationMs: run.durationMs ?? 0,
       session: validation.ok && validSession(parsed?.session) ? parsed.session : null,
-      result: validation.ok ? parsed : null,
+      result: validation.ok ? (normalized ?? parsed) : null,
       stdout: run.stdout ?? '',
       stderr: run.stderr ?? '',
     };

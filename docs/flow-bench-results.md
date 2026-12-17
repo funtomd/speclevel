@@ -102,3 +102,7 @@ independent blind review of the anonymised packets (A/B mapping in
   `flowbench-flow-{feature,light,bugfix}`; `flow-adapter.mjs` guidance was restored to the
   portable `npm --prefix app test -- --watch=false` verify rule with the mandatory `_Verify:` line,
   and `orchestration.template.json` verify is the same repository-relative argv.
+- Status note (2026-12-17): this record is historical, measured on master `b73dddd`. It pre-dates
+  the V12 changes snapshot `a585232` (V8–V12 authoring rules including the one targeted quality
+  warning pass and proof parity, and V12 free-text agent routing), which is included in 0.5.0;
+  it has not been re-measured for 0.5.0.

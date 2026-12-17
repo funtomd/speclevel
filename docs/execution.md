@@ -4,6 +4,21 @@
 a minimal per-role context brief and one final implementation review. `speclevel-mcp` is a thin
 MCP wrapper over the same CLI: every guard and preflight stays in the core CLI.
 
+## Where `exec` sits among the execution modes
+
+The library has one task loop and four drivers; all end at the same `close`:
+
+| Driver | What drives the loop | Reference |
+| --- | --- | --- |
+| manual agent path | your agent follows the installed skills and calls `plan`, `claim --next`, `context`, `done`, `release` | [business/05-execution.md](business/05-execution.md) |
+| `speclevel run` | sequential adapter dispatch over `.speclevel/orchestration.json` roles (`manual` or `command`) | [business/10-orchestration.md](business/10-orchestration.md) |
+| `speclevel exec` | this document: bounded scope, fresh specialised implementer per task with the full approved specification guide and implementation slice, deterministic guards, focused reviewer for risky tasks, one fresh final review | this file |
+| `speclevel flow` | scripted author/reviewer/worker roles on guard receipts; ends at `close` and never calls `ship` | [business/11-flow.md](business/11-flow.md) |
+
+No execution mode hands an authoring session to a worker: `exec` and `flow` start each task with a
+fresh implementer session and give it the complete approved specification guide plus the
+implementation slice for the task. The manual path is unchanged.
+
 ## CLI subcommands
 
 ```text
@@ -46,22 +61,142 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
 
 - **Run log**: `.speclevel/runs/<runId>.jsonl`, append-only, one JSON object per line, each
   carrying `schemaVersion: 1` and a timestamp. Events: `exec_started`, `context_packet`,
-  `turn_started`, `turn_result`, `validation_failed`, `guard`, `task_done`, `wave_finished`,
-  `final_review_started`, `final_review_recorded`, `exec_paused`, `exec_finished`, `refused`,
-  `status_updated`.
+  `turn_started`, `turn_result`, `worker_session`, `phase_timing`, `session_reset`,
+  `validation_failed`, `guard`, `task_done`, `wave_finished`, `final_review_started`,
+  `final_review_recorded`, `exec_paused`, `exec_finished`, `refused`, `status_updated`.
 - **Status JSON**: `.speclevel/exec/<spec>/status.json`, written atomically (temp + rename),
   `schemaVersion: 1`, with `spec`, `runId`, `scope`, `state`, `phase`, `wave`, `task`, `role`,
-  timings, guard receipts, graph metadata, sizes, `finalReview`, `reason`, `lastEvent`.
-- Worker and focused-reviewer prompts receive a **minimal task brief** built by script (task
-  block, referenced criteria, relevant contracts, architecture pieces touching the write set,
-  grill/review notes, verify command, planned edit graph, artifact index and on-demand `context`
-  instructions) — not the full specification. Risky tasks get one focused acceptance check or
-  focused reviewer over the judged scope only. The **final review** receives the full
-  specification, the changed-files graph, the whole-spec diff and test/verify results.
+  timings, guard receipts, graph metadata, sizes, `finalReview`, `reason`, `lastEvent`, and
+  `verifyCache` when present.
+- **Phase timing**: status carries `timingsMs.total` and `timingsMs.byPhase` elapsed milliseconds
+  for `preflight`, `baseline`, `graph`, `claim`, `taskTurns` (worker role turns), `guards`
+  (base/after verify, test-integrity, task-done), `review` (focused/final reviewer turns),
+  `closing` (closing verify/check and packet) and `close` (the close verb). Each phase also emits a
+  `phase_timing` event with `{phase, durationMs}`; prompts and result contracts are unchanged.
+- **Scan speed**: baseline test-integrity and planned-graph scans prefer `git ls-files` tracked
+  files (with a directory-walk fallback when git is unavailable or the project is not its own
+  repository root); the fallback ignores generated caches (`.angular`, `.vite`, `.turbo`, `.next`,
+  `.nuxt`, `.svelte-kit`, `.parcel-cache`, `.output`, etc.) while tracked source under similar
+  names stays visible.
+- **Closing verify cache and concurrency**: the last task's after-verify receipt is cached by
+  command argv + cwd + HEAD + status/tree hash (status `verifyCache`, receipt fields in the
+  `after-verify` guard event). Closing verify reuses that exact receipt without rerunning; a
+  different command, HEAD or tree hash reruns and caches the closing receipt. On a frozen immutable
+  HEAD the closing verify/check and the final review run concurrently — both must finish before
+  `close`, and closing requires green checks/verify plus an `APPROVED` read-only review whose
+  packet was built from the frozen SHA.
+- **Final review packet trim**: the full specification guide appears once and the unified diff is
+  kept with full new files; full changed-file contents are dropped when the diff reconstructs that
+  file completely (added files and whole-file hunks) and kept only for files the diff does not
+  cover or when the diff is truncated. Test summary counts/exits, criteria checklist and guard
+  receipts stay in the packet.
+- **Implementation-only worker packet**: the fresh worker gets an explicit implementation role
+  block (`You are the implementation worker. Implement only task N.`), the declared write set,
+  the immutable baseline test file list derived from tracked test files/write set, the approved
+  specification guide once (drafts, failed review rounds and process artifacts excluded), the
+  graph slice marked advisory with index commit/freshness when available, the task brief (task
+  block, referenced criteria including referenced edge-matrix rows, write set, verify command,
+  result grammar) and a compact implementation slice of target files/symbols, exact contract
+  signatures, callers/consumers, relevant tests and generated/ignored dirs — large contract/file
+  bodies are sliced, not pasted. The worker prompt and task brief require mapping every referenced
+  criterion and behaviour row (including edge, precedence, atomicity, ordering and UI-flow rows)
+  to a real behavioural test asserting the outcome, with negative cases and state-after-failure
+  assertions; tautologies, snapshots and internal-only assertions do not count. The worker prompt
+  also carries the V11 test-hygiene rules: inspect existing tests and helpers first and reuse an
+  existing render/TestBed/DOM harness helper (never duplicate an equivalent), append focused tests
+  at the end of the existing test file (a new file only when clearly needed), keep the diff compact
+  and proportional to the behaviour change, assert normalized/trimmed text or DOM structure, and
+  for a UI-flow bug tick or remove the duplicate through the rendered DOM, not only store calls.
+  The flow worker prompt omits its duplicate task bundle, grill and last-approved-round blocks when
+  the guide already carries them. Risky tasks get one focused reviewer over the judged scope only. The
+  **final review** receives the full specification, the changed-files graph, the whole-spec diff
+  and test/verify results (including the per-criterion test/check mapping).
+- **Worker criteria mapping and cross-check**: the worker result JSON carries a required compact
+  `criteria: [{ id, tests, checks }]` array (ids, test names and checks as bounded strings; at
+  least one of `tests` or `checks` non-empty, unique ids). Validation is deterministic shape
+  checking; the engine cross-check refuses a result missing an entry for any referenced criterion
+  id from the task refs (`missing-criteria-entry`). It never grades by test count or requires a
+  fixed number of tests, and unknown fields are dropped as before.
+- **Reviewer test adequacy**: every reviewer prompt verifies each referenced criterion has a real
+  behavioural test with edge, precedence, atomicity, ordering and UI-flow coverage; missing
+  coverage is reported as a non-blocker unless a referenced criterion has no test or its tests are
+  false-green or tautological (then a blocker). Reviewer prompts also flag duplicate
+  render/TestBed/DOM harness or helper setup when an existing equivalent exists, and tests that
+  miss exercising the UI at the layer where the bug or feature manifests. The `CHANGES REQUESTED`
+  consistency rules are unchanged. A finding's optional `requirement` is omitted when the finding is not tied to a
+  criterion id; an empty or whitespace-only `requirement` is dropped as absent, while non-empty
+  values remain bounded to 80 characters.
 - **Final review lifecycle**: `APPROVED` closes the spec to `done`. `CHANGES REQUESTED` leaves it
   in `changes-requested`, writes a durable `implementation-review.md` plus `findings.json`; run
   `speclevel exec fix-tasks <spec>` to render fix-task proposals, or `resume --reopen <n>` /
   `amend` to reopen done tasks. There is no automatic fix loop.
+
+## Minimal OpenCode adapter
+
+`assets/adapters/opencode-exec.mjs` is a shipped, built-in role command for `speclevel exec` and
+`speclevel flow` that launches OpenCode without the ~50k-token baseline loaded from the user's
+global config/instructions. It reads the existing role contract (`SPECLEVEL_PROMPT_FILE`,
+`SPECLEVEL_RESULT`, `SPECLEVEL_ROLE`, `SPECLEVEL_SESSION`) and spawns
+`opencode run --standalone --format json --auto --model <model> --agent <agent> [--session <id>]`
+with the prompt passed over stdin. The final JSON object in the assistant's text is written to
+`SPECLEVEL_RESULT` with the OpenCode `session` id attached, so the orchestrator can store and resume
+the session.
+
+The child environment removes every Orca-injected `OPENCODE*` variable and sets
+`OPENCODE_CONFIG_DIR` to a minimal temporary config directory defining two agents:
+`speclevel-worker` (mode `primary`, permissions allowing only `read`, `glob`, `grep`, `edit` and
+`shell`, denying `skill`, `webfetch`, `websearch` and `subagent`) and the no-tool
+`speclevel-reviewer` agent (mode `primary`, permissions denying every action). It also sets
+`OPENCODE_CONFIG_CONTENT='{}'`. `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` and the OpenCode
+data directory are untouched, so provider credentials and session storage keep working. The adapter
+takes optional arguments `node assets/adapters/opencode-exec.mjs [model] [agent]` plus flags
+`--model`, `--agent`, `--reviewer-agent`, `--session`, `--opencode` and `--config-dir`; environment
+fallbacks are `SPECLEVEL_<ROLE>_MODEL`, `SPECLEVEL_<ROLE>_AGENT`, `SPECLEVEL_ROLE_MODEL`,
+`SPECLEVEL_ROLE_AGENT`, `SPECLEVEL_REVIEWER_AGENT` and `OPENCODE_BIN`. Reviewer roles
+(`reviewer`, `focused-reviewer`, `final-reviewer`) default to the no-tool `speclevel-reviewer`
+agent; every other role defaults to the restricted `speclevel-worker` agent.
+
+The built-in adapter is the documented lean default role command for `speclevel exec` worker and
+reviewer roles (and can be used for every `speclevel flow` role, including the `author` role where
+flow uses role commands), because it launches OpenCode with a sanitized environment, `--standalone`
+and the minimal config above (restricted `speclevel-worker` agent, no skills/web/subagents, and the
+no-tool `speclevel-reviewer`). Use it as the role command and resume command in
+`.speclevel/orchestration.json` (give the path to the installed package's asset, for example
+`node_modules/speclevel/assets/adapters/opencode-exec.mjs`, or the repository's
+`assets/adapters/opencode-exec.mjs` while developing speclevel itself):
+
+```json
+{
+  "roles": {
+    "worker": {
+      "runner": "command",
+      "command": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-worker"],
+      "resumeCommand": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-worker", "--session", "{session}"],
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "agent": "speclevel-worker"
+    },
+    "reviewer": {
+      "runner": "command",
+      "command": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-reviewer"],
+      "resumeCommand": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-reviewer", "--session", "{session}"],
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "agent": "speclevel-reviewer",
+      "readOnly": true
+    }
+  }
+}
+```
+
+Measured with OpenCode 2.4.1 and `opencode-go/deepseek-v4.1-flash` on a trivial `Reply OK` prompt:
+the inherited Orca environment used 48,812 input tokens plus 1,152 cache-read tokens (49,964 total
+prompt tokens). The adapter's sanitized environment with the default `build` agent used 14,399
+input tokens plus 2,560 cache-read tokens (16,959 total) in a fresh probe (the earlier build probe
+measured 14,306 + 2,688); the restricted `speclevel-worker` agent used 4,347 input tokens plus
+2,560 cache-read tokens (6,907 total), and a repeat probe measured 4,402 + 2,560. A tool probe in a
+temporary directory confirmed `speclevel-worker` can still read a file, edit it with the edit tool
+and run a shell command. The no-tool reviewer role used 1,099 input tokens plus 256 cache-read
+tokens (1,355 total). Session resume across separate processes returned the same session id and
+preserved the conversation, and provider auth/model resolution stayed intact.
 
 ## MCP wrapper (`speclevel-mcp`)
 

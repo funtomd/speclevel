@@ -2,10 +2,9 @@
 // that refuses deleted test lines, new skips and a lower test count.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { listProjectFiles } from './file-scan.js';
 import path from 'node:path';
-
-const WALK_IGNORED = new Set(['node_modules', '.git', '.speclevel', 'dist', 'build', 'coverage', '.cache', 'out']);
 
 function toPosix(value) {
   return String(value).replace(/\\/g, '/');
@@ -69,66 +68,13 @@ function splitFileLines(text) {
   return lines;
 }
 
-function ignoredDirSet(ignoreDirs) {
-  const set = new Set(WALK_IGNORED);
-  if (Array.isArray(ignoreDirs)) {
-    for (const entry of ignoreDirs) {
-      const normalized = toPosix(entry).replace(/^\.\//, '').replace(/\/+$/, '');
-      if (normalized !== '') {
-        set.add(normalized);
-      }
-    }
-  }
-  return set;
-}
-
-function walkFiles({ projectRoot, ignoreDirs = [], maxFiles = 5000, filter = () => true }) {
-  const ignored = ignoredDirSet(ignoreDirs);
-  const files = [];
-  const isIgnoredRel = (rel) => ignored.has(rel) || [...ignored].some((entry) => entry.includes('/') && rel.startsWith(`${entry}/`));
-  const walk = (dir, prefix) => {
-    if (files.length >= maxFiles) {
-      return;
-    }
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const entry of entries) {
-      if (files.length >= maxFiles) {
-        return;
-      }
-      const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
-      if (entry.isDirectory()) {
-        if (ignored.has(entry.name) || isIgnoredRel(rel)) {
-          continue;
-        }
-        walk(path.join(dir, entry.name), rel);
-      } else if (entry.isFile()) {
-        if (isSensitivePath(rel)) {
-          continue;
-        }
-        if (!filter(rel)) {
-          continue;
-        }
-        files.push(rel);
-      }
-    }
-  };
-  walk(projectRoot, '');
-  return files;
-}
-
 export function scanTestFiles({ projectRoot, ignoreDirs = [], maxFiles = 5000 } = {}) {
-  const testFiles = walkFiles({
+  const testFiles = listProjectFiles({
     projectRoot,
     ignoreDirs,
     maxFiles,
-    filter: (rel) => isTestFile(rel),
-  }).sort();
+    filter: (rel) => !isSensitivePath(rel) && isTestFile(rel),
+  });
 
   const files = {};
   let totalTests = 0;

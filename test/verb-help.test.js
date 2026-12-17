@@ -56,7 +56,7 @@ test('the author skill and spec guide show the block file markers and command', 
   for (const marker of ['@@intent', '@@architecture', '@@contracts/<name>', '@@tasks', '@@grill', '@@brief']) {
     assert.ok(skill.includes(marker), `the author skill omits ${marker}`);
   }
-  assert.match(skill, /@@intent\n[^\n]+\n@@tasks/);
+  assert.match(skill, /````text\n@@intent/);
 
   const dir = mkdtempSync(path.join(tmpdir(), 'speclevel-guide-'));
   try {

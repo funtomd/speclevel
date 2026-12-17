@@ -253,6 +253,56 @@ test('turn-exit fails for every wrong result shape and for a failing worker test
   assert.equal(validateRoleResult('reviewer', { verdict: 'CHANGES REQUESTED', blockers: 2, reviewer: 'gate', summary: 'no' }).ok, true);
 });
 
+test('V4 reviewer result without blockers validates and derives blockers from findings', async () => {
+  const approved = {
+    verdict: 'APPROVED',
+    reviewer: 'rev-v4',
+    summary: 'the implementation matches the specification',
+    findings: [],
+    testsReviewed: ['test/a.test.js'],
+    session: 'ses_review_v4',
+  };
+  const changes = {
+    verdict: 'CHANGES REQUESTED',
+    reviewer: 'rev-v4',
+    summary: 'one blocker remains',
+    findings: [{ id: 'F1', severity: 'blocker', file: 'src/a.js', line: 3, message: 'bad input' }],
+    testsReviewed: ['test/a.test.js'],
+  };
+  assert.deepEqual(validateRoleResult('reviewer', approved), { ok: true, reason: null });
+  assert.deepEqual(validateRoleResult('reviewer', changes), { ok: true, reason: null });
+
+  const invalid = [
+    { ...approved, findings: [{ id: 'F1', severity: 'blocker', file: 'src/a.js', line: 3, message: 'bad' }] },
+    { ...approved, blockers: 1 },
+    { ...changes, findings: [], blockers: 0 },
+    { ...changes, findings: [], blockers: undefined },
+    { ...changes, findings: 'nope' },
+    { ...changes, findings: ['not-an-object'] },
+    { verdict: 'APPROVED', reviewer: 'rev-v4', summary: 'ok' },
+  ];
+  for (const value of invalid) {
+    assert.equal(validateRoleResult('reviewer', value).ok, false, JSON.stringify(value));
+  }
+
+  await withDir(async (dir, fakePath) => {
+    const first = await runRoleTurn(turnOpts(dir, fakeRole(fakePath, dir, {
+      FAKE_MODE: 'write', FAKE_RESULT: JSON.stringify(approved),
+    }), 'reviewer'));
+    assert.equal(first.ok, true, JSON.stringify(first.checks));
+    assert.equal(first.session, 'ses_review_v4');
+    assert.equal(first.result.verdict, 'APPROVED');
+    assert.equal(first.result.blockers, 0, 'the blocker count is derived from findings');
+
+    const second = await runRoleTurn(turnOpts(dir, fakeRole(fakePath, dir, {
+      FAKE_MODE: 'write', FAKE_RESULT: JSON.stringify(changes),
+    }), 'reviewer'));
+    assert.equal(second.ok, true, JSON.stringify(second.checks));
+    assert.equal(second.result.verdict, 'CHANGES REQUESTED');
+    assert.equal(second.result.blockers, 1, 'the blocker finding is counted');
+  });
+});
+
 test('a timed-out role turn fails turn-exit and kills the process tree through the runner', async () => {
   await withDir(async (dir) => {
     const pidFile = path.join(dir, 'child.pid');

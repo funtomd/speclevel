@@ -13,17 +13,20 @@ blockers:
 updated: {{date}}
 ---
 
-<!-- a light specification has no intent. Field and table grammar lives in speclevel-format. -->
+<!-- a light specification has no intent. Exact skeleton: replace every placeholder marker below. -->
 
-<!-- A new heavy specification carries a `## Fact Register`: a two-column table with header
-`| fact | source |`, where every row carries one source form - `path:line`, `cmd: <command>`,
-`grill: Q<n>` or `unknown: <reason>`:
+<!-- Opt-in: keep a `## Fact Register` only for a high-risk or contract-heavy specification (public
+API/DTO/events, database schema or migrations, money, auth, permissions, concurrency, data deletion);
+it is off by default for ordinary features and light briefs. Where kept, anchor every fact by file and
+symbol/token, not by line number: the `source` column names `path#<symbol>` (for example
+`src/cli.js#parseArgs`), `cmd: <command>`, `grill: Q<n>` or `unknown: <reason>`, and the `fact` column
+backticks the token the checker finds in that file. An older `path:line` source still resolves.
 
 ## Fact Register
 
 | fact | source |
 | --- | --- |
-| the existing command writes the layout | `src/cli.js:12` |
+| the existing command `parseArgs` writes the layout | `src/cli.js#parseArgs` |
 | the layout check passes | `cmd: node bin/speclevel.js check specs/<slug> --all` |
 | the output directory was chosen by the owner | `grill: Q1` |
 | the repository root holds no index | `unknown: the checkout has no index directory` |
@@ -54,7 +57,7 @@ One line: what this builds, for whom, and what exists once it ships.
 
 ## Source Clauses
 
-<!-- In the heavy lane each answer is a criterion id (`1.1`, `2.1`, `2.2`), never a bare requirement number (`1`, `2`); an out of scope quote and a grill answer keep their forms. -->
+<!-- In the heavy lane each answer is a criterion id (`1.1`, `2.1`, `2.2`), never a bare requirement number (`1`, `2`); an out of scope quote and a grill answer keep their forms. `new` writes one row per source sentence (never one collapsed row) so every sentence is answered; the contract `## Errors` table's `Criterion` column names the covering criterion id for every error code; edge-matrix cells carry `(observable: ...)` or `(check: ...)` proofs. Behavior categories: ordering and independence (one item's mutation does not change siblings, fields or order; repeated toggles; all-done/remaining transitions; set-to-same-value no-op); atomicity/state preservation on rejected or invalid input; returned id/text preserved; UI/DOM plus data-model contract when UI is affected (element/placement/classes/attributes, element/class/text/order/aria-live updates per state, state-to-view mapping, count/remaining text formatting invariant exact or normalized/trimmed, view-state/rounding edge rules, empty vs all-done vs zero items items.length==0, blank/whitespace submit, last-item transition, unchanged existing behaviour); each row maps to a named test or observable. Tests reuse existing helpers/harness (render/TestBed/DOM), never duplicate; append focused tests at the end of the existing test file, compact diff proportional to the change, assert normalized/trimmed text or DOM where markup pads whitespace; bugfix tests include the failing repro, duplicate/independent items (removing one leaves the other, id preserved), rejected/blank input unchanged, repeated toggles/counters, and UI-flow through the rendered DOM not only store calls. -->
 
 | clause | answer |
 | --- | --- |
@@ -73,11 +76,19 @@ One line: what this builds, for whom, and what exists once it ships.
 | priority | exact: low / normal / high | E_INVALID_PRIORITY | resets to normal |
 | add(text, undefined) | trim | none | resets to normal |
 
-`normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is one of
-`resets`, `keeps`, `navigates`, `unchanged`, optionally followed by its target; every refusal names a
+`normalize` is one of `exact: <values>`, `trim`, `trim+lower`, `number`, `none`; `after` is exactly
+`unchanged`, `unchanged <target>`, `resets <target>`, `keeps <target>`, `navigates <target>` or
+`defaults to <value>` with NO colon after the keyword; every refusal names a
 code in the owning contract's `## Errors` table, in the order that table's `Order` column states.
-Every `E_` code a criterion names must appear in a contract's `## Errors` table with its order and
-exit, including an existing code named by a preservation criterion. A criterion that names any `E_` code -
+Never write a source path or `file:line` in requirement or criterion prose (`PROSE_PATH` critical);
+cite source facts only in `## Verification`, `## Diagnosis`, `(check: ...)` declarations or task
+`Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines, and name files or elements in prose.
+Rows are real behavioral rows (normalize, refusal, after-state), never filler none/none. One
+`## Acceptance Matrix` (`| category | concrete assertion/test | proof (observable/check) |`) in the contract or tasks
+records validation precedence, invalid inputs, failed-operation state, ordering and UI flow (UI
+only) once, referenced from the other. Every `E_` code a criterion names must appear in a contract's
+`## Errors` table with its order and exit, including an existing code named by a preservation
+criterion. A criterion that names any `E_` code -
 including an existing code named by a preservation requirement - requires a boundaries table on that
 requirement (`| input | normalize | refusals (in order) | after |`), or `BOUNDARY_UNSTATED` is reported.
 
@@ -115,16 +126,16 @@ As a project author, I want the first command to lay down the initial files, so 
 
 | operation | empty | exhausted | position | repeat | interleave | failure |
 | --- | --- | --- | --- | --- | --- | --- |
-| NEEDS CLARIFICATION | n/a | n/a | n/a | n/a | n/a | n/a |
+| TODO | n/a | n/a | n/a | n/a | n/a | n/a |
 
-### Requirement 2: NEEDS CLARIFICATION
+### Requirement 2: TODO
 
-As a NEEDS CLARIFICATION role, I want NEEDS CLARIFICATION, so that NEEDS CLARIFICATION.
+As a TODO role, I want TODO, so that TODO.
 
 #### Acceptance Criteria
 
-1. WHEN the trigger is named THEN THE SYSTEM SHALL state the observable result (check: TBD).
+1. WHEN the trigger is named THEN THE SYSTEM SHALL state the observable result (check: TODO).
 
 | operation | empty | exhausted | position | repeat | interleave | failure |
 | --- | --- | --- | --- | --- | --- | --- |
-| NEEDS CLARIFICATION | n/a | n/a | n/a | n/a | n/a | n/a |
+| TODO | n/a | n/a | n/a | n/a | n/a | n/a |

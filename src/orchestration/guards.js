@@ -456,20 +456,57 @@ export function validateWorkerResult(result) {
   return nonEmptyString(result.summary) && optionalSessionOk(result.session);
 }
 
+// The blocker count of a valid reviewer result, or null when its shape is invalid. The legacy flow
+// shape carries `blockers`; the V4 execution contract carries `findings` and derives the count from
+// severity `blocker`. Both must satisfy the verdict consistency rules.
+function reviewerBlockerCount(result) {
+  if (!isPlainObject(result) || !VERDICTS.includes(result.verdict)) {
+    return null;
+  }
+  let explicit = null;
+  if (result.blockers !== undefined) {
+    if (!Number.isInteger(result.blockers) || result.blockers < 0) {
+      return null;
+    }
+    explicit = result.blockers;
+  }
+  let findings = null;
+  if (result.findings !== undefined) {
+    if (!Array.isArray(result.findings) || !result.findings.every(isPlainObject)) {
+      return null;
+    }
+    findings = result.findings;
+  }
+  if (explicit === null && findings === null) {
+    return null;
+  }
+  const blockerFindings = findings === null
+    ? null
+    : findings.filter((entry) => entry.severity === 'blocker').length;
+  const blockers = explicit === null ? blockerFindings : explicit;
+  if (result.verdict === 'APPROVED'
+    && ((blockerFindings !== null && blockerFindings > 0) || blockers > 0)) {
+    return null;
+  }
+  if (result.verdict === 'CHANGES REQUESTED'
+    && blockers === 0
+    && !(findings !== null && findings.length > 0)) {
+    return null;
+  }
+  return blockers;
+}
+
 export function validateReviewerResult(result) {
   if (!isPlainObject(result)) {
-    return false;
-  }
-  if (!VERDICTS.includes(result.verdict)) {
-    return false;
-  }
-  if (!Number.isInteger(result.blockers) || result.blockers < 0) {
     return false;
   }
   if (!nonEmptyString(result.reviewer) || !nonEmptyString(result.summary)) {
     return false;
   }
-  return optionalSessionOk(result.session);
+  if (!optionalSessionOk(result.session)) {
+    return false;
+  }
+  return reviewerBlockerCount(result) !== null;
 }
 
 function check(id, ok) {
@@ -582,10 +619,12 @@ export function reviewRoundAppended(beforeRoundNumber, text, required = {}) {
 
 export function reviewResultMatch(round, result) {
   const reviewer = result?.reviewer;
+  const blockers = reviewerBlockerCount(result);
   const ok = isPlainObject(round) && isPlainObject(result)
     && nonEmptyString(reviewer)
+    && blockers !== null
     && round.verdict === result.verdict
-    && round.blockers === result.blockers
+    && round.blockers === blockers
     && round.agent === reviewer
     && round.reviewer === reviewer;
   return check('review-result-match', ok);

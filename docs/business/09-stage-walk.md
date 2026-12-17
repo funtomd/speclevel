@@ -53,6 +53,12 @@ flowchart TD
   RE --> AUTH
 ```
 
+The autonomous authoring path records the same bookkeeping in one call: `speclevel finalize <slug>
+--agreed-by <id> --reviewer <name> --notes "<why>"` writes every stage field (`agent`, or `human`
+where the stage requires a human), appends the `APPROVED` text round and one human round per
+human-required stage, and records the approval fields, all over a green tree. The stage walk below
+is the manual path and stays available for an independent gate and a human walk.
+
 Only `requirements` asks the human by default, because a wrong acceptance criterion propagates into
 design, tasks, code and tests. A project that wants the human on every stage sets
 `"stages": "walk"` in `.speclevel/config.json` or passes `--walk` to `new`, which writes
