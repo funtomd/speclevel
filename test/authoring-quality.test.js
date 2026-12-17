@@ -153,8 +153,7 @@ test('scaffolds put the matrix once, keep tasks referencing it, and use valid bo
       assert.match(blocks, /^\| (?:TODO input|TODO blank or padded input|TODO mixed-case input) \| trim(?:\+lower)? \|/m, `${kind} scaffold boundaries carry normalize values`);
       assert.equal(/^\| none \| none \|/m.test(blocks), false, `${kind} scaffold boundaries are not filler`);
       for (const term of [
-        'input/refusals concrete',
-        'normalize exactly none',
+        'normalize none',
         'trim+lower',
         'number',
         'exact: <values>',
@@ -166,6 +165,8 @@ test('scaffolds put the matrix once, keep tasks referencing it, and use valid bo
       ]) {
         assert.ok(blocks.includes(term), `${kind} scaffold carries the boundary grammar hint "${term}"`);
       }
+      assert.match(blocks, /NO colon after keyword/);
+      assert.match(blocks, /\| blank submit \| none \| none \| unchanged p\.empty \|/);
       assert.equal(/^- \d+\. pass$/m.test(blocks), false, `${kind} scaffold has no bare Constitution pass`);
       assert.match(blocks, /^- 1\. pass: TODO evidence or N\/A with reason$/m);
       assert.equal(/^\| UI flow \|/m.test(blocks), false, `${kind} non-UI scaffold carries no UI row`);
@@ -174,7 +175,10 @@ test('scaffolds put the matrix once, keep tasks referencing it, and use valid bo
           assert.ok(blocks.includes(`| ${category} |`), `bug scaffold names ${category}`);
         }
       }
-      assert.match(blocks, kind === 'heavy' ? /<=2200 words/ : /<=600 words/);
+      assert.ok(blocks.includes(kind === 'heavy'
+        ? '2200 advisory only, not enforced; no word counting, no trim edits'
+        : '600 advisory only, not enforced; no word counting, no trim edits'));
+      assert.equal(/<=\d+ words/.test(blocks), false, `${kind} scaffold word guidance is advisory`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

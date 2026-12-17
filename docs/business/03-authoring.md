@@ -24,6 +24,11 @@ flowchart TD
   CR -->|"no, warnings recorded"| GR["finalize: records warn count, moves to approved"]
 ```
 
+Fill `blocks.txt` ONCE in a single write directly from the scaffold; NEVER run word-count commands
+and NEVER edit blocks just to trim length (the word guidance is advisory; `check` does not enforce
+it). Write terse on the first draft; do not deliberate over wording or re-audit every rule; go
+straight to author -> check -> finalize.
+
 A `check --all` that exits 0 with warnings or info is a successful authoring pass: call `finalize`
 immediately. Ordinary warnings and info never rewrite blocks or re-run author/check for warnings.
 Only the three quality-critical warnings - `CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`
@@ -236,9 +241,13 @@ are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference
 to one; an unknown id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` at critical in every phase — the full test citation lives
 once, on the criterion; an edge-matrix cell cites the criterion whose test actually exercises that
 cell; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean heavy
-specification stays at or below 2200 words (target 1500-2200) and a light brief at most 600: cut duplication, never
-Source Clauses, the edge matrix, acceptance matrix, boundaries, criteria proofs, error tables or
-grill Decisions; the acceptance matrix replaces duplicated prose/filler rather than adding bulk. A
+specification stays at or below 2200 words (target 1500-2200) and a light brief at most 600: this
+word guidance is advisory and `check` does not enforce it. Fill `blocks.txt` ONCE in one single
+write directly from the scaffold; write terse on the first draft; NEVER run word-count commands and
+NEVER edit blocks just to trim length; do not deliberate over wording or re-audit every rule; go
+straight to author -> check -> finalize (or the defined warning/critical paths). Cut duplication,
+never Source Clauses, the edge matrix, acceptance matrix, boundaries, criteria proofs, error tables
+or grill Decisions; the acceptance matrix replaces duplicated prose/filler rather than adding bulk. A
 contract's `## Errors` table carries a `Criterion` column and every error row names the criterion id
 that covers it; every error code a contract's `## Errors` table declares must be named by a
 criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the requirement section; every `E_` code a criterion names —

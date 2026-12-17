@@ -174,13 +174,14 @@ test('heavy scaffold writes the exact artifacts, TODO markers, block scaffold an
 
     const blocks = read(dir, 'specs/demo/blocks.txt');
     assert.ok(Buffer.byteLength(blocks) <= 4 * 1024, `heavy blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
-    assert.match(blocks, /2200 words/);
+    assert.match(blocks, /terse \(~1500 words target; 2200 advisory only, not enforced; no word counting, no trim edits\)/);
+    assert.equal(/<=\d+ words/.test(blocks), false, 'the heavy word guidance is advisory, not a cap');
     assert.match(blocks, /source: Keep the query string across a redirect\./);
     assert.match(blocks, /verify: /);
     assert.match(blocks, /Fill every TODO placeholder below/);
     assert.match(blocks, /no source path or file:line in ## Behaviour\/## Acceptance(?: or requirement)? prose \(PROSE_PATH critical\)/);
     assert.match(blocks, /cite file:line only in Verification\/Diagnosis\/\(check: \.\.\.\)\/Files-Outputs-Inputs-Modifies/);
-    assert.match(blocks, /NO colon after the keyword/);
+    assert.match(blocks, /NO colon after keyword/);
     assert.match(blocks, /unchanged p\.empty/);
     const order = ['@@intent', '@@architecture', '@@contracts/core', '@@tasks', '@@grill']
       .map((marker) => blocks.indexOf(`\n${marker}\n`));
@@ -225,7 +226,8 @@ test('light scaffold writes the brief, the plan, the block scaffold and next com
     const blocks = read(dir, 'specs/demo/blocks.txt');
     assert.ok(Buffer.byteLength(blocks) <= 2.5 * 1024, `light blocks.txt is ${Buffer.byteLength(blocks)} bytes`);
     assert.ok(Buffer.byteLength(blocks) >= 1.2 * 1024, 'the light scaffold is fill-ready, not a stub');
-    assert.match(blocks, /600 words/);
+    assert.match(blocks, /terse \(~500 words target; 600 advisory only, not enforced; no word counting, no trim edits\)/);
+    assert.equal(/<=\d+ words/.test(blocks), false, 'the light word guidance is advisory, not a cap');
     assert.match(blocks, /source: Keep the query string/);
     assert.match(blocks, /verify: /);
     assert.ok(blocks.includes('@@brief') && blocks.includes('@@tasks'));
@@ -246,7 +248,7 @@ test('light scaffold writes the brief, the plan, the block scaffold and next com
     assert.equal(/^\| UI flow \|/m.test(blocks), false, 'a non-UI scaffold carries no UI matrix row');
     assert.match(blocks, /no source path or file:line in ## Behaviour\/## Acceptance(?: or requirement)? prose \(PROSE_PATH critical\)/);
     assert.match(blocks, /cite file:line only in Verification\/Diagnosis\/\(check: \.\.\.\)\/Files-Outputs-Inputs-Modifies/);
-    assert.match(blocks, /NO colon after the keyword/);
+    assert.match(blocks, /NO colon after keyword/);
     assert.match(blocks, /unchanged p\.empty/);
     assert.equal(blocks.includes('## Diagnosis'), false, 'a change brief carries no Diagnosis block');
     const tasks = read(dir, 'specs/demo/tasks.md');
@@ -425,8 +427,8 @@ for (const kind of ['light', 'bug']) {
       assert.equal(created.status, 0, created.stderr);
       const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
       const original = readFileSync(blocksPath, 'utf8');
-      assert.match(original, /normalize exactly none\|trim\|trim\+lower\|number\|exact: <values>/);
-      assert.match(original, /after is unchanged, unchanged <target>, resets <target>, keeps <target>, navigates <target> or defaults to <value>, NO colon after the keyword/);
+      assert.match(original, /normalize none\|trim\|trim\+lower\|number\|exact: <values>/);
+      assert.match(original, /after unchanged\|resets <target>\|keeps <target>\|navigates <target>\|defaults to <value>; NO colon after keyword/);
       assert.match(original, /\| blank submit \| none \| none \| unchanged p\.empty \|/);
       assert.match(original, /no source path or file:line in ## Behaviour\/## Acceptance prose \(PROSE_PATH critical\)/);
       const boundaryRows = [
@@ -514,7 +516,7 @@ test('scaffold headers carry the warning-advisory rule, proof/observable matrix 
       assert.equal(cli(dir, args).status, 0);
       const blocks = readFileSync(path.join(dir, 'specs', 'demo', 'blocks.txt'), 'utf8');
       for (const phrase of [
-        kind === 'bug' ? '# Fill TODO below:' : '# Fill every TODO placeholder below:',
+        kind === 'bug' ? '# Fill:' : '# Fill every TODO placeholder below:',
         'ordinary exit 0 = finalize',
         'no rewrite/re-check',
         'quality warn = ONE targeted fix pass',
@@ -536,7 +538,10 @@ test('scaffold headers carry the warning-advisory rule, proof/observable matrix 
         assert.match(blocks, /^# ordering: all-done vs items\.length, last-item transition \(becomes empty \/ returns to zero \/ after the last item\), blank submit, empty state\.$/m);
         assert.equal(/^# ordering:.*\bremove\b/m.test(blocks), false, 'the ordering hint never uses the deletion trigger word');
       }
-      assert.ok(blocks.includes('<=' + (kind === 'heavy' ? '2200' : '600') + ' words'));
+      assert.ok(blocks.includes(kind === 'heavy'
+        ? '2200 advisory only, not enforced; no word counting, no trim edits'
+        : '600 advisory only, not enforced; no word counting, no trim edits'));
+      assert.equal(/<=\d+ words/.test(blocks), false, `${kind} scaffold has no enforced word cap`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
