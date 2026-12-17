@@ -501,7 +501,12 @@ export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, cod
     ? closeCheckFindings(findings)
     : { blocking: findings.filter((finding) => finding.severity === 'critical'), ignored: [] };
   if (split.blocking.length === 0) {
-    return { ignored: split.ignored };
+    return {
+      ignored: split.ignored,
+      critical: report.summary.critical,
+      warn: report.summary.warn,
+      info: report.summary.info,
+    };
   }
   const first = split.blocking[0];
   const where = first.line === null || first.line === undefined

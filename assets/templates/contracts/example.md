@@ -31,15 +31,15 @@ Name who calls this operation, why it is public, and what stays private behind i
 
 ## Acceptance Matrix
 
-| category | concrete assertion/test | proof |
+| category | concrete assertion/test | proof (observable/check) |
 | --- | --- | --- |
 | validation precedence | empty value is refused before parsing | (check: 1.1) |
-| invalid input | padded value is trimmed before parsing | (check: 1.1) |
+| invalid input | padded value is trimmed before parsing | (observable: trimmed value) |
 
 ## Errors
 
-| Code | Condition | Order | Exit |
-| --- | --- | --- | --- |
-| `E_EMPTY_VALUE` | `value` is empty or missing | 1 | 2 |
+| Code | Condition | Order | Exit | Criterion |
+| --- | --- | --- | --- | --- |
+| `E_EMPTY_VALUE` | `value` is empty or missing | 1 | 2 | 1.1 |
 
 <!-- A contract with no error condition keeps `## Errors` with one `none` row: | none | no error condition; always succeeds | 0 | -->

@@ -21,8 +21,14 @@ flowchart TD
   ALL --> CR{"Critical findings?"}
   CR -->|"yes"| F["Fix in the block that owns the finding"]
   F --> ALL
-  CR -->|"no"| GR["review spec: moves draft to grilled under the grill lock"]
+  CR -->|"no, warnings recorded"| GR["finalize: records warn count, moves to approved"]
 ```
+
+A `check --all` that exits 0 with warnings or info is a successful authoring pass: call `finalize`
+immediately and never rewrite blocks or re-run author/check for warnings. Only a non-zero exit
+(critical) reopens exactly one fix turn. The warn count is recorded visibly by `finalize` (round
+line, stdout and JSON) and by the flow, never hidden; the flow's `warnings` policy stays `record` by
+default and blocks only when a project sets `flow.warnings: block`.
 
 | Lane | The artifact set | The one check |
 | --- | --- | --- |
@@ -46,13 +52,19 @@ and the `normalize` column is exactly `none`, `trim`, `trim+lower`, `number` or 
 The `after` column is exactly `unchanged`, `unchanged <target>`, `resets <target>`,
 `keeps <target>`, `navigates <target>` or `defaults to <value>` (also `defaults <value>`), with no
 colon after the keyword (`unchanged: ...` fires `BOUNDARY_UNSTATED`). One compact
-`## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) records validation
-precedence (which rule wins on conflict), invalid inputs (empty, blank, whitespace, case, padding,
-wrong type), failed-operation state unchanged, ordering stability across add, toggle, remove,
-all-done and remaining transitions, and UI flow when UI is touched (never a UI row in a non-UI
-spec). It appears ONCE in a contract or the brief behaviour, referenced from the task and never
-duplicated; every row names one concrete observable assertion/test, replacing duplicated prose or
-filler rather than adding bulk. The brief's other sections are `## Behaviour`, `## Acceptance`,
+`## Acceptance Matrix` (`| category | concrete assertion/test | proof (observable/check) |`) records
+validation precedence (which rule wins on conflict), invalid inputs (empty, blank, whitespace, case,
+padding, wrong type), failed-operation state unchanged, ordering stability across add, toggle,
+becomes empty / returns to zero / after the last item, all-done and remaining transitions (cover
+all-done vs items.length, the last-item transition, blank submit and the empty state), and UI flow
+when UI is touched (never a UI row in a non-UI spec). It appears ONCE in a contract or the brief
+behaviour, referenced from the task and never duplicated; every row names one concrete observable
+assertion/test, replacing duplicated prose or filler rather than adding bulk. Every non-N/A matrix
+or edge cell carries `(observable: ...)` or `(check: ...)`; `n/a` allowed. In the light lane deletion
+trigger keywords (`delete`, `remove`, `purge`, `truncate`, `destroy`, `unlink`, `wipe` plus a data
+object) fire `KIND_UNDERSTATED` even for UI transitions: describe a UI state transition as becomes
+empty / returns to zero / after the last item, and use the heavy lane when deleting persisted data
+is genuinely in scope. The brief's other sections are `## Behaviour`, `## Acceptance`,
 `## Out of Scope`, `## Verification` and, for a bug, `## Diagnosis`. A bug scaffold and its skill
 require the reported reproduction, boundary variants (trim, blank, duplicates), invalid-input state
 unchanged, repeated or ordered transitions, and UI flow when affected, as general categories; its
@@ -187,11 +199,12 @@ are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference
 to one; an unknown id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
 once, on the criterion; an edge-matrix cell cites the criterion whose test actually exercises that
 cell; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean heavy
-specification targets roughly 1800-2200 words and a light brief at most 600: cut duplication, never
+specification stays at or below 2200 words (target 1500-2200) and a light brief at most 600: cut duplication, never
 Source Clauses, the edge matrix, acceptance matrix, boundaries, criteria proofs, error tables or
-grill Decisions; the acceptance matrix replaces duplicated prose/filler rather than adding bulk. Every
-error code a contract's `## Errors` table declares must be named by a criterion, or
-`CONTRACT_ERROR_NO_CRITERION` warns on the requirement section; every `E_` code a criterion names —
+grill Decisions; the acceptance matrix replaces duplicated prose/filler rather than adding bulk. A
+contract's `## Errors` table carries a `Criterion` column and every error row names the criterion id
+that covers it; every error code a contract's `## Errors` table declares must be named by a
+criterion, or `CONTRACT_ERROR_NO_CRITERION` warns on the requirement section; every `E_` code a criterion names —
 including an existing code named by a preservation criterion — must appear in a contract's `## Errors`
 table with its order and exit. An `E_` code appearing only inside a `(check: ...)` or
 `(observable: ...)` proof does not require a boundaries table; one in the criterion body does,
@@ -273,9 +286,11 @@ way `record` and `review --scope` do: one real `## Round N — <date> — <revie
 human-required stage (`human:requirements` by default, every stage under `stages: walk`), the
 `stage-<name>` fields (`agent`, or `human` where the stage requires a human), and the frontmatter
 fields `verdict`, `reviewed`, `blockers`, `reviewer`, `scope`, `status: approved`, `agreed_by` and
-`agreed_at`. A status at or past `approved` is refused: after approval nothing is re-authored,
-re-checked or re-finalized. `review` and `stage` stay available for an independent gate and a manual
-walk.
+`agreed_at`. The text round records the check line with its warn count (`0 critical · N warn`), and
+`finalize` prints it in stdout and JSON: a warning-only pass finalizes in the same call, with no
+another author or check turn. A status at or past `approved` is refused: after approval nothing is
+re-authored, re-checked or re-finalized. `review` and `stage` stay available for an independent
+gate and a manual walk.
 
 ## 3.5 What the author never does
 
@@ -345,5 +360,7 @@ still open, the grill round asks it and records it as a decision, the author cop
 into the criterion or contract, and no rule is invented.
 
 The authoring pass itself is one session: fill the scaffolded block file once, run `check --all`
-once, fix only the critical findings it names in the owning block, then record the clean round and
-the stage bookkeeping with one `finalize` call and stop.
+once, fix only the critical findings it names in the owning block (exit 0 with warnings or info is
+already a pass: call `finalize` immediately, never rewrite blocks or re-run author/check for
+warnings; only a critical reopens exactly one fix turn), then record the clean round and the stage
+bookkeeping with one `finalize` call and stop.

@@ -43,6 +43,9 @@ function workedExample(relative) {
 // the author's answer; nothing else in the skeleton changes. Row-shaped keys come before the
 // shorter phrases they contain so the boundaries and matrix cells become real behavioral rows.
 const FILL = Object.freeze([
+  ['(observable: TODO)', '(observable: the redirect keeps the query string)'],
+  ['Questions: none — TODO.', 'Questions: none — the change is one line.'],
+  ['- [ ] 1. TODO title', '- [ ] 1. Carry the query string through the redirect'],
   ['TODO blank or padded input | trim | TODO refusal code or none', 'query | trim | none'],
   ['TODO mixed-case input | trim+lower | none | keeps TODO state', 'query | trim+lower | none | keeps previous state'],
   ['TODO input | trim | TODO refusal or none', 'query | trim | none'],
@@ -54,13 +57,13 @@ const FILL = Object.freeze([
   ['TODO conflict', 'request wins over target'],
   ['TODO blank, whitespace, case, padding or wrong type result', 'padded query trims to none'],
   ['TODO blank, whitespace, case, padding, wrong type', 'blank query trims to none'],
-  ['TODO reported reproduction', 'a padded query'],
-  ['TODO corrected result', 'keeps the query'],
-  ['TODO blank, padded or duplicate input', 'duplicate padded query'],
-  ['TODO failing input now succeeds', 'reported failing input keeps the query'],
-  ['TODO trim, blank or duplicate input result', 'duplicate input keeps request value'],
+  ['TODO bug', 'a padded query'],
+  ['TODO corrected', 'keeps the query'],
+  ['TODO duplicate input', 'duplicate padded query'],
+  ['TODO repro', 'reported failing input keeps the query'],
+  ['TODO invalid', 'refused input leaves query unchanged'],
+  ['TODO order', 'repeated transition stays ordered'],
   ['TODO state unchanged after refusal', 'refused input leaves query unchanged'],
-  ['TODO repeated or ordered result', 'repeated transition stays ordered'],
   ['TODO file:line', 'not ok 1 - keeps query at test/link.test.js:1'],
   ['TODO evidence or N/A with reason', 'no dependency added; npm test runs the change'],
   ['TODO evidence', 'no dependency added'],
@@ -72,8 +75,8 @@ const FILL = Object.freeze([
   ['TODO edge', 'the target already carries the value'],
   ['TODO observable result', 'keep the query string'],
   ['TODO observable', 'the redirect keeps the query string'],
-  ['TODO test file', 'test/link.test.js'],
-  ['TODO test name', 'keeps query'],
+  ['TODO file', 'test/link.test.js'],
+  ['TODO name', 'keeps query'],
   ['TODO src file', 'src/link.js'],
   ['TODO path', 'src/link.js'],
   ['TODO component', 'redirect'],
@@ -88,17 +91,18 @@ const FILL = Object.freeze([
   ['TODO input', 'requestUrl'],
   ['TODO meaning', 'incoming request URL'],
   ['TODO output', 'url'],
-  ['TODO imperative title', 'Carry the query string through the redirect'],
   ['TODO question?', 'Should the value be kept?'],
   ['TODO recommended answer.', 'Keep it once.'],
   ['TODO owner answer.', 'Keep it once, the request value wins.'],
   ['TODO scope', 'The redirect keeps the query string.'],
   ['TODO non-goal', 'Redirects between hosts.'],
   ['TODO reason.', 'the change is one line.'],
-  ['TODO one observable behaviour.', 'A moved page keeps the query string.'],
-  ['TODO boundary', 'Redirects between hosts.'],
+  ['TODO behaviour.', 'A moved page keeps the query string.'],
+  ['TODO oos', 'Redirects between hosts.'],
+  ['TODO boundary', 'duplicate input keeps request value'],
   ['TODO failing test or entry point', 'test/link.test.js'],
   ['TODO source clause', 'Keep the query string across a redirect.'],
+  ['TODO result', 'keeps the query string'],
   ['TODO title', 'keep the query string'],
 ]);
 
@@ -186,7 +190,7 @@ test('heavy scaffold writes the exact artifacts, TODO markers, block scaffold an
       '| TODO mixed-case input | trim+lower | none | keeps TODO state |',
       '## Components', '## Data Model', '## Error Model', '## Verification', '## Seams',
       '## Data Impact', '## Testing', '## Contracts', '## Interface', '## Inputs', '## Outputs', '## Errors',
-      '## Acceptance Matrix', '| category | concrete assertion/test | proof |',
+      '## Acceptance Matrix', '| category | concrete assertion/test | proof (observable/check) |',
       '| validation precedence | TODO conflict |', '| invalid input | TODO blank, whitespace, case, padding, wrong type |',
       '- _Type: backend_', '- _Tests: yes_', '_Verify: ', '## Task Dependency Graph', '"waves"', '"after"',
       '## Constitution Check', '- 1. pass: TODO evidence', '- 6. pass: TODO evidence',
@@ -224,7 +228,7 @@ test('light scaffold writes the brief, the plan, the block scaffold and next com
     assert.equal(blocks.includes('@@intent'), false);
     for (const skeleton of [
       '## Behaviour', '## Acceptance', '## Acceptance Matrix',
-      '| category | concrete assertion/test | proof |',
+      '| category | concrete assertion/test | proof (observable/check) |',
       '| validation precedence | TODO rule conflict result |',
       '| invalid input | TODO blank, whitespace, case, padding or wrong type result |',
       '## Boundaries', '| input | normalize | refusals (in order) | after |',
@@ -496,6 +500,68 @@ test('the strict checker still rejects a path in behaviour prose and a colon aft
   }
 });
 
+test('scaffold headers carry the warning-advisory rule, proof/observable matrix rule, criterion column and source linkage', () => {
+  for (const kind of ['heavy', 'light', 'bug']) {
+    const dir = project();
+    try {
+      const args = kind === 'heavy'
+        ? ['new', 'demo', '--source', 'Keep the query string across a redirect.']
+        : ['new', 'demo', '--kind', kind, '--source', 'Keep the query string across a redirect.'];
+      assert.equal(cli(dir, args).status, 0);
+      const blocks = readFileSync(path.join(dir, 'specs', 'demo', 'blocks.txt'), 'utf8');
+      for (const phrase of [
+        '# check --all exit 0 + warnings/info = pass',
+        'never rewrite/re-check for warnings',
+        'ONE fix turn',
+        'finalize logs warns',
+        'every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed',
+        '| category | concrete assertion/test | proof (observable/check) |',
+        '(observable: TODO)',
+        '(check: ',
+      ]) {
+        assert.ok(blocks.includes(phrase), `${kind} scaffold carries "${phrase}"`);
+      }
+      if (kind === 'heavy') {
+        assert.ok(blocks.includes('| Code | Condition | Order | Exit | Criterion |'), 'heavy contract Errors table has a Criterion column');
+        assert.ok(blocks.includes('source sentence rows and contract E_ errors name criterion ids'), 'heavy header shows clause and criterion linkage');
+        assert.ok(blocks.includes('| failed operation | TODO state unchanged after refusal | (observable: TODO) |'), 'heavy matrix shows an observable cell');
+      } else {
+        assert.match(blocks, /^# ordering: all-done vs items\.length, last-item transition \(becomes empty \/ returns to zero \/ after the last item\), blank submit, empty state\.$/m);
+        assert.equal(/^# ordering:.*\bremove\b/m.test(blocks), false, 'the ordering hint never uses the deletion trigger word');
+      }
+      assert.ok(blocks.includes('<=' + (kind === 'heavy' ? '2200' : '600') + ' words'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('filled heavy and light scaffolds pass the first check with no EDGE_MATRIX_UNSTATED or CONTRACT_ERROR_NO_CRITERION warning', () => {
+  for (const kind of ['heavy', 'light']) {
+    const dir = project();
+    try {
+      const created = kind === 'heavy'
+        ? cli(dir, ['new', 'demo', '--source', 'Keep the query string across a redirect.'])
+        : cli(dir, ['new', 'demo', '--kind', kind, '--source', 'Keep the query string across a redirect.']);
+      assert.equal(created.status, 0, created.stderr);
+      const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
+      writeFileSync(blocksPath, fillBlocks(readFileSync(blocksPath, 'utf8')));
+      assert.equal(cli(dir, ['author', 'demo', '--file', 'specs/demo/blocks.txt']).status, 0);
+      const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+      assert.equal(checked.status, 0, `${kind}: ${checked.stdout}\n${checked.stderr}`);
+      const report = reportOf(checked);
+      assert.equal(report.summary.critical, 0, `${kind} first check has 0 critical`);
+      const codes = report.checked.flatMap((entry) => entry.findings.map((finding) => finding.code));
+      assert.equal(codes.includes('EDGE_MATRIX_UNSTATED'), false, `${kind} first check has no EDGE_MATRIX_UNSTATED`);
+      assert.equal(codes.includes('CONTRACT_ERROR_NO_CRITERION'), false, `${kind} first check has no CONTRACT_ERROR_NO_CRITERION`);
+      assert.equal(codes.includes('SOURCE_CLAUSE_UNCOVERED'), false, `${kind} first check has no SOURCE_CLAUSE_UNCOVERED`);
+      assert.equal(report.summary.warn, 0, `${kind}: ${JSON.stringify(report.checked.flatMap((entry) => entry.findings))}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test('the bug scaffold writes type: bug and the Diagnosis skeleton', () => {
   const dir = project();
   try {
@@ -562,7 +628,7 @@ for (const lane of [
       assert.match(review, new RegExp(`^## Round 1 — ${date} — speclevel-review$`, 'm'));
       assert.match(review, /^- kind: text$/m);
       assert.match(review, /^- reviewer: speclevel-review$/m);
-      assert.match(review, /^- check: speclevel check specs\/demo --all · 0 critical$/m);
+      assert.match(review, /^- check: speclevel check specs\/demo --all · 0 critical · 0 warn$/m);
       assert.match(review, new RegExp(`^\\*\\*Verdict: APPROVED\\*\\* · mode ${lane.kind === 'heavy' ? 'heavy' : 'light'} · 0 blockers$`, 'm'));
       assert.match(review, /^## Round 2 — \d{4}-\d{2}-\d{2} — human$/m);
       assert.match(review, /^- kind: human:requirements$/m);

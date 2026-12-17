@@ -6,9 +6,8 @@ invocation: internal
 
 # The light brief
 
-Opened by `speclevel task <slug>` or `speclevel fix <slug>`; an internal reference,
-reached only through a verb, never an entry. It opens this skill only and creates no directory.
-Target: ten model turns.
+Opened by `speclevel task <slug>` or `speclevel fix <slug>`; internal reference,
+reached only through a verb, never an entry. It opens this skill only and creates no directory. Ten model turns.
 
 **Never read speclevel source or templates.** Edit only TODO markers in scaffolded
 `specs/<slug>/blocks.txt`; keep `@@brief`, `@@tasks`, optional `@@grill`.
@@ -26,94 +25,86 @@ speclevel done <slug> <task>
 speclevel close <slug>                # no trailing check: close runs it
 ```
 
-Then fill the scaffolded block file once in one response, no redesign, no repository tour. `author`
-writes all blocks once; `check` runs once, and fix only the critical findings it reports in the block
-that owns each one, re-running only while a critical remains. `finalize` appends one real APPROVED
-text round and records the stage and approval fields in one call; it refuses a red tree. After status approved, STOP; never run author/check/finalize/stage again. The stage walk is CLI bookkeeping,
-not a model turn per stage. Load `speclevel-format` (load that reference only when a `check` finding names
-a rule). Keep reasoning concise, no repeated loops.
+Then fill the scaffolded block file once in one response, no redesign, no repository tour. `author` writes
+all blocks once; `check` runs once; fix only the critical findings it reports in the block that owns
+each one, re-running only while a critical remains. Exit 0 with warnings/info passes: call
+`finalize`; never rewrite blocks or re-run author/check for warnings; only exit != 0 (critical)
+reopens ONE fix turn; record warn count. `finalize` appends one real APPROVED text round and records
+the stage and approval fields in one call; it refuses a red tree. After status approved, STOP; never run author/check/finalize/stage again. The stage walk is CLI bookkeeping, not a model turn per stage.
+Load `speclevel-format` (load that reference only when a `check` finding names a rule). Keep reasoning
+concise, no repeated loops.
 
 ## Bug flow
 
 `speclevel new <slug> --kind bug --source-file <req>` scaffolds `brief.md` typed `type: bug` with
-`## Diagnosis` (`- Command:`, `- Exit: 1`, `- Observed:`). Cite source as `file:line` only
-in `## Diagnosis`/`## Verification`/(check: ...)/task file lines; never guess a path or a line.
-
-```text
-## Diagnosis
-- Command: `node --test test/link.test.js`
-- Exit: 1
-- Observed: `not ok 1 - keeps query` at `src/link.js:12`
-```
-
-Bug tests cover reported repro, boundary variants (trim, blank, duplicates), invalid-input
-state unchanged, repeated/ordered transitions, UI flow when affected — acceptance-matrix categories.
+`## Diagnosis` (`- Command:`, `- Exit: 1`, `- Observed:`, `file:line`). Cite `file:line` only in
+`## Diagnosis`/`## Verification`/(check: ...)/task file lines; never guess a path or a line.
+Bug tests cover reported repro, boundary variants (trim, blank, duplicates), invalid-input state
+unchanged, repeated/ordered transitions, UI flow when affected — acceptance-matrix categories.
 
 ## Edge/acceptance matrix
 
-One `## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) ONCE in brief
-behaviour, referenced from the task, never duplicated; each row names one concrete observable
-assertion/test. Categories: validation precedence (which rule wins on conflict); invalid input
+One `## Acceptance Matrix` (`| category | concrete assertion/test | proof (observable/check) |`) ONCE
+referenced from the task, never duplicated; each row names one concrete observable assertion/test.
+validation precedence (which rule wins on conflict); invalid input
 (empty, blank, whitespace, case, padding, wrong type); failed operation (state unchanged); ordering
-(stable add, toggle, remove, all-done, remaining); UI flow only when UI is touched, never a UI row in
-a non-UI spec. Boundaries rows are real behavioral rows (normalize, refusal, after-state), never
-filler none/none: input/refusals concrete; normalize exactly none, trim, trim+lower, number or
-exact: <values>; after is exactly unchanged, unchanged <target>, resets <target>, keeps <target>,
-navigates <target> or defaults to <value>, NO colon after the keyword, e.g.
+(add, toggle, becomes empty / returns to zero / after the last item, all-done, remaining; cover
+all-done vs items.length, last-item transition, blank submit, empty state); UI flow only when UI is
+touched, never a UI row in a non-UI spec. Boundaries rows are real behavioral rows (normalize,
+refusal, after-state), never filler none/none: input/refusals concrete; normalize exactly none, trim,
+trim+lower, number or exact: <values>; after is unchanged, unchanged <target>, resets <target>, keeps
+<target>, navigates <target> or defaults to <value>, NO colon after the keyword, e.g.
 | blank submit | none | none | unchanged p.empty |. `## Constitution Check`: one-line evidence or N/A
-with reason, not bare numbers/pass.
+with reason, not bare numbers/pass. Deletion triggers (delete/remove/purge/truncate/destroy/unlink/wipe + object) fire `KIND_UNDERSTATED` in light even for UI transitions; describe them as becomes
+empty / returns to zero / after the last item; deleting persisted data needs heavy.
 
 ## Budget
 
-Keep the brief <=600 words: no repeated criteria; the matrix replaces
-prose/filler; stop once `check --all` passes.
+Brief <=600 words; matrix replaces prose/filler; stop once `check --all` passes.
 
 ## Brief and task grammar
 
-Body: `State: open`, then `Questions: none — <reason>.` or `grill.md`;
-`## Behaviour`; `## Acceptance` with numbered criteria proving themselves `(check: <file> > <test
-fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)` (`BRIEF_AC_UNTESTABLE`);
-`## Acceptance Matrix`; `## Boundaries` with `| input | normalize | refusals (in order) | after |`
-and `E_` codes (`BOUNDARY_UNSTATED`); `## Out of Scope`; `## Verification` fenced commands;
-`## Diagnosis` for a bug. Every clause of `source:` is answered, out of scope or grilled. Never
-write a source path or `file:line` in `## Behaviour`/`## Acceptance` prose (`PROSE_PATH` critical);
-cite facts only in `## Verification`/`## Diagnosis`/(check: ...)/task `Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines; name files in prose. Write
-`enabled or disabled`, never `enabled/disabled`: a slash token reads as a path and fires
-`PROSE_PATH`.
+`State: open`; `Questions: none — <reason>.` or `grill.md`; `## Behaviour`; `## Acceptance` with
+`(check: <file> > <test fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)`
+(`BRIEF_AC_UNTESTABLE`); `## Acceptance Matrix`; `## Boundaries` with
+`| input | normalize | refusals (in order) | after |` and `E_` codes (`BOUNDARY_UNSTATED`);
+`## Out of Scope`; `## Verification`; `## Diagnosis`. Every clause of `source:` is answered or out of
+scope. Never write a source path or `file:line` in `## Behaviour`/`## Acceptance` prose (`PROSE_PATH`
+critical); cite facts only in `## Verification`/`## Diagnosis`/(check: ...)/task `Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines. Write `enabled or disabled`, never
+`enabled/disabled`: a slash token reads as a path and fires `PROSE_PATH`.
 
-`tasks.md` holds `- [ ] N. <imperative title>` blocks with `Files:`, `Outputs:`, `Inputs:`,
-`Modifies:`, `_Type:`, `_Requirements:` bare `## Acceptance` item numbers
-from the brief (`1, 2, 3`), never `1.1` (e.g. `- _Requirements: 1, 2_`; or
-`COVERAGE_UNCOVERED_REQUIREMENT`), `_Tests:` and `_Verify: \`<command>\``.
-Tests live in the implementation task: a small coherent feature (at most five files across two
-modules) is one task whose `Files:` and `Outputs:` list the app and test files with `_Tests: yes`;
-add a test-only task only when tests cover an independently delivered behaviour. Then
-`## Task Dependency Graph` with `{"waves":[{"id":0,"tasks":["1"]}]}`, then `## Constitution Check`
-answering light rules 1, 3 and 4 with one-line evidence after the colon (`pass: <evidence>`), never
-bare `- 1. pass`, `- 3. pass`, `- 4. pass` (or `waived: <reason>`).
+`tasks.md` holds `- [ ] N. <imperative title>` with `Files:`, `Outputs:`, `Inputs:`, `Modifies:`,
+`_Type:`, `_Requirements:` bare `## Acceptance` item numbers from the brief (`1, 2, 3`), never `1.1`
+(e.g. `- _Requirements: 1, 2_`; or `COVERAGE_UNCOVERED_REQUIREMENT`), `_Tests:` and
+`_Verify: \`<command>\``. Tests live in the implementation task: a small coherent feature (at most
+five files across two modules) is one task whose `Files:` and `Outputs:` list the app and test files
+with `_Tests: yes`; add a test-only task only when tests cover an independently delivered behaviour.
+`## Task Dependency Graph` holds `{"waves":[{"id":0,"tasks":["1"]}]}`; `## Constitution Check` answers
+light rules 1, 3 and 4 with one-line evidence after `pass:` (`pass: <evidence>`), never bare
+`- 1. pass`, `- 3. pass`, `- 4. pass` (or `waived: <reason>`).
 
 ## Worked example (light lane)
 
 ````text
 @@brief
-# Brief: keep the query string
+# Brief: keep
 State: open
-Questions: none — one line.
+Questions: none — n/a.
 ## Behaviour
 Keeps query.
 ## Acceptance
-1. WHEN a query exists IT SHALL be kept (check: `test/link.test.js` > keeps query).
-2. WHEN query blank or padded IT SHALL trim (check: `test/link.test.js` > keeps query).
+1. WHEN query exists IT SHALL keep it (check: `test/link.test.js` > keeps query).
+2. WHEN blank or padded IT SHALL trim it (check: `test/link.test.js` > keeps query).
 ## Acceptance Matrix
-| category | concrete assertion/test | proof |
+| category | concrete assertion/test | proof (observable/check) |
 | --- | --- | --- |
 | validation precedence | request wins | (check: 1) |
-| invalid input | blank trims to none | (check: 2) |
+| invalid input | blank trims | (check: 2) |
 ## Boundaries
 | input | normalize | refusals (in order) | after |
 | --- | --- | --- | --- |
 | padded query | trim | none | keeps target |
-| mixed-case query | trim+lower | none | keeps request |
+| mixed query | trim+lower | none | keeps request |
 ## Out of Scope
 - Hosts.
 ## Verification
@@ -121,32 +112,31 @@ Keeps query.
 npm test
 ```
 @@tasks
-# Tasks: keep the query string
-- [ ] 1. Keep the query string
+# Tasks: keep
+- [ ] 1. Keep query
   - Files: `src/link.js`, `test/link.test.js`
   - Outputs: `src/link.js`, `test/link.test.js`
   - Inputs: none
-  - Keeps query; acceptance matrix; test.
+  - Keeps query; acceptance matrix.
   - _Type: backend_
   - _Requirements: 1, 2_
   - _Tests: yes_
-  - _Verify: `node --test test/link.test.js`_
 ## Task Dependency Graph
 ```json
-{ "waves": [ { "id": 0, "tasks": ["1"], "dependsOn": [] } ], "after": {} }
+{"waves":[{"id":0,"tasks":["1"]}]}
 ```
 ## Constitution Check
-- 1. pass: no dependency added
-- 3. pass: N/A — no refusal path
-- 4. pass: one state transition
+- 1. pass: none
+- 3. pass: N/A
+- 4. pass: one
 ````
 
 ## Facts
 
-Look facts up with a codebase indexing tool when one is available, else `file:line` reads, tests
-or CLI help, citing the source. Every claim is a checked fact with a citation and nothing is
-invented — ask the owner or write an inline `unknown` note in the brief, never guess. The
-`## Fact Register` section is opt-in and off by default for light briefs: one only for a high-risk
-or contract-heavy change, anchoring each fact by file and symbol or token (for example
-`src/cli.js#parseArgs`), never by line number. A light brief carries no heavy artifact or new
-required section. `review` stays an independent read-only protective gate.
+Look facts up with a codebase indexing tool when one is available, else `file:line` reads, tests or
+CLI help, citing the source. Each claim is a checked fact with a citation; nothing is invented; ask
+the owner or write an inline `unknown` note in the brief, never guess. The `## Fact Register` section
+is opt-in and off by default for light briefs, for a high-risk or contract-heavy change,
+anchoring each fact by file and symbol or token (for example `src/cli.js#parseArgs`), never by line
+number. A light brief carries no heavy artifact or new required section; `review` stays an
+independent read-only protective gate.

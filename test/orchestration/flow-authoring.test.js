@@ -425,6 +425,82 @@ test('stage walk: warnings-policy records a warning under record and blocks it u
   }
 });
 
+test('stage walk: a warning-only stage check records warnings and runs no fix turn', async (t) => {
+  let stageChecks = 0;
+  const fx = harness(t, {
+    lane: 'light',
+    config: baseConfig({ flow: { maxAttempts: 2, warnings: 'record' } }),
+    cli: (args, fixture) => {
+      if (args[0] === 'check' && args.includes('--stage')) {
+        stageChecks += 1;
+        fixture.updatePrimary({ 'stage-requirements': 'agent' });
+        return {
+          exitCode: 0,
+          json: { report: { summary: { critical: 0, warn: 3, info: 0 }, checked: [], global: [] } },
+          stdout: '',
+          stderr: '',
+        };
+      }
+      return undefined;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'paused');
+  assert.equal(fx.roleCalls.filter((call) => call.roleName === 'author').length, 1, 'one author turn; no fix turn on warnings');
+  assert.equal(stageChecks, 1, 'the stage check ran once');
+  const guards = fx.events().filter((entry) => entry.event === 'guard' && entry.step === 'stage-check');
+  assert.equal(guards.length, 1);
+  assert.equal(guards[0].ok, true);
+  assert.ok(guards[0].checks.some((check) => check.id === 'warnings-policy' && check.ok));
+});
+
+test('warning-only full check records warnings under record and runs no fix turn', async (t) => {
+  const fx = grilled(t, 2, {
+    cli: (args) => {
+      if (args[0] === 'check' && !args.includes('--stage')) {
+        return { exitCode: 0, stdout: '1 specs, 0 critical, 3 warn, 0 info\n', stderr: '' };
+      }
+      return undefined;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'continue');
+  assert.equal(fx.roleCalls.filter((call) => call.roleName === 'author').length, 0, 'no fix turn on a warning-only check');
+  const guards = fx.events().filter((entry) => entry.event === 'guard' && entry.step === 'check-all');
+  assert.equal(guards.length, 1);
+  assert.equal(guards[0].ok, true);
+  assert.ok(guards[0].checks.some((check) => check.id === 'warnings-policy' && check.ok));
+});
+
+test('critical full check failure reopens exactly one fix turn and then continues', async (t) => {
+  let fullChecks = 0;
+  const fx = grilled(t, 2, {
+    cli: (args) => {
+      if (args[0] === 'check' && !args.includes('--stage')) {
+        fullChecks += 1;
+        if (fullChecks === 1) {
+          return {
+            exitCode: 1,
+            stdout: 'CHECK-ALL-FINDING\n1 specs, 1 critical, 0 warn, 0 info\n',
+            stderr: '',
+          };
+        }
+        return { exitCode: 0, stdout: '1 specs, 0 critical, 0 warn, 0 info\n', stderr: '' };
+      }
+      return undefined;
+    },
+  });
+  const result = await fx.run();
+  assert.equal(result.outcome, 'continue');
+  const authors = fx.roleCalls.filter((call) => call.roleName === 'author');
+  assert.equal(authors.length, 1, 'exactly one fix turn on a critical failure');
+  assert.match(authors[0].promptText, /CHECK-ALL-FINDING/);
+  const guards = fx.events().filter((entry) => entry.event === 'guard' && entry.step === 'check-all');
+  assert.equal(guards.length, 2);
+  assert.equal(guards[0].ok, false);
+  assert.equal(guards[1].ok, true);
+});
+
 test('stage walk: the full check failure loops the author session and blocks after the cap', async (t) => {
   const fx = harness(t, {
     lane: 'light',
