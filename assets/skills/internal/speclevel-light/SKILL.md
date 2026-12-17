@@ -30,9 +30,9 @@ all blocks once; `check` runs once; fix only the critical findings it reports in
 each one, re-running only while a critical remains. Exit 0 with warnings/info (ordinary) passes: call
 `finalize`; never rewrite blocks or re-run author/check for warnings (ordinary); quality-critical
 warnings (`CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`, `EDGE_MATRIX_UNSTATED`) allow ONE
-targeted fix pass editing only the owning cells, sections or criteria the findings name (never whole
+targeted fix pass editing only the owning cells, sections or criteria named (never whole
 artifacts), one more check, then finalize even if warnings remain (no second fix pass). A critical
-reopens ONE fix turn and only a critical reopens an edit round; record warn count. `finalize` appends
+reopens ONE fix turn; only a critical reopens an edit round; record warn count. `finalize` appends
 one real APPROVED text round and records the stage and approval fields in one call; it refuses a
 red tree.
 After status approved, STOP; never run author/check/finalize/stage again. The stage walk is CLI
@@ -53,8 +53,8 @@ rejected/blank input leaves state unchanged, repeated toggles/counters.
 One `## Acceptance Matrix` (`| category | concrete assertion/test | proof (observable/check) |`) ONCE,
 referenced from the task, never duplicated; each row names one concrete observable assertion/test
 to named test/observable; replaces filler. validation precedence (which rule wins on
-conflict); invalid input (empty, blank, whitespace, case, padding, wrong type); failed operation
-failed operation only with a real rejection/failure path (state unchanged), failed-operation/atomicity row only with a real rejection/failure path;
+conflict); invalid input (empty, blank, whitespace, case, padding, wrong type);
+failed operation/failed-operation/atomicity row only with a real rejection/failure path (state unchanged);
 ordering (add, toggle, becomes empty / returns to zero / after the last item, all-done, remaining;
 all-done vs items.length, last-item transition, blank submit, empty state; multi-step mutation
 ordering & independence: one item's mutation does not change siblings, fields or order; repeated
@@ -81,9 +81,10 @@ Brief <=600 words; stop once `check --all` passes.
 
 `State: open`; `Questions: none — <reason>.` or `grill.md`; `## Behaviour`; `## Acceptance`
 (`(check: <file> > <test fragment>)`, `(check: cmd: <command>)` or `(observable: <text>)`,
-`BRIEF_AC_UNTESTABLE`); `## Acceptance Matrix`; `## Boundaries`
+`BRIEF_AC_UNTESTABLE`). Write (check: path/to/file.test.ts > test name); no backticks around the
+whole check value. `## Acceptance Matrix`; `## Boundaries`
 (`| input | normalize | refusals (in order) | after |`, `E_` codes, `BOUNDARY_UNSTATED`); `## Out of
-Scope`; `## Verification`; `## Diagnosis`. Every clause of `source:` is answered or out of scope.
+Scope`; `## Verification`; `## Diagnosis`. Every clause of `source:` is answered.
 Never write a source path or `file:line` in `## Behaviour`/`## Acceptance` prose (`PROSE_PATH`
 critical); cite facts only in `## Verification`/`## Diagnosis`/(check: ...)/task
 `Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines. Write `enabled or disabled`, never
@@ -114,7 +115,6 @@ Keeps query.
 ## Acceptance Matrix
 | category | concrete assertion/test | proof (observable/check) |
 | --- | --- | --- |
-| validation precedence | request wins | (check: 1) |
 ## Boundaries
 | input | normalize | refusals (in order) | after |
 | --- | --- | --- | --- |

@@ -64,7 +64,9 @@ test('author and light skills carry the generalized behavior categories without 
       'aria-live',
       'tests assert behavior not count',
       'baseline lines untouched',
-      'failed operation only with a real rejection',
+      'real rejection',
+      '(check: path/to/file.test.ts > test name)',
+      'no backticks around the whole check value',
     ]) {
       assert.ok(text.toLowerCase().includes(phrase.toLowerCase()), `${lane} skill states "${phrase}"`);
     }
@@ -155,6 +157,9 @@ test('templates and the authoring doc carry the compact behavior rules and hybri
     'repeated toggles or counters',
     'assert behavior not count',
     'leave baseline lines untouched',
+    '(check: path/to/file.test.ts > test name)',
+    'never wrap the whole check value in backticks',
+    'critical in every phase',
   ]) {
     assert.ok(doc.includes(phrase), `the authoring doc states "${phrase}"`);
   }
@@ -163,6 +168,13 @@ test('templates and the authoring doc carry the compact behavior rules and hybri
       assert.equal(text.includes(forbidden), false);
     }
   }
+});
+
+test('the format skill carries the exact check syntax hint', () => {
+  const format = flat(read('assets/skills/internal/speclevel-format/SKILL.md'));
+  assert.ok(format.includes('(check: path/to/file.test.ts > test name)'));
+  assert.ok(format.includes('never wrapping the whole check value in backticks'));
+  assert.ok(format.includes('strips matching surrounding backticks or quotes around the whole value and around the file token'));
 });
 
 test('the heavy scaffold carries the Errors Criterion hint, one Source Clauses row per sentence and proof cells', () => {

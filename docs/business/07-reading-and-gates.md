@@ -127,27 +127,13 @@ flowchart TD
 
 The gate does not validate the tree; it judges the specifications the diff touched. A path the diff
 reports but the working tree no longer holds is a deletion, and a deletion is one of the triggers a
-light declaration cannot survive. Unresolved proof references (`PROOF_REF_UNRESOLVED` — an unknown
-criterion id, a cycle, a missing file or a missing fragment — and the direct criterion codes for a
-missing file, fragment or unnamed check) are critical at the gate regardless of `evidence: optional`;
-a bare or comma-separated criterion id (`(check: 2.1)`, `(check: 2.2, 2.4)`) in a criterion or cell
-resolves recursively through each named criterion's own proof. The gate cannot be combined with `--all`.
-
-## 7.4 Exit codes
-
-| Exit | Meaning |
-| --- | --- |
-| 0 | the command did what was asked; for `check`, no finding that fails the run (`--fail-on`, or any warning under `--strict`) |
-| 1 | a finding that fails the run, or a refusal that is not a fault (`E_SPEC_EXISTS`, `E_RUN_ACTIVE`, `E_TRANSITION`, `E_ARCHIVE_BLOCKED`, `E_TASK_CLAIMED`, `E_TASK_STATE`, `E_TASK_FOREIGN`, `E_TASK_MANUAL`, `E_DIRTY` and the surface's own refusals) |
-| 2 | an execution fault: a usage error, a missing path, an unwritable file, a configuration that does not parse |
-
-`--fail-on` is `critical` by default, and also takes `warn` and `none`. `--strict` is the adoption
-switch: it fails the run on any warning, whatever `--fail-on` says, while the report keeps each
-finding's own level, so a project that wants the guarantees the checkers describe runs
-`speclevel check specs --strict` in CI. The default `evidence: optional` mode reports a named test
-file or fragment that is not there yet as a warning, and `--strict` turns that warning into a
-failure; a specification that declares `evidence: required` keeps those findings at critical.
-In the `close` and `--gate` phases unresolved proof references are critical regardless of that mode.
+light declaration cannot survive. Unresolved proof references — `PROOF_REF_UNRESOLVED` and the direct criterion codes
+`INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING` and `INTENT_CHECK_UNNAMED` — are closing-critical:
+`PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING` and `INTENT_CHECK_TEST_MISSING` are critical in every
+phase (authoring `check`, `finalize`, `close` and `check --gate`) regardless of `evidence`, while
+`INTENT_CHECK_UNNAMED` warns at authoring check and `finalize` blocks it as a blocking proof finding. The `evidence` mode only decides whether `_Tests:` and the `## Testing` and
+`## Seams` sections of `architecture.md` are required; `--strict` still fails on any ordinary
+warning.
 Under `--gate` every finding already fails the run, so
 `--strict` adds nothing there. The code is part of the command contract: a script can tell a refusal
 from a fault without reading the message.

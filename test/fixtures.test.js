@@ -245,11 +245,10 @@ for (const name of CASES) {
     }
 
     for (const finding of findings) {
-      const softened = finding.code === 'INTENT_CHECK_FILE_MISSING'
-        || finding.code === 'INTENT_CHECK_TEST_MISSING';
+      const criticalProof = finding.code === 'PROOF_REF_UNRESOLVED';
       assert.ok(
-        finding.severity === severityOf(finding.code) || (softened && finding.severity === 'warn'),
-        `${name}: ${finding.code} carries its catalogue severity`,
+        finding.severity === severityOf(finding.code) || (criticalProof && finding.severity === 'critical'),
+        `${name}: ${finding.code} carries its expected severity`,
       );
       assert.ok(
         typeof finding.message === 'string' && finding.message.trim() !== '',

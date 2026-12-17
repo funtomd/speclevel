@@ -189,20 +189,28 @@ in the default `optional` mode the line may be omitted, and when it is present i
 `no` or `mvp`. The mode lives in the frontmatter of `intent.md` or `brief.md` and is absent by
 default, which reads as `optional`, so a specification written before the mode existed keeps passing.
 Every acceptance criterion still names its proof in one of three forms: `(check: <file> > <text>)`,
-`(check: cmd: <command>)` or `(observable: <text>)`. A criterion may name another criterion's proof
-as a bare id `(check: N.M)`, or as comma-separated criterion ids in one token (`(check: 2.2, 2.4)`);
-every id is followed recursively with cycle protection, and any id that does not resolve is
-`PROOF_REF_UNRESOLVED`. Edge-matrix and boundary cells accept the same forms, bare or comma-separated
-criterion ids included, and every chain must end in a concrete check, a command or an observable. A concrete check must name an existing file whose text contains
-the fragment — an escaped quote in the test title (`item\'s`) matches the unescaped fragment (`item's`)
-— except a path an open task declares in `Outputs:` (that deferral ends when the task is
-done); `cmd:` and `observable:` are terminal. An unknown criterion id, a cycle, a missing file or a
-missing fragment is `PROOF_REF_UNRESOLVED`: a warning while authoring, and a critical in `close` and
-`check --gate` regardless of `evidence`. Under `optional` a named test file or fragment that is not
-there yet is a warning, because a later task may write it; under `required` it is a critical, and
-the `## Testing` and `## Seams` sections of `architecture.md` are required too. `--strict` fails on
-any warning of either mode, so a project that wants the strict reading has one switch for the whole
-run.
+`(check: cmd: <command>)` or `(observable: <text>)`. Write a concrete check as
+`(check: path/to/file.test.ts > test name)`; never wrap the whole check value in backticks. The
+proof parser trims whitespace and strips matching surrounding backticks or quotes around the whole
+value and around the file token, so `file > test name`, `file` > test name and
+`file > test name` all resolve to the same clean path and fragment. A criterion may name another
+criterion's proof as a bare id `(check: N.M)`, or as comma-separated criterion ids in one token
+(`(check: 2.2, 2.4)`); every id is followed recursively with cycle protection, and any id that does
+not resolve is `PROOF_REF_UNRESOLVED`. Edge-matrix and boundary cells accept the same forms, bare or
+comma-separated criterion ids included, and every chain must end in a concrete check, a command or
+an observable. A concrete check must name an existing file whose text contains the fragment — an
+escaped quote in the test title (`item\'s`) matches the unescaped fragment (`item's`) — except a
+path an open task declares in `Outputs:` (that deferral ends when the task is done); `cmd:` and
+`observable:` are terminal. An unknown criterion id, a cycle, a missing file or a missing fragment is
+`PROOF_REF_UNRESOLVED`, and a missing file, missing fragment or unnamed check is
+`INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING` or `INTENT_CHECK_UNNAMED`; `PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING` and `INTENT_CHECK_TEST_MISSING` are critical in
+every phase — authoring `check`, `finalize`, `close` and `check --gate` — regardless of `evidence`;
+`INTENT_CHECK_UNNAMED` is an authoring warning that `finalize` blocks as a blocking proof finding
+and `close` and `check --gate` treat as critical, so a check or finalize can never accept a
+specification that close rejects. Under
+`optional` the `## Testing` and `## Seams` sections of `architecture.md` and the `_Tests:` task
+line are not required, while under `required` they are; `--strict` still fails on any other
+warning of either mode.
 
 The heavy lane carries two structured tables beside the criteria. Under `#### Acceptance Criteria`,
 each criterion is a markdown numbered list item (`1. WHEN ...`, `2. ...`); the checker derives its
@@ -225,7 +233,7 @@ preserved-behaviour requirements, carries an edge matrix
 (`| operation | empty | exhausted | position | repeat | interleave | failure |`) whose edge cells
 are `n/a`, `-`, an em dash, or a 2-4 word behaviour with a short proof reference — a concrete
 `(check: ...)`, an `(observable: ...)` or a bare or comma-separated criterion id resolved recursively
-to one; an unknown id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` — the full test citation lives
+to one; an unknown id, cycle, missing file or missing fragment is `PROOF_REF_UNRESOLVED` at critical in every phase — the full test citation lives
 once, on the criterion; an edge-matrix cell cites the criterion whose test actually exercises that
 cell; a missing table or column or an unproved cell is `EDGE_MATRIX_UNSTATED` at warn. A lean heavy
 specification stays at or below 2200 words (target 1500-2200) and a light brief at most 600: cut duplication, never

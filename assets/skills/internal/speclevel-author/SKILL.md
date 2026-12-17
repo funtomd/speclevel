@@ -36,23 +36,23 @@ warnings remain (no second fix pass). Only exit != 0 (critical) reopens ONE fix 
 warn count. `speclevel-format` is loaded only when a `check` finding names a rule;
 `--only=<artifact>` isolates one finding and is never a loop step.
 
-`finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"` is the one approval call: it
-appends one real APPROVED text round to `review.md` (heading, date, reviewer, verdict, check line),
-writes `stage-<name>`; it refuses a red tree and any status already approved. After status
-approved, STOP; never run author/check/finalize/stage again. The stage walk is CLI bookkeeping
-only: no model turn per stage. `review <slug>` opens the read-only text gate;
-`review <spec> --close --owner <name>` opens the closing round before `close <slug>`.
+`finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"` appends one real APPROVED text
+round to `review.md` (heading, date, reviewer, verdict, check line) and writes `stage-<name>`; it
+refuses a red tree and any status already approved. After status approved, STOP; never run
+author/check/finalize/stage again. The stage walk is CLI bookkeeping only: no model turn per stage.
+`review <slug>` opens the read-only text gate; `review <spec> --close --owner <name>` opens the
+closing round before `close <slug>`.
 
 Keep reasoning and output concise: no repeated loops; cite existing code as `file:line` only in
-`## Verification`/`## Diagnosis`/`(check: ...)`/task file lines, never in prose.
+`## Verification`/`## Diagnosis`/`(check: ...)`/task file lines.
 
 ## Tests live in the implementation task
 
 A small coherent feature (at most five files across two modules) is ONE task: its `Files:` and
 `Outputs:` list both the app files and the test files, with `_Tests: yes` in that same task. Add a
 separate test-only task only when the tests cover an independently delivered behaviour. Add modest
-behavior tests (+5-8 feature-equivalent; light/bugfix keep >=20/17); tests assert behavior not
-count; baseline lines untouched.
+tests (+5-8 feature-equivalent; light/bugfix keep >=20/17); tests assert behavior not count;
+baseline lines untouched.
 
 ## Compact edge/acceptance matrix
 
@@ -75,8 +75,9 @@ edge cell carries `(observable: ...)` or `(check: ...)`; `n/a` allowed.
 
 ## Block and task grammar
 
-Frontmatter is `new`'s; criteria carry `(check: <file> > <test name fragment>)`, `(check: cmd: <command>)`
-or `(observable: <text>)`. A mutating requirement carries `| operation | empty | exhausted | position |
+Criteria carry `(check: <file> > <test name fragment>)`, `(check: cmd: <command>)`
+or `(observable: <text>)`. Write (check: path/to/file.test.ts > test name); no backticks around the
+whole check value. A mutating requirement carries `| operation | empty | exhausted | position |
 repeat | interleave | failure |`; an input one `| input | normalize | refusals (in order) | after |`.
 A task is `- [ ] N. <imperative title>` with `Files:`, `Outputs:`, `Inputs:`, `Modifies:`, `_Type:`,
 `_Requirements:`, `_Tests:`, `_Verify: \`<command>\``. `tasks.md` ends with `## Task Dependency Graph`
@@ -137,7 +138,7 @@ None.
   - Files: `src/link.js`, `test/link.test.js`
   - Outputs: `src/link.js`, `test/link.test.js`
   - Inputs: none
-  - Keeps query; covers acceptance matrix; test.
+  - Keeps query; acceptance matrix.
   - _Type: backend_
   - _Requirements: 1.1, 1.2_
   - _Tests: yes_

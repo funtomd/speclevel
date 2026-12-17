@@ -7,7 +7,7 @@
 // exported so another checker imports them rather than copying or extending
 // them.
 
-import { evidenceFinding, makeFinding } from '../findings.js';
+import { makeFinding } from '../findings.js';
 import { checkBoundaries, checkContractErrorCodes, checkCriterionCodes, contractInfo } from './boundaries.js';
 import { checkEdgeMatrix } from './edge-matrix.js';
 import {
@@ -261,12 +261,7 @@ export function checkIntent(options = {}) {
   const tree = input.tree ?? null;
   const tasks = input.tasks ?? null;
   const grill = input.grill ?? null;
-  // The evidence mode the specification declares (src/frontmatter.js). Absent here means the strict
-  // reading, so a caller that names no mode keeps today's severities; `checkSpec` passes the mode it
-  // read from the primary artifact.
-  const evidence = input.evidence === 'optional' ? 'optional' : 'required';
-  // The phase decides the severity of a proof that cannot resolve: warning while authoring, critical
-  // when close or the merge gate judges the finished specification.
+  // The phase a spec check runs in: `check` (authoring), `close` or `gate`.
   const phase = input.phase === 'close' || input.phase === 'gate' ? input.phase : 'check';
   const canRead = tree !== null && tree !== undefined
     && typeof tree.exists === 'function' && typeof tree.read === 'function';
@@ -282,21 +277,17 @@ export function checkIntent(options = {}) {
     findings.push(makeFinding(code, file, line, message));
   };
 
-  // The three check-reference findings carry the mode while authoring, so a written check whose file
-  // or fragment is not there yet is a warning under `evidence: optional` and a critical under
-  // `evidence: required`. In the close and gate phases every unresolved criterion check is critical
-  // regardless of the evidence mode.
+  // A missing check file or fragment is critical in every phase and mode, so authoring check and
+  // finalize never accept a proof close would reject. The legacy file-only check form
+  // (INTENT_CHECK_UNNAMED) stays an authoring warning but finalize and close block it.
   const pushChecked = (code, line, message) => {
     const key = `${code}\u0000${line}`;
     if (seen.has(key)) {
       return;
     }
     seen.add(key);
-    if (phase === 'close' || phase === 'gate') {
-      findings.push({ ...makeFinding(code, file, line, message), severity: 'critical' });
-      return;
-    }
-    findings.push(evidenceFinding(code, file, line, message, evidence));
+    const warningOnly = code === 'INTENT_CHECK_UNNAMED' && phase !== 'close' && phase !== 'gate';
+    findings.push({ ...makeFinding(code, file, line, message), severity: warningOnly ? 'warn' : 'critical' });
   };
 
   const pushProof = (line, message) => {
