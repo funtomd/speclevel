@@ -23,28 +23,44 @@ missing or wrong argument is the command's usage error, not a question.
 
 ### Free text
 
-Otherwise call `speclevel resolve` with the text and the slug the dialogue implies. The resolution is
-the only mapping of a sentence to a verb: classify nothing yourself, and do not pick a verb from the
-wording.
+Any plain-language request, in any language, is routed by the agent. `speclevel resolve` stays a
+deterministic helper and explanation tool: run it when you want the phrase table's reading of the
+text or the keyword that picked a verb, and print the line it returns. It is not the only allowed
+mapping, and no request falls back to `new` or the heavy `spec` route merely because no stored
+phrase matched.
+
+For free text, apply this explicit general decision table:
+
+| The request carries | Verb |
+| --- | --- |
+| a defect in existing behaviour: a bug, something broken, a regression or a crash, or a repair word or a "bugfix" in any language | `fix` |
+| a small bounded change inside an existing contract | `task` |
+| new behaviour, a new feature, a new contract, endpoint, schema, auth, money, migration, deletion or a wide change | `spec` |
+| a question about state, a review, a continuation, a close or a check | the verb that names it: `status`, `review`, `go`, `close`, `check` |
+
+The table is general, not a list of task names: "a specification for a bugfix" and the word
+"bugfix" are a defect request and take `fix`, not the heavy `spec` route, unless the actual content
+describes new behaviour. When a request carries conflicting signals (a feature word beside a defect
+word), decide by what the person wants created versus repaired; if it is genuinely ambiguous, ask
+ONE bounded question that lists the candidate verbs, with no default to the heavy route.
+
+Derive a short slug from the subject (the object noun the request is about), or accept a slug the
+dialogue supplies or `--slug`. If the subject is too ambiguous to name, ask for a slug.
 
 ```bash
 speclevel resolve "write a spec for billing"
 ```
 
-One row matches: the command prints one resolved line, and because the verb and the slug were
-inferred you print that line and then ask exactly one question that carries both:
+When the text matches a stored phrase,
+the command prints one resolved line: print that line and then ask exactly one question that carries both:
 
 ```text
 spec billing - ok? (or name another verb)
 ```
 
 Wait for the answer before you act. The answer is `ok`, a corrected slug, or another verb, and only
-then does the verb run. The entry creates nothing until the question is answered, because a created
-file is a decision and the decision is the person's.
-
-When no row matches, or two rows match with phrases of equal length, the resolution returns no verb.
-Then print the verb list the command returned with its one question and stop. Never pick a verb of
-your own.
+then does the chosen typed verb run. The entry creates nothing until the question is answered,
+because a created file is a decision and the decision is the person's.
 
 ## Dispatch, and the batch
 
@@ -81,7 +97,7 @@ recorded, and nothing stands in for either one:
 
 ## What it never does
 
-- It never classifies the text itself; the resolution is the only mapping.
+- It never falls back to `new` or the heavy route merely because no stored phrase matched.
 - It never creates a file, a branch or a directory on a guess.
 - It never loads an internal skill without a verb naming it.
 - It never approves or starts on its own judgement.

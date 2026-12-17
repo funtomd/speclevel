@@ -59,9 +59,19 @@ Three outcomes of a resolution, and no fourth:
 | A question, verbs listed | no phrase matches | prints the verb list and the one question, then stops |
 | A question, verbs named | two families match with phrases of equal length | asks which verb was meant; never picks the first row |
 
-The entry classifies nothing itself: `resolve` is the only mapping, and it prints the slug it derived
-(four words, no stop words, at most 63 characters) or asks for one. A person who typed a verb is never
-asked to confirm it.
+`resolve` stays a deterministic helper and explanation tool: it reads the closed phrase table and
+keyword rows, and prints the slug it derived (four words, no stop words, at most 63 characters) or
+asks for one. For free text the agent routes the request itself with a short general decision table
+in any language — a defect or repair request for existing behaviour, `bugfix` and "a specification
+for a bugfix" included, is `fix`; a small bounded change inside an existing contract is `task`; new
+behaviour, a new feature, a new contract, endpoint, schema, auth, money, migration, deletion or a
+wide change is `spec`; state, review, continue, close and check take their own verbs. The agent
+never falls back to `new` or the heavy route merely because no stored phrase matched: conflicting
+signals are decided by what the person wants created versus repaired, and a genuinely ambiguous
+request gets one bounded question with candidate verbs and no heavy default. The agent derives a
+short slug from the subject (or takes one from the dialogue or `--slug`) and prints the proposed
+line `fix <slug> - ok? (or name another verb)`, waiting for the one answer before any typed verb
+runs. A typed command stays exact: `speclevel <verb> <argument>` runs that verb and asks nothing.
 
 ## 1.3 Dispatch: one verb, one skill
 

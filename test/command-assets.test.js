@@ -219,6 +219,26 @@ cases("the claude gate command carries the two recorded fields and no third one 
 });
 
 
+test('the command assets route free text through the entry skill and carry no stale only-mapping claim', () => {
+  const entry = read(path.join(ROOT, 'assets', 'skills', 'entry', 'SKILL.md'));
+  for (const asset of assets) {
+    assert.ok(asset.body.includes('speclevel resolve'), `${asset.label}: free text reaches the resolve helper`);
+    assert.ok(asset.body.includes('entry skill'), `${asset.label}: free text follows the entry skill`);
+    assert.doesNotMatch(
+      asset.text,
+      /the only mapping|classify nothing yourself/i,
+      `${asset.label}: the stale only-mapping rule is gone`,
+    );
+  }
+  assert.match(entry, /explicit general decision table/i, 'the entry carries the general decision table');
+  assert.doesNotMatch(
+    entry,
+    /the only mapping|classify nothing yourself/i,
+    'the entry drops the stale only-mapping rule',
+  );
+  assert.match(entry, /never falls back to `new`/, 'the entry forbids the new/heavy fallback');
+});
+
 test('every gate command asset asks for one read-only round and carries no verb table of its own', () => {
   for (const asset of gateAssets) {
     assert.ok(asset.front.ok, `${asset.label}: the file opens with a frontmatter block`);

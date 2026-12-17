@@ -222,6 +222,26 @@ test('every mermaid block parses and names only known codes and verbs', () => {
   assert.ok(namedVerbs >= 8, `mermaid blocks name only ${namedVerbs} commands`);
 });
 
+test('the routing docs describe agent free-text intent routing, the resolve helper and typed exactness', () => {
+  const read = (file) => normalizeEol(readFileSync(path.join(ROOT, file), 'utf8'));
+  const routing = read('docs/business/01-user-and-routing.md');
+  const readme = read('README.md');
+  for (const [name, text] of [
+    ['docs/business/01-user-and-routing.md', routing],
+    ['README.md', readme],
+  ]) {
+    assert.doesNotMatch(
+      text,
+      /the only mapping|classifies nothing itself|classify nothing yourself/i,
+      `${name}: the stale only-mapping claim is gone`,
+    );
+    assert.match(text, /deterministic helper/, `${name}: resolve is described as the deterministic helper`);
+    assert.match(text, /decision table/, `${name}: the agent applies a general decision table`);
+    assert.match(text, /bugfix/, `${name}: a bugfix request is named as a defect`);
+    assert.match(text, /asks nothing/, `${name}: the typed path asks nothing`);
+  }
+});
+
 test('the changed diagrams reflect the code they describe', () => {
   const blocks = mermaidBlocks();
   const execution = blocks.filter((entry) => entry.file === 'docs/business/05-execution.md').map((entry) => entry.body).join('\n');

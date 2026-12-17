@@ -44,9 +44,20 @@ const PHRASES_URL = new URL('../verbs/phrases.json', import.meta.url);
 // The healing words of the slug derivation: a word in this set never reaches a derived slug. The
 // contract names the articles and the filler beside them - `every`, `each` and `becomes` name no
 // object on their own, so a request keeps its verb and its object and nothing else.
+// Russian filler and intent words are listed with the same English ones, in Unicode escapes so the
+// source stays ASCII: prepositions, conjunctions, politeness and the words that name the act
+// (request, have to, put, spec) without naming the object.
 const STOP_WORDS = new Set([
   'a', 'an', 'the', 'this', 'that', 'it', 'for', 'from', 'our', 'and', 'to', 'of', 'in', 'on',
   'please', 'let', 'us', 'every', 'each', 'becomes',
+  '\u043d\u0430\u043c', '\u043c\u043d\u0435', '\u043d\u0443\u0436\u043d\u043e', '\u043d\u0430\u0434\u043e',
+  '\u0441\u0442\u0430\u0432\u0438\u0442\u044c', '\u043f\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c',
+  '\u0441\u043f\u0435\u043a\u0443', '\u0441\u043f\u0435\u043a\u0430', '\u0441\u043f\u0435\u043a\u0438',
+  '\u0441\u043f\u0435\u043a', '\u043d\u0430', '\u043f\u0440\u043e', '\u0434\u043b\u044f',
+  '\u044d\u0442\u043e', '\u043f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430',
+  '\u0434\u0430\u0432\u0430\u0439', '\u0441\u0434\u0435\u043b\u0430\u0439', '\u0441\u0434\u0435\u043b\u0430\u0442\u044c',
+  '\u0432', '\u0441', '\u043f\u043e', '\u043a', '\u0443', '\u0438', '\u043d\u0435',
+  '\u043e\u0442', '\u0434\u043e', '\u0438\u0437', '\u0437\u0430', '\u043e', '\u043e\u0431',
 ]);
 
 // A slug is cut to four words and to this many characters, both stated by the contract.

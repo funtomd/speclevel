@@ -52,10 +52,25 @@ cases("the entry declares itself as the user-invocable skill named speclevel (+2
   assert.ok(skill.length > 1200, `the entry is ${skill.length} characters`);
   assert.match(skill, /^# speclevel$/m);
 },
-  "free text goes through the resolution and is never classified by the entry": () => {
+  "free text is routed by an explicit general decision table and resolve is a helper": () => {
   const request = section(skill, '## The request');
-  assert.ok(request.includes('speclevel resolve'), 'the entry calls the resolution');
-  assert.match(request, /classify nothing yourself/, 'the entry classifies no text of its own');
+  assert.ok(request.includes('speclevel resolve'), 'the entry names the resolve helper');
+  assert.doesNotMatch(
+    skill,
+    /the only mapping|the resolution is the only|classify nothing yourself/i,
+    'the stale "resolve is the only mapping" rule is gone',
+  );
+  for (const category of ['bug', 'broken', 'regression', 'crash', 'bugfix', 'new feature', 'endpoint', 'schema', 'auth', 'money', 'migration', 'deletion', 'bounded change']) {
+    assert.ok(request.toLowerCase().includes(category), `the decision table names the "${category}" category`);
+  }
+  for (const verb of ['`fix`', '`task`', '`spec`', '`status`', '`review`', '`go`', '`close`', '`check`']) {
+    assert.ok(request.includes(verb), `the decision table names the ${verb} verb`);
+  }
+  assert.match(request, /bugfix.*defect request.*take `fix`/s, 'a bugfix request takes fix, not the heavy spec');
+  assert.match(request, /falls back to `new` or the heavy `spec` route merely because no stored\s+phrase matched/, 'no fallback to new/heavy on a phrase miss');
+  assert.match(request, /ONE bounded question/, 'conflicting signals ask one bounded question');
+  assert.match(request, /with no default to the heavy route/, 'the bounded question has no heavy default');
+  assert.match(request, /Derive a short slug from the subject/, 'the agent derives the slug from the subject');
   assert.match(request, /prints one resolved line/, 'the resolution prints the one line');
   assert.match(request, /print that line/, 'the entry prints the resolved line');
 },
@@ -82,6 +97,10 @@ cases("a typed command runs at once and asks nothing (+2)", {
   assert.ok(request.includes('speclevel <verb> <argument>'), 'the entry reads the typed form');
   assert.match(request, /run that command and print the line it printed/);
   assert.match(request, /Ask nothing/);
+  assert.match(request, /he already chose the verb/, 'the typed path asks no classification question');
+  const never = section(skill, '## What it never does');
+  assert.match(never, /never falls back to `new` or the heavy route/, 'the never list keeps the free-text fallback ban');
+  assert.doesNotMatch(never, /only mapping/, 'the never list drops the old only-mapping rule');
 },
   "the batch is printed exactly as the command printed it, and the first row is claimed": () => {
   const dispatch = section(skill, '## Dispatch, and the batch');

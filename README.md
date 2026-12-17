@@ -182,7 +182,10 @@ The agent integration `init` writes is the managed block, eight skills per agent
 where the convention lists a command directory, the `/speclevel` and `/speclevel-review` commands
 plus one slash command per verb, `speclevel-<verb>` (e.g. `/speclevel-status`,
 `/speclevel-amend-apply`), whose description is the verb's summary. `/speclevel` stays the free-text
-entry for a verb or `resolve`, and `/speclevel-review` stays the review gate. The gate command starts
+entry for a verb or `resolve`, and `/speclevel-review` stays the review gate. Free text in any
+language is routed by the entry skill's general decision table — a bugfix request for existing
+behaviour is `fix`, not a heavy spec — while `speclevel resolve` stays the deterministic helper and
+a typed `speclevel <verb> <argument>` runs exactly that verb and asks nothing. The gate command starts
 the review in a child session as the reviewing agent.
 opencode holds that isolation in the agent field of its command,
 Claude Code in the command's own text, and
@@ -293,14 +296,21 @@ speclevel exec <start|status|resume|cancel|fix-tasks|context> <spec> [--scope sp
 A bare `speclevel` prints the usage and one summary line per specification and decides nothing. An
 argument a verb does not accept is a usage error rather than a question; a question is printed only
 by the free-text resolution (the entry skill and `resolve`) and by `init` asking which agent
-conventions to install when it runs on a terminal with no `--agent` flag. The `resolve`
-verb is that resolution as a command: it maps free text to one verb through the closed phrase table,
-prints the verb with the slug it derived and the lane it read, and, for a text no stored phrase
-carries, reads the first intent word it finds — `bug`, `check`, `review`, `execute`, `close`, `spec`
-and their synonyms — printing that verb, its slug and one line naming the keyword that picked it. A
-text carrying neither a phrase nor a keyword resolves to `new <slug>` with that note; a text made
-only of filler words, or one matching two families equally, prints the verb list with one question
-instead of guessing.
+conventions to install when it runs on a terminal with no `--agent` flag. The entry skill routes
+free text with a general decision table the agent applies in any language: a defect or bugfix
+request for existing behaviour is `fix`, a small bounded change inside an existing contract is
+`task`, new behaviour, contract, endpoint, schema, auth, money, migration, deletion or a wide change
+is `spec`, and state, review, continue, close and check take their own verbs. The agent never falls
+back to `new` or the heavy route merely because no stored phrase matched, derives a slug from the
+subject, prints `fix <slug> - ok? (or name another verb)` and waits for the one answer before
+running the typed verb; a typed `speclevel <verb> <argument>` runs exactly that verb and asks
+nothing. The `resolve` verb is the deterministic helper: it maps free text to one verb through the
+closed phrase table, prints the verb with the slug it derived and the lane it read, and, for a text
+no stored phrase carries, reads the first intent word it finds — `bug`, `bugfix`, `broken`,
+`regression`, `crash`, `fix`, the Russian defect words and the other rows' words — printing that
+verb, its slug and one line naming the keyword that picked it. A text carrying neither a phrase nor
+a keyword resolves to `new <slug>` with that note; a text made only of filler words, or one matching
+two families equally, prints the verb list with one question instead of guessing.
 
 ## The flow command
 
