@@ -44,6 +44,8 @@ function workedExample(relative) {
 // shorter phrases they contain so the boundaries and matrix cells become real behavioral rows.
 const FILL = Object.freeze([
   ['(observable: TODO)', '(observable: the redirect keeps the query string)'],
+  ['TODO operation', 'toggle the query flag'],
+  ['TODO sibling, field and order stay unchanged; repeated toggle; set-same no-op', 'toggle leaves siblings, fields and order unchanged'],
   ['Questions: none — TODO.', 'Questions: none — the change is one line.'],
   ['- [ ] 1. TODO title', '- [ ] 1. Carry the query string through the redirect'],
   ['TODO blank or padded input | trim | TODO refusal code or none', 'query | trim | none'],
@@ -510,8 +512,10 @@ test('scaffold headers carry the warning-advisory rule, proof/observable matrix 
       assert.equal(cli(dir, args).status, 0);
       const blocks = readFileSync(path.join(dir, 'specs', 'demo', 'blocks.txt'), 'utf8');
       for (const phrase of [
-        '# check --all exit 0 + warnings/info = pass',
-        'never rewrite/re-check for warnings',
+        '# Fill every TODO placeholder below:',
+        'ordinary exit 0 = finalize',
+        'no rewrite/re-check',
+        'quality warn = ONE targeted fix pass then finalize',
         'ONE fix turn',
         'finalize logs warns',
         'every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed',
@@ -697,6 +701,68 @@ test('finalize refuses missing flags as a usage error', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const kind of ['heavy', 'light', 'bug']) {
+  test(`the filled ${kind} scaffold following the V10 hints passes the first check with 0 critical and 0 warnings within its byte cap`, () => {
+    const dir = project();
+    try {
+      const source = 'Keep the query string across a redirect. Preserve the target host.';
+      const created = kind === 'heavy'
+        ? cli(dir, ['new', 'demo', '--source', source])
+        : cli(dir, ['new', 'demo', '--kind', kind, '--source', source]);
+      assert.equal(created.status, 0, created.stderr);
+      const blocksPath = path.join(dir, 'specs', 'demo', 'blocks.txt');
+      const blocks = readFileSync(blocksPath, 'utf8');
+      const cap = kind === 'heavy' ? 4096 : 2560;
+      assert.ok(Buffer.byteLength(blocks) <= cap, `${kind} blocks.txt is ${Buffer.byteLength(blocks)} bytes (cap ${cap})`);
+      assert.match(blocks, /every non-N\/A cell carries \(observable: \.\.\.\) or \(check: \.\.\.\); n\/a allowed/);
+      writeFileSync(blocksPath, fillBlocks(blocks));
+      const authored = cli(dir, ['author', 'demo', '--file', 'specs/demo/blocks.txt']);
+      assert.equal(authored.status, 0, authored.stderr);
+      const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+      assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
+      const report = reportOf(checked);
+      assert.equal(report.summary.critical, 0, `${kind} first check has 0 critical`);
+      assert.equal(report.summary.warn, 0, `${kind}: ${JSON.stringify(report.checked.flatMap((entry) => entry.findings))}`);
+      const findings = report.checked.flatMap((entry) => entry.findings);
+      for (const code of [
+        'EDGE_MATRIX_UNSTATED', 'SOURCE_CLAUSE_UNCOVERED', 'CONTRACT_ERROR_NO_CRITERION',
+        'PROOF_REF_UNRESOLVED', 'BOUNDARY_UNSTATED',
+      ]) {
+        assert.equal(findings.some((finding) => finding.code === code), false, `${kind} has no ${code}`);
+      }
+      if (kind === 'heavy') {
+        const intent = read(dir, 'specs/demo/intent.md');
+        const rows = intent.split('\n').filter((line) => /^\| (?!clause)(?!---).* \| 1\.1 \|$/.test(line));
+        assert.equal(rows.length, 2, 'Source Clauses carries one row per source sentence');
+        assert.ok(rows.some((line) => line.includes('| Keep the query string across a redirect | 1.1 |')));
+        assert.ok(rows.some((line) => line.includes('| Preserve the target host | 1.1 |')));
+        assert.match(intent, /\| toggle the query flag \| \(observable: .+\) \|/);
+        const contract = read(dir, 'specs/demo/contracts/core.md');
+        assert.match(contract, /\| Code \| Condition \| Order \| Exit \| Criterion \|/);
+        assert.equal(contract.includes('<!-- Errors:'), false, 'the Errors hint is stripped from the authored artifact');
+      } else if (kind === 'light') {
+        assert.match(read(dir, 'specs/demo/brief.md'), /\| ordering and independence \|/);
+      }
+      if (kind === 'bug') {
+        const brief = read(dir, 'specs/demo/brief.md');
+        assert.match(brief, /duplicate\/independent/);
+        assert.match(brief, /rejected\/blank input leaves state unchanged/);
+        assert.match(brief, /repeated toggles\/counters/);
+      }
+      if (kind === 'light') {
+        const finalized = cli(dir, ['finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'speclevel-review',
+          '--notes', 'fixture clean pass', '--json']);
+        assert.equal(finalized.status, 0, finalized.stderr);
+        const payload = JSON.parse(finalized.stdout.trim().split(/\r?\n/).filter((line) => line.startsWith('{')).pop());
+        assert.equal(payload.warnings, 0, 'finalize records the warn count');
+        assert.match(read(dir, 'specs/demo/review.md'), /^- check: speclevel check specs\/demo --all · 0 critical · 0 warn$/m);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
 
 test('new --kind light preflights the source words and refuses a heavy trigger before writing', () => {
   const dir = project();

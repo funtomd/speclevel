@@ -280,6 +280,21 @@ function verifyCommand(projectRoot) {
   return existsSync(path.join(projectRoot, 'test')) ? 'node --test' : 'npm test';
 }
 
+// Source Clauses rows: one per sentence of the request, using the checker's own sentence split, so a
+// multi-sentence request never collapses to one row and never triggers SOURCE_CLAUSE_UNCOVERED on
+// the first pass. Each row links to the criterion id the scaffold offers.
+function sourceClauseRows(source) {
+  const clauses = typeof source === 'string' && source.trim() !== ''
+    ? source.replace(/\s+/g, ' ').trim().split(/[.!?]\s+/)
+      .map((part) => part.trim().replace(/[.!?]+$/, '').trim())
+      .filter((part) => part !== '')
+    : [];
+  if (clauses.length === 0) {
+    return ['| TODO source clause | 1.1 |'];
+  }
+  return clauses.map((clause) => `| ${clause.replace(/\|/g, '\\|')} | 1.1 |`);
+}
+
 // A fill-ready block skeleton: the exact headings, tables, graph JSON and TODO placeholders of every
 // artifact, prefixed with the facts new knows (source text, lane, verify command). The model fills
 // TODOs instead of designing structure; the lane skills hold the grammar, worked examples and
@@ -287,12 +302,11 @@ function verifyCommand(projectRoot) {
 // placeholders and the deterministic command.
 function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
   const lane = kind === 'heavy' ? 'heavy' : 'light';
-  const title = source ?? 'TODO title';
-  const clause = source ?? 'TODO source clause';
+  const title = '<title>';
   const header = [
     `# Fill every TODO placeholder below:`,
-    `# lane: ${lane === 'heavy' ? 'heavy' : kind === 'bug' ? 'light (type: bug)' : 'light'} · verify: ${verify} · source: ${source ?? 'TODO source'}`,
-    '# check --all exit 0 + warnings/info = pass: finalize now; never rewrite/re-check for warnings; only exit!=0 (critical) reopens ONE fix turn; finalize logs warns.',
+    `# ${lane === 'heavy' ? 'heavy' : kind === 'bug' ? 'bug' : 'light'} · verify: ${verify} · source: ${source ?? 'TODO source'}`,
+    '# warn: ordinary exit 0 = finalize (no rewrite/re-check); quality warn = ONE targeted fix pass then finalize; critical = ONE fix turn; finalize logs warns.',
     lane === 'heavy'
       ? '# <=2200 words; no source path or file:line in ## Behaviour/## Acceptance or requirement prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.'
       : '# <=600 words; no source path or file:line in ## Behaviour/## Acceptance prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.',
@@ -314,7 +328,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '| clause | answer |',
       '| --- | --- |',
-      `| ${clause} | 1.1 |`,
+      ...sourceClauseRows(source),
       '',
       '## Scope',
       '',
@@ -325,8 +339,6 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '- TODO non-goal',
       '',
       '### Requirement 1: TODO observable outcome',
-      '',
-      'As TODO role I want TODO capability so that TODO benefit.',
       '',
       '#### Acceptance Criteria',
       '',
@@ -341,14 +353,14 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '| operation | empty | exhausted | position | repeat | interleave | failure |',
       '| --- | --- | --- | --- | --- | --- | --- |',
-      '| n/a | n/a | n/a | n/a | n/a | n/a | n/a |',
+      '| TODO operation | (observable: TODO) | n/a | n/a | n/a | n/a | (check: 1.1) |',
       '',
       '@@architecture',
       `# Architecture: ${title}`,
       '',
       '## Components',
       '',
-      '- TODO component in `TODO path`: TODO responsibility',
+      '- TODO component: TODO responsibility',
       '',
       '## Data Model',
       '',
@@ -403,6 +415,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '## Errors',
       '',
+      '<!-- Errors: every E_ error row names its covering criterion id in Criterion (e.g. 1.1); no error keeps the none row. -->',
       '| Code | Condition | Order | Exit | Criterion |',
       '| --- | --- | --- | --- | --- |',
       '| none | ok | 0 | 0 | n/a |',
@@ -482,16 +495,16 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
         '| category | concrete assertion/test | proof (observable/check) |',
         '| --- | --- | --- |',
         '| reported reproduction | TODO repro | (check: 1) |',
-        '| boundary variants | TODO boundary | (check: 2) |',
-        '| invalid input | TODO invalid | (observable: TODO) |',
-        '| repeated or ordered transitions | TODO order | (observable: TODO) |',
+        '| boundary variants | TODO boundary; duplicate/independent | (check: 2) |',
+        '| invalid input | TODO invalid; rejected/blank input leaves state unchanged | (observable: TODO) |',
+        '| repeated or ordered transitions | TODO order; repeated toggles/counters | (observable: TODO) |',
       ]
       : [
         '| category | concrete assertion/test | proof (observable/check) |',
         '| --- | --- | --- |',
         '| validation precedence | TODO rule conflict result | (check: 1) |',
-        '| failed operation | TODO state unchanged after refusal | (observable: TODO) |',
         '| invalid input | TODO blank, whitespace, case, padding or wrong type result | (check: 2) |',
+        '| ordering and independence | TODO sibling, field and order stay unchanged; repeated toggle; set-same no-op | (observable: TODO) |',
       ];
     lines.push(
       '@@brief',
@@ -526,9 +539,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '## Verification',
       '',
-      '```bash',
       verify,
-      '```',
       '',
       ...diagnosis,
       '@@tasks',
@@ -558,7 +569,9 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
     );
   }
-  return lines.join('\n');
+  // Light and bug scaffolds drop blank lines to stay under the 2560-byte cap; their tables are
+  // always separated by headings, so markdown table parsing is unaffected.
+  return lane === 'heavy' ? lines.join('\n') : lines.filter((line) => line !== '').join('\n');
 }
 
 function scaffold(target, projectRoot, slug, kind, source, specsDir, walk) {

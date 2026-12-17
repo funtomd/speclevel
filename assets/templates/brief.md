@@ -29,7 +29,7 @@ TODO
 
 ## Acceptance Matrix
 
-<!-- One row per applicable category: validation precedence, invalid input, failed operation, ordering (becomes empty / returns to zero / after the last item; cover all-done vs items.length, last-item transition, blank submit, empty state), UI flow only when UI is touched; each row names one concrete observable assertion/test; every non-N/A cell carries an observable or check proof; n/a allowed. -->
+<!-- One row per applicable category: validation precedence, invalid input, failed operation only with a real rejection or failure path, multi-step mutation ordering & independence (becomes empty / returns to zero / after the last item; cover all-done vs items.length, last-item transition, blank submit, empty state; one item's mutation does not change siblings, fields or order; repeated toggles; set-to-same-value no-op), atomicity/state preservation on rejected or invalid input, returned id/text preserved, UI flow only when UI is touched (when UI is affected Behaviour states the DOM contract: element/class/text/order/aria-live updates per state); whitespace rejection is a validation or blank-submit row, never filler, no dubious rows; each row names one concrete observable assertion/test; every non-N/A cell carries an observable or check proof; n/a allowed; bugfix covers repro, duplicate/independent items, rejected/blank input leaving state unchanged, repeated toggles/counters; tests are modest additions (+5-8 feature-equivalent; light/bugfix keep >=20/17) and assert behavior, not count, leaving baseline lines untouched. -->
 
 | category | concrete assertion/test | proof (observable/check) |
 | --- | --- | --- |

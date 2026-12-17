@@ -128,7 +128,7 @@ function withPreservedFrontmatter(existing, body) {
 
 const BRIEF_FENCE = /^ {0,3}(`{3,}|~{3,})/;
 // Scaffold-only HTML guidance does not belong in the authored artifact; a body comment survives.
-const SCAFFOLD_COMMENT = /^\s*<!-- (?:Boundary:|Boundaries grammar:|Keep:|Keep applicable|Keep rows).*-->\s*$/;
+const SCAFFOLD_COMMENT = /^\s*<!-- (?:Boundary:|Boundaries grammar:|Errors:|Keep:|Keep applicable|Keep rows).*-->\s*$/;
 
 function withoutScaffoldComments(body) {
   return body.split('\n').filter((line) => !SCAFFOLD_COMMENT.test(line)).join('\n');
