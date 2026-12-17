@@ -417,3 +417,18 @@ Three questions the pass answers in the round, each a blocker when its answer fa
   repeated literal is a blocker.
 - **Repeated row controls.** A repeated row control needs a unique accessible name (`Priority for
   <text>`), not the same `aria-label` on every row; a duplicated `aria-label` is a blocker.
+
+### Test hygiene and proportionality
+
+The pass answers these test questions in the round as findings, citing `file:line`:
+flag duplicate render/TestBed/DOM harness or helper setup when an existing equivalent exists;
+flag tests that miss exercising the UI at the layer where the bug or feature manifests, and
+UI-flow bug tests that never tick or remove the duplicate through the rendered DOM while asserting
+only store calls; flag raw exact-text assertions where markup may pad whitespace instead of
+normalized/trimmed text or DOM structure consistent with the stated text-format invariant. The diff
+should reuse existing helpers, append focused tests at the end of an existing test file (a new file
+only when clearly needed), never edit baseline test lines, and keep the test diff compact and
+roughly proportional to the behaviour change (cut setup duplication, keep assertions; no arbitrary
+hard line cap that cuts coverage). Bugfix tests cover the repro failing pre-fix, duplicate or
+independent items (removing one duplicate leaves the other), blank or rejected input leaving state
+unchanged, id preserved, and repeated toggles or counters.

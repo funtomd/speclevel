@@ -1174,7 +1174,7 @@ function renderContextAccess(slug, taskNumber) {
   ].join('\n');
 }
 
-const REAL_TEST_EXPECTATION = 'Map every referenced criterion and behaviour row (including edge, precedence, atomicity, ordering and UI-flow rows) to at least one real behavioural test that asserts the outcome; tests must exercise real behaviour, not tautologies, snapshots or internal-only assertions; include negative cases and state-after-failure assertions; implement the precedence, atomic and ordering behaviour described, then test it. A test merely existing or a test count is not proof.';
+const REAL_TEST_EXPECTATION = 'Map every referenced criterion and behaviour row (including edge, precedence, atomicity, ordering and UI-flow rows) to at least one real behavioural test that asserts the outcome; tests must exercise real behaviour, not tautologies, snapshots or internal-only assertions; include negative cases and state-after-failure assertions; implement the precedence, atomic and ordering behaviour described, then test it. Inspect existing tests/helpers first and reuse an existing render/TestBed/DOM harness helper, never duplicate an equivalent; append focused tests at the end of the existing test file (new file only when clearly needed); keep the test diff compact and roughly proportional to the behaviour change (cut setup duplication, keep assertions); assert normalized/trimmed text or DOM structure where markup may pad whitespace; for a UI-flow bug tick/remove the duplicate through the rendered DOM, not only store calls. A test merely existing or a test count is not proof.';
 
 function renderRequirements(hitResult, refs) {
   const sections = Array.isArray(hitResult?.sections) ? hitResult.sections : [];
@@ -1225,7 +1225,7 @@ function taskBlockText(task, tasksText) {
   return `Task: ${number} ${title}`.trim();
 }
 
-const TEST_LINE_RULE = 'Test-line rule: do not edit existing baseline test lines; add new tests in a new test file or append at the end of an existing test file inside the declared write set; the baseline-test-lines-preserved guard stays strict.';
+const TEST_LINE_RULE = 'Test-line rule: do not edit existing baseline test lines; add new tests in a new test file or append at the end of an existing test file inside the declared write set; inspect existing tests/helpers and reuse an existing render/TestBed/DOM harness helper instead of duplicating an equivalent; keep the test diff compact and roughly proportional to the behaviour change (cut setup duplication, keep assertions); assert normalized/trimmed text or DOM structure where markup may pad whitespace; the baseline-test-lines-preserved guard stays strict.';
 
 function isTestFile(path) {
   const value = String(path ?? '');
@@ -1414,6 +1414,7 @@ function resultContractReminder() {
     'Map every referenced criterion and behaviour row to a real behavioural test asserting the outcome, with negative cases and state-after-failure assertions.',
     'Edit only the declared write set; commit before reporting.',
     'Do not edit existing baseline test lines; add new tests in a new test file or append at the end of an existing test file inside the declared write set.',
+    'Inspect existing tests/helpers first; reuse an existing render/TestBed/DOM harness helper, never duplicate an equivalent; keep the test diff compact and roughly proportional to the behaviour change, comparing normalized/trimmed text or DOM structure where markup may pad whitespace; for a UI-flow bug tick/remove through the rendered DOM, not only store calls.',
     'Never call done, release, merge or orca-orch.',
   ].join('\n');
 }
@@ -1568,7 +1569,7 @@ export function selectWorkerSessionContext(options = {}) {
     blockOf('criteria-refs', 'Referenced criteria ids', [
       `Task: ${taskNumber ?? '?'} ${task.title ?? ''}`.trim(),
       `Referenced criteria: ${refs.length > 0 ? refs.join(', ') : '(none)'}`,
-      'Map each referenced criterion to at least one real behavioural test asserting the outcome (including edge, precedence, atomicity, ordering and UI-flow rows); include negative cases and state-after-failure assertions; report each id with its tests/checks in the result criteria.',
+      'Map each referenced criterion to at least one real behavioural test asserting the outcome (including edge, precedence, atomicity, ordering and UI-flow rows); include negative cases and state-after-failure assertions; inspect existing tests/helpers first and reuse an existing render/TestBed/DOM harness helper, never duplicate an equivalent; keep the test diff compact and proportional to the behaviour change; assert normalized/trimmed text or DOM structure where markup may pad whitespace; report each id with its tests/checks in the result criteria.',
     ].join('\n')),
     blockOf('write-set-and-verify', 'Write set and verify command', [
       `Task: ${taskNumber ?? '?'} ${task.title ?? ''}`.trim(),

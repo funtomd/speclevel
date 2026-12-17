@@ -145,10 +145,26 @@ behaviour has a real rejection or failure path; whitespace rejection is a valida
 row, never filler; no dubious rows. In the light lane `## Behaviour` states the explicit
 DOM/placement/attribute contract when UI is affected, and boundaries distinguish all-done/empty vs
 items.length==0, the last-item transition and blank submit, keeping all-done, last-item, blank and
-empty coverage without unrelated pre-existing-behavior assertions widening the diff. Bugfix tests
-cover the reported repro, duplicate/independent items, rejected/blank input leaving state unchanged,
-and repeated toggles or counters. Tests are a modest addition (+5-8 feature-equivalent cases; light
-and bugfix suites keep >=20/17), assert behavior not count, and leave baseline lines untouched.
+empty coverage without unrelated pre-existing-behavior assertions widening the diff. When UI is
+affected, `## Behaviour` states a compact explicit UI/DOM contract plus a data-model contract derived
+from actual behaviour: element/placement/classes/attributes (for example `aria-live`), a
+state-to-view mapping (what renders in each state), a count/remaining text formatting invariant
+(exact text/format, or a normalized/trimmed comparison), view-state/rounding edge rules, an explicit
+distinction between empty, all-done and zero items (`items.length==0`), blank/whitespace submit, the
+last-item transition, and unchanged existing behaviour. Bugfix tests are proportionate and
+helper-based: cover the reported repro that fails pre-fix, boundary variants, duplicate/independent
+items, removing one duplicate leaves the other, rejected/blank input leaving state unchanged, id
+preserved, and repeated toggles or counters; when the bug is a UI-flow bug, tick/remove the duplicate
+through the rendered DOM, not only store calls. Tests are a modest addition (+5-8 feature-equivalent
+cases; light and bugfix suites keep >=20/17), assert behavior not count, and leave baseline lines
+untouched. Inspect existing tests and helpers first and reuse an existing render/TestBed/DOM harness
+helper; never duplicate an equivalent; append focused tests at the end of the existing test file
+(add a new file only when clearly needed); keep the test diff compact and roughly proportional to the
+behaviour change (no arbitrary hard line cap that cuts coverage: cut setup duplication, keep
+assertions); assert normalized/trimmed text or DOM structure where markup may pad whitespace,
+consistent with the stated text-format invariant. The reviewer flags duplicate helper/harness setup
+when an existing equivalent exists, and tests that miss exercising the UI at the layer where the bug
+or feature manifests.
 
 ## 3.3 Blocks are appended by the tool, not typed into place
 

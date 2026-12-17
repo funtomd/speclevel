@@ -305,18 +305,20 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
   const title = 't';
   const header = [
     kind === 'bug' ? '# Fill:' : `# Fill every TODO placeholder below:`,
-    `# ${lane === 'heavy' ? 'heavy' : kind === 'bug' ? 'bug' : 'light'}· verify: ${verify}· source: ${source ?? 'TODO source'}`,
-    '# warn: ordinary exit 0 = finalize (no rewrite/re-check); quality warn = ONE targeted fix pass; critical = ONE fix turn; finalize logs warns.',
+    lane === 'heavy'
+      ? `# heavy verify: ${verify}; source: ${source ?? 'TODO source'}`
+      : `# verify: ${verify}; source: ${source ?? 'TODO source'}`,
+    '# warn:ordinary exit 0 = finalize(no rewrite/re-check);quality warn = ONE targeted fix pass;critical=ONE fix turn;finalize logs warns',
     '(check: path/to/file.test.ts > test name); no backticks around the whole check value.',
     lane === 'heavy'
       ? '# terse (~1500 words target; 2200 advisory only, not enforced; no word counting, no trim edits); no source path or file:line in ## Behaviour/## Acceptance or requirement prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.'
-      : '# terse (~500 words target; 600 advisory only, not enforced; no word counting, no trim edits); no source path or file:line in ## Behaviour/## Acceptance prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.',
+      : 'terse (~500 words target; 600 advisory only, not enforced; no word counting, no trim edits); no source path or file:line in ## Behaviour/## Acceptance prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies',
     lane === 'heavy'
       ? '# cells: every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed; source sentence rows and contract E_ errors name criterion ids (1.1).'
-      : '# cells: every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed.',
+      : 'every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed',
     ...(lane === 'heavy'
       ? []
-      : ['# ordering: all-done vs items.length, last-item transition (becomes empty / returns to zero / after the last item), blank submit, empty state.']),
+      : ['# ordering: all-done vs items.length, last-item transition (becomes empty / returns to zero / after the last item), blank submit, empty state.', '# reuse helpers; UI DOM+data-model, format; DOM bug']),
     '',
   ];
   const lines = [...header];
@@ -549,12 +551,11 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '- [ ] 1. TODO title',
       '  - Files: `TODO src file`, `TODO file`',
       '  - Outputs: `TODO src file`, `TODO file`',
-      '  - Inputs:',
+      '  - Inputs: none',
       '  - TODO result; covers acceptance matrix.',
       '  - _Type: backend_',
       '  - _Requirements: 1, 2_',
       '  - _Tests: yes_',
-      `  - _Verify: \`${verify}\`_`,
       '',
       '## Task Dependency Graph',
       '',
