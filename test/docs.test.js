@@ -252,7 +252,7 @@ test('the changed diagrams reflect the code they describe', () => {
   }
 });
 
-test('the V12 docs state the branch status, the V11 comparison and the V12 flow facts', () => {
+test('the V12 docs state the branch status, the qualitative comparison and the V12 flow facts', () => {
   const read = (file) => normalizeEol(readFileSync(path.join(ROOT, file), 'utf8'));
   const readme = read('README.md');
   const flat = readme.replace(/\s+/g, ' ');
@@ -262,14 +262,14 @@ test('the V12 docs state the branch status, the V11 comparison and the V12 flow 
     '245a491',
     'speclevel@0.4.0',
     'not yet merged',
-    'RESULTS-comparative-v11.md',
-    'RESULTS-blind-v11-vs-spec-kit-split.md',
-    'not the fair comparison',
+    'How the approaches differ (qualitative; not a benchmark result)',
+    'established approaches',
+    'RESULTS-*.md',
   ]) {
-    assert.ok(flat.includes(fact), `README omits V12/V11 fact "${fact}"`);
+    assert.ok(flat.includes(fact), `README omits V12/V14 fact "${fact}"`);
   }
-  for (const stale of ['$0.1975', 'zero/boost', 'OpenSpec 2.4.0 (v3r run)', '18 811 / 47', '17 (8 firsts)']) {
-    assert.ok(!readme.includes(stale), `README still carries stale comparison fact "${stale}"`);
+  for (const stale of ['$0.1975', 'zero/boost', 'OpenSpec 2.4.0 (v3r run)', '18 811 / 47', '17 (8 firsts)', '208,689', '331,504', '37.05', '63/63', '77 tests']) {
+    assert.ok(!readme.includes(stale), `README still carries benchmark/stale comparison fact "${stale}"`);
   }
   assert.ok(
     !readme.split('\n').some((line) => line.startsWith('|') && line.includes('OpenSpec')),

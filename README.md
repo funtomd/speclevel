@@ -20,11 +20,10 @@
 > `funtomd/v8-runtime` at commit `a585232` (17 Dec 2026). It is not yet merged to `master`
 > (`245a491`), and npm `speclevel@0.4.0` (tag `v0.4.0`, 15 Dec 2026) lags the branch: npm 0.4.0 has
 > no `finalize`, `exec` or `flow`, no V8–V12 authoring rules and no V12 free-text agent routing.
-> The V11 benchmark numbers below apply only to the branch snapshot.
 
 ## Start here
 
-The 5-minute path: install, set up the project, ask your coding agent in plain words.
+The quick path: install, set up the project, ask your coding agent in plain words.
 
 ```sh
 npm i -g speclevel    # published 0.4.0 — lacks V12 routing, finalize, exec and flow
@@ -59,57 +58,64 @@ Agent:  fix duplicate-task - ok? (or name another verb)
 
 The agent applies the entry skill's decision table, derives a slug, prints that one line and waits for one answer (`ok`, a corrected slug, or another verb). It creates nothing before the answer. After `ok` it runs `speclevel fix duplicate-task` and loads `speclevel-light`. A typed command such as `speclevel fix duplicate-task` or `/speclevel fix duplicate-task` runs exactly that verb and asks nothing.
 
-## Why speclevel
+## Why use speclevel
 
-- **A plan that contradicts itself is refused before code exists.** `speclevel check` reads the
-  specification files and reports each defect as `<file>[:<line>] <CODE> <message>` with no model call and no network access; the same text gives the same findings on every run.
+- **Deterministic validation.** `speclevel check` reads the specification files and reports each
+  defect as `<file>[:<line>] <CODE> <message>` with no model call and no network access; the same
+  text gives the same findings on every run.
 - **A contract comes before the code.** Every public interface carries its inputs, its outputs and
   a table of error codes with the condition that raises each one.
-- **Every task leaves a record.** `claim` writes who took the task and when; `done` records the
-  files it touched from the git diff; a `[M]` task is manual and no agent may claim or complete it.
+- **Lane fit.** `speclevel new` and `speclevel lane` read the facts of a request — a contract,
+  money, auth, migration, deletion or more than five touched paths — and pick or widen the `light`
+  or `heavy` lane accordingly.
+- **Human confirmation gates.** The agent asks one confirmation before creating anything from free
+  text, waits for the explicit approval sentence (`I agree with the specification`), and waits for
+  `begin` before starting execution.
+- **Scripted execution with roles.** `speclevel run`, `speclevel exec` and `speclevel flow` drive
+  the task loop with defined worker and reviewer roles, deterministic guards and a human gate
+  pause, while the manual agent path stays available.
+- **Audit receipts.** `claim` writes who took the task and when; `done` records the files it
+  touched from the git diff; review rounds, approval fields and guard receipts are written to the
+  workspace; a `[M]` task is manual and no agent may claim or complete it.
 - **A change after approval is a delta.** A deviation, an amendment or a scope change is its own
   small artifact with its own review, not a rewrite of the specification.
 - **The checks are binding, the execution is optional.** `approved` needs a review round, an
-  `APPROVED` verdict, zero blockers and an attestor; `start` re-runs `check` and refuses on a critical finding; `check --gate --base <ref>` refuses a diff that breaks those facts. Execute by hand through your agent, with `speclevel run`, with autonomous `speclevel exec`, or with the scripted `speclevel flow`.
+  `APPROVED` verdict, zero blockers and an attestor; `start` re-runs `check` and refuses on a
+  critical finding; `check --gate --base <ref>` refuses a diff that breaks those facts. Execute by
+  hand through your agent, with `speclevel run`, with autonomous `speclevel exec`, or with the
+  scripted `speclevel flow`.
 - **Honest limits.** The binary never starts an agent and never calls a model. The structural half
-  of a review is deterministic; the semantic half is a skill the reviewing agent runs, and `check` only catches what it encodes.
+  of a review is deterministic; the semantic half is a skill the reviewing agent runs, and `check`
+  catches what it encodes.
 
-## How it compares
+## How the approaches differ (qualitative; not a benchmark result)
 
-The fresh comparison is the V11 run (17 Dec 2026, report `spec-bench/RESULTS-comparative-v11.md`). Both columns ran the same stand: `todo-angular`, three task types (`feature`: priority with validation and UI; `light`: empty-state `aria-live`; `bugfix`: duplicate-text defect), the same task texts and one model, `opencode-go/deepseek-v4.1-flash` in a clean minimal OpenCode environment, base commits `2226056` (feature, light) and `73e6629` (bugfix). The `speclevel` column is the frozen V11 commit `21954e2`; the comparison column is lean Spec Kit 1.5.0 in split-agent mode. One run per type.
+This is an approximate comparison of workflow shape, not a benchmark result. It reflects how the
+tools' public workflows were shaped at the time of writing; the tools overlap and evolve, and any
+measurements and methodology live in the linked bench documents and reports rather than being
+quoted here.
 
-| V11 cell (tokens / minutes) | speclevel V11 | split-agent Spec Kit 1.5.0 | Delta |
-| --- | --- | --- | --- |
-| feature | 90,808 / 4.94 | 125,226 / 7.20 | −34,418 / −2.26 |
-| light | 45,613 / 2.17 | 95,665 / 5.01 | −50,052 / −2.84 |
-| bugfix | 72,268 / 5.05 | 110,613 / 5.96 | −38,345 / −0.91 |
-| **total** | **208,689 / 12.16** | **331,504 / 18.17** | **−37.05% tokens / −33.08% wall** |
+- **speclevel** puts more of the orchestration in the tool itself: lanes and a trigger table
+  (`light`, `heavy`, `bug`), deterministic `check` with proof parity between check, finalize,
+  close and the merge gate, scaffolded authoring, autonomous `exec` with a worker and reviewer
+  behind deterministic guards (write set, base/after verify, test-integrity baseline, criteria
+  receipts), and a scripted `flow` with author, reviewer and worker roles and a human gate pause.
+  Free-text requests are routed by the agent through a general decision table with one
+  confirmation before anything is created, and the tool ships three execution modes beside the
+  manual agent path: the sequential runner, autonomous `exec` and scripted `flow`.
+- **Spec Kit 1.5.0** is primarily a template and command kit: the agent drives the
+  `specify -> plan -> tasks -> implement` workflow through commands, with the orchestration mainly
+  carried by the agent's reading of templates and command text.
+- **OpenSpec** centers on a change-proposal folder workflow and tool, with a lighter orchestration
+  layer around proposing, applying and archiving changes compared with speclevel's tool-encoded
+  orchestration.
 
-Blind quality review: 2 independent reviewers per type (6 runs) scored anonymised packets (X1/X2); 6/6 reviewers exited 0 and parsed on the first attempt; spec 15 + code 15 per type, 45 aggregate per measurement, 90 total.
-
-| Blind review (points / 90) | speclevel V11 spec / code / total | split-agent Spec Kit spec / code / total | Delta total |
-| --- | --- | --- | --- |
-| feature | 14.00 / 14.25 / 28.25 | 13.00 / 14.50 / 27.50 | +0.75 |
-| light | 14.75 / 15.00 / 29.75 | 14.25 / 14.25 / 28.50 | +1.25 |
-| bugfix | 13.75 / 14.75 / 28.50 | 13.25 / 14.50 / 27.75 | +0.75 |
-| **aggregate** | **42.50 / 44.00 / 86.50** | **40.50 / 43.25 / 83.75** | **+2.75** |
-
-Other outcomes: 3/3 cells done with `close` ok, 0 guard fails, 3/3 reviews `APPROVED` on the first attempt with 0 blockers, criteria mapping 15/15. Tests passed: 63/63 for speclevel against 77/77 for Spec Kit (Spec Kit wrote more tests; that is not hidden here).
-
-What the measurements show, with their limits:
-
-- On this one repository and task set, in a single run per type, on one model and agent, V11 used
-  37.05% fewer tokens and 33.08% less wall clock than split-agent Spec Kit 1.5.0, and scored +2.75 of 90 on the blind review (+0.75 feature, +1.25 light, +0.75 bugfix).
-- These are single runs, not a guarantee for another repository. Token and wall figures depend on
-  the clean minimal environment and the adapter configured for each tool. Spec Kit wrote more tests (77 vs 63) and has a broader ecosystem and longer history. Blind judge noise across rounds is about ±0.5–1.5 points on the aggregate of 90.
-- The earlier single-session Spec Kit run is not the fair comparison and was replaced by the
-  split-agent mode; only the split-agent numbers appear above. Raw reports: `spec-bench/RESULTS-comparative-v11.md` and `spec-bench/RESULTS-blind-v11-vs-spec-kit-split.md` (sibling `spec-bench` checkout).
-- Historical numbers from V8–V10b and the 0.3.x era live in the sibling `spec-bench/RESULTS-*.md`
-  reports with their own date and protocol labels; none is quoted here.
-
-**OpenSpec (qualitative).** OpenSpec is an established spec-driven development option; it was not re-run under the split-agent V11 protocol, so it has no cell in the numeric tables above.
-
-**Earlier snapshot — not directly comparable.** speclevel 0.3.0 vs Spec Kit 1.5.0 vs OpenSpec 2.4.0, six task types, protocol `PROTOCOL-v3.md`, model `deepseek/deepseek-flash` in opencode2, one run per type, report dated 14 Dec 2026, source `E:/my-projects/spec-bench/RESULTS-v3.md`. Older artifact versions, different model and a different six-type protocol: history only, never current evidence. No fresh OpenSpec comparison exists for V11.
+All three are established approaches to spec-driven development with different trade-offs. A team
+that wants the workflow carried by agent commands and templates may prefer Spec Kit or OpenSpec; a
+team that wants lanes, gates, roles and execution encoded in a deterministic CLI may prefer
+speclevel. The sibling `spec-bench` checkout (`RESULTS-*.md`) holds dated measurement reports for
+speclevel runs, and the in-repo bench documents listed in [Docs and graphs](#docs-and-graphs)
+record their own dated protocols and results. None of those figures is repeated in this README.
 
 ## How to use it
 
@@ -313,7 +319,7 @@ speclevel exec start demo --scope spec
 
 ## The worked example
 
-[`examples/todo-cli/`](examples/todo-cli/) is a finished specification and the code that implements it: one command-line task list, written in Russian, with its intent, its sole public contract, its plan, its question log and its review. Its commands (`node src/cli.js add "<text>"` etc.) match the shipped source and its tests pass 18/18. A light brief, its plan and its closing round are in `examples/todo-cli/specs/fix-order/`.
+[`examples/todo-cli/`](examples/todo-cli/) is a finished specification and the code that implements it: one command-line task list, written in Russian, with its intent, its sole public contract, its plan, its question log and its review. Its commands (`node src/cli.js add "<text>"` etc.) match the shipped source and its tests pass. A light brief, its plan and its closing round are in `examples/todo-cli/specs/fix-order/`.
 
 ## Docs and graphs
 
@@ -323,7 +329,7 @@ The canonical diagrams and internals live in `docs/`; this README links them ins
   [01-user-and-routing.md](docs/business/01-user-and-routing.md), [02-lanes.md](docs/business/02-lanes.md), [03-authoring.md](docs/business/03-authoring.md), [04-lifecycle.md](docs/business/04-lifecycle.md), [05-execution.md](docs/business/05-execution.md), [06-delivery-and-changes.md](docs/business/06-delivery-and-changes.md), [07-reading-and-gates.md](docs/business/07-reading-and-gates.md), [08-gates-and-enforcement.md](docs/business/08-gates-and-enforcement.md), [09-stage-walk.md](docs/business/09-stage-walk.md), [10-orchestration.md](docs/business/10-orchestration.md), [11-flow.md](docs/business/11-flow.md).
 - [docs/execution.md](docs/execution.md) — `speclevel exec` and `speclevel-mcp` reference.
 - [docs/flow-bench.md](docs/flow-bench.md),
-  [docs/flow-bench-results.md](docs/flow-bench-results.md), [docs/authoring-closure-bench.md](docs/authoring-closure-bench.md) — measured protocols and records for `flow` and authoring closure.
+  [docs/flow-bench-results.md](docs/flow-bench-results.md), [docs/authoring-closure-bench.md](docs/authoring-closure-bench.md) — dated measurement protocols and results for `flow` and authoring closure; the figures belong there, not in this README.
 - [glossary.md](glossary.md), [principles.md](principles.md), [CHANGELOG.md](CHANGELOG.md) — term
   owners, the shipped rule register and the release history.
 

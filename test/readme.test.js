@@ -1,7 +1,7 @@
 // The README is a contract with the reader: its sections in a fixed order, no unqualified
 // adjective, every documented command a form the shipped table actually names, a branch banner
-// that says what the npm package does not have, a V11 comparison with its provenance and limits,
-// and badges that point at a workflow, a package and a license that exist.
+// that says what the npm package does not have, a qualitative comparison that carries no benchmark
+// figures or ranking promises, and badges that point at a workflow, a package and a license that exist.
 //
 // The command check imports `helpText()` from `src/cli.js` on purpose: the test reads the table
 // the binary ships, not a second copy of it, so a renamed command fails here instead of drifting.
@@ -11,6 +11,7 @@ import { cases } from '../test-support/table.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { helpText } from '../src/cli.js';
@@ -55,8 +56,8 @@ function flat(text) {
 // the base headings.
 const HEADINGS = [
   'Start here',
-  'Why speclevel',
-  'How it compares',
+  'Why use speclevel',
+  'How the approaches differ (qualitative; not a benchmark result)',
   'How to use it',
   'Commands',
   'Exit codes',
@@ -243,7 +244,7 @@ cases("npx appears in a fenced block only as the one-off init (+2)", {
     assert.ok(banner.includes('(`245a491`)'), 'the branch banner does not name master 245a491');
     assert.match(banner, /npm `speclevel@0\.4\.0`/);
     assert.match(flat(banner), /no `finalize`, `exec` or `flow`/);
-    assert.match(flat(banner), /apply only to the branch snapshot/);
+    assert.ok(!/benchmark numbers? (below|above)/i.test(flat(banner)), 'the banner still promises benchmark numbers');
   },
 });
 
@@ -457,77 +458,139 @@ test('no vague term stands where a number or a command belongs', () => {
   }
 });
 
-// The comparison section is a record of one scoped run, not a pitch: the V11 provenance and limits
-// stand beside the tables, OpenSpec is qualitative plus one clearly-labelled older snapshot, and the
-// 0.3.2-era tables and the single-session Spec Kit run are gone.
-test('the comparison section states V11 provenance, limits and the non-comparable older snapshot', () => {
-  const raw = section('How it compares');
+// The comparison is qualitative positioning, not a benchmark result: it explains how the
+// orchestration emphasis differs, carries no figure or ranking promise, and points to the dated
+// bench documents for measurements instead of quoting them.
+const COMPARISON_HEADING = 'How the approaches differ (qualitative; not a benchmark result)';
+
+// Figures, tables and verdicts the README must not carry: the numbers live in the dated bench
+// documents and reports. Kept as targeted strings so commit hashes, versions and the skills count
+// still pass.
+const FORBIDDEN_FIGURES = [
+  '208,689', '331,504', '37.05', '33.08', '86.50', '83.75',
+  '90,808', '125,226', '45,613', '95,665', '72,268', '110,613',
+  '4.94', '7.20', '2.17', '5.01', '5.05', '5.96', '12.16', '18.17',
+  '42.50', '44.00', '40.50', '43.25', '2.75', '0.75', '1.25',
+  '63/63', '77/77', '77 tests', '15/15', '6/6 reviewers', '3/3 cells',
+  '±0.5', '1.5 points', 'judge noise', 'Blind judge', 'Blind quality',
+  'tokens / minutes', 'spec / code / total', '18/18',
+  'RESULTS-comparative-v11', 'RESULTS-blind-v11', 'PROTOCOL-v3', 'RESULTS-v3',
+  'OpenSpec 2.4.0', '0.3.0', '0.3.2',
+];
+
+// Promise and ranking wording the README must not use: behaviour is described in present
+// indicative, never as a promised outcome or a superiority claim.
+const PROMISE_WORDS = [
+  'faster', 'cheaper', 'better', 'superior', 'beats', 'outperform', 'outperforms',
+  'proven', 'guarantee', 'guarantees', 'guaranteed', 'ensures', 'saves', 'saved',
+];
+
+function assertNoWord(text, words, where) {
+  for (const word of words) {
+    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}_-])${escapeRegExp(word)}(?![\\p{L}\\p{N}_-])`, 'iu');
+    assert.ok(!pattern.test(text), `${where} uses the promise/ranking word "${word}"`);
+  }
+}
+
+test('the comparison section is qualitative, names the three approaches and carries no ranking', () => {
+  const raw = section(COMPARISON_HEADING);
   const text = flat(raw);
   for (const fact of [
-    'RESULTS-comparative-v11.md',
-    'RESULTS-blind-v11-vs-spec-kit-split.md',
-    'todo-angular',
-    '21954e2',
-    '2226056',
-    '73e6629',
-    'opencode-go/deepseek-v4.1-flash',
-    'clean minimal OpenCode environment',
+    'not a benchmark result',
+    'time of writing',
+    'overlap and evolve',
+    'linked bench documents and reports',
+    'orchestration',
+    'lanes and a trigger table',
+    'proof parity',
+    'scaffolded authoring',
+    'autonomous `exec`',
+    'worker and reviewer',
+    'guards',
+    'test-integrity',
+    'criteria receipts',
+    'scripted `flow`',
+    'author, reviewer and worker roles',
+    'human gate pause',
+    'decision table',
+    'one confirmation',
+    'three execution modes',
     'Spec Kit 1.5.0',
-    'split-agent',
-    '90,808 / 4.94',
-    '125,226 / 7.20',
-    '45,613 / 2.17',
-    '95,665 / 5.01',
-    '72,268 / 5.05',
-    '110,613 / 5.96',
-    '208,689 / 12.16',
-    '331,504 / 18.17',
-    '−37.05% tokens / −33.08% wall',
-    '2 independent reviewers per type',
-    '6/6 reviewers exited 0 and parsed on the first attempt',
-    '42.50 / 44.00 / 86.50',
-    '40.50 / 43.25 / 83.75',
-    '+2.75',
-    '+0.75',
-    '+1.25',
-    '63/63',
-    '77/77',
-    'Spec Kit wrote more tests',
-    '3/3 cells done',
-    '0 guard fails',
-    '3/3 reviews `APPROVED` on the first attempt',
-    'What the measurements show, with their limits:',
-    'one repository and task set',
-    'single run per type',
-    'one model and agent',
-    '±0.5–1.5',
-    'broader ecosystem and longer history',
-    'not a guarantee',
-    'not the fair comparison and was replaced by the split-agent mode',
-    'OpenSpec is an established spec-driven development option',
-    'not re-run under the split-agent V11 protocol',
-    'Earlier snapshot — not directly comparable',
-    'PROTOCOL-v3.md',
-    'report dated 14 Dec 2026',
-    'RESULTS-v3.md',
-    'No fresh OpenSpec comparison exists for V11',
+    'template and command kit',
+    'specify -> plan -> tasks -> implement',
+    'OpenSpec',
+    'change-proposal',
+    'lighter orchestration',
+    'established approaches',
+    'different trade-offs',
+    'RESULTS-*.md',
   ]) {
     assert.ok(text.includes(fact), `the comparison section omits "${fact}"`);
   }
-  assert.ok(!/\bshould\b/i.test(text), 'the comparison section uses "should"');
-  assert.ok(!/\bbest\b/i.test(text), 'the comparison section uses "best"');
-  assert.ok(!/\bproves\b/i.test(text), 'the comparison section says "proves"');
-  assert.equal((text.match(/guarantee/gi) ?? []).length, 1, 'the comparison section uses "guarantee" outside the caveat');
-  for (const stale of [
-    '$0.1975', '$0.1698', '$0.1392', '10 497', '18 811', '17 (8 firsts)', '0.3.2',
-    'zero/boost', 'v3r run', 'Light change (speclevel 0.3.6 snapshot)', 'OpenSpec 2.4.0 (v3r run)',
-  ]) {
-    assert.ok(!text.includes(stale), `the comparison section still carries the stale 0.3.2-era fact "${stale}"`);
-  }
+  assert.ok(!/no (checks|automation)|lack(s|ing)? (checks|automation)/i.test(text), 'the comparison says a peer has no checks or automation');
+  assert.ok(!/why we are better|superiority|ranked/i.test(text), 'the comparison carries a ranking verdict');
+  assertNoWord(text, ['only', 'best', ...PROMISE_WORDS, 'should'], 'the comparison section');
   assert.ok(
-    !raw.split('\n').some((line) => line.startsWith('|') && line.includes('OpenSpec')),
-    'OpenSpec must not sit in a numeric comparison table',
+    !raw.split('\n').some((line) => line.trim().startsWith('|')),
+    'the qualitative comparison carries a numeric table',
   );
+  assert.ok(!/\]\([^)]*(spec-bench|\.\.\/)/.test(raw), 'the comparison links to a sibling checkout');
+});
+
+test('the README carries no benchmark figures, percentage tables or judge-noise details', () => {
+  for (const figure of FORBIDDEN_FIGURES) {
+    assert.ok(!README.includes(figure), `README still quotes benchmark figure "${figure}"`);
+  }
+  for (const line of README.split('\n')) {
+    if (line.trim().startsWith('|')) {
+      assert.ok(
+        !/(tokens?|minutes?|wall|%|blind)/i.test(line),
+        `README still carries a benchmark table line: "${line.trim()}"`,
+      );
+    }
+  }
+  assertNoWord(README, PROMISE_WORDS, 'README');
+  assert.ok(!/\bthe best\b/i.test(README), 'README uses "the best"');
+});
+
+test('every relative link and in-page anchor in the README resolves', () => {
+  const root = fileURLToPath(REPO_ROOT);
+  const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s+/g, '-');
+  const anchors = new Set(
+    README.split('\n')
+      .filter((line) => /^#{1,6}\s+/.test(line))
+      .map((line) => slug(line.replace(/^#{1,6}\s+/, ''))),
+  );
+  const targets = [];
+  for (const match of README.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
+    targets.push(match[1]);
+  }
+  assert.ok(targets.length >= 10, 'README carries too few links to check');
+  for (const target of targets) {
+    if (/^https?:\/\//.test(target) || target.startsWith('mailto:')) {
+      continue;
+    }
+    assert.ok(!target.startsWith('../'), `README links outside the repository: "${target}"`);
+    if (target.startsWith('#')) {
+      assert.ok(anchors.has(target.slice(1)), `README anchor "${target}" resolves to no heading`);
+      continue;
+    }
+    const [file, anchor] = target.split('#');
+    const resolved = path.join(root, file);
+    assert.ok(existsSync(resolved), `README links to a missing path: "${target}"`);
+    if (anchor !== undefined) {
+      const body = file.endsWith('.md') ? normalizeEol(readFileSync(resolved, 'utf8')) : '';
+      const fileAnchors = new Set(
+        body.split('\n')
+          .filter((line) => /^#{1,6}\s+/.test(line))
+          .map((line) => slug(line.replace(/^#{1,6}\s+/, ''))),
+      );
+      assert.ok(fileAnchors.has(anchor), `README anchor "${target}" resolves to no heading`);
+    }
+  }
+  for (const bench of ['docs/flow-bench.md', 'docs/flow-bench-results.md', 'docs/authoring-closure-bench.md']) {
+    assert.ok(README.includes(`(${bench})`), `README omits the bench document link ${bench}`);
+  }
 });
 
 // Task 11 of flow-harness: the flow adapter is documented in the README and linked from the index.
