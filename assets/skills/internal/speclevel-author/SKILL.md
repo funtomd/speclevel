@@ -24,12 +24,14 @@ speclevel finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"
 ```
 
 `new` writes a fill-ready skeleton: Fill it once in one response, no redesign, no repository tour.
-`author --file <path>` writes all artifacts in one call (`--file -` reads stdin). Run `check
-specs/<slug> --all` once (run one whole-specification check); a second `--all` with nothing changed is the only redundant one.
-Fix only the critical findings it reports, each in the block that owns
-it, and re-run only while a critical remains. Exit 0 with warnings or info (ordinary) passes:
-call `finalize` now; never rewrite blocks or re-run author/check for warnings (ordinary);
-quality-critical warnings (`CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`,
+Fill blocks.txt ONCE in one write from scaffold; NEVER run word-count commands or edit blocks just
+to trim length (word guidance is advisory; check does not enforce it). Write terse on first draft;
+do not deliberate over wording or re-audit every rule; go straight to author -> check -> finalize. `author --file <path>` writes all artifacts in one call (`--file -` reads
+stdin). Run `check specs/<slug> --all` once (run one whole-specification check); a second `--all` with nothing changed is the only redundant one.
+Fix only the critical findings it reports, each in the block that owns it, and re-run only while a
+critical remains. Exit 0 with warnings or info
+(ordinary) passes: call `finalize` now; never rewrite blocks or re-run author/check for warnings
+(ordinary); quality-critical warnings (`CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`,
 `EDGE_MATRIX_UNSTATED`) allow ONE targeted fix pass: edit only the owning cells, sections or
 criteria the findings name, never whole artifacts, run one more check, then finalize even if
 warnings remain (no second fix pass). Only exit != 0 (critical) reopens ONE fix turn; record the
@@ -37,11 +39,11 @@ warn count. `speclevel-format` is loaded only when a `check` finding names a rul
 `--only=<artifact>` isolates one finding and is never a loop step.
 
 `finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"` appends one real APPROVED text
-round to `review.md` (heading, date, reviewer, verdict, check line) and writes `stage-<name>`; it
-refuses a red tree and any status already approved. After status approved, STOP; never run
-author/check/finalize/stage again. The stage walk is CLI bookkeeping only: no model turn per stage.
-`review <slug>` opens the read-only text gate; `review <spec> --close --owner <name>` opens the
-closing round before `close <slug>`.
+round to `review.md` (heading, date, reviewer, verdict, check line); it refuses a red tree and any
+status already approved. After status approved, STOP; never run author/check/finalize/stage again.
+The stage walk is CLI bookkeeping only: no model turn per stage. `review <slug>` opens the
+read-only text gate; `review <spec> --close --owner <name>` opens the closing round before
+`close <slug>`.
 
 Keep reasoning and output concise: no repeated loops; cite existing code as `file:line` only in
 `## Verification`/`## Diagnosis`/`(check: ...)`/task file lines.
@@ -57,8 +59,8 @@ baseline lines untouched.
 ## Compact edge/acceptance matrix
 
 Keep one `## Acceptance Matrix` (`| category | concrete assertion/test | proof (observable/check) |`)
-ONCE in a contract or brief, referenced from the task, never duplicated; it replaces duplicated
-prose. Each row names one concrete observable assertion/test to a named test/observable.
+ONCE in a contract or brief, referenced from the task, never duplicated; replaces prose. Each row
+names one concrete observable assertion/test to named test/observable.
 Categories: validation precedence (which rule wins on conflict); invalid input (empty, blank,
 whitespace, case, padding, wrong type); failed operation only with a real rejection or failure path
 (state unchanged); multi-step mutation ordering & independence (add, toggle, becomes empty / returns
@@ -70,8 +72,8 @@ rows (normalize, refusal, after-state), never filler none/none: input/refusals c
 exactly none, trim, trim+lower, number or exact: <values>; after is unchanged, unchanged <target>,
 resets <target>, keeps <target>, navigates <target> or defaults to <value>, NO colon after the
 keyword, e.g. | blank submit | none | none | unchanged p.empty |. `## Constitution Check` gives
-one-line evidence or N/A with reason per principle, not bare numbers/pass. Each non-N/A matrix or
-edge cell carries `(observable: ...)` or `(check: ...)`; `n/a` allowed.
+one-line evidence or N/A with reason, not bare numbers/pass. Each non-N/A matrix or edge cell
+carries `(observable: ...)` or `(check: ...)`; `n/a` allowed.
 
 ## Block and task grammar
 
@@ -87,7 +89,7 @@ holding `{"waves":[{"id":0,"tasks":["1"],"dependsOn":[]}],"after":{}}` and `## C
 
 ````text
 @@intent
-# Intent: keep query
+# Intent: keep
 ## Source Clauses
 | clause | answer |
 | --- | --- |
@@ -99,16 +101,14 @@ Keeps query.
 ### Requirement 1: Keep query
 #### Acceptance Criteria
 1. WHEN query present THE REDIRECT SHALL keep query (check: `test/link.test.js` > keeps query).
-2. WHEN blank or padded THE REDIRECT SHALL trim (check: `test/link.test.js` > keeps query).
 | input | normalize | refusals (in order) | after |
 | --- | --- | --- | --- |
 | blank query | trim | none | keeps target |
 | mixed query | trim+lower | none | keeps request |
 @@architecture
-# Architecture: keep query
+# Architecture: keep
 ## Components
-`redirect` in `src/link.js` keeps query.
-
+`redirect` keeps query.
 ## Data Model
 None.
 ## Error Model
@@ -120,11 +120,11 @@ None.
 @@contracts/core
 # Contract: redirect
 ## Interface
-`redirectUrl(target, requestUrl)` keeps query.
+`redirectUrl` keeps query.
 ## Inputs
-`requestUrl`: string.
+string.
 ## Outputs
-`url`: string.
+string.
 ## Acceptance Matrix
 | category | concrete assertion/test | proof (observable/check) |
 | --- | --- | --- |
@@ -133,16 +133,14 @@ None.
 | --- | --- | --- | --- | --- |
 | none | ok | 0 | 0 | n/a |
 @@tasks
-# Tasks: keep query
-- [ ] 1. Carry query through redirect
+# Tasks: keep
+- [ ] 1. Keep query
   - Files: `src/link.js`, `test/link.test.js`
   - Outputs: `src/link.js`, `test/link.test.js`
   - Inputs: none
   - Keeps query; acceptance matrix.
   - _Type: backend_
-  - _Requirements: 1.1, 1.2_
-  - _Tests: yes_
-  - _Verify: `npm test`_
+  - _Requirements: 1.1_
 ## Task Dependency Graph
 ```json
 { "waves": [ { "id": 0, "tasks": ["1"] } ], "after": {} }
@@ -155,7 +153,7 @@ None.
 - 5. pass: N/A
 - 6. pass: one
 @@grill
-# Grill: keep query
+# Grill: keep
 ### Q1. Once?
 **Recommended.** Once.
 **Answer.** Request wins.

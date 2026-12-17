@@ -304,13 +304,13 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
   const lane = kind === 'heavy' ? 'heavy' : 'light';
   const title = 't';
   const header = [
-    kind === 'bug' ? '# Fill TODO below:' : `# Fill every TODO placeholder below:`,
+    kind === 'bug' ? '# Fill:' : `# Fill every TODO placeholder below:`,
     `# ${lane === 'heavy' ? 'heavy' : kind === 'bug' ? 'bug' : 'light'}· verify: ${verify}· source: ${source ?? 'TODO source'}`,
     '# warn: ordinary exit 0 = finalize (no rewrite/re-check); quality warn = ONE targeted fix pass; critical = ONE fix turn; finalize logs warns.',
     '(check: path/to/file.test.ts > test name); no backticks around the whole check value.',
     lane === 'heavy'
-      ? '# <=2200 words; no source path or file:line in ## Behaviour/## Acceptance or requirement prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.'
-      : '# <=600 words; no source path or file:line in ## Behaviour/## Acceptance prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.',
+      ? '# terse (~1500 words target; 2200 advisory only, not enforced; no word counting, no trim edits); no source path or file:line in ## Behaviour/## Acceptance or requirement prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.'
+      : '# terse (~500 words target; 600 advisory only, not enforced; no word counting, no trim edits); no source path or file:line in ## Behaviour/## Acceptance prose (PROSE_PATH critical); cite file:line only in Verification/Diagnosis/(check: ...)/Files-Outputs-Inputs-Modifies.',
     lane === 'heavy'
       ? '# cells: every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed; source sentence rows and contract E_ errors name criterion ids (1.1).'
       : '# cells: every non-N/A cell carries (observable: ...) or (check: ...); n/a allowed.',
@@ -346,7 +346,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '1. WHEN TODO trigger THEN THE SYSTEM SHALL TODO observable result (check: `TODO file` > TODO name).',
       '2. WHEN TODO edge THEN THE SYSTEM SHALL TODO observable result (observable: TODO).',
       '',
-      '<!-- Boundary: input/refusals concrete; normalize exactly none|trim|trim+lower|number|exact: <values>; after is unchanged, unchanged <target>, resets <target>, keeps <target>, navigates <target> or defaults to <value>, NO colon after the keyword; e.g. | blank submit | none | none | unchanged p.empty | -->',
+      '<!-- Boundary: normalize none|trim|trim+lower|number|exact: <values>; after unchanged|resets <target>|keeps <target>|navigates <target>|defaults to <value>; NO colon after keyword; | blank submit | none | none | unchanged p.empty | -->',
       '| input | normalize | refusals (in order) | after |',
       '| --- | --- | --- | --- |',
       '| TODO input | trim | TODO refusal or none | unchanged |',
@@ -528,7 +528,7 @@ function blockScaffold({ slug, kind, blocksPath, specPath, source, verify }) {
       '',
       '## Boundaries',
       '',
-      '<!-- Boundary: input/refusals concrete; normalize exactly none|trim|trim+lower|number|exact: <values>; after is unchanged, unchanged <target>, resets <target>, keeps <target>, navigates <target> or defaults to <value>, NO colon after the keyword; e.g. | blank submit | none | none | unchanged p.empty | -->',
+      '<!-- Boundary: normalize none|trim|trim+lower|number|exact: <values>; after unchanged|resets <target>|keeps <target>|navigates <target>|defaults to <value>; NO colon after keyword; | blank submit | none | none | unchanged p.empty | -->',
       '| input | normalize | refusals (in order) | after |',
       '| --- | --- | --- | --- |',
       '| TODO blank or padded input | trim | TODO refusal code or none | unchanged |',

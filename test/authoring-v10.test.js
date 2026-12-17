@@ -170,6 +170,33 @@ test('templates and the authoring doc carry the compact behavior rules and hybri
   }
 });
 
+test('skills and docs carry the one-write/no-trim advisory word rule', () => {
+  for (const [name, text] of [
+    ['author skill', flat(authorSkill)],
+    ['light skill', flat(lightSkill)],
+    ['authoring doc', flat(authoringDoc)],
+  ]) {
+    assert.ok(
+      text.includes('Fill blocks.txt ONCE') || text.includes('Fill `blocks.txt` ONCE'),
+      `${name} states the one-write blocks.txt rule`,
+    );
+    for (const phrase of [
+      'scaffold',
+      'NEVER run word-count commands',
+      'edit blocks just to trim length',
+      'advisory',
+      'does not enforce it',
+      'terse',
+      'first draft',
+      'do not deliberate over wording',
+      're-audit every rule',
+      'author -> check -> finalize',
+    ]) {
+      assert.ok(text.includes(phrase), `${name} states "${phrase}"`);
+    }
+  }
+});
+
 test('the format skill carries the exact check syntax hint', () => {
   const format = flat(read('assets/skills/internal/speclevel-format/SKILL.md'));
   assert.ok(format.includes('(check: path/to/file.test.ts > test name)'));

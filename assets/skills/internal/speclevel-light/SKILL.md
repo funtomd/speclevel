@@ -1,6 +1,6 @@
 ---
 name: speclevel-light
-description: Light-lane cheat-sheet: one pass.
+description: Light lane.
 invocation: internal
 ---
 
@@ -9,7 +9,7 @@ invocation: internal
 Opened by `speclevel task <slug>` or `speclevel fix <slug>`; internal reference, reached only through
 a verb, never an entry. It opens this skill only and creates no directory. Ten model turns.
 
-**Never read speclevel source or templates.** Edit only TODO markers in scaffolded
+**Never read speclevel source or templates.** Edit only TODO markers in
 `specs/<slug>/blocks.txt`; keep `@@brief`, `@@tasks`, optional `@@grill`.
 
 ## The loop
@@ -25,16 +25,19 @@ speclevel done <slug> <task>
 speclevel close <slug>                # no trailing check: close runs it
 ```
 
-Then fill the scaffolded block file once in one response, no redesign, no repository tour. `author` writes
-all blocks once; `check` runs once; fix only the critical findings it reports in the block that owns
-each one, re-running only while a critical remains. Exit 0 with warnings/info (ordinary) passes: call
-`finalize`; never rewrite blocks or re-run author/check for warnings (ordinary); quality-critical
-warnings (`CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`, `EDGE_MATRIX_UNSTATED`) allow ONE
-targeted fix pass editing only the owning cells, sections or criteria named (never whole
-artifacts), one more check, then finalize even if warnings remain (no second fix pass). A critical
-reopens ONE fix turn; only a critical reopens an edit round; record warn count. `finalize` appends
-one real APPROVED text round and records the stage and approval fields in one call; it refuses a
-red tree.
+Then fill the scaffolded block file once in one response, no redesign, no repository tour. Fill
+blocks.txt ONCE in one write from scaffold; NEVER run word-count commands or edit blocks just to
+trim length (word guidance is advisory; check does not enforce it). Write terse on first draft; do
+not deliberate over wording or re-audit every rule; go straight to author -> check -> finalize.
+`author` writes all blocks once; `check` runs once; fix only the critical findings it reports in the
+block that owns each one, re-running only while a critical remains. Exit 0 with warnings/info
+(ordinary) passes: call `finalize`; never rewrite blocks or re-run author/check for warnings
+(ordinary); quality-critical warnings (`CONTRACT_ERROR_NO_CRITERION`, `SOURCE_CLAUSE_UNCOVERED`,
+`EDGE_MATRIX_UNSTATED`) allow ONE targeted fix pass editing only the owning cells, sections or
+criteria named (never whole artifacts), one more check, then finalize even if warnings remain (no
+second fix pass). A critical reopens ONE fix turn; only a critical reopens an edit round; record
+warn count. `finalize` appends one real APPROVED text round and records the stage and approval
+fields in one call; it refuses a red tree.
 After status approved, STOP; never run author/check/finalize/stage again. The stage walk is CLI
 bookkeeping, not a model turn per stage. Load `speclevel-format` (load that reference only when a
 `check` finding names a rule). Keep reasoning concise, no repeated loops.
@@ -64,18 +67,18 @@ affected `## Behaviour` states DOM/placement/attribute contract (element/class/t
 Whitespace rejection is a validation/blank-submit row, never filler; no dubious rows; avoid
 unrelated pre-existing-behavior assertions widening the diff. Boundaries rows are real behavioral
 rows (normalize, refusal, after-state), never filler none/none: input/refusals concrete; normalize
-exactly none, trim, trim+lower, number or exact: <values>; after is unchanged, unchanged <target>,
+exactly none, trim, trim+lower, number or exact: <values>; after unchanged, unchanged <target>,
 resets <target>, keeps <target>, navigates <target> or defaults to <value>, NO colon after the
 keyword, e.g. | blank submit | none | none | unchanged p.empty |. `## Constitution Check`: one-line
-evidence or N/A with reason, not bare numbers/pass. Deletion triggers
-(delete/remove/purge/truncate/destroy/unlink/wipe + object) fire `KIND_UNDERSTATED` in light even
+evidence or N/A with reason, not bare numbers/pass. Deletion
+(delete/remove/purge/truncate/destroy/unlink/wipe + object) fires `KIND_UNDERSTATED` in light even
 for UI transitions; describe them as becomes empty / returns to zero / after the last item; deleting
 persisted data needs heavy. Modest tests (+5-8 feature-equivalent; light/bugfix >=20/17);
 tests assert behavior not count; baseline lines untouched.
 
 ## Budget
 
-Brief <=600 words; stop once `check --all` passes.
+Brief <=600 words; stop once `check --all` passes
 
 ## Brief and task grammar
 
@@ -84,7 +87,7 @@ Brief <=600 words; stop once `check --all` passes.
 `BRIEF_AC_UNTESTABLE`). Write (check: path/to/file.test.ts > test name); no backticks around the
 whole check value. `## Acceptance Matrix`; `## Boundaries`
 (`| input | normalize | refusals (in order) | after |`, `E_` codes, `BOUNDARY_UNSTATED`); `## Out of
-Scope`; `## Verification`; `## Diagnosis`. Every clause of `source:` is answered.
+Scope`; `## Verification`; `## Diagnosis`. Every clause of `source:` answered.
 Never write a source path or `file:line` in `## Behaviour`/`## Acceptance` prose (`PROSE_PATH`
 critical); cite facts only in `## Verification`/`## Diagnosis`/(check: ...)/task
 `Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines. Write `enabled or disabled`, never
@@ -98,55 +101,52 @@ five files across two modules) is one task whose `Files:` and `Outputs:` list th
 with `_Tests: yes`; add a test-only task only when tests cover an independently delivered behaviour.
 `## Task Dependency Graph` holds `{"waves":[{"id":0,"tasks":["1"]}]}`; `## Constitution Check` answers
 light rules 1, 3 and 4 with one-line evidence after `pass:`, never bare `- 1. pass`, `- 3. pass`,
-`- 4. pass` (or `waived: <reason>`).
+`- 4. pass`.
 
 ## Worked example (light lane)
 
 ````text
 @@brief
-# Brief: keep
+# Brief: k
 State: open
-Questions: none — n/a.
+Questions: none — x.
 ## Behaviour
-Keeps query.
+Keeps.
 ## Acceptance
 1. WHEN query exists IT SHALL keep it (check: `test/link.test.js` > keeps query).
-2. WHEN blank or padded IT SHALL trim it (check: `test/link.test.js` > keeps query).
 ## Acceptance Matrix
 | category | concrete assertion/test | proof (observable/check) |
-| --- | --- | --- |
 ## Boundaries
 | input | normalize | refusals (in order) | after |
 | --- | --- | --- | --- |
-| padded query | trim | none | keeps target |
-| mixed query | trim+lower | none | keeps request |
+| padded | trim | none | keeps target |
+| mixed | trim+lower | none | keeps request |
 ## Out of Scope
-- Hosts.
+- z
 ## Verification
 npm test
 @@tasks
-# Tasks: keep
-- [ ] 1. Keep query
+# Tasks: k
+- [ ] 1. Keep
   - Files: `src/link.js`, `test/link.test.js`
   - Outputs: `src/link.js`, `test/link.test.js`
   - Inputs: none
-  - Keeps query; acceptance matrix.
+  - Keeps; acceptance matrix.
   - _Type: backend_
-  - _Requirements: 1, 2_
-  - _Tests: yes_
+  - _Requirements: 1_
 ## Task Dependency Graph
 ```json
 {"waves":[{"id":0,"tasks":["1"]}]}
 ```
 ## Constitution Check
-- 1. pass: none
-- 3. pass: N/A
-- 4. pass: one
+- 1. pass: x
+- 3. pass: x
+- 4. pass: x
 ````
 
 ## Facts
 
-Look facts up with a codebase indexing tool when one is available, else `file:line` reads, tests or
+Look facts up with codebase indexing tool when one is available, else `file:line` reads, tests or
 CLI help, citing the source. Each claim is a checked fact with a citation; nothing is invented; ask
 the owner or write an inline `unknown` note in the brief, never guess. The `## Fact Register` section
 is opt-in and off by default for light briefs, for a high-risk or contract-heavy change, anchoring
