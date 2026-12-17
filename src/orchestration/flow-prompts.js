@@ -62,6 +62,14 @@ function reviewGrammar(kind, extra) {
   ].join('\n');
 }
 
+const TEST_REVIEW_RULES = [
+  '## Test review rules',
+  '',
+  'Inspect existing tests and helpers first: flag duplicate render/TestBed/DOM harness or helper setup when an existing equivalent exists.',
+  'Flag tests that miss exercising the UI at the layer where the bug or feature manifests, including UI-flow bug tests that never tick or remove the duplicate through the rendered DOM.',
+  'Keep tests compact and roughly proportional to the behaviour change: cut setup duplication and keep assertions; flag raw exact-text assertions where markup may pad whitespace instead of normalized/trimmed text or DOM structure consistent with the stated text-format invariant.',
+].join('\n');
+
 const RESULT_GRAMMAR = [
   '## Result JSON',
   '',
@@ -219,6 +227,7 @@ export function taskReviewPrompt(options = {}) {
     block('Task diff', diff),
     textBlock('Verify receipt', verifyReceipt),
     textBlock('Check receipt', checkReceipt),
+    TEST_REVIEW_RULES,
     reviewGrammar('gate'),
     RESULT_GRAMMAR,
   ]);

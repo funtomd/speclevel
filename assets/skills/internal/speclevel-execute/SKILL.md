@@ -151,6 +151,19 @@ same bundle is one command:
 speclevel context <spec> <task>
 ```
 
+### Tests in the implementation task
+
+Inspect existing tests and helpers first and reuse an existing render/TestBed/DOM harness helper;
+never duplicate an equivalent. Append focused tests at the end of the existing test file or add a
+new file only when clearly needed; never edit baseline test lines, the guard stays strict. Keep the
+test diff compact and roughly proportional to the behaviour change (cut setup duplication, keep
+assertions; no arbitrary hard line cap that cuts coverage). Assert normalized/trimmed text or DOM
+structure where markup may pad whitespace, matching the stated text-format invariant. Bugfix tests
+cover the repro that fails pre-fix, duplicate/independent items (removing one duplicate leaves the
+other), blank or rejected input leaving state unchanged, id preserved, and repeated toggles or
+counters; when the bug is a UI-flow bug, tick or remove the duplicate through the rendered DOM, not
+only store calls.
+
 ## 5. Delegate, or work in place
 
 The delegation interface is optional and the skill is neutral about it: three operations -

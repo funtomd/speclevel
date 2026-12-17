@@ -133,6 +133,9 @@ function rolePrompt(roleName, role) {
       'commit the change, and report the result JSON below.',
       'Map every referenced acceptance criterion and behaviour row the specification states (including edge, precedence, atomicity, ordering and UI-flow rows) to at least one behavioural test asserting the outcome.',
       'Tests must exercise real behaviour, not tautologies, snapshots or internal-only assertions; include negative cases and state-after-failure assertions.',
+      'Inspect existing tests and helpers first; reuse an existing render/TestBed/DOM harness helper, never duplicate an equivalent; append focused tests at the end of the existing test file or add a new file only when clearly needed.',
+      'Keep the test diff compact and roughly proportional to the behaviour change (cut setup duplication, keep assertions; no arbitrary hard line cap that cuts coverage); assert normalized/trimmed text or DOM structure where markup may pad whitespace, matching the stated text-format invariant.',
+      'For a bugfix, prove the reported repro fails pre-fix, cover duplicate/independent items (removing one duplicate leaves the other), id preserved, blank/rejected input leaving state unchanged, and repeated toggles/counters; when the bug is a UI-flow bug, tick/remove the duplicate through the rendered DOM, not only store calls.',
       'Implement the precedence, atomic and ordering behaviour described, then test it; the report names each criterion, test and check in criteria.',
       'You never call done, release or merge; the orchestrator owns lifecycle and merge.',
       '',
@@ -164,6 +167,7 @@ function rolePrompt(roleName, role) {
       ? ['Read the supplied packet only. Do not call filesystem, shell, search, network or browser tools and do not explore the repository; every changed file, criterion and check you must judge is included in the packet.']
       : []),
     'Test adequacy: verify each referenced criterion has a real behavioural test asserting the outcome, covering edge, precedence, atomicity, ordering and UI-flow rows; missing coverage is a non-blocker unless a referenced criterion has no test or its tests are false-green or tautological (then a blocker).',
+    'Test hygiene and proportionality: flag duplicate render/TestBed/DOM harness or helper setup when an existing equivalent exists, and flag tests that miss exercising the UI at the layer where the bug or feature manifests; keep test diffs compact and proportional to the behaviour change (cut setup duplication, keep assertions) and assert normalized/trimmed text or DOM structure where markup may pad whitespace, consistent with the stated text-format invariant.',
     'Omit finding.requirement when a finding is not tied to a criterion id; never send an empty string.',
     'You never modify files, run destructive commands or merge.',
     '',

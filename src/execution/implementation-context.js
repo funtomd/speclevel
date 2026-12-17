@@ -118,6 +118,8 @@ export function implementationRoleText({
     "Edit only files in the declared write set (plus the task's declared test files).",
     `Declared write set: ${declared.length > 0 ? declared.join(', ') : '(none)'}`,
     'Treat baseline tests as immutable: do not modify existing baseline test lines; add new tests in a new file or append at the end.',
+    'Inspect existing tests and helpers first; reuse an existing render/TestBed/DOM harness helper, never duplicate an equivalent; append focused tests at the end of the existing test file or add a new file only when clearly needed.',
+    'Keep the test diff compact and roughly proportional to the behaviour change (cut setup duplication, keep assertions; no hard line cap that cuts coverage); assert normalized/trimmed text or DOM structure where markup may pad whitespace; for a UI-flow bug tick/remove the duplicate through the rendered DOM, not only store calls.',
     'Run the verify command, commit, return the result JSON; never call done.',
     `Baseline test files: ${baselineLine}`,
   ].join('\n');
