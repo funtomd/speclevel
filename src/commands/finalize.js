@@ -125,17 +125,17 @@ function humanRoundText(number, date, stageName, note) {
   ].join('\n');
 }
 
-function textRoundText(number, date, reviewer, mode, specDir, notes) {
+function textRoundText(number, date, reviewer, mode, specDir, notes, warn) {
   return [
     `## Round ${number} \u2014 ${date} \u2014 ${reviewer}`,
     '',
     '- kind: text',
     `- reviewer: ${reviewer}`,
-    `- check: speclevel check ${specDir} --all \u00b7 0 critical`,
+    `- check: speclevel check ${specDir} --all \u00b7 0 critical \u00b7 ${warn} warn`,
     '',
     `**Verdict: APPROVED** \u00b7 mode ${mode} \u00b7 0 blockers`,
     '',
-    `Check --all is green; 0 blockers. ${notes}`,
+    `Check --all is green (0 critical, ${warn} warn); 0 blockers. ${notes}`,
     '',
   ].join('\n');
 }
@@ -221,7 +221,7 @@ export async function run(name, argv, globals = {}) {
 
   // The approval is written only over a green tree: the same full check `start` runs, before a
   // single byte of the round or the stage fields lands.
-  assertCheckIsGreen({
+  const check = assertCheckIsGreen({
     rootDir: projectRoot,
     specsDir,
     spec: { ...spec, relative: spec.dir },
@@ -237,6 +237,7 @@ export async function run(name, argv, globals = {}) {
       clarifyScope: clarifyScopeFor(projectRoot, specsDir),
     },
   });
+  const warn = Number.isInteger(check?.warn) ? check.warn : 0;
 
   const walkMode = stageMode(text, config.stages);
   const stages = stagesOf(lane);
@@ -246,7 +247,7 @@ export async function run(name, argv, globals = {}) {
 
   // One real text round for the clean pass, then the human round per human-required stage, numbered
   // after it exactly as the stage walk appends them. The verdict line carries the lane as its mode.
-  let review = appendRound(existingReview, textRoundText(number, date, reviewer, lane, spec.dir, notes));
+  let review = appendRound(existingReview, textRoundText(number, date, reviewer, lane, spec.dir, notes, warn));
   const stagePatch = {};
   const humanStages = [];
   for (const stageName of stages) {
@@ -294,6 +295,7 @@ export async function run(name, argv, globals = {}) {
       reviewer,
       verdict: 'APPROVED',
       status: 'approved',
+      warnings: warn,
       stages: stages.map((stageName) => ({ name: stageName, state: stagePatch[`stage-${stageName}`] })),
       files: [`${spec.dir}/${REVIEW_FILE}`, `${spec.dir}/${primary.file}`],
     })}\n`);
@@ -301,7 +303,8 @@ export async function run(name, argv, globals = {}) {
   }
   out(
     `finalize ${slug} \u00b7 round ${round} \u00b7 verdict APPROVED \u00b7 reviewer ${reviewer}`
-      + ` \u00b7 status approved \u00b7 stages ${stages.length} \u00b7 ${spec.dir}/${REVIEW_FILE}, ${spec.dir}/${primary.file}\n`,
+      + ` \u00b7 0 critical \u00b7 ${warn} warn \u00b7 status approved \u00b7 stages ${stages.length}`
+      + ` \u00b7 ${spec.dir}/${REVIEW_FILE}, ${spec.dir}/${primary.file}\n`,
   );
   return EXIT_OK;
 }

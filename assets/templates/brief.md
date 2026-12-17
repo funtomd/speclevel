@@ -29,9 +29,9 @@ TODO
 
 ## Acceptance Matrix
 
-<!-- One row per applicable category: validation precedence, invalid input, failed operation, ordering, UI flow only when UI is touched; each row names one concrete observable assertion/test. -->
+<!-- One row per applicable category: validation precedence, invalid input, failed operation, ordering (becomes empty / returns to zero / after the last item; cover all-done vs items.length, last-item transition, blank submit, empty state), UI flow only when UI is touched; each row names one concrete observable assertion/test; every non-N/A cell carries an observable or check proof; n/a allowed. -->
 
-| category | concrete assertion/test | proof |
+| category | concrete assertion/test | proof (observable/check) |
 | --- | --- | --- |
 
 ## Boundaries
@@ -73,10 +73,10 @@ A request to a moved page keeps its query string.
 1. WHEN a request carries a query string THEN THE REDIRECT SHALL keep it (check: `test/link.test.js` > keeps query).
 
 ## Acceptance Matrix
-| category | concrete assertion/test | proof |
+| category | concrete assertion/test | proof (observable/check) |
 | --- | --- | --- |
 | validation precedence | request value wins | (check: 1) |
-| invalid input | blank query trims to none | (check: 1) |
+| invalid input | blank query trims to none | (observable: query absent) |
 
 ## Boundaries
 | input | normalize | refusals (in order) | after |

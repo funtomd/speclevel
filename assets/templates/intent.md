@@ -84,7 +84,7 @@ Never write a source path or `file:line` in requirement or criterion prose (`PRO
 cite source facts only in `## Verification`, `## Diagnosis`, `(check: ...)` declarations or task
 `Files:`/`Outputs:`/`Inputs:`/`Modifies:` lines, and name files or elements in prose.
 Rows are real behavioral rows (normalize, refusal, after-state), never filler none/none. One
-`## Acceptance Matrix` (`| category | concrete assertion/test | proof |`) in the contract or tasks
+`## Acceptance Matrix` (`| category | concrete assertion/test | proof (observable/check) |`) in the contract or tasks
 records validation precedence, invalid inputs, failed-operation state, ordering and UI flow (UI
 only) once, referenced from the other. Every `E_` code a criterion names must appear in a contract's
 `## Errors` table with its order and exit, including an existing code named by a preservation

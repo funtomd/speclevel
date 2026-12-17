@@ -59,7 +59,7 @@ test('author and light skills carry the compact edge/acceptance matrix categorie
       'failed operation',
       'state unchanged',
       'ordering',
-      'add, toggle, remove',
+      'add, toggle, becomes empty / returns to zero / after the last item',
       'all-done',
       'UI flow only when UI is touched',
       'never a UI row in a non-UI spec',
@@ -119,9 +119,9 @@ test('worked examples show meaningful matrix rows, real boundary rows and eviden
   for (const [lane, skill] of [['heavy', authorSkill], ['light', lightSkill]]) {
     const example = exampleOf(skill);
     assert.equal((example.match(/^## Acceptance Matrix$/gm) ?? []).length, 1, `${lane} example carries one acceptance matrix`);
-    assert.equal((example.match(/^\| category \| concrete assertion\/test \| proof \|$/gm) ?? []).length, 1, `${lane} example carries one matrix header`);
+    assert.equal((example.match(/^\| category \| concrete assertion\/test \| proof \(observable\/check\) \|$/gm) ?? []).length, 1, `${lane} example carries one matrix header`);
     assert.match(example, /acceptance matrix/, `${lane} example task references the matrix`);
-    assert.equal(example.includes('| category | concrete assertion/test | proof |\n| --- | --- | --- |\n| category |'), false);
+    assert.equal(example.includes('| category | concrete assertion/test | proof (observable/check) |\n| --- | --- | --- |\n| category |'), false);
     const boundaryRows = [...example.matchAll(/^\| ([^|]+) \| (trim(?:\+lower)?|none|number|exact:[^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)];
     assert.ok(boundaryRows.length >= 2, `${lane} example demonstrates real boundary rows`);
     for (const [, input, normalize, refusals, after] of boundaryRows) {
@@ -148,7 +148,7 @@ test('scaffolds put the matrix once, keep tasks referencing it, and use valid bo
       assert.equal(cli(dir, args).status, 0);
       const blocks = readFileSync(path.join(dir, 'specs', 'demo', 'blocks.txt'), 'utf8');
       assert.equal((blocks.match(/^## Acceptance Matrix$/gm) ?? []).length, 1, `${kind} scaffold has one matrix`);
-      assert.equal((blocks.match(/^\| category \| concrete assertion\/test \| proof \|$/gm) ?? []).length, 1, `${kind} scaffold has one matrix header`);
+      assert.equal((blocks.match(/^\| category \| concrete assertion\/test \| proof \(observable\/check\) \|$/gm) ?? []).length, 1, `${kind} scaffold has one matrix header`);
       assert.match(blocks, /covers acceptance matrix/, `${kind} tasks reference the matrix`);
       assert.match(blocks, /^\| (?:TODO input|TODO blank or padded input|TODO mixed-case input) \| trim(?:\+lower)? \|/m, `${kind} scaffold boundaries carry normalize values`);
       assert.equal(/^\| none \| none \|/m.test(blocks), false, `${kind} scaffold boundaries are not filler`);
