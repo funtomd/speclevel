@@ -25,6 +25,8 @@ import { expandArgv, splitCommandString } from '../orchestration/config.js';
 import { runRoleTurn } from '../orchestration/flow-roles.js';
 import { roleValues, runCommand as defaultRunCommand } from '../orchestration/runner.js';
 import * as defaultGuards from '../orchestration/guards.js';
+import { specDigest } from '../spec-digest.js';
+import { createTree } from '../tree.js';
 import * as contracts from './contracts.js';
 import {
   criteriaChecklistForGuide, graphDigest, guideDigest, plannedGraphSlice,
@@ -794,10 +796,28 @@ export async function runExecution(options = {}) {
 
     const statusAtPreflight = asPathList(await git.status());
     const preflightResidue = guardsLib.residueClean(statusAtPreflight, ignoredPaths);
-    const preflightChecks = [preflightResidue];
+    const fieldsAtPreflight = readPrimaryFields();
+    const declaredDigest = typeof fieldsAtPreflight.spec_digest === 'string'
+      ? fieldsAtPreflight.spec_digest.trim()
+      : '';
+    const currentDigest = specDigest({ dir: specDirRel, tree: createTree(rootAbs) });
+    const approvalFreshCheck = typeof guardsLib.approvalFresh === 'function'
+      ? guardsLib.approvalFresh({ declared: declaredDigest, current: currentDigest })
+      : { id: 'approval-fresh', ok: true };
+    const independentReview = guardsLib.independentReview(
+      readTextIfExists(path.join(specDirAbs, 'review.md')),
+      { requireApproved: declaredDigest !== '' },
+    );
+    const preflightChecks = [preflightResidue, approvalFreshCheck, independentReview];
     logGuard({ step: 'preflight', guard: makeReceipt(preflightChecks) });
-    if (!guardsLib.residueClean(statusAtPreflight, ignoredPaths).ok) {
-      return await block('residue-clean', 'preflight');
+    if (!preflightChecks.every((entry) => entry.ok === true)) {
+      if (!preflightResidue.ok) {
+        return await block('residue-clean', 'preflight');
+      }
+      if (!approvalFreshCheck.ok) {
+        return await block('approval-stale', 'preflight');
+      }
+      return await block('independent-review-required', 'preflight');
     }
 
     recordPhase('preflight', Date.now() - startedMs);

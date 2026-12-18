@@ -231,7 +231,13 @@ every file under `contracts/`, every path an amendment fragment supersedes and t
 tasks the round read — the checker computes it, so no path is retyped. An explicit path list still
 wins when given.
 The verb copies the verdict, the date and the blocker count out
-of the last round; it takes none of them from a flag and refuses a round it cannot copy. It checks
+of the last round; it takes none of them from a flag and refuses a round it cannot copy. Recording
+stores the content-bound `spec_digest` in the primary frontmatter; a mechanical round
+(`- mechanical: true`) is refused (`E_RECORD_MECHANICAL_ROUND`), and proof files and `cmd:` scripts
+must already exist at approval. Editing an approved specification requires
+`speclevel stage <name> <stage> --reopen --note "<why>"` first: the status returns to `grilled` and
+the approval fields (verdict, reviewed, reviewer, blockers, scope, agreed_by, agreed_at,
+spec_digest) are cleared before re-authoring and re-approving. It checks
 the scope before it writes: one that leaves out a required path is `E_RECORD_SCOPE_NARROW`, naming
 every missing path. A refused round is a round to fix, never a record to force.
 
@@ -247,6 +253,25 @@ Return exactly one line and nothing else. The calling agent needs no file hunt:
 ```
 <VERDICT> · <n> blockers · specs/<name>/review.md
 ```
+
+## Proof quality
+
+For every behaviour acceptance criterion, open the check or test file and the command named in its
+proof. Verify the proof can fail; each of these is a blocker:
+
+- a proof that only greps or regexes source text, or re-reads data, for a runtime behaviour
+  criterion (a false-green);
+- a check or test produced by the same task that implements the behaviour, unless it is an
+  executable test or runtime probe that can fail before the implementation;
+- a `(check: cmd: ...)` proof whose script does not exist yet at approval, runs 0 tests, or only
+  runs `speclevel check`, for a behaviour criterion;
+- a behaviour criterion with `_Tests: no` that relies only on `(observable: ...)` or "a live walk
+  confirms", with no concrete executable runtime or headless check and no explicit human-approved
+  waiver recorded in the specification.
+
+Every non-optional task needs `_Verify:`, and its command must exercise the behaviour (not
+`node --test` with zero tests and not only static data reads). `owner semantic review still pending`
+can never be an approval note: a round carrying it is `CHANGES REQUESTED`.
 
 ## An amendment is reviewed as a delta
 

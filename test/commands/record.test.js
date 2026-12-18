@@ -17,6 +17,8 @@ import { run as recordRun } from '../../src/commands/record.js';
 import { run as reviewRun } from '../../src/commands/review.js';
 import { run as checkRun } from '../../src/commands/check.js';
 import { run as startRun } from '../../src/commands/transition.js';
+import { specDigest } from '../../src/spec-digest.js';
+import { createTree } from '../../src/tree.js';
 
 const TODAY = new Date().toISOString().slice(0, 10);
 
@@ -95,6 +97,7 @@ cases("an approved round writes the five fields, records the scope and moves the
       `record demo \u00b7 round 2 \u00b7 verdict APPROVED \u00b7 reviewed 2026-12-09 \u00b7 blockers 0 \u00b7 scope 4 path(s) \u00b7 status approved\n`,
     );
 
+    const digest = specDigest({ dir: 'specs/demo', tree: createTree(dir) });
     const text = intentText(dir);
     assert.equal(
       block(text),
@@ -109,6 +112,7 @@ cases("an approved round writes the five fields, records the scope and moves the
         'reviewer: speclevel-review on `model`',
         'blockers: 0',
         'scope: intent.md, tasks.md, contracts/cli.md, review.md',
+        `spec_digest: ${digest}`,
         'agreed_by: alex',
         'agreed_at: 2026-12-09',
         '---',

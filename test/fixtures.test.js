@@ -210,6 +210,10 @@ const PENDING = {
   VERB_ROW_UNDERSTATED: 0,
   TASK_UNKNOWN_CRITERION: 0,
   COVERAGE_UNCOVERED_CRITERION: 0,
+  // Produced by command/checker tests, not a fixture directory: the approval digest and the cmd:
+  // proof script existence checks.
+  APPROVAL_STALE: 0,
+  INTENT_CHECK_CMD_FILE_MISSING: 0,
 };
 
 function producedCodes() {

@@ -3,6 +3,7 @@
 
 import { createHash } from 'node:crypto';
 
+import { parseRounds } from '../checker/review.js';
 import { splitCommandString } from './config.js';
 
 export const checkIds = Object.freeze([
@@ -26,6 +27,8 @@ export const checkIds = Object.freeze([
   'review-round-appended',
   'review-result-match',
   'review-approved',
+  'independent-review',
+  'approval-fresh',
   'reviewer-distinct',
   'approval-recorded',
   'task-write-set-valid',
@@ -628,6 +631,37 @@ export function reviewResultMatch(round, result) {
     && round.agent === reviewer
     && round.reviewer === reviewer;
   return check('review-result-match', ok);
+}
+
+// A specification approved only by `finalize` carries a mechanical APPROVED text round
+// (`- mechanical: true`). `exec start` requires an independent APPROVED text round after it: the
+// latest APPROVED text round must not be mechanical. No recorded APPROVED round passes (the
+// marker exists only on new finalize rounds), and `- mechanical: true` is never read on a stage,
+// human, reopen or close round.
+export function independentReview(text, options = {}) {
+  const requireApproved = options !== null && typeof options === 'object' && options.requireApproved === true;
+  const rounds = parseRounds(String(text ?? ''));
+  const approved = rounds.filter((round) => {
+    if (round.verdict !== 'APPROVED') {
+      return false;
+    }
+    const kind = typeof round.kind === 'string' ? round.kind : '';
+    return kind !== 'close' && !/^(stage|human|reopen):/.test(kind);
+  });
+  const latest = approved.length > 0 ? approved[approved.length - 1] : null;
+  const ok = requireApproved
+    ? latest !== null && latest.mechanical !== true
+    : latest === null || latest.mechanical !== true;
+  return check('independent-review', ok);
+}
+
+// The approval digest guard: a specification whose primary artifact carries `spec_digest` is fresh
+// while the current content digest equals it. A legacy specification with no recorded digest passes
+// here (the checker reports the unbound approval as a warning instead).
+export function approvalFresh({ declared = null, current = null } = {}) {
+  const recorded = typeof declared === 'string' ? declared.trim() : '';
+  const computed = typeof current === 'string' ? current.trim() : '';
+  return check('approval-fresh', recorded === '' || (computed !== '' && computed === recorded));
 }
 
 export function reviewerDistinct(reviewerId, sessions) {

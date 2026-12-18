@@ -26,7 +26,7 @@
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -616,11 +616,24 @@ export async function runAdapter(options = {}) {
   }
 }
 
-const invokedPath = process.argv[1] === undefined ? '' : path.resolve(process.argv[1]);
-const selfPath = fileURLToPath(import.meta.url);
-const isMain = process.platform === 'win32'
-  ? invokedPath.toLowerCase() === selfPath.toLowerCase()
-  : invokedPath === selfPath;
+// A global nvm-windows install reaches node_modules through a junction: argv[1] keeps the junction
+// path while import.meta.url is already the real path, so compare canonical paths, not strings.
+function canonicalPath(file) {
+  try {
+    return realpathSync(file);
+  } catch {
+    return path.resolve(file);
+  }
+}
+
+export function isMainModule(invokedPath, selfPath, platform = process.platform) {
+  const invoked = canonicalPath(invokedPath);
+  const self = canonicalPath(selfPath);
+  return platform === 'win32' ? invoked.toLowerCase() === self.toLowerCase() : invoked === self;
+}
+
+const isMain = process.argv[1] !== undefined
+  && isMainModule(process.argv[1], fileURLToPath(import.meta.url));
 
 if (isMain) {
   runAdapter().then((code) => {

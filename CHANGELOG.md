@@ -2,6 +2,45 @@
 
 Notable changes to speclevel, newest first. Versions follow `package.json`.
 
+## Unreleased
+
+### Approval honesty and proof quality
+- `finalize` records a mechanical round only: its text round in `review.md` carries
+  `- mechanical: true`, it appends no `human:<stage>` rounds, and every stage field is written as
+  `agent`. The human must run `speclevel stage <spec> <stage> --human --note "<why>"` before `start`
+  succeeds (`E_STAGES_INCOMPLETE`), and stdout/JSON list the pending human stages.
+- `exec start` preflight refuses a specification whose latest `APPROVED` text round is mechanical:
+  it blocks with reason `independent-review-required` and guard receipt `independent-review`
+  (ok false), and starts no worker. A later non-mechanical `APPROVED` text round (from
+  `speclevel review` / the flow reviewer) passes; specs without the marker pass.
+- Approval is bound to the normative specification content by a SHA-256 `spec_digest` (over
+  `intent.md` or `brief.md`, `architecture.md`, `tasks.md`, `grill.md` and `contracts/*.md`, with
+  volatile lifecycle frontmatter, `review.md`, task markers and the brief `State:` line excluded),
+  stamped by `record`, `review --scope`, `finalize` and the manual `status <spec> approved` path.
+  `APPROVAL_STALE` is critical in `check` and `check --gate` when the content changed after
+  approval; `APPROVAL_NOT_BOUND` warns for an approved legacy specification with no digest.
+  `start` refuses `E_APPROVAL_STALE`, `exec start` blocks with reason `approval-stale` (guard check
+  `approval-fresh`), and `start` now also requires a non-mechanical `APPROVED` text round whenever
+  `spec_digest` is present (`E_INDEPENDENT_REVIEW`); legacy specifications without a digest keep
+  their old acceptance.
+- `record` and `review --scope` refuse to record fields from a `- mechanical: true` round
+  (`E_RECORD_MECHANICAL_ROUND`); `finalize` keeps writing its own mechanical round through the
+  internal `allowMechanical` option.
+- `stage <spec> <stage> --reopen --note "<why>"` on an `approved` or `in-progress` specification
+  sets `status: grilled` and clears `verdict`, `reviewed`, `reviewer`, `blockers`, `scope`,
+  `agreed_by`, `agreed_at` and `spec_digest` in addition to resetting stages, giving one documented
+  path to edit and re-approve an approved specification.
+- Approval-time proof checks (`finalize`, `close`, `gate` and `record`) no longer defer a proof
+  file an open task declares in `Outputs:`: the file and its fragment must exist before approval.
+  A `(check: cmd: ...)` proof that names a local repo-relative script which does not exist is
+  `INTENT_CHECK_CMD_FILE_MISSING` (critical, blocking approval); a command naming no local file
+  such as `npm test` still passes. The plain authoring `check` keeps its open-task deferral.
+- Semantic review and authoring guidance require proofs that can fail: behaviour criteria must open
+  a real executable check or test; source-text grep/regex checks, worker-authored check scripts that
+  cannot fail, missing or zero-test `(check: cmd: ...)` scripts, and `_Tests: no` with only
+  `(observable: ...)` are blockers; every non-optional task needs `_Verify:` exercising the
+  behaviour; `owner semantic review still pending` can never be an approval note.
+
 ## 0.5.0 - 2026-12-17
 
 ### Routing (V12)

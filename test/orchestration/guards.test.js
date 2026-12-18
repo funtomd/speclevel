@@ -12,6 +12,7 @@ import {
   forbiddenPathClean,
   forbiddenPathReason,
   ignoredPathsFor,
+  independentReview,
   missingReceipt,
   normalisePath,
   outputHash,
@@ -52,11 +53,11 @@ function flowRound({ number = 1, date = '2026-12-15', agent = 'spec-gate', kind 
 
 test('checkIds is frozen and holds the closed contract list', () => {
   assert.equal(Object.isFrozen(checkIds), true);
-  assert.equal(checkIds.length, 41);
+  assert.equal(checkIds.length, 43);
   assert.equal(new Set(checkIds).size, checkIds.length);
   assert.equal(checkIds[0], 'config-valid');
   assert.equal(checkIds.at(-1), 'receipt-missing');
-  for (const id of ['write-set-subset', 'forbidden-path-clean', 'review-round-appended', 'evidence-present']) {
+  for (const id of ['write-set-subset', 'forbidden-path-clean', 'review-round-appended', 'evidence-present', 'independent-review', 'approval-fresh']) {
     assert.ok(checkIds.includes(id), id);
   }
 });
@@ -435,6 +436,30 @@ test('warnings-policy accepts record and blocks warnings under block', () => {
   assert.equal(warningsPolicy({ warnings: 2 }, 'record').ok, true);
 });
 
+test('independent-review fails only when the latest APPROVED text round is mechanical', () => {
+  const mechanical = [
+    '## Round 1 — 2026-12-18 — speclevel-review',
+    '',
+    '- kind: text',
+    '- mechanical: true',
+    '- reviewer: speclevel-review',
+    '',
+    '**Verdict: APPROVED** · mode heavy · 0 blockers',
+    '',
+  ].join('\n');
+  assert.deepEqual(independentReview(''), { id: 'independent-review', ok: true });
+  assert.equal(independentReview('no rounds yet').ok, true);
+  assert.equal(independentReview(mechanical).ok, false);
+  const laterHuman = `${mechanical}\n## Round 2 — 2026-12-18 — human\n\n- kind: human:requirements\n- note: approved\n\n**Verdict: APPROVED** · 0 blockers\n`;
+  assert.equal(independentReview(laterHuman).ok, false, 'a human stage round does not replace the text round');
+  const independent = `${mechanical}\n## Round 2 — 2026-12-18 — speclevel-review\n\n- kind: text\n- reviewer: speclevel-review\n\n**Verdict: APPROVED** · mode heavy · 0 blockers\n`;
+  assert.equal(independentReview(independent).ok, true, 'a later non-mechanical APPROVED round passes');
+  const changes = `${mechanical}\n## Round 2 — 2026-12-18 — speclevel-review\n\n- kind: text\n- reviewer: speclevel-review\n\n**Verdict: CHANGES REQUESTED** · 1 blockers\n`;
+  assert.equal(independentReview(changes).ok, false, 'a later CHANGES REQUESTED round leaves the mechanical approval latest');
+  const explicitFalse = '## Round 1 — 2026-12-18 — speclevel-review\n\n- kind: text\n- mechanical: false\n\n**Verdict: APPROVED** · mode heavy · 0 blockers\n';
+  assert.equal(independentReview(explicitFalse).ok, true, 'mechanical false is not a mechanical approval');
+});
+
 test('every helper check id belongs to checkIds', () => {
   const produced = [
     writeSetSubset([], []),
@@ -445,6 +470,7 @@ test('every helper check id belongs to checkIds', () => {
     reviewRoundAppended(0, flowRound()),
     reviewResultMatch({}, {}),
     reviewerDistinct('', []),
+    independentReview(''),
     reviewApproved('', 0),
     approvalRecorded({}, ''),
     evidencePresent(null),

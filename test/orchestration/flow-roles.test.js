@@ -9,6 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { expandResumeArgv, runRoleTurn, validateRoleResult } from '../../src/orchestration/flow-roles.js';
+import { roleArgv } from '../../src/orchestration/runner.js';
 
 const FAKE = `import { readFileSync, writeFileSync } from 'node:fs';
 const env = process.env;
@@ -344,4 +345,15 @@ setTimeout(() => {}, 10000);
     }
     assert.equal(alive, false, 'the child process should be killed with the tree');
   });
+});
+
+test('the built-in opencode role builds its argv from the package adapter without a path in config', () => {
+  const role = { runner: 'opencode', model: 'opencode-go/deepseek-v4.1-flash', agent: 'speclevel-worker' };
+  const command = roleArgv(role, 'command');
+  assert.equal(command[0], process.execPath);
+  assert.ok(command[1].endsWith(path.join('assets', 'adapters', 'opencode-exec.mjs')));
+  assert.deepEqual(command.slice(2), ['--model', 'opencode-go/deepseek-v4.1-flash', '--agent', 'speclevel-worker']);
+  const resumed = expandResumeArgv(role, 'ses_abc');
+  assert.deepEqual(resumed.argv.slice(-2), ['--session', 'ses_abc']);
+  assert.equal(resumed.argv[1], command[1]);
 });

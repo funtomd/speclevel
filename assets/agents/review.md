@@ -35,6 +35,30 @@ number is dropped instead of reported. Blockers come first, then non-blockers, t
 about missing context. A blocker that touches a `review` principle names its number, for example
 `violates principle 4`, so the finding is anchored to a repository rule rather than to a taste.
 
+## 3a. Proofs must be able to fail
+
+For every behaviour acceptance criterion, open the check or test file and the command named in its
+proof. Each of these is a blocker:
+
+- a proof that only greps or regexes source text, or re-reads data, for a runtime behaviour
+  criterion (a false-green);
+- a check or test produced by the same task that implements the behaviour, unless it is an
+  executable test or runtime probe that can fail before the implementation;
+- a `(check: cmd: ...)` proof whose script does not exist yet at approval, runs 0 tests, or only
+  runs `speclevel check`, for a behaviour criterion;
+- a behaviour criterion with `_Tests: no` that relies only on `(observable: ...)` or "a live walk
+  confirms", with no concrete executable runtime or headless check and no explicit human-approved
+  waiver recorded in the specification.
+
+Every non-optional task needs `_Verify:`, and its command must exercise the behaviour (not
+`node --test` with zero tests and not only static data reads). `owner semantic review still pending`
+can never be an approval note.
+
+Recording an approval stores a content-bound `spec_digest`; a `- mechanical: true` round cannot be
+recorded as approval (`E_RECORD_MECHANICAL_ROUND`). Editing an approved specification requires
+`speclevel stage <spec> <stage> --reopen --note "<why>"` first: status returns to `grilled` and the
+approval fields (including `spec_digest`) are cleared before re-authoring and re-approving.
+
 ## 4. One verdict line
 
 End the answer with exactly one line and nothing after it, one of:

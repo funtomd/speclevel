@@ -26,7 +26,7 @@ export const DEFAULT_ORCHESTRATION_CONFIG = Object.freeze({
 });
 
 export const ISOLATIONS = Object.freeze(['workspace', 'task', 'worktree']);
-export const RUNNERS = Object.freeze(['manual', 'command']);
+export const RUNNERS = Object.freeze(['manual', 'command', 'opencode']);
 export const TEMPLATE_VARIABLES = Object.freeze(['model', 'agent', 'effort']);
 const RESUME_TEMPLATE_VARIABLES = Object.freeze([...TEMPLATE_VARIABLES, 'session']);
 
@@ -175,7 +175,10 @@ function validateRole(name, raw, file) {
     throw roleError(where, 'must declare runner "manual" or "command"');
   }
   if (!RUNNERS.includes(raw.runner)) {
-    throw roleError(where, `declares unknown runner '${raw.runner}'; expected manual or command`);
+    throw roleError(where, `declares unknown runner '${raw.runner}'; expected manual, command or opencode`);
+  }
+  if (raw.runner === 'opencode' && (raw.command !== undefined || raw.resumeCommand !== undefined)) {
+    throw roleError(where, 'uses the built-in opencode runner; remove command and resumeCommand (the adapter is part of speclevel)');
   }
   for (const field of ['model', 'agent', 'effort']) {
     if (raw[field] !== undefined && (typeof raw[field] !== 'string' || raw[field].trim() === '')) {
@@ -401,11 +404,11 @@ export function flowConfigErrors(config) {
       problems.push(`roles.${name} is required for flow`);
       continue;
     }
-    if (role.runner !== 'command') {
-      problems.push(`roles.${name} must have runner "command" for flow`);
+    if (role.runner !== 'command' && role.runner !== 'opencode') {
+      problems.push(`roles.${name} must have runner "command" or "opencode" for flow`);
     }
-    if (!Array.isArray(role.command) || role.command.length === 0
-      || role.command.some((item) => typeof item !== 'string' || item === '')) {
+    if (role.runner === 'command' && (!Array.isArray(role.command) || role.command.length === 0
+      || role.command.some((item) => typeof item !== 'string' || item === ''))) {
       problems.push(`roles.${name} must declare a non-empty command argv for flow`);
     }
   }

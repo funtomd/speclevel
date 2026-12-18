@@ -134,7 +134,7 @@ function revisionValue(fields) {
  */
 export function transition(intentText, options = {}) {
   const settings = options !== null && typeof options === 'object' ? options : {};
-  const { target, branch, commit, amendments, tasks, mechanical, agreedBy } = settings;
+  const { target, branch, commit, amendments, tasks, mechanical, agreedBy, specDigest } = settings;
   const today = typeof settings.today === 'string' && settings.today !== '' ? settings.today : isoToday();
   const source = typeof intentText === 'string' ? intentText : '';
 
@@ -182,6 +182,9 @@ export function transition(intentText, options = {}) {
   if (target === 'approved' && agreedBy !== undefined) {
     patch.agreed_by = agreedBy;
     patch.agreed_at = today;
+  }
+  if (target === 'approved' && typeof specDigest === 'string' && specDigest.trim() !== '') {
+    patch.spec_digest = specDigest.trim();
   }
 
   if (target === 'in-progress') {

@@ -26,6 +26,7 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { parseTasks } from '../markers.js';
 
 import { briefWords } from './brief.js';
+import { checkApprovalDigest } from './approval.js';
 import { primaryArtifact, readSpecFiles } from './discover.js';
 import { checkIntent } from './intent.js';
 import { checkRecord } from './record.js';
@@ -149,6 +150,7 @@ const PROOF_CODES = new Set([
   'INTENT_CHECK_FILE_MISSING',
   'INTENT_CHECK_TEST_MISSING',
   'INTENT_CHECK_UNNAMED',
+  'INTENT_CHECK_CMD_FILE_MISSING',
 ]);
 
 function proofFindings(files, tree, status) {
@@ -168,6 +170,7 @@ function proofFindings(files, tree, status) {
     tree,
     tasks,
     phase: 'gate',
+    requireProofs: true,
   }).filter((finding) => PROOF_CODES.has(finding.code));
 }
 
@@ -271,6 +274,13 @@ export function checkGate({ tree, base = 'HEAD', specsDir = 'specs', changed } =
     // (contracts/record.md, "## Findings").
     findings.push(...checkRecord({ dir, files, tree }));
     findings.push(...proofFindings(files, tree, status));
+    findings.push(...checkApprovalDigest({
+      dir,
+      files,
+      tree,
+      unit: dir.split('/').pop() || dir,
+      warnUnbound: false,
+    }));
     entries.push({ dir, status, blockers, findings });
   }
 

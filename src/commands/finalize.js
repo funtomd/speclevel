@@ -1,17 +1,18 @@
-// `finalize <spec> --agreed-by <id> --reviewer <name> --notes <text>`: the one-call clean round of an
-// autonomous authoring pass. It replaces the hand-written `review.md` round, the stage walk
-// (`stage <name> --agent`, `stage requirements --human`) and `review --scope` with one honest
-// recording:
+// `finalize <spec> --agreed-by <id> --reviewer <name> --notes <text>`: the one-call mechanical
+// clean round of an autonomous authoring pass. It records the mechanical approval honestly:
 //
 // - it refuses unless the tree is green (`check --all` reports no critical finding), so an approval
 //   is never written over a red specification;
-// - it appends one real text round to `review.md` (heading, date, reviewer, verdict and the check
-//   line) and one human round per human-required stage, numbered after the existing ledger;
-// - it writes the stage fields honestly for the lane (`agent` for an agent stage, `human` for a
-//   human-required stage);
+// - it appends one text round to `review.md` (heading, date, reviewer, verdict, the check line and
+//   `- mechanical: true`), numbered after the existing ledger;
+// - it writes every stage field as `agent`. It appends no human round and never sets a stage to
+//   `human`: the human approves the human-required stage explicitly with
+//   `stage <spec> <stage> --human --note "<why>"` before `start` succeeds;
 // - it records the round through the same `recordRound` the `record` and `review --scope` verbs use,
 //   so the frontmatter carries `verdict`, `reviewed`, `blockers`, `reviewer`, `scope`, `status:
 //   approved`, `agreed_by` and `agreed_at`;
+// - `exec start` refuses an approval whose latest APPROVED text round is mechanical until an
+//   independent review records a later non-mechanical APPROVED round;
 // - a status at or past `approved` is refused: after approval nothing is re-authored, re-checked or
 //   re-approved.
 //
@@ -113,23 +114,12 @@ function appendRound(existing, block) {
   return `${text.endsWith('\n') ? text : `${text}\n`}\n${block}`;
 }
 
-function humanRoundText(number, date, stageName, note) {
-  return [
-    `## Round ${number} \u2014 ${date} \u2014 human`,
-    '',
-    `- kind: human:${stageName}`,
-    `- note: ${note}`,
-    '',
-    '**Verdict: APPROVED** \u00b7 0 blockers',
-    '',
-  ].join('\n');
-}
-
 function textRoundText(number, date, reviewer, mode, specDir, notes, warn) {
   return [
     `## Round ${number} \u2014 ${date} \u2014 ${reviewer}`,
     '',
     '- kind: text',
+    '- mechanical: true',
     `- reviewer: ${reviewer}`,
     `- check: speclevel check ${specDir} --all \u00b7 0 critical \u00b7 ${warn} warn`,
     '',
@@ -231,6 +221,8 @@ export async function run(name, argv, globals = {}) {
     // A closing-critical proof warning must not be accepted as a finalizable warning: finalize
     // refuses unresolved proof references that `close` would later reject.
     blockProofs: true,
+    // Approval-time: an open task's output is not a proof yet, so proof files must exist now.
+    requireProofs: true,
     // `all: true` validates a draft too: without it the check skips a non-`--all` draft and would
     // record an approval over a red tree.
     data: {
@@ -248,21 +240,16 @@ export async function run(name, argv, globals = {}) {
   const existingReview = typeof spec.files.review === 'string' ? spec.files.review : '';
   let number = nextRoundNumber(existingReview);
 
-  // One real text round for the clean pass, then the human round per human-required stage, numbered
-  // after it exactly as the stage walk appends them. The verdict line carries the lane as its mode.
-  let review = appendRound(existingReview, textRoundText(number, date, reviewer, lane, spec.dir, notes, warn));
+  // One mechanical text round for the clean pass. Every stage field is `agent`: a human-required
+  // stage stays pending until the human records it with `stage <spec> <stage> --human --note`.
+  const review = appendRound(existingReview, textRoundText(number, date, reviewer, lane, spec.dir, notes, warn));
   const stagePatch = {};
-  const humanStages = [];
+  const pendingHuman = [];
   for (const stageName of stages) {
-    const state = requiredLevel(stageName, walkMode) === 'human' ? 'human' : 'agent';
-    stagePatch[`stage-${stageName}`] = state;
-    if (state === 'human') {
-      humanStages.push(stageName);
+    stagePatch[`stage-${stageName}`] = 'agent';
+    if (requiredLevel(stageName, walkMode) === 'human') {
+      pendingHuman.push(stageName);
     }
-  }
-  for (const stageName of humanStages) {
-    number += 1;
-    review = appendRound(review, humanRoundText(number, date, stageName, notes));
   }
 
   const stageText = setFields(text, { ...stagePatch, updated: date });
@@ -286,6 +273,7 @@ export async function run(name, argv, globals = {}) {
     scope,
     agreedBy,
     verb: 'finalize',
+    allowMechanical: true,
   });
 
   const round = Number.parseInt(/round (\d+)/.exec(line)?.[1] ?? String(number), 10);
@@ -299,14 +287,21 @@ export async function run(name, argv, globals = {}) {
       verdict: 'APPROVED',
       status: 'approved',
       warnings: warn,
+      mechanical: true,
       stages: stages.map((stageName) => ({ name: stageName, state: stagePatch[`stage-${stageName}`] })),
+      pendingHumanStages: pendingHuman,
       files: [`${spec.dir}/${REVIEW_FILE}`, `${spec.dir}/${primary.file}`],
     })}\n`);
     return EXIT_OK;
   }
+  const pendingLine = pendingHuman.length === 0
+    ? ''
+    : ` \u00b7 human stage pending: ${pendingHuman.join(', ')}`
+      + ` (speclevel stage ${slug} ${pendingHuman[0]} --human --note "<why>")`;
   out(
     `finalize ${slug} \u00b7 round ${round} \u00b7 verdict APPROVED \u00b7 reviewer ${reviewer}`
       + ` \u00b7 0 critical \u00b7 ${warn} warn \u00b7 status approved \u00b7 stages ${stages.length}`
+      + `${pendingLine}`
       + ` \u00b7 ${spec.dir}/${REVIEW_FILE}, ${spec.dir}/${primary.file}\n`,
   );
   return EXIT_OK;

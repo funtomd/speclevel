@@ -263,10 +263,61 @@ export function checkIntent(options = {}) {
   const grill = input.grill ?? null;
   // The phase a spec check runs in: `check` (authoring), `close` or `gate`.
   const phase = input.phase === 'close' || input.phase === 'gate' ? input.phase : 'check';
+  // Approval-time checks (finalize, close, gate, record) judge every proof as it stands: an open
+  // task's declared output is not yet a proof, so the deferral does not apply.
+  const requireProofs = input.requireProofs === true || phase === 'close' || phase === 'gate';
+  const deferTasks = requireProofs ? [] : tasks;
   const canRead = tree !== null && tree !== undefined
     && typeof tree.exists === 'function' && typeof tree.read === 'function';
   const findings = [];
   const seen = new Set();
+
+  const SCRIPT_EXTENSION = /\.(?:mjs|cjs|js|jsx|ts|tsx|gd|gdscript|py|ps1|sh|bat|cmd|json)$/i;
+  const checkCommandFiles = (command, line) => {
+    if (!canRead) {
+      return;
+    }
+    const tokens = String(command).split(/\s+/);
+    for (const raw of tokens) {
+      const token = raw.replace(/^['"`]+|['"`]+$/g, '').replace(/[,;]+$/, '');
+      if (token === '' || token.startsWith('-') || token.startsWith('@')) {
+        continue;
+      }
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(token) || /^res:\/\//i.test(token)) {
+        continue;
+      }
+      if (/^[A-Za-z]:[\\/]/.test(token) || token.startsWith('/') || token.includes('*') || token.includes('?')) {
+        continue;
+      }
+      const path = token.replace(/\\/g, '/').replace(/^\.\//, '');
+      const extension = SCRIPT_EXTENSION.test(path);
+      if (!extension && tokens.some((entry) => /^(?:npm|npx|pnpm|yarn)$/i.test(entry.trim()))) {
+        // An npm/npx package argument (no script extension, no explicit path) is not a repo file.
+        if (!token.startsWith('.')) {
+          continue;
+        }
+      }
+      if (!path.includes('/') && !extension) {
+        continue;
+      }
+      const exists = tree.exists(path)
+        && !(typeof tree.isDir === 'function' && tree.isDir(path));
+      if (exists) {
+        continue;
+      }
+      const key = `INTENT_CHECK_CMD_FILE_MISSING\u0000${line}\u0000${path}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      findings.push(makeFinding(
+        'INTENT_CHECK_CMD_FILE_MISSING',
+        file,
+        line,
+        `acceptance criterion names a cmd: check whose script file does not exist: ${path} (the script must exist before approval)`,
+      ));
+    }
+  };
 
   const push = (code, line, message) => {
     const key = `${code}\u0000${line}`;
@@ -350,7 +401,7 @@ export function checkIntent(options = {}) {
       // A bare criterion id points at another criterion's proof, followed recursively with cycle
       // protection: a chain that never reaches a concrete test proof or an observable is unresolved.
       if (target.criterion !== undefined || target.criteria !== undefined) {
-        const resolved = resolveCriterionTarget(target, { criteriaById, tree, tasks });
+        const resolved = resolveCriterionTarget(target, { criteriaById, tree, tasks: deferTasks });
         if (!resolved.ok) {
           const ref = target.criteria !== undefined
             ? `criteria ${target.criteria.join(', ')}, which do not`
@@ -371,6 +422,8 @@ export function checkIntent(options = {}) {
             criterion.line,
             'acceptance criterion names a "cmd:" check with no command; write (check: cmd: command)',
           );
+        } else if (requireProofs) {
+          checkCommandFiles(target.command, criterion.line);
         }
         continue;
       }
@@ -387,7 +440,7 @@ export function checkIntent(options = {}) {
       }
       // An open task that declares this path will write the test named here, so both checks wait for
       // it; a path no open task declares is judged at once, file or fragment.
-      if (deferredByOpenTask(target.file, tasks)) {
+      if (deferredByOpenTask(target.file, deferTasks)) {
         continue;
       }
       const isFile = tree.exists(target.file)
@@ -396,7 +449,8 @@ export function checkIntent(options = {}) {
         pushChecked(
           'INTENT_CHECK_FILE_MISSING',
           criterion.line,
-          `acceptance criterion names a check file that does not exist: ${target.file}`,
+          `acceptance criterion names a check file that does not exist: ${target.file}`
+            + `${requireProofs ? ' (the proof file must exist before approval)' : ''}`,
         );
         continue;
       }
@@ -474,11 +528,11 @@ export function checkIntent(options = {}) {
     file,
     contracts: contractFacts,
     tree,
-    tasks,
+    tasks: deferTasks,
     phase,
     criteriaById,
   }));
-  findings.push(...checkEdgeMatrix({ blocks, file, tree, tasks, phase, criteriaById }));
+  findings.push(...checkEdgeMatrix({ blocks, file, tree, tasks: deferTasks, phase, criteriaById }));
   findings.push(...checkSourceClauses({ text, file, criterionIds, grill }));
   findings.push(...checkCriterionCodes({
     criteria,

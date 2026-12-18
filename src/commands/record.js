@@ -24,6 +24,7 @@
 import path from 'node:path';
 
 import { discoverSpecs, primaryArtifact } from '../checker/discover.js';
+import { checkIntent } from '../checker/intent.js';
 import { stateOrdinal } from '../checker/lifecycle.js';
 import { missingScopePaths, normalizeScopeEntry } from '../checker/record.js';
 import { parseRounds, REVIEW_VERDICTS } from '../checker/review.js';
@@ -31,6 +32,7 @@ import { readConfig, resolveSpecsDir } from '../config.js';
 import { CliError, EXIT_ERROR, EXIT_OK } from '../exit.js';
 import { parseFrontmatter, setFields } from '../frontmatter.js';
 import { writeAtomic } from '../fs-utils.js';
+import { specDigest } from '../spec-digest.js';
 import { createTree } from '../tree.js';
 
 const LEDGER = 'review.md';
@@ -284,7 +286,14 @@ export function lastRound(text) {
   // The reviewer is the agent the round's own heading names. A heading without one is a round the
   // review checker reports `REVIEW_ROUND_INCOMPLETE` for, so the field is copied when it is there and
   // left out when it is not.
-  return { number: round.number, date: round.date, verdict: round.verdict, blockers, reviewer: round.agent };
+  return {
+    number: round.number,
+    date: round.date,
+    verdict: round.verdict,
+    blockers,
+    reviewer: round.agent,
+    mechanical: round.mechanical === true,
+  };
 }
 
 // The status the primary artifact carries, or null when its block cannot be read. The approval move
@@ -326,12 +335,47 @@ function approvalFields({ specName, status, agreedBy, round, verb = 'record' }) 
   return { status: 'approved', agreed_by: identity, agreed_at: round.date };
 }
 
+const APPROVAL_PROOF_CODES = new Set([
+  'PROOF_REF_UNRESOLVED',
+  'INTENT_CHECK_FILE_MISSING',
+  'INTENT_CHECK_TEST_MISSING',
+  'INTENT_CHECK_CMD_FILE_MISSING',
+]);
+
+// Every proof a criterion names must resolve at approval time: no open-task deferral and no
+// command whose local script does not exist. Returns the proof findings of the intent checker.
+function approvalProofFindings({ files, tree, contracts = null }) {
+  if (tree === null || tree === undefined || typeof tree.exists !== 'function' || typeof tree.read !== 'function') {
+    return [];
+  }
+  if (typeof files.intent !== 'string') {
+    return [];
+  }
+  return checkIntent({
+    text: files.intent,
+    file: 'intent.md',
+    tree,
+    contracts: contracts ?? [],
+    requireProofs: true,
+  }).filter((finding) => APPROVAL_PROOF_CODES.has(finding.code));
+}
+
 // The recording core `record` and the approving `review` share: copy the last round's fields, judge
 // the state, check the scope and write once, then return the line the caller prints. Every refusal
 // writes nothing and is the one `record` states; `verb` only names the caller in the message.
-export function recordRound({ projectRoot, tree, spec, specName, scope, agreedBy, verb = 'record' }) {
+// `allowMechanical` is the internal switch `finalize` passes for the mechanical round it writes; a
+// mechanical round can never be recorded as an approval by `record` or `review --scope`.
+export function recordRound({
+  projectRoot, tree, spec, specName, scope, agreedBy, verb = 'record', allowMechanical = false,
+}) {
   const primary = primaryArtifact(spec.files);
   const round = lastRound(typeof spec.files.review === 'string' ? spec.files.review : '');
+  if (round.mechanical === true && allowMechanical !== true) {
+    throw refusal(
+      'E_RECORD_MECHANICAL_ROUND',
+      `${verb} ${specName}: round ${round.number} is a mechanical round (- mechanical: true) and cannot be recorded as an approval; run an independent review`,
+    );
+  }
 
   // Normalise every entry to the specification-relative form the checker compares: a root-relative
   // path, a backslash path, a `:line` suffix or a `./` prefix all name the same file as the bare
@@ -347,16 +391,27 @@ export function recordRound({ projectRoot, tree, spec, specName, scope, agreedBy
   const approved = round.verdict === 'APPROVED' && round.blockers === 0;
   const status = currentStatus(primary.text);
   const hasReviewer = typeof round.reviewer === 'string' && round.reviewer !== '';
+  const digest = specDigest({ dir: spec.dir, tree, files: spec.files });
   const patch = {
     verdict: round.verdict,
     reviewed: round.date,
     ...(hasReviewer ? { reviewer: round.reviewer } : {}),
     blockers: round.blockers,
     scope: normalised.join(', '),
+    spec_digest: digest,
     updated: new Date().toISOString().slice(0, 10),
   };
   if (approved) {
     Object.assign(patch, approvalFields({ specName, status, agreedBy, round, verb }));
+    const failures = approvalProofFindings({ files: spec.files, tree });
+    if (failures.length > 0) {
+      const first = failures[0];
+      const where = first.line === null || first.line === undefined ? '' : `:${first.line}`;
+      throw refusal(
+        'E_RECORD_PROOFS',
+        `${verb} ${specName}: cannot approve a specification whose proofs do not exist yet: ${first.code}${where} ${first.message}`,
+      );
+    }
   }
 
   // The checker's comparison, made after the state refusals and before the one write: a caller wrong

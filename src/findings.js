@@ -308,6 +308,13 @@ const ERROR_TABLE = [
   ['VERB_ROW_UNDERSTATED', 'critical'],
   ['TASK_UNKNOWN_CRITERION', 'critical'],
   ['COVERAGE_UNCOVERED_CRITERION', 'critical'],
+  // The approval digest: an approval binds the normative specification content, so editing the text
+  // after approval makes the recorded `spec_digest` stale (critical where an approval is claimed),
+  // and an approved specification without one is a warning for legacy specifications.
+  ['APPROVAL_STALE', 'critical'],
+  ['APPROVAL_NOT_BOUND', 'warn'],
+  // A `(check: cmd: ...)` proof names a local script file that does not exist at approval time.
+  ['INTENT_CHECK_CMD_FILE_MISSING', 'critical'],
 ];
 
 export const CATALOGUE = Object.freeze(

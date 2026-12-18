@@ -90,6 +90,12 @@ path and its result, the date and its age, so the reader can tell that the check
 - the `reviewed` date is recent. A specification older than 14 days warns,
   `D_PREFLIGHT_STALE_SPEC`; the run continues. Fourteen days is the default threshold, not a
   number to pick per project.
+- the approval is bound to the content: when the primary artifact carries `spec_digest`, a digest
+  mismatch means the specification changed after approval and requires
+  `speclevel stage <spec> <stage> --reopen --note "<why>"` first (returning status to `grilled` and
+  clearing the approval fields); the latest ordinary `APPROVED` text round must be non-mechanical
+  (a mechanical `- mechanical: true` round cannot be recorded as approval). Proof files and `cmd:`
+  scripts must exist before approval.
 
 Preflight stops only on a missing file, with one exception: a bug task adds the diagnosis stop
 described next. Every other condition is a warning the run carries forward and repeats in its

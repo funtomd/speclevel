@@ -29,6 +29,24 @@ function configError(body, pattern) {
   });
 }
 
+test('the built-in opencode runner needs no command and refuses command paths', () => {
+  const config = validateOrchestrationConfig({
+    version: 1,
+    roles: { worker: { runner: 'opencode', model: 'opencode-go/deepseek-v4.1-flash' } },
+  });
+  assert.equal(config.roles.worker.runner, 'opencode');
+  assert.equal(config.roles.worker.model, 'opencode-go/deepseek-v4.1-flash');
+  assert.equal(config.roles.worker.command, undefined);
+  configError(() => validateOrchestrationConfig({
+    version: 1,
+    roles: { worker: { runner: 'opencode', command: ['node', 'C:/somewhere/opencode-exec.mjs'] } },
+  }), /built-in opencode runner; remove command and resumeCommand/);
+  configError(() => validateOrchestrationConfig({
+    version: 1,
+    roles: { worker: { runner: 'opencode', resumeCommand: ['node', 'x', '{session}'] } },
+  }), /built-in opencode runner; remove command and resumeCommand/);
+});
+
 test('absent file returns the safe manual default', () => {
   withDir((dir) => {
     assert.deepEqual(readOrchestrationConfig(dir), {

@@ -86,7 +86,12 @@ owning cells, then finalize even if they remain. Proof parity holds across check
 and the merge gate: `PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING` and
 `INTENT_CHECK_TEST_MISSING` are critical in the authoring check; `INTENT_CHECK_UNNAMED` warns
 there; all four block `finalize` and are critical at `close` and `check --gate` regardless of
-`evidence: optional`. `--strict` turns every ordinary warning into a failure; `--gate` already
+`evidence: optional`. A `(check: cmd: ...)` proof whose local script file does not exist is
+`INTENT_CHECK_CMD_FILE_MISSING` at critical; proof files and `cmd:` scripts must exist at approval
+(`finalize`, `close`, `check --gate`, `record`), while the plain authoring check still defers a
+proof file an open task declares in `Outputs:`. Approval also stores a content-bound `spec_digest`:
+a stale digest is the critical `APPROVAL_STALE` (with its reopen fix line) and an approved legacy
+specification without one is the non-blocking `APPROVAL_NOT_BOUND` warning. `--strict` turns every ordinary warning into a failure; `--gate` already
 fails on every finding of a touched specification.
 
 A whole-specification run (one target) takes that specification's `.run.json` lock and announces each
@@ -129,23 +134,27 @@ flowchart TD
   SC -->|"no"| F4["RECORD_SCOPE_NARROW: critical"]
   SC -->|"yes"| LN{"Declared light while the diff raises a trigger?"}
   LN -->|"yes"| F3["KIND_UNDERSTATED: critical"]
-  LN -->|"no"| PR{"Every proof reference resolves?"}
-  PR -->|"no"| F5["PROOF_REF_UNRESOLVED / INTENT_CHECK_FILE_MISSING / INTENT_CHECK_TEST_MISSING / INTENT_CHECK_UNNAMED: critical"]
+  LN -->|"no"| DR{"spec_digest matches the content?"}
+  DR -->|"no"| F6["APPROVAL_STALE: critical"]
+  DR -->|"yes"| PR{"Every proof reference resolves?"}
+  PR -->|"no"| F5["PROOF_REF_UNRESOLVED / INTENT_CHECK_FILE_MISSING / INTENT_CHECK_TEST_MISSING / INTENT_CHECK_CMD_FILE_MISSING / INTENT_CHECK_UNNAMED: critical"]
   PR -->|"yes"| PASS["The specification may merge"]
   F1 --> EXIT["Exit 1"]
   F2 --> EXIT
   F3 --> EXIT
   F4 --> EXIT
   F5 --> EXIT
+  F6 --> EXIT
 ```
 
 The gate does not validate the tree; it judges the specifications the diff touched. A path the diff
 reports but the working tree no longer holds is a deletion, and a deletion is one of the triggers a
 light declaration cannot survive. Unresolved proof references — `PROOF_REF_UNRESOLVED` and the direct criterion codes
-`INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING` and `INTENT_CHECK_UNNAMED` — are closing-critical:
-`PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING` and `INTENT_CHECK_TEST_MISSING` are critical in every
+`INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`, `INTENT_CHECK_CMD_FILE_MISSING` and `INTENT_CHECK_UNNAMED` — are closing-critical:
+`PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING` and
+`INTENT_CHECK_CMD_FILE_MISSING` are critical in every
 phase (authoring `check`, `finalize`, `close` and `check --gate`) regardless of `evidence`, while
-`INTENT_CHECK_UNNAMED` warns at authoring check and `finalize` blocks it as a blocking proof finding. The `evidence` mode only decides whether `_Tests:` and the `## Testing` and
+`INTENT_CHECK_UNNAMED` warns at authoring check and `finalize` blocks it as a blocking proof finding. Proof files and `cmd:` scripts must exist at approval: `finalize`, `close`, `check --gate` and `record` do not defer an open task's `Outputs:` proof. A specification carrying `spec_digest` whose normative content changed reports `APPROVAL_STALE` critically here and in `check`; an approved legacy specification with no digest reports only the `APPROVAL_NOT_BOUND` warning in `check` (the gate judges stale approvals, not the unbound warning). The `evidence` mode only decides whether `_Tests:` and the `## Testing` and
 `## Seams` sections of `architecture.md` are required; `--strict` still fails on any ordinary
 warning.
 Under `--gate` every finding already fails the run, so
@@ -186,7 +195,7 @@ live. Run state is kept out of every commit by the `.gitignore` block `init` own
 | `deviations.md` | `raise --kind deviation` |
 | `amendments/*.md` | `raise --kind amendment`, then `amend apply` |
 | `evidence/TASK.json` | `claim` (opens) and `done` (completes) |
-| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `review` (the `draft` → `grilled` move, and the round's fields with `--scope`), `record` (`record --scope --agreed-by` writes verdict/reviewed/blockers/scope and approved), `finalize` (the text round, `stage-<name>` lines, verdict, scope, status and approval fields in one call), `stage` (writes `stage-<name>` lines), `raise --kind scope-change`, and the review skill's five recorded fields |
+| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `review` (the `draft` → `grilled` move, and the round's fields with `--scope`), `record` (`record --scope --agreed-by` writes verdict/reviewed/blockers/scope, `spec_digest` and approved), `finalize` (the mechanical text round marked `- mechanical: true`, `agent` `stage-<name>` lines, verdict, scope, `spec_digest`, status and approval fields in one call), `stage` (writes `stage-<name>` lines; `--reopen` clears approval fields and returns an approved/in-progress specification to `grilled`), `raise --kind scope-change`, and the review skill's five recorded fields |
 | `blocks.txt` | `new` (the fill-ready scaffold); the author fills it once and `author --file` writes every artifact from it |
 | `.speclevel/exec/<spec>/status.json`, `.speclevel/runs/<runId>.jsonl` | `exec` and `flow` (run status and event/guard log) |
 | `.run.json`, `.run.jsonl` | a whole `check` run only |

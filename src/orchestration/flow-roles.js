@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { expandArgv, TEMPLATE_VARIABLES } from './config.js';
-import { roleArgv, roleValues, runCommand } from './runner.js';
+import { builtinOpencodeArgv, roleArgv, roleValues, runCommand } from './runner.js';
 import { resolveRef } from '../git.js';
 
 const ROLE_NAMES = ['author', 'reviewer', 'worker'];
@@ -137,6 +137,9 @@ export function expandResumeArgv(role, session) {
   if (!validSession(session)) {
     return { reason: 'resume requested without a prior session id' };
   }
+  if (role?.runner === 'opencode') {
+    return { argv: builtinOpencodeArgv(role, { session }) };
+  }
   if (role?.runner !== 'command') {
     return { reason: 'role is not a command runner' };
   }
@@ -225,7 +228,7 @@ export async function runRoleTurn(options) {
     argv = expanded.argv;
   } else {
     try {
-      if (role?.runner !== 'command') {
+      if (role?.runner !== 'command' && role?.runner !== 'opencode') {
         throw new Error('role is not a command runner');
       }
       argv = roleArgv(role, 'command');

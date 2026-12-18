@@ -28,7 +28,7 @@ flowchart TD
   CHK --> CRI{"Critical findings?"}
   CRI -->|"yes"| FIX["One fix turn in the block that owns the finding"]
   FIX --> CHK
-  CRI -->|"no: ordinary warnings and info are advisory"| FIN["finalize: records the APPROVED text round, stage fields and approval in one call over a green tree"]
+  CRI -->|"no: ordinary warnings and info are advisory"| FIN["finalize: records the mechanical APPROVED text round, agent stage fields and approval in one call over a green tree; human stage and independent review follow"]
   CRI -->|"only the three quality-critical warnings"| QFIX["ONE targeted fix pass on the owning cells; one more check; then finalize even if warnings remain"]
   QFIX --> FIN
   AUTH --> REV["Independent gate: review spec opens a draft to grilled; one read-only pass over the whole specification"]

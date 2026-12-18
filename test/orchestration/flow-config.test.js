@@ -109,6 +109,18 @@ test('flow block refusals are E_CONFIG', () => {
   );
 });
 
+test('flowConfigErrors accepts the built-in opencode runner for every flow role', () => {
+  const config = validateOrchestrationConfig({
+    version: 1,
+    roles: {
+      author: { runner: 'opencode' },
+      reviewer: { runner: 'opencode', readOnly: true },
+      worker: { runner: 'opencode' },
+    },
+  });
+  assert.deepEqual(flowConfigErrors(config), []);
+});
+
 test('flowConfigErrors reports flow role refusals that become E_CONFIG', () => {
   const missingAuthor = validateOrchestrationConfig(flowBody());
   delete missingAuthor.roles.author;

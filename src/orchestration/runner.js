@@ -9,6 +9,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { fileURLToPath } from 'node:url';
+
 import { expandArgv } from './config.js';
 import { changedBetween, countCommitsBetween, dirtyPaths, isAncestor, resolveRef } from '../git.js';
 
@@ -282,8 +284,29 @@ export function roleValues(role) {
   return { model: role?.model, agent: role?.agent, effort: role?.effort };
 }
 
+// The built-in OpenCode adapter ships inside the package; a project names the runner "opencode"
+// and never carries a path to the library's own adapter.
+const OPENCODE_ADAPTER = fileURLToPath(new URL('../../assets/adapters/opencode-exec.mjs', import.meta.url));
+
+export function builtinOpencodeArgv(role, { session } = {}) {
+  const argv = [process.execPath, OPENCODE_ADAPTER];
+  if (typeof role?.model === 'string' && role.model !== '') {
+    argv.push('--model', role.model);
+  }
+  if (typeof role?.agent === 'string' && role.agent !== '') {
+    argv.push('--agent', role.agent);
+  }
+  if (typeof session === 'string' && session !== '') {
+    argv.push('--session', session);
+  }
+  return argv;
+}
+
 // The argv a role's command resolves to, with whole-item template variables substituted.
 export function roleArgv(role, field = 'command') {
+  if (role?.runner === 'opencode' && (field === 'command' || field === 'resumeCommand')) {
+    return builtinOpencodeArgv(role, { session: field === 'resumeCommand' ? '{session}' : undefined });
+  }
   const raw = role?.[field];
   if (!Array.isArray(raw)) {
     return null;

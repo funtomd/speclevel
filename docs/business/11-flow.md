@@ -38,7 +38,8 @@ accepted by the same validator so `run` does not refuse a file `flow` owns:
 - `roles.author` — a role record with the existing closed fields (`runner`, `command`, `model`,
   `agent`, `effort`, `env`, `timeoutSec`, `attempts`, `preflight`, `readOnly`) plus `resumeCommand`.
   `flow` requires `roles.author`, `roles.reviewer` and `roles.worker`; each must have
-  `runner: "command"` and a non-empty `command` argv. The reviewer's `readOnly` must be true
+  `runner: "command"` with a non-empty `command` argv, or `runner: "opencode"` (the built-in
+  adapter, no path in config). The reviewer's `readOnly` must be true
   (default) and `readOnly: false` is `E_CONFIG`; the author's and worker's `readOnly` must be false
   and `true` is `E_CONFIG`.
 - `resumeCommand` — optional non-empty argv array of non-empty strings, valid only with

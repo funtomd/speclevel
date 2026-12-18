@@ -1,5 +1,6 @@
 {
   "codes": [
+    "APPROVAL_NOT_BOUND",
     "BOUNDARY_UNSTATED",
     "CONSTITUTION_UNANSWERED",
     "GRILL_CHANGE_UNLINKED",
@@ -10,6 +11,9 @@
     "TASK_STATUS"
   ],
   "lines": {
+    "APPROVAL_NOT_BOUND": [
+      null
+    ],
     "BOUNDARY_UNSTATED": [
       17
     ],

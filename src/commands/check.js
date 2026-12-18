@@ -483,9 +483,10 @@ const BLOCKING_PROOF_CODES = Object.freeze(new Set([
   'INTENT_CHECK_FILE_MISSING',
   'INTENT_CHECK_TEST_MISSING',
   'INTENT_CHECK_UNNAMED',
+  'INTENT_CHECK_CMD_FILE_MISSING',
 ]));
 
-export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, code, data, phase, blockProofs = false }) {
+export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, code, data, phase, blockProofs = false, requireProofs = false }) {
   const { report } = checkTree({
     rootDir,
     specsDir,
@@ -493,6 +494,7 @@ export function assertCheckIsGreen({ rootDir, specsDir, spec, slug, command, cod
       target: spec.relative,
       specPathOf: (dir) => path.resolve(rootDir, dir),
       ...(phase === undefined ? {} : { phase }),
+      ...(requireProofs ? { requireProofs: true } : {}),
       ...(data ?? projectDataFor(rootDir)),
     },
   });
