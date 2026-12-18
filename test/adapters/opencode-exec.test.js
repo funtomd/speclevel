@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -14,6 +14,7 @@ import {
   DEFAULT_WORKER_AGENT,
   buildOpencodeArgs,
   extractJsonResult,
+  isMainModule,
   parseOpencodeOutput,
   resolveSettings,
   runAdapter,
@@ -489,6 +490,21 @@ test('runAdapter fails cleanly on spawn error or missing JSON result', async () 
     assert.equal(noJson, 1);
     assert.equal(existsSync(resultFile), false);
     assert.match(err.join(''), /no JSON result object/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('isMainModule recognizes the adapter launched through a junctioned global install', () => {
+  const dir = scratch({ 'pkg/assets/adapters/opencode-exec.mjs': '// adapter\n' });
+  try {
+    const link = path.join(dir, 'global-node-modules');
+    symlinkSync(path.join(dir, 'pkg'), link, process.platform === 'win32' ? 'junction' : 'dir');
+    const viaLink = path.join(link, 'assets', 'adapters', 'opencode-exec.mjs');
+    const real = path.join(dir, 'pkg', 'assets', 'adapters', 'opencode-exec.mjs');
+    assert.equal(isMainModule(viaLink, real, process.platform), true);
+    assert.equal(isMainModule(real, real, process.platform), true);
+    assert.equal(isMainModule(path.join(dir, 'other.mjs'), real, process.platform), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
