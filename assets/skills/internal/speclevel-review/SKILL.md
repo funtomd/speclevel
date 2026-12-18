@@ -231,7 +231,13 @@ every file under `contracts/`, every path an amendment fragment supersedes and t
 tasks the round read — the checker computes it, so no path is retyped. An explicit path list still
 wins when given.
 The verb copies the verdict, the date and the blocker count out
-of the last round; it takes none of them from a flag and refuses a round it cannot copy. It checks
+of the last round; it takes none of them from a flag and refuses a round it cannot copy. Recording
+stores the content-bound `spec_digest` in the primary frontmatter; a mechanical round
+(`- mechanical: true`) is refused (`E_RECORD_MECHANICAL_ROUND`), and proof files and `cmd:` scripts
+must already exist at approval. Editing an approved specification requires
+`speclevel stage <name> <stage> --reopen --note "<why>"` first: the status returns to `grilled` and
+the approval fields (verdict, reviewed, reviewer, blockers, scope, agreed_by, agreed_at,
+spec_digest) are cleared before re-authoring and re-approving. It checks
 the scope before it writes: one that leaves out a required path is `E_RECORD_SCOPE_NARROW`, naming
 every missing path. A refused round is a round to fix, never a record to force.
 

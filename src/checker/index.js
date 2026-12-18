@@ -50,6 +50,7 @@ import { checkClarifyMarkers, checkGrill } from './grill.js';
 import { checkFacts, checkClosure } from './closure.js';
 import { criteriaMapFrom } from './proofs.js';
 import { checkReview } from './review.js';
+import { checkApprovalDigest } from './approval.js';
 import { checkStages } from './stages.js';
 import { checkRecord } from './record.js';
 import { checkForward } from './forward.js';
@@ -667,6 +668,7 @@ function runOne(name, context) {
         evidence: context.evidence,
         contracts: contractEntries,
         phase: context.phase,
+        requireProofs: context.requireProofs,
         // A criterion's test may be written by an open task, so the intent checker sees which paths
         // an open task promises in `Outputs:` and defers a file or a test it will fill in. The
         // deferral is tied to the lifecycle: a manual task can declare the path and never finish, so
@@ -1141,6 +1143,8 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
     strict: opts.strict === true,
     // The phase a proof is judged in: `check` (authoring, warning), `close` or `gate` (critical).
     phase: opts.phase === 'close' || opts.phase === 'gate' ? opts.phase : 'check',
+    // Approval-time checks (finalize, close, gate) do not defer proofs an open task would write.
+    requireProofs: opts.requireProofs === true || opts.phase === 'close' || opts.phase === 'gate',
   };
 
   let findings;
@@ -1194,6 +1198,14 @@ export function checkSpec({ dir, files, lifecycle, tree, requirementNumbers, opt
       status,
       slug: unit,
       stagesMode: typeof opts.stages === 'string' ? opts.stages : 'light',
+    }));
+    // The approval digest: judged on the full run over the specification's own content.
+    findings.push(...checkApprovalDigest({
+      dir: specDir,
+      files: discovered,
+      tree: port,
+      contracts: contractEntries,
+      unit,
     }));
   }
 
@@ -1379,6 +1391,7 @@ export function checkTree({ rootDir = '.', specsDir = 'specs', options = {} } = 
           stages: opts.stages,
           strict: opts.strict === true,
           phase: opts.phase,
+          requireProofs: opts.requireProofs === true,
           clarifyScope: opts.clarifyScope,
         },
       });

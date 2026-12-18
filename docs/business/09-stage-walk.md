@@ -55,12 +55,14 @@ flowchart TD
 
 The autonomous authoring path records the agent bookkeeping in one call: `speclevel finalize <slug>
 --agreed-by <id> --reviewer <name> --notes "<why>"` writes every stage field as `agent`, appends
-the mechanical `APPROVED` text round (`- mechanical: true`), and records the approval fields, all
-over a green tree. It writes no human round and leaves a human-required stage pending: the human
-still runs `speclevel stage <spec> <stage> --human --note "<why>"` before `start` succeeds (which
-refuses `E_STAGES_INCOMPLETE`), and `exec start` requires an independent non-mechanical `APPROVED`
-round. The stage walk below is the manual path and stays available for an independent gate and a
-human walk.
+the mechanical `APPROVED` text round (`- mechanical: true`), and records the approval fields
+(including the content-bound `spec_digest`), all over a green tree. It writes no human round and
+leaves a human-required stage pending: the human still runs `speclevel stage <spec> <stage>
+--human --note "<why>"` before `start` succeeds (which refuses `E_STAGES_INCOMPLETE`), and both
+`start` and `exec start` require an independent non-mechanical `APPROVED` round whenever
+`spec_digest` is present. Proof files and `cmd:` scripts must exist at approval (`finalize`,
+`close`, `gate`, `record`). The stage walk below is the manual path and stays available for an
+independent gate and a human walk.
 
 Only `requirements` asks the human by default, because a wrong acceptance criterion propagates into
 design, tasks, code and tests. A project that wants the human on every stage sets
@@ -76,7 +78,10 @@ have reached their level. On the light lane the single `requirements` stage is r
 directly with `speclevel stage <spec> requirements --human --note "<why>"`, with no `--agent` call
 first; the heavy lane still records the agent review before the human signs. A reopen returns the
 stage and every later stage to not started, records the reason as a round of kind `reopen:<name>`,
-and names what has to be re-authored.
+and names what has to be re-authored. On an `approved` or `in-progress` specification, `--reopen`
+also clears the approval: status returns to `grilled` and `verdict`, `reviewed`, `reviewer`,
+`blockers`, `scope`, `agreed_by`, `agreed_at` and `spec_digest` are removed, so the edited text can
+be re-approved; editing an approved specification always goes through `--reopen` first.
 
 ## 9.3 The gate at start
 
@@ -84,7 +89,9 @@ and names what has to be re-authored.
 approves or reopens a waiting stage, and the next command. `check` reports `STAGES_INCOMPLETE`
 (critical) when the specification is `approved` and a stage is below its required level, and `start`
 refuses with `E_STAGES_INCOMPLETE` naming the same first stage and the command that fixes it. With
-every stage at its level, `start` proceeds exactly as before. `check --stage <name>` narrows the
+every stage at its level, `start` also refuses `E_APPROVAL_STALE` when `spec_digest` no longer
+matches the specification content and `E_INDEPENDENT_REVIEW` when the latest ordinary `APPROVED`
+text round is mechanical or absent for a digest-bound approval; otherwise it proceeds. `check --stage <name>` narrows the
 check to the stage's own material through the existing `--only=` machinery (`brief` for the light
 lane's `requirements` stage).
 

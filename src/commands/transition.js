@@ -30,6 +30,8 @@ import { parseFrontmatter } from '../frontmatter.js';
 import { readText, writeAtomic } from '../fs-utils.js';
 import { configValue, resolveRef } from '../git.js';
 import { hasBlockers, transition } from '../lifecycle.js';
+import { independentReview } from '../orchestration/guards.js';
+import { specDigest } from '../spec-digest.js';
 import { firstIncomplete, stageCommand, stageMode, stateLabel } from '../stages.js';
 import { parseStateLine, parseTasks, rewriteLifecycle } from '../markers.js';
 import { RUN_FILE, isLocked } from '../runstate.js';
@@ -677,6 +679,37 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, confi
     );
   }
 
+  // A bound approval: a specification carrying `spec_digest` must still match the digested content;
+  // the independent-review requirement is checked once the stage walk is complete below.
+  const parsedPrimary = parseFrontmatter(typeof primary.text === 'string' ? primary.text : '');
+  const fields = parsedPrimary.ok ? parsedPrimary.fields : {};
+  const declaredDigest = typeof fields.spec_digest === 'string' ? fields.spec_digest.trim() : '';
+  if (declaredDigest !== '' && (status === 'approved' || status === 'in-progress')) {
+    const tree = createTree(path.resolve(rootDir));
+    const current = specDigest({ dir: spec.relative, tree });
+    if (current !== declaredDigest) {
+      throw refusal(
+        'E_APPROVAL_STALE',
+        `start ${wanted.specName}: the specification changed after approval (recorded spec_digest ${declaredDigest} != current ${current})`,
+        `speclevel stage ${wanted.specName} requirements --reopen --note "<why>"`,
+      );
+    }
+  }
+  const assertIndependentReview = () => {
+    if (declaredDigest === '') {
+      return;
+    }
+    const reviewText = readIfExists(path.join(spec.absolute, REVIEW_FILE));
+    const independent = independentReview(reviewText, { requireApproved: true });
+    if (!independent.ok) {
+      throw refusal(
+        'E_INDEPENDENT_REVIEW',
+        `start ${wanted.specName}: an independent non-mechanical APPROVED text round in ${REVIEW_FILE} is required before start`,
+        `speclevel review ${wanted.specName}`,
+      );
+    }
+  };
+
   // A repeated start: the same branch is the guard's no-op and still prints the batch; another
   // branch is the base `E_TRANSITION` before the write and with nothing on stdout.
   if (status === 'in-progress') {
@@ -685,6 +718,7 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, confi
       throw new CliError('E_TRANSITION',
         `"in-progress" is current and the recorded branch differs: "${wanted.branch}"`);
     }
+    assertIndependentReview();
   } else if (status === 'approved') {
     // The stage walk gates the start: every stage of the lane must reach its required level first.
     const lane = primary.light ? 'light' : 'heavy';
@@ -698,6 +732,7 @@ function startBatch({ rootDir, specsDir, spec, primary, wanted, json, out, confi
         stageCommand(wanted.specName, missing.name, missing.state, missing.required, mode, lane),
       );
     }
+    assertIndependentReview();
     // `start` opens the work, so a red specification hands out no task (contracts/cli.md, `R_CHECK`).
     assertCheckIsGreen({ rootDir, specsDir, spec, slug: wanted.specName, command: 'start', code: 'R_CHECK' });
   }
@@ -806,6 +841,7 @@ export async function run(name, argv, globals = {}) {
     }
   }
   let agreedBy;
+  let specDigestValue;
   if (wanted.target === 'approved') {
     agreedBy = attestorOf(wanted.agreedBy, rootDir);
     if (agreedBy === '') {
@@ -816,6 +852,8 @@ export async function run(name, argv, globals = {}) {
       );
     }
     assertApprovalLocks({ spec, primary, slug: wanted.specName });
+    // The manual approval path binds the approval to the exact content it approves.
+    specDigestValue = specDigest({ dir: spec.relative, tree: createTree(path.resolve(rootDir)) });
   }
 
   if (wanted.target === 'grilled') {
@@ -889,6 +927,7 @@ export async function run(name, argv, globals = {}) {
     tasks,
     mechanical,
     agreedBy,
+    specDigest: specDigestValue,
   };
   // A light brief's `ship` writes the lifecycle state pair in one text: `status: shipped` and
   // `State: done`, the pair the brief checker reads as consistent (`src/markers.js`).

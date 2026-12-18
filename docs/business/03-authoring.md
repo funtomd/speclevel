@@ -229,12 +229,17 @@ not resolve is `PROOF_REF_UNRESOLVED`. Edge-matrix and boundary cells accept the
 comma-separated criterion ids included, and every chain must end in a concrete check, a command or
 an observable. A concrete check must name an existing file whose text contains the fragment — an
 escaped quote in the test title (`item\'s`) matches the unescaped fragment (`item's`) — except a
-path an open task declares in `Outputs:` (that deferral ends when the task is done); `cmd:` and
-`observable:` are terminal. An unknown criterion id, a cycle, a missing file or a missing fragment is
-`PROOF_REF_UNRESOLVED`, and a missing file, missing fragment or unnamed check is
-`INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING` or `INTENT_CHECK_UNNAMED`; `PROOF_REF_UNRESOLVED`, `INTENT_CHECK_FILE_MISSING` and `INTENT_CHECK_TEST_MISSING` are critical in
-every phase — authoring `check`, `finalize`, `close` and `check --gate` — regardless of `evidence`;
-`INTENT_CHECK_UNNAMED` is an authoring warning that `finalize` blocks as a blocking proof finding
+path an open task declares in `Outputs:` (that deferral ends when the task is done; approval-time
+checks — `finalize`, `close`, `check --gate` and `record` — never defer: the proof file must exist
+before approval); a `(check: cmd: ...)` whose local script file does not exist is
+`INTENT_CHECK_CMD_FILE_MISSING` critical at approval, while a command naming no local file (for
+example `npm test`) passes; `observable:` is terminal. An unknown criterion id, a cycle, a missing
+file or a missing fragment is `PROOF_REF_UNRESOLVED`, and a missing file, missing fragment, missing
+cmd script or unnamed check is `INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING`,
+`INTENT_CHECK_CMD_FILE_MISSING` or `INTENT_CHECK_UNNAMED`; `PROOF_REF_UNRESOLVED`,
+`INTENT_CHECK_FILE_MISSING`, `INTENT_CHECK_TEST_MISSING` and `INTENT_CHECK_CMD_FILE_MISSING` are
+critical in every phase — authoring `check`, `finalize`, `close` and `check --gate` — regardless of
+`evidence`; `INTENT_CHECK_UNNAMED` is an authoring warning that `finalize` blocks as a blocking proof finding
 and `close` and `check --gate` treat as critical, so a check or finalize can never accept a
 specification that close rejects. Under
 `optional` the `## Testing` and `## Seams` sections of `architecture.md` and the `_Tests:` task
@@ -337,9 +342,15 @@ never rewrites an earlier round. The verdict alone does not approve: the normal 
 `review spec --scope --agreed-by <id>` (or `record spec --scope --agreed-by <id>`), which copies
 the round's verdict, blockers, reviewer and date into the frontmatter and moves `grilled ->
 approved` on `APPROVED` with zero blockers under the attestor (`--agreed-by`, or the git identity
-the command falls back to). `status spec approved` is the manual path for a round written by hand;
-it needs a round, an `APPROVED` verdict, zero blockers and an attestor, and `start` refuses a
-specification that is neither `approved` nor already `in-progress`.
+the command falls back to). Recording stores the content-bound `spec_digest` in the primary
+frontmatter; a round marked `- mechanical: true` cannot be recorded as approval by `record` or
+`review --scope` (`E_RECORD_MECHANICAL_ROUND`). `status spec approved` is the manual path for a round
+written by hand; it needs a round, an `APPROVED` verdict, zero blockers and an attestor, and stamps
+the current `spec_digest` too. `start` refuses a specification that is neither `approved` nor
+already `in-progress`; editing a specification after approval requires `speclevel stage <spec>
+<stage> --reopen --note "<why>"` first, which resets status to `grilled` on an `approved` or
+`in-progress` specification and clears `verdict`, `reviewed`, `reviewer`, `blockers`, `scope`,
+`agreed_by`, `agreed_at` and `spec_digest` before re-authoring and re-approving.
 
 ## 3.4a Finalize: one honest mechanical clean round
 
@@ -354,17 +365,25 @@ speclevel finalize demo --agreed-by speclevel-review --reviewer speclevel-review
 blocking too), and then records the round the same way `record` and `review --scope` do: one
 `## Round N — <date> — <reviewer>` block in `review.md` with `kind: text`, `- mechanical: true`,
 the reviewer and the check line, every `stage-<name>` field as `agent`, and the frontmatter fields
-`verdict`, `reviewed`, `blockers`, `reviewer`, `scope`, `status: approved`, `agreed_by` and
-`agreed_at`. It appends no human round and never sets a stage to `human`: a human-required stage
+`verdict`, `reviewed`, `blockers`, `reviewer`, `scope`, `spec_digest`, `status: approved`,
+`agreed_by` and `agreed_at`; the `spec_digest` is the SHA-256 over the normative content
+(`intent.md` or `brief.md`, `architecture.md`, `tasks.md`, `grill.md`, `contracts/*.md`, with
+volatile lifecycle fields and task markers excluded, `review.md` never included), and proof files
+and `cmd:` scripts must exist before approval. It appends no human round and never sets a stage to
+`human`: a human-required stage
 (`requirements` by default, every stage under `stages: walk`) stays pending, `start` refuses
 `E_STAGES_INCOMPLETE`, and the human records the stage with
 `speclevel stage <demo> <stage> --human --note "<why>"`. The mechanical text round records the
 check line with its warn count (`0 critical · N warn`), and `finalize` prints it in stdout and
 JSON: a warning-only pass finalizes in the same call, with no another author or check turn. A
 status at or past `approved` is refused: after approval nothing is re-authored, re-checked or
-re-finalized. `exec start` refuses a mechanical-only approval (`independent-review-required`)
-until an independent non-mechanical `APPROVED` round is recorded (`speclevel review`); `review` and
-`stage` stay available for that independent gate and a manual walk.
+re-finalized; editing the approved text requires `speclevel stage <spec> <stage> --reopen --note
+"<why>"` first (status returns to `grilled` and the approval fields, including `spec_digest`, are
+cleared). `start` and `exec start` enforce the bound approval: a changed specification is
+`E_APPROVAL_STALE` / `approval-stale`, and a mechanical-only or missing ordinary approval is
+`E_INDEPENDENT_REVIEW` / `independent-review-required` whenever `spec_digest` is present, until an
+independent non-mechanical `APPROVED` round is recorded (`speclevel review`); `review` and `stage`
+stay available for that independent gate and a manual walk.
 
 ## 3.5 What the author never does
 

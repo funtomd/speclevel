@@ -668,8 +668,17 @@ for (const lane of [
       const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
       assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
       assert.equal(reportOf(checked).summary.critical, 0);
+      // The finalized approval is mechanical only: start refuses until an independent non-mechanical
+      // APPROVED text round is recorded after it.
+      const beforeIndependent = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
+      assert.equal(beforeIndependent.status, 1, beforeIndependent.stdout + beforeIndependent.stderr);
+      assert.match(beforeIndependent.stderr, /E_INDEPENDENT_REVIEW/);
+      writeFileSync(
+        path.join(dir, 'specs', 'demo', 'review.md'),
+        `${read(dir, 'specs/demo/review.md').trimEnd()}\n\n## Round 3 \u2014 ${date} \u2014 speclevel-review\n\n- kind: text\n- reviewer: speclevel-review\n\n**Verdict: APPROVED** \u00b7 0 blockers\n`,
+      );
       const started = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
-      assert.equal(started.status, 0, started.stderr);
+      assert.equal(started.status, 0, started.stdout + started.stderr);
       assert.match(started.stdout, /^demo: approved -> in-progress$/m);
     } finally {
       rmSync(dir, { recursive: true, force: true });

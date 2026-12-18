@@ -53,10 +53,18 @@ speclevel exec context <spec> [--task <n>] [--stage <name>] [--file <rel>] [--se
 States (`src/execution/events.js`): `running`, `awaiting-next-wave`, `review-pending`, `done`,
 `changes-requested`, `blocked`, `failed`, `cancelled`, `timeout`.
 
-Error codes: `run-active`, `run-id-mismatch`, `independent-review-required`, `claimed-task`,
+Error codes: `run-active`, `run-id-mismatch`, `approval-stale`, `independent-review-required`, `claimed-task`,
 `resume-requires-reopen`, `invalid-json`, `validation-failed`, `max-attempts`, `guard-failed`,
 `lock-held`, `spec-not-found`, `scope-invalid`, `run-not-found`, `review-readonly-violated`,
 `final-review-missing`, `timeout`.
+
+Preflight runs three guards before any worker starts: `residue-clean` (no unexpected working-tree
+changes), `approval-fresh` (the primary artifact's `spec_digest` matches the normatively digested
+specification content; a changed specification blocks with reason `approval-stale`) and
+`independent-review` (the latest ordinary `APPROVED` text round in `review.md` is not mechanical).
+When `spec_digest` is present the independent `APPROVED` round is mandatory; a legacy specification
+with no `spec_digest` keeps the old acceptance. (`speclevel exec start` refuses both, and the
+`start` verb refuses them as `E_APPROVAL_STALE` and `E_INDEPENDENT_REVIEW`.)
 
 ## Run artifacts
 

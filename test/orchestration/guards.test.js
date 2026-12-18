@@ -53,11 +53,11 @@ function flowRound({ number = 1, date = '2026-12-15', agent = 'spec-gate', kind 
 
 test('checkIds is frozen and holds the closed contract list', () => {
   assert.equal(Object.isFrozen(checkIds), true);
-  assert.equal(checkIds.length, 42);
+  assert.equal(checkIds.length, 43);
   assert.equal(new Set(checkIds).size, checkIds.length);
   assert.equal(checkIds[0], 'config-valid');
   assert.equal(checkIds.at(-1), 'receipt-missing');
-  for (const id of ['write-set-subset', 'forbidden-path-clean', 'review-round-appended', 'evidence-present']) {
+  for (const id of ['write-set-subset', 'forbidden-path-clean', 'review-round-appended', 'evidence-present', 'independent-review', 'approval-fresh']) {
     assert.ok(checkIds.includes(id), id);
   }
 });

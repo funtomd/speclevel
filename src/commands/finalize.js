@@ -221,6 +221,8 @@ export async function run(name, argv, globals = {}) {
     // A closing-critical proof warning must not be accepted as a finalizable warning: finalize
     // refuses unresolved proof references that `close` would later reject.
     blockProofs: true,
+    // Approval-time: an open task's output is not a proof yet, so proof files must exist now.
+    requireProofs: true,
     // `all: true` validates a draft too: without it the check skips a non-`--all` draft and would
     // record an approval over a red tree.
     data: {
@@ -271,6 +273,7 @@ export async function run(name, argv, globals = {}) {
     scope,
     agreedBy,
     verb: 'finalize',
+    allowMechanical: true,
   });
 
   const round = Number.parseInt(/round (\d+)/.exec(line)?.[1] ?? String(number), 10);

@@ -487,7 +487,24 @@ export async function run(name, argv, globals = {}) {
     );
   }
   const reset = stages.slice(index).map((name) => `stage-${name}`);
-  const written = removeFields(text, reset);
+  // Reopening an already-approved specification clears the approval as well: the edited text is no
+  // longer the text that was approved, so the status returns to `grilled` and every approval field
+  // (including the bound `spec_digest`) is removed; the caller re-approves after re-authoring.
+  const parsedPrimary = parseFrontmatter(text);
+  const currentStatus = parsedPrimary.ok && typeof parsedPrimary.fields.status === 'string'
+    ? parsedPrimary.fields.status.trim()
+    : null;
+  const clearsApproval = currentStatus === 'approved' || currentStatus === 'in-progress';
+  const remove = [...reset];
+  if (clearsApproval) {
+    remove.push(
+      'verdict', 'reviewed', 'reviewer', 'blockers', 'scope', 'agreed_by', 'agreed_at', 'spec_digest',
+    );
+  }
+  let written = removeFields(text, remove);
+  if (clearsApproval) {
+    written = setFields(written, { status: 'grilled' });
+  }
   writeAtomic(primaryPath, written);
   const date = today();
   const number = lastRoundNumber(reviewText) + 1;

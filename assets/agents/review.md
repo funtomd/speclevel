@@ -54,6 +54,11 @@ Every non-optional task needs `_Verify:`, and its command must exercise the beha
 `node --test` with zero tests and not only static data reads). `owner semantic review still pending`
 can never be an approval note.
 
+Recording an approval stores a content-bound `spec_digest`; a `- mechanical: true` round cannot be
+recorded as approval (`E_RECORD_MECHANICAL_ROUND`). Editing an approved specification requires
+`speclevel stage <spec> <stage> --reopen --note "<why>"` first: status returns to `grilled` and the
+approval fields (including `spec_digest`) are cleared before re-authoring and re-approving.
+
 ## 4. One verdict line
 
 End the answer with exactly one line and nothing after it, one of:
