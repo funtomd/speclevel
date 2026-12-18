@@ -11,7 +11,7 @@ The library has one task loop and four drivers; all end at the same `close`:
 | Driver | What drives the loop | Reference |
 | --- | --- | --- |
 | manual agent path | your agent follows the installed skills and calls `plan`, `claim --next`, `context`, `done`, `release` | [business/05-execution.md](business/05-execution.md) |
-| `speclevel run` | sequential adapter dispatch over `.speclevel/orchestration.json` roles (`manual` or `command`) | [business/10-orchestration.md](business/10-orchestration.md) |
+| `speclevel run` | sequential adapter dispatch over `.speclevel/orchestration.json` roles (`manual`, `command`, or the built-in `opencode` runner) | [business/10-orchestration.md](business/10-orchestration.md) |
 | `speclevel exec` | this document: bounded scope, fresh specialised implementer per task with the full approved specification guide and implementation slice, deterministic guards, focused reviewer for risky tasks, one fresh final review | this file |
 | `speclevel flow` | scripted author/reviewer/worker roles on guard receipts; ends at `close` and never calls `ship` | [business/11-flow.md](business/11-flow.md) |
 
@@ -131,11 +131,31 @@ Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-r
   `speclevel exec fix-tasks <spec>` to render fix-task proposals, or `resume --reopen <n>` /
   `amend` to reopen done tasks. There is no automatic fix loop.
 
-## Minimal OpenCode adapter
+## Built-in OpenCode runner
 
-`assets/adapters/opencode-exec.mjs` is a shipped, built-in role command for `speclevel exec` and
-`speclevel flow` that launches OpenCode without the ~50k-token baseline loaded from the user's
-global config/instructions. It reads the existing role contract (`SPECLEVEL_PROMPT_FILE`,
+`speclevel exec` and `speclevel flow` ship their OpenCode adapter inside the package
+(`assets/adapters/opencode-exec.mjs`) and resolve it themselves: a project config names the runner
+`"opencode"` and never carries a path to the library's adapter (the adapter is part of speclevel, not
+a project file). The minimal configuration for `exec` or `flow`:
+
+```json
+{
+  "version": 1,
+  "roles": {
+    "worker": { "runner": "opencode" },
+    "reviewer": { "runner": "opencode", "readOnly": true },
+    "author": { "runner": "opencode" }
+  }
+}
+```
+
+Optional role fields `model`, `agent` and `timeoutSec` tune the launch; defaults are
+`opencode-go/deepseek-v4.1-flash`, the restricted `speclevel-worker` agent for worker/author roles
+and the no-tool `speclevel-reviewer` agent for reviewer roles. `command` and `resumeCommand` are
+refused on the built-in runner (`E_CONFIG`), because the library owns that path.
+
+The adapter launches OpenCode without the ~50k-token baseline loaded from the user's global
+config/instructions. It reads the existing role contract (`SPECLEVEL_PROMPT_FILE`,
 `SPECLEVEL_RESULT`, `SPECLEVEL_ROLE`, `SPECLEVEL_SESSION`) and spawns
 `opencode run --standalone --format json --auto --model <model> --agent <agent> [--session <id>]`
 with the prompt passed over stdin. The final JSON object in the assistant's text is written to
@@ -148,44 +168,19 @@ The child environment removes every Orca-injected `OPENCODE*` variable and sets
 `shell`, denying `skill`, `webfetch`, `websearch` and `subagent`) and the no-tool
 `speclevel-reviewer` agent (mode `primary`, permissions denying every action). It also sets
 `OPENCODE_CONFIG_CONTENT='{}'`. `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` and the OpenCode
-data directory are untouched, so provider credentials and session storage keep working. The adapter
-takes optional arguments `node assets/adapters/opencode-exec.mjs [model] [agent]` plus flags
-`--model`, `--agent`, `--reviewer-agent`, `--session`, `--opencode` and `--config-dir`; environment
-fallbacks are `SPECLEVEL_<ROLE>_MODEL`, `SPECLEVEL_<ROLE>_AGENT`, `SPECLEVEL_ROLE_MODEL`,
+data directory are untouched, so provider credentials and session storage keep working.
+
+The `opencode` runner is the documented lean default for `speclevel exec` worker and reviewer roles
+and for every `speclevel flow` role, including `author`: it launches OpenCode with a sanitized
+environment, `--standalone` and the minimal config above (restricted `speclevel-worker` agent, no
+skills/web/subagents, and the no-tool `speclevel-reviewer`). `runner: "command"` with
+`assets/adapters/opencode-exec.mjs` as argv remains available only for a custom or replaced adapter;
+a project using the shipped one never needs that path. The adapter accepts `--model`, `--agent`,
+`--reviewer-agent`, `--session`, `--opencode` and `--config-dir`; its environment fallbacks are
+`SPECLEVEL_<ROLE>_MODEL`, `SPECLEVEL_<ROLE>_AGENT`, `SPECLEVEL_ROLE_MODEL`,
 `SPECLEVEL_ROLE_AGENT`, `SPECLEVEL_REVIEWER_AGENT` and `OPENCODE_BIN`. Reviewer roles
 (`reviewer`, `focused-reviewer`, `final-reviewer`) default to the no-tool `speclevel-reviewer`
 agent; every other role defaults to the restricted `speclevel-worker` agent.
-
-The built-in adapter is the documented lean default role command for `speclevel exec` worker and
-reviewer roles (and can be used for every `speclevel flow` role, including the `author` role where
-flow uses role commands), because it launches OpenCode with a sanitized environment, `--standalone`
-and the minimal config above (restricted `speclevel-worker` agent, no skills/web/subagents, and the
-no-tool `speclevel-reviewer`). Use it as the role command and resume command in
-`.speclevel/orchestration.json` (give the path to the installed package's asset, for example
-`node_modules/speclevel/assets/adapters/opencode-exec.mjs`, or the repository's
-`assets/adapters/opencode-exec.mjs` while developing speclevel itself):
-
-```json
-{
-  "roles": {
-    "worker": {
-      "runner": "command",
-      "command": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-worker"],
-      "resumeCommand": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-worker", "--session", "{session}"],
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "agent": "speclevel-worker"
-    },
-    "reviewer": {
-      "runner": "command",
-      "command": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-reviewer"],
-      "resumeCommand": ["node", "assets/adapters/opencode-exec.mjs", "opencode-go/deepseek-v4.1-flash", "speclevel-reviewer", "--session", "{session}"],
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "agent": "speclevel-reviewer",
-      "readOnly": true
-    }
-  }
-}
-```
 
 Measured with OpenCode 2.4.1 and `opencode-go/deepseek-v4.1-flash` on a trivial `Reply OK` prompt:
 the inherited Orca environment used 48,812 input tokens plus 1,152 cache-read tokens (49,964 total

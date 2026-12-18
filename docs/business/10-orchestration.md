@@ -48,8 +48,10 @@ the safe manual handoff:
 
 A role carries:
 
-- `runner`: `manual` or `command`.
-- `command`: non-empty argv array of strings, required for `command`. No shell is involved.
+- `runner`: `manual`, `command` or `opencode` (the built-in OpenCode runner; it uses the adapter
+  shipped inside speclevel and takes optional `model`/`agent` fields, never a path).
+- `command`: non-empty argv array of strings, required for `command` and refused for `opencode`. No
+  shell is involved.
 - `model`, `agent`, `effort`: optional strings. `{model}`, `{agent}`, `{effort}` may stand as a
   **whole argv item** only; an unknown variable or a variable embedded in a larger string is a
   validation error.
