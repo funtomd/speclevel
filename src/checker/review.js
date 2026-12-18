@@ -88,12 +88,13 @@ function readHeadingTail(tail) {
 /**
  * Split the review rounds out of a `review.md` text.
  *
- * Each round is `{ number, date, agent, verdict, line, mode }`: `number` is the
- * digits of the heading as a number, `date` is `YYYY-MM-DD` or null, `agent` is
- * the heading's agent sentence or null, `verdict` is the trimmed value of the
- * first `**Verdict: <V>**` line or null, `line` is the 1-based heading line, and
- * `mode` is `light`, `heavy` or null. The model, the counts and the duration on
- * that line stay prose and never enter the object.
+ * Each round is `{ number, date, agent, verdict, line, mode, kind, selfReview, mechanical }`:
+ * `number` is the digits of the heading as a number, `date` is `YYYY-MM-DD` or null, `agent` is
+ * the heading's agent sentence or null, `verdict` is the trimmed value of the first
+ * `**Verdict: <V>**` line or null, `line` is the 1-based heading line, `mode` is `light`, `heavy`
+ * or null, and the three fields read `null` when absent (`mechanical` is `true` only when the
+ * round carries `- mechanical: true`). The model, the counts and the duration on that line stay
+ * prose and never enter the object.
  */
 export function parseRounds(text) {
   const lines = asText(text).split('\n');
@@ -140,10 +141,12 @@ export function parseRounds(text) {
   });
 }
 
-// The two fields a round's body may carry beyond the verdict: its `kind` (`close` when the command
-// opened a closing round) and the author's `self-review` stamp with its reason. Absent reads null.
+// The fields a round's body may carry beyond the verdict: its `kind` (`text`, `close`, a stage walk
+// round), the author's `self-review` stamp with its reason, and the `mechanical` marker a round
+// written by `finalize` carries so an approval made only of mechanical checks can be told apart
+// from an independent review. Absent reads null.
 function readFields(body) {
-  const fields = { kind: null, selfReview: null };
+  const fields = { kind: null, selfReview: null, mechanical: null };
   for (const raw of body) {
     const match = FIELD_LINE.exec(raw);
     if (match === null) {
@@ -155,6 +158,8 @@ function readFields(body) {
       fields.kind = value === '' ? null : value;
     } else if (key === 'selfreview' && fields.selfReview === null) {
       fields.selfReview = value === '' ? null : value;
+    } else if (key === 'mechanical' && fields.mechanical === null) {
+      fields.mechanical = value.toLowerCase() === 'true';
     }
   }
   return fields;

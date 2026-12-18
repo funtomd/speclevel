@@ -171,7 +171,8 @@ with no attestor at all it refuses (`R_NO_ATTESTATION`). `start` refuses a speci
 neither `approved` nor already `in-progress` (`R_APPROVED`). A verdict alone never starts work.
 
 An autonomous authoring pass records the same fields in one call with `finalize <slug>
---agreed-by <id> --reviewer <name> --notes "<why>"`, which appends the `APPROVED` text round,
-writes the stage fields and approves over a green tree; the manual entry path still gates the
-approval on "I agree with the specification" and the start on "begin", and never invents the
-person's decision.
+--agreed-by <id> --reviewer <name> --notes "<why>"`, which appends the mechanical `APPROVED` text
+round, writes the `agent` stage fields and approves over a green tree; the human still approves a
+human-required stage with `stage <spec> <stage> --human --note` before `start`, and an independent
+review is required before `exec`. The manual entry path still gates the approval on "I agree with
+the specification" and the start on "begin", and never invents the person's decision.

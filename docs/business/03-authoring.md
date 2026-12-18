@@ -21,7 +21,7 @@ flowchart TD
   ALL --> CR{"Critical findings?"}
   CR -->|"yes"| F["One fix turn in the block that owns the finding"]
   F --> ALL
-  CR -->|"no: ordinary warnings and info are advisory"| GR["finalize: records the warn count, the APPROVED text round, stages and approval; proof parity refuses unresolved proofs"]
+  CR -->|"no: ordinary warnings and info are advisory"| GR["finalize: records the warn count, the mechanical APPROVED text round, agent stages and approval; proof parity refuses unresolved proofs; human stage and independent review follow"]
   CR -->|"only the three quality-critical warnings"| Q["ONE targeted fix pass on the owning cells; one more check; no second pass"]
   Q --> GR
 ```
@@ -341,7 +341,7 @@ the command falls back to). `status spec approved` is the manual path for a roun
 it needs a round, an `APPROVED` verdict, zero blockers and an attestor, and `start` refuses a
 specification that is neither `approved` nor already `in-progress`.
 
-## 3.4a Finalize: one honest clean round
+## 3.4a Finalize: one honest mechanical clean round
 
 An autonomous authoring pass ends with one call:
 
@@ -351,17 +351,20 @@ speclevel finalize demo --agreed-by speclevel-review --reviewer speclevel-review
 
 `finalize` refuses a status other than `draft` or `grilled`, refuses a red tree (the same full
 `check --all` `start` runs, with no critical finding allowed and the closing-critical proof codes
-blocking too), and then records the round the same
-way `record` and `review --scope` do: one real `## Round N — <date> — <reviewer>` block in
-`review.md` with `kind: text`, the reviewer and the check line, then one human round per
-human-required stage (`human:requirements` by default, every stage under `stages: walk`), the
-`stage-<name>` fields (`agent`, or `human` where the stage requires a human), and the frontmatter
-fields `verdict`, `reviewed`, `blockers`, `reviewer`, `scope`, `status: approved`, `agreed_by` and
-`agreed_at`. The text round records the check line with its warn count (`0 critical · N warn`), and
-`finalize` prints it in stdout and JSON: a warning-only pass finalizes in the same call, with no
-another author or check turn. A status at or past `approved` is refused: after approval nothing is
-re-authored, re-checked or re-finalized. `review` and `stage` stay available for an independent
-gate and a manual walk.
+blocking too), and then records the round the same way `record` and `review --scope` do: one
+`## Round N — <date> — <reviewer>` block in `review.md` with `kind: text`, `- mechanical: true`,
+the reviewer and the check line, every `stage-<name>` field as `agent`, and the frontmatter fields
+`verdict`, `reviewed`, `blockers`, `reviewer`, `scope`, `status: approved`, `agreed_by` and
+`agreed_at`. It appends no human round and never sets a stage to `human`: a human-required stage
+(`requirements` by default, every stage under `stages: walk`) stays pending, `start` refuses
+`E_STAGES_INCOMPLETE`, and the human records the stage with
+`speclevel stage <demo> <stage> --human --note "<why>"`. The mechanical text round records the
+check line with its warn count (`0 critical · N warn`), and `finalize` prints it in stdout and
+JSON: a warning-only pass finalizes in the same call, with no another author or check turn. A
+status at or past `approved` is refused: after approval nothing is re-authored, re-checked or
+re-finalized. `exec start` refuses a mechanical-only approval (`independent-review-required`)
+until an independent non-mechanical `APPROVED` round is recorded (`speclevel review`); `review` and
+`stage` stay available for that independent gate and a manual walk.
 
 ## 3.5 What the author never does
 
@@ -435,4 +438,5 @@ once, fix only the critical findings it names in the owning block (exit 0 with w
 already a pass: call `finalize` immediately; ordinary warnings never rewrite blocks or re-run
 author/check for warnings; the three quality-critical warnings allow exactly ONE targeted fix pass
 and one more check, then finalize even if warnings remain; only a critical reopens exactly one fix
-turn), then record the clean round and the stage bookkeeping with one `finalize` call and stop.
+turn), then record the mechanical round and the agent stage bookkeeping with one `finalize` call and
+stop; the human approves the required stage and the independent review precedes `exec`.

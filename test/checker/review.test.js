@@ -77,6 +77,7 @@ cases("a clean review.md with three ascending rounds produces no finding (+2)", 
       mode: null,
       kind: null,
       selfReview: null,
+      mechanical: null,
     },
     {
       number: 2,
@@ -87,6 +88,7 @@ cases("a clean review.md with three ascending rounds produces no finding (+2)", 
       mode: null,
       kind: null,
       selfReview: null,
+      mechanical: null,
     },
     {
       number: 3,
@@ -97,6 +99,7 @@ cases("a clean review.md with three ascending rounds produces no finding (+2)", 
       mode: null,
       kind: null,
       selfReview: null,
+      mechanical: null,
     },
   ]);
 },
@@ -108,6 +111,19 @@ cases("a clean review.md with three ascending rounds produces no finding (+2)", 
 });
 
 
+
+test('a round carrying - mechanical: true parses the marker as boolean true', () => {
+  const text = replaced(
+    CLEAN,
+    '## Round 3 — 2026-12-03 — `spec-oracle` on `model-b`\n',
+    '## Round 3 — 2026-12-03 — `spec-oracle` on `model-b`\n\n- kind: text\n- mechanical: true\n',
+  );
+  const round = parseRounds(text)[2];
+  assert.equal(round.mechanical, true);
+  assert.equal(round.kind, 'text');
+  assert.equal(parseRounds(CLEAN)[2].mechanical, null);
+  assert.deepEqual(checkReview({ text }), []);
+});
 
 cases("a round carrying mode heavy parses the mode (+2)", {
   "a round carrying mode heavy parses the mode": () => {
@@ -135,6 +151,7 @@ cases("a round carrying mode heavy parses the mode (+2)", {
       mode: null,
       kind: 'close',
       selfReview: null,
+      mechanical: null,
     },
   ]);
   assert.deepEqual(checkReview({ text: CLOSING }), []);

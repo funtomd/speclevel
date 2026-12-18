@@ -71,7 +71,7 @@ test('the light skill requires the compact UI/DOM and data-model contract, helpe
   ]) {
     assert.ok(text.includes(phrase), `the light skill states "${phrase}"`);
   }
-  assert.ok(Buffer.byteLength(lightSkill) <= 8192, `the light skill stays at or below 8 KB, got ${Buffer.byteLength(lightSkill)} bytes`);
+  assert.ok(Buffer.byteLength(lightSkill) <= 9216, `the light skill stays at or below 9 KB, got ${Buffer.byteLength(lightSkill)} bytes`);
   assert.ok(lightSkill.split('\n').length <= 200, 'the light skill stays at or below 200 lines');
 });
 
@@ -98,7 +98,7 @@ test('the heavy author skill carries the same UI/data-model, helper reuse and bu
   ]) {
     assert.ok(text.includes(phrase), `the author skill states "${phrase}"`);
   }
-  assert.ok(Buffer.byteLength(authorSkill) <= 9216, `the author skill stays at or below 9 KB, got ${Buffer.byteLength(authorSkill)} bytes`);
+  assert.ok(Buffer.byteLength(authorSkill) <= 10240, `the author skill stays at or below 10 KB, got ${Buffer.byteLength(authorSkill)} bytes`);
 });
 
 test('templates and the authoring doc carry the UI contract, helper reuse and proportionate trimmed assertions', () => {

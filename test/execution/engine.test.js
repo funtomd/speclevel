@@ -2065,3 +2065,69 @@ test('closing failure ordering: closing check and verify failures beat a concurr
     assert.equal(guardEvents(readEvents(spec.root), 'closing-verify')[0].ok, false);
   });
 });
+
+test('preflight: a mechanical APPROVED round blocks exec start until a later non-mechanical APPROVED round', async () => {
+  const mechanical = [
+    '# Review: demo',
+    '',
+    '## Round 1 — 2026-12-18 — speclevel-review',
+    '',
+    '- kind: text',
+    '- mechanical: true',
+    '- reviewer: speclevel-review',
+    '',
+    '**Verdict: APPROVED** · mode heavy · 0 blockers',
+    '',
+  ].join('\n');
+  await withSpec({ review: mechanical }, async (spec) => {
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([]);
+    const blocked = await runEngine(spec, { cli, runRole, runCommand: makeRunCommand([]), runId: 'run-blocked' });
+    assert.equal(blocked.result.outcome, 'blocked');
+    assert.equal(blocked.result.reason, 'independent-review-required');
+    assert.equal(runRole.calls.length, 0, 'no worker starts on a mechanical-only approval');
+    const guard = guardEvents(readEvents(spec.root, 'run-blocked'), 'preflight')[0];
+    assert.equal(guard.ok, false);
+    assert.equal(checkOf(guard, 'independent-review').ok, false);
+    assert.equal(checkOf(guard, 'residue-clean').ok, true);
+  });
+
+  const independent = [
+    '# Review: demo',
+    '',
+    '## Round 1 — 2026-12-18 — speclevel-review',
+    '',
+    '- kind: text',
+    '- mechanical: true',
+    '- reviewer: speclevel-review',
+    '',
+    '**Verdict: APPROVED** · mode heavy · 0 blockers',
+    '',
+    '## Round 2 — 2026-12-18 — speclevel-review',
+    '',
+    '- kind: text',
+    '- reviewer: speclevel-review',
+    '',
+    '**Verdict: APPROVED** · mode heavy · 0 blockers',
+    '',
+  ].join('\n');
+  await withSpec({ review: independent }, async (spec) => {
+    const git = makeGit();
+    const cli = makeCli(spec.specDir);
+    const runRole = makeRunRole([
+      workerTurn(git, { task: '1', commit: COMMIT, changed: ['src/a.js'] }),
+      workerTurn(git, {
+        task: '2', commit: COMMIT2, changed: ['src/b.js'],
+        files: { added: ['src/b.js'], changed: [], deleted: [] },
+      }),
+      reviewerTurn({ verdict: 'APPROVED', findings: [], reviewer: 'rev-final' }),
+    ]);
+    const { result } = await runEngine(spec, {
+      cli, git, runRole, runCommand: makeRunCommand([]), runId: 'run-independent',
+    });
+    assert.notEqual(result.reason, 'independent-review-required');
+    assert.equal(result.outcome, 'done');
+    const guard = guardEvents(readEvents(spec.root, 'run-independent'), 'preflight')[0];
+    assert.equal(checkOf(guard, 'independent-review').ok, true);
+  });
+});

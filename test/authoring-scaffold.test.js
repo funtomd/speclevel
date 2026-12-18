@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { assertCheckIsGreen } from '../src/commands/check.js';
+import { runExecution } from '../src/execution/engine.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = path.join(ROOT, 'bin', 'speclevel.js');
@@ -610,11 +611,11 @@ function fillAndAuthor(dir, kind) {
 }
 
 for (const lane of [
-  { kind: 'heavy', primary: 'intent.md', stages: { intent: 'agent', requirements: 'human', clarify: 'agent', design: 'agent', contracts: 'agent', tasks: 'agent' } },
-  { kind: 'light', primary: 'brief.md', stages: { requirements: 'human' } },
-  { kind: 'bug', primary: 'brief.md', stages: { requirements: 'human' } },
+  { kind: 'heavy', primary: 'intent.md', stages: { intent: 'agent', requirements: 'agent', clarify: 'agent', design: 'agent', contracts: 'agent', tasks: 'agent' } },
+  { kind: 'light', primary: 'brief.md', stages: { requirements: 'agent' } },
+  { kind: 'bug', primary: 'brief.md', stages: { requirements: 'agent' } },
 ]) {
-  test(`finalize records the honest round, stage fields and approval once for the ${lane.kind} lane`, () => {
+  test(`finalize records the mechanical round and agent stages, and start waits for the human stage for the ${lane.kind} lane`, () => {
     const dir = project();
     try {
       fillAndAuthor(dir, lane.kind);
@@ -625,6 +626,7 @@ for (const lane of [
       ]);
       assert.equal(finalized.status, 0, finalized.stderr);
       assert.match(finalized.stdout, /finalize demo · round 1 · verdict APPROVED · reviewer speclevel-review/);
+      assert.match(finalized.stdout, /human stage pending: requirements/);
       const primary = read(dir, `specs/demo/${lane.primary}`);
       assert.match(primary, /^status: approved$/m);
       assert.match(primary, /^verdict: APPROVED$/m);
@@ -636,15 +638,33 @@ for (const lane of [
       for (const [stage, state] of Object.entries(lane.stages)) {
         assert.match(primary, new RegExp(`^stage-${stage}: ${state}$`, 'm'));
       }
+      assert.equal(primary.includes('stage-requirements: human'), false, 'finalize writes no human stage');
       const review = read(dir, 'specs/demo/review.md');
       assert.match(review, new RegExp(`^## Round 1 — ${date} — speclevel-review$`, 'm'));
       assert.match(review, /^- kind: text$/m);
+      assert.match(review, /^- mechanical: true$/m);
       assert.match(review, /^- reviewer: speclevel-review$/m);
       assert.match(review, /^- check: speclevel check specs\/demo --all · 0 critical · 0 warn$/m);
       assert.match(review, new RegExp(`^\\*\\*Verdict: APPROVED\\*\\* · mode ${lane.kind === 'heavy' ? 'heavy' : 'light'} · 0 blockers$`, 'm'));
-      assert.match(review, /^## Round 2 — \d{4}-\d{2}-\d{2} — human$/m);
-      assert.match(review, /^- kind: human:requirements$/m);
-      assert.match(review, /^- note: autonomous clean round$/m);
+      assert.equal(review.includes('kind: human:'), false, 'finalize fabricates no human round');
+      assert.equal(review.includes('## Round 2'), false, 'finalize appends only its own text round');
+
+      // An approved spec below its stage level is red until the human records the stage.
+      const beforeHuman = cli(dir, ['check', 'specs/demo', '--all', '--json']);
+      assert.equal(beforeHuman.status, 1);
+      assert.ok(reportOf(beforeHuman).checked
+        .flatMap((entry) => entry.findings)
+        .some((finding) => finding.code === 'STAGES_INCOMPLETE'), 'check reports the pending human stage');
+      const refusedStart = cli(dir, ['start', 'demo', '--branch', 'feature/demo']);
+      assert.equal(refusedStart.status, 1, refusedStart.stdout + refusedStart.stderr);
+      assert.match(refusedStart.stderr, /E_STAGES_INCOMPLETE/);
+
+      const staged = cli(dir, ['stage', 'demo', 'requirements', '--human', '--note', 'the criteria are right']);
+      assert.equal(staged.status, 0, staged.stderr);
+      assert.match(read(dir, `specs/demo/${lane.primary}`), /^stage-requirements: human$/m);
+      assert.match(read(dir, 'specs/demo/review.md'), /^- kind: human:requirements$/m);
+      assert.match(read(dir, 'specs/demo/review.md'), /^- note: the criteria are right$/m);
+
       const checked = cli(dir, ['check', 'specs/demo', '--all', '--json']);
       assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`);
       assert.equal(reportOf(checked).summary.critical, 0);
@@ -656,6 +676,35 @@ for (const lane of [
     }
   });
 }
+
+test('a finalize-created approval blocks exec start with independent-review-required', async () => {
+  const dir = project();
+  try {
+    fillAndAuthor(dir, 'light');
+    const finalized = cli(dir, [
+      'finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'speclevel-review',
+      '--notes', 'autonomous clean round',
+    ]);
+    assert.equal(finalized.status, 0, finalized.stderr);
+    const result = await runExecution({
+      root: dir,
+      slug: 'demo',
+      specsDir: 'specs',
+      specDir: path.join(dir, 'specs', 'demo'),
+      runId: 'exec-mechanical',
+      mode: 'start',
+      config: {},
+      git: { status: async () => [], head: async () => null },
+      cli: async () => ({ exitCode: 0, stdout: '', stderr: '' }),
+      runRole: async () => { throw new Error('no worker may start'); },
+      runCommand: async () => { throw new Error('no command may run'); },
+    });
+    assert.equal(result.outcome, 'blocked');
+    assert.equal(result.reason, 'independent-review-required');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('finalize refuses a third call after approval and leaves the files untouched', () => {
   const dir = project();
@@ -840,6 +889,7 @@ test('a spec that passes check and finalize proof validation also passes closing
 
     const finalized = cli(dir, ['finalize', 'demo', '--agreed-by', 'e2e', '--reviewer', 'speclevel-review', '--notes', 'proof parity']);
     assert.equal(finalized.status, 0, finalized.stderr);
+    assert.equal(cli(dir, ['stage', 'demo', 'requirements', '--human', '--note', 'proof parity']).status, 0);
     const close = assertCheckIsGreen({
       rootDir: dir,
       specsDir: 'specs',

@@ -186,7 +186,7 @@ live. Run state is kept out of every commit by the `.gitignore` block `init` own
 | `deviations.md` | `raise --kind deviation` |
 | `amendments/*.md` | `raise --kind amendment`, then `amend apply` |
 | `evidence/TASK.json` | `claim` (opens) and `done` (completes) |
-| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `review` (the `draft` → `grilled` move, and the round's fields with `--scope`), `record` (`record --scope --agreed-by` writes verdict/reviewed/blockers/scope and approved), `finalize` (the text round, `stage-<name>` lines, verdict, scope, status and approval fields in one call), `stage` (writes `stage-<name>` lines), `raise --kind scope-change`, and the review skill's five recorded fields |
+| the lifecycle frontmatter | `new`, `status`, `start`, `close`, `ship`, `archive`, `review` (the `draft` → `grilled` move, and the round's fields with `--scope`), `record` (`record --scope --agreed-by` writes verdict/reviewed/blockers/scope and approved), `finalize` (the mechanical text round marked `- mechanical: true`, `agent` `stage-<name>` lines, verdict, scope, status and approval fields in one call), `stage` (writes `stage-<name>` lines), `raise --kind scope-change`, and the review skill's five recorded fields |
 | `blocks.txt` | `new` (the fill-ready scaffold); the author fills it once and `author --file` writes every artifact from it |
 | `.speclevel/exec/<spec>/status.json`, `.speclevel/runs/<runId>.jsonl` | `exec` and `flow` (run status and event/guard log) |
 | `.run.json`, `.run.jsonl` | a whole `check` run only |

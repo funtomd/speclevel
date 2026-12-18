@@ -35,13 +35,16 @@ test('the light skill is compact, internal and names the light loop', () => {
   assert.equal(/[\u0400-\u04FF]/u.test(skill), false, 'the skill carries no Cyrillic');
   const bytes = statSync(SKILL).size;
   assert.ok(bytes >= 3500, `the skill is ${bytes} bytes`);
-  assert.ok(bytes <= 8192, `the skill stays at or below 8 KB, got ${bytes} bytes`);
+  assert.ok(bytes <= 9216, `the skill stays at or below 9 KB, got ${bytes} bytes`);
   assert.ok(skill.includes('Never read speclevel source or templates'));
   assert.match(text, /Edit only TODO markers/);
   assert.ok(skill.includes('speclevel finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"'));
   assert.ok(skill.includes('speclevel new <slug> --kind bug --source-file <req>'));
   assert.ok(skill.includes('After status approved, STOP; never run author/check/finalize/stage again'));
-  assert.match(text, /appends one real APPROVED text round and records the stage and approval fields in one call/);
+  assert.match(text, /appends one mechanical APPROVED text round \(`- mechanical: true`\) and records the agent stage and approval fields in one call/);
+  assert.match(text, /human approves the required stage with `speclevel stage <slug> requirements --human --note "<why>"`/);
+  assert.match(text, /independent review is required before `exec`/);
+  assert.match(text, /behaviour criteria name a real executable behavioural proof/);
   assert.match(text, /it refuses a red tree/);
   assert.match(text, /<=600 words/);
   assert.match(text, /stop once `check --all` passes/);

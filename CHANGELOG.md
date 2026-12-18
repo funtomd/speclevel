@@ -2,6 +2,23 @@
 
 Notable changes to speclevel, newest first. Versions follow `package.json`.
 
+## Unreleased
+
+### Approval honesty and proof quality
+- `finalize` records a mechanical round only: its text round in `review.md` carries
+  `- mechanical: true`, it appends no `human:<stage>` rounds, and every stage field is written as
+  `agent`. The human must run `speclevel stage <spec> <stage> --human --note "<why>"` before `start`
+  succeeds (`E_STAGES_INCOMPLETE`), and stdout/JSON list the pending human stages.
+- `exec start` preflight refuses a specification whose latest `APPROVED` text round is mechanical:
+  it blocks with reason `independent-review-required` and guard receipt `independent-review`
+  (ok false), and starts no worker. A later non-mechanical `APPROVED` text round (from
+  `speclevel review` / the flow reviewer) passes; specs without the marker pass.
+- Semantic review and authoring guidance require proofs that can fail: behaviour criteria must open
+  a real executable check or test; source-text grep/regex checks, worker-authored check scripts that
+  cannot fail, missing or zero-test `(check: cmd: ...)` scripts, and `_Tests: no` with only
+  `(observable: ...)` are blockers; every non-optional task needs `_Verify:` exercising the
+  behaviour; `owner semantic review still pending` can never be an approval note.
+
 ## 0.5.0 - 2026-12-17
 
 ### Routing (V12)

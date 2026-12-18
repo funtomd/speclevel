@@ -53,9 +53,10 @@ speclevel exec context <spec> [--task <n>] [--stage <name>] [--file <rel>] [--se
 States (`src/execution/events.js`): `running`, `awaiting-next-wave`, `review-pending`, `done`,
 `changes-requested`, `blocked`, `failed`, `cancelled`, `timeout`.
 
-Error codes: `run-active`, `run-id-mismatch`, `claimed-task`, `resume-requires-reopen`,
-`invalid-json`, `validation-failed`, `max-attempts`, `guard-failed`, `lock-held`, `spec-not-found`,
-`scope-invalid`, `run-not-found`, `review-readonly-violated`, `final-review-missing`, `timeout`.
+Error codes: `run-active`, `run-id-mismatch`, `independent-review-required`, `claimed-task`,
+`resume-requires-reopen`, `invalid-json`, `validation-failed`, `max-attempts`, `guard-failed`,
+`lock-held`, `spec-not-found`, `scope-invalid`, `run-not-found`, `review-readonly-violated`,
+`final-review-missing`, `timeout`.
 
 ## Run artifacts
 

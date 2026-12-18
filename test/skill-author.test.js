@@ -33,7 +33,7 @@ test('the skill is compact, internal and holds the closed-set rule paragraph', (
   assert.equal(/[\u0400-\u04FF]/u.test(skill), false, 'the skill carries no Cyrillic');
   assert.equal(existsSync(RETIRED), false, 'the bare-named copy stays retired');
   const bytes = statSync(SKILL).size;
-  assert.ok(bytes <= 9216, `the compact skill stays at or below 9 KB, got ${bytes} bytes`);
+  assert.ok(bytes <= 10240, `the compact skill stays at or below 10 KB, got ${bytes} bytes`);
   assert.ok(skill.split('\n').length <= 260, 'the compact skill stays at or below 260 lines');
   for (const phrase of ['internal reference', 'reached only through a verb', 'never an entry', 'never loads itself']) {
     assert.ok(text.includes(phrase), `the skill says "${phrase}"`);
@@ -66,9 +66,16 @@ test('one authoring pass: one block file, one check --all, fixes only in the own
   assert.ok(skill.includes('speclevel finalize <slug> --agreed-by <id> --reviewer <name> --notes "<why>"'));
   assert.match(skill, /````text\n@@intent/);
   assert.ok(skill.includes('@@contracts/core'));
-  assert.match(text, /appends one real APPROVED text round to `review\.md`/);
+  assert.match(text, /appends one mechanical APPROVED text round to `review\.md`/);
+  assert.match(text, /`- mechanical: true`/);
   assert.match(text, /heading, date, reviewer, verdict, check line/);
   assert.match(text, /it refuses a red tree and any status already approved/);
+  assert.match(text, /sets every stage field to `agent`/);
+  assert.match(text, /writes no human round/);
+  assert.match(text, /human approves a required stage with `speclevel stage <slug> <stage> --human --note "<why>"`/);
+  assert.match(text, /independent non-mechanical APPROVED review is required before `exec`/);
+  assert.match(text, /worker-authored check scripts that cannot fail are not proofs/);
+  assert.match(text, /owner semantic review still pending` is never an approval note/);
   assert.match(text, /at or below 2200 words \(target 1500-2200\)/);
   assert.match(text, /stop when `check --all` passes/);
   assert.match(text, /After status approved, STOP; never run author\/check\/finalize\/stage again/);

@@ -248,6 +248,25 @@ Return exactly one line and nothing else. The calling agent needs no file hunt:
 <VERDICT> · <n> blockers · specs/<name>/review.md
 ```
 
+## Proof quality
+
+For every behaviour acceptance criterion, open the check or test file and the command named in its
+proof. Verify the proof can fail; each of these is a blocker:
+
+- a proof that only greps or regexes source text, or re-reads data, for a runtime behaviour
+  criterion (a false-green);
+- a check or test produced by the same task that implements the behaviour, unless it is an
+  executable test or runtime probe that can fail before the implementation;
+- a `(check: cmd: ...)` proof whose script does not exist yet at approval, runs 0 tests, or only
+  runs `speclevel check`, for a behaviour criterion;
+- a behaviour criterion with `_Tests: no` that relies only on `(observable: ...)` or "a live walk
+  confirms", with no concrete executable runtime or headless check and no explicit human-approved
+  waiver recorded in the specification.
+
+Every non-optional task needs `_Verify:`, and its command must exercise the behaviour (not
+`node --test` with zero tests and not only static data reads). `owner semantic review still pending`
+can never be an approval note: a round carrying it is `CHANGES REQUESTED`.
+
 ## An amendment is reviewed as a delta
 
 An amendment is judged on its own, never through the specification it changes. The pass reads three

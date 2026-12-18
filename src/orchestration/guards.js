@@ -3,6 +3,7 @@
 
 import { createHash } from 'node:crypto';
 
+import { parseRounds } from '../checker/review.js';
 import { splitCommandString } from './config.js';
 
 export const checkIds = Object.freeze([
@@ -26,6 +27,7 @@ export const checkIds = Object.freeze([
   'review-round-appended',
   'review-result-match',
   'review-approved',
+  'independent-review',
   'reviewer-distinct',
   'approval-recorded',
   'task-write-set-valid',
@@ -628,6 +630,24 @@ export function reviewResultMatch(round, result) {
     && round.agent === reviewer
     && round.reviewer === reviewer;
   return check('review-result-match', ok);
+}
+
+// A specification approved only by `finalize` carries a mechanical APPROVED text round
+// (`- mechanical: true`). `exec start` requires an independent APPROVED text round after it: the
+// latest APPROVED text round must not be mechanical. No recorded APPROVED round passes (the
+// marker exists only on new finalize rounds), and `- mechanical: true` is never read on a stage,
+// human, reopen or close round.
+export function independentReview(text) {
+  const rounds = parseRounds(String(text ?? ''));
+  const approved = rounds.filter((round) => {
+    if (round.verdict !== 'APPROVED') {
+      return false;
+    }
+    const kind = typeof round.kind === 'string' ? round.kind : '';
+    return kind !== 'close' && !/^(stage|human|reopen):/.test(kind);
+  });
+  const latest = approved.length > 0 ? approved[approved.length - 1] : null;
+  return check('independent-review', latest === null || latest.mechanical !== true);
 }
 
 export function reviewerDistinct(reviewerId, sessions) {

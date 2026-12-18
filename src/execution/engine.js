@@ -794,10 +794,16 @@ export async function runExecution(options = {}) {
 
     const statusAtPreflight = asPathList(await git.status());
     const preflightResidue = guardsLib.residueClean(statusAtPreflight, ignoredPaths);
-    const preflightChecks = [preflightResidue];
+    const independentReview = guardsLib.independentReview(
+      readTextIfExists(path.join(specDirAbs, 'review.md')),
+    );
+    const preflightChecks = [preflightResidue, independentReview];
     logGuard({ step: 'preflight', guard: makeReceipt(preflightChecks) });
-    if (!guardsLib.residueClean(statusAtPreflight, ignoredPaths).ok) {
-      return await block('residue-clean', 'preflight');
+    if (!preflightChecks.every((entry) => entry.ok === true)) {
+      if (!preflightResidue.ok) {
+        return await block('residue-clean', 'preflight');
+      }
+      return await block('independent-review-required', 'preflight');
     }
 
     recordPhase('preflight', Date.now() - startedMs);

@@ -129,6 +129,9 @@ test('quality-critical warnings are exactly the three advisory warnings and stay
       'the round records the visible warn count',
     );
 
+    // finalize sets the agent stage only; the human records requirements before the closing check.
+    assert.equal(cli(dir, ['stage', 'demo', 'requirements', '--human', '--note', 'warning-only pass']).status, 0);
+
     // The close-phase predicate is the one close uses; the three authoring warnings stay warnings.
     const close = assertCheckIsGreen({
       rootDir: dir,
